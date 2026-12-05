@@ -38,6 +38,7 @@ function typesFor(ap, cargo) {
 }
 function gateOriginFor(g, vis) { const f = headingVec(g.hdg); return { x: g.nose.x - f.x * (vis.info.xN + 1.2), z: g.nose.z - f.z * (vis.info.xN + 1.2) }; }
 function groundY(x, z) { return surfaceAt(x, z).h; }
+const smooth01 = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 
 let SEQ = 0;
 class AIFlight {
@@ -62,7 +63,7 @@ class AIFlight {
   get vref() { return this.t.vref * KT; }
   get vr() { return (this.t.vr || this.t.vref + 5) * KT; }
   pose() { return { x: this.x, z: this.z, hdg: this.hdg }; }
-  setPose(x, z, hdg, v) { this.x = x; this.z = z; this.hdg = wrap360(hdg); this.v = v; this.onGround = true; this.y = groundY(x, z) + this.gearH - 0.18; }
+  setPose(x, z, hdg, v) { this.yawRate = 0; this.x = x; this.z = z; this.hdg = wrap360(hdg); this.v = v; this.onGround = true; this.y = groundY(x, z) + this.gearH - 0.18; }
   dispose() {
     if (this.client) this.G.ground?.aiRemove(this.id);
     if (this.gate && this.gate.occupied === this.id) this.gate.occupied = null;
@@ -210,8 +211,10 @@ export class Traffic {
       const near = AIRPORTS.filter((a) => apDist(a, P.fm.pos) < 40000);
       if (near.length && R() < 0.7) this.spawnInbound(pick(near), 40000 + R() * 15000); else this.spawnEnroute();
     }
+    // fixed small sub-steps so low frame rates / time acceleration can't make the controllers oscillate
+    const n = Math.max(1, Math.ceil(dt / 0.04)), sdt = dt / n;
     for (const f of this.flights.slice()) {
-      try { this.step(f, dt); } catch (e) { console.error('AI', f.callsign, e); this.remove(f); continue; }
+      try { for (let i = 0; i < n && !f.dead; i++) this.step(f, sdt); } catch (e) { console.error('AI', f.callsign, e); this.remove(f); continue; }
       if (f.dead) { this.remove(f); continue; }
       this.sync(f, dt, cam);
     }
@@ -257,31 +260,48 @@ export class Traffic {
     let d = Math.hypot(tgt.x - f.x, tgt.z - f.z);
     while (d < (f.pi === pts.length - 1 ? 0.6 : 6) && f.pi < pts.length - 1) { f.pi++; tgt = pts[f.pi]; d = Math.hypot(tgt.x - f.x, tgt.z - f.z); }
     const last = f.pi === pts.length - 1;
+    if (last && f.noStop && d < 8) { f.noStop = false; return true; } // rolling handover to the next path
     // hold-short rule: never enter a runway that's in use by someone else
     if (tgt.rwyEnter && this.runwayBusy(f.ap, tgt.rwyEnter, f.id) && Math.hypot(tgt.x - f.x, tgt.z - f.z) < 70) { f.v = Math.max(0, f.v - 2 * dt); f.waitRwy = true; return false; }
     if (tgt.rwyEnter && this.playerOnRunway(f.ap, tgt.rwyEnter) && d < 70) { f.v = Math.max(0, f.v - 2 * dt); return false; }
     f.waitRwy = false;
-    // lookahead point
-    const look = Math.max(8, f.v * 2.2);
+    // pure-pursuit lookahead point: walk `look` metres along the path from the current target
+    const look = clamp(f.v * 2.6, 9, 32);
     let la = tgt;
-    if (d < look && !last) { const n = pts[f.pi + 1]; const k = (look - d) / Math.max(1, Math.hypot(n.x - tgt.x, n.z - tgt.z)); la = { x: lerp(tgt.x, n.x, clamp(k, 0, 1)), z: lerp(tgt.z, n.z, clamp(k, 0, 1)) }; }
+    if (d < look && !last) {
+      let rem = look - d, a = tgt, j = f.pi + 1;
+      la = pts[j];
+      while (j < pts.length) {
+        const b = pts[j]; const sl = Math.hypot(b.x - a.x, b.z - a.z);
+        if (sl >= rem) { const k = rem / Math.max(0.01, sl); la = { x: lerp(a.x, b.x, k), z: lerp(a.z, b.z, k) }; break; }
+        rem -= sl; a = b; la = b; j++;
+      }
+    }
     const want = vecHeading(la.x - f.x, la.z - f.z);
     const err = angDiff(f.hdg, want);
     // speed: slow for corners and at the end
     let corner = 0;
     if (!last) { const n = pts[f.pi + 1]; corner = Math.abs(angDiff(vecHeading(tgt.x - f.x, tgt.z - f.z), vecHeading(n.x - tgt.x, n.z - tgt.z))); }
     let vt = vmax;
-    if (corner > 25 && d < 60) vt = Math.min(vt, 4.5);
+    if (corner > 25 && d < 60) vt = Math.min(vt, corner > 70 ? 4 : 5.5);
     if (Math.abs(err) > 30) vt = Math.min(vt, 3);
-    if (last) vt = Math.min(vt, Math.sqrt(Math.max(0, d - 0.3) * 1.2) + 0.05);
+    if (last && !f.noStop) vt = Math.min(vt, Math.sqrt(Math.max(0, d - 0.3) * 1.2) + 0.05);
     if (tgt.slow) vt = Math.min(vt, tgt.slow);
     if (blocked) vt = 0;
     f.v += clamp(vt - f.v, -1.6 * dt, 0.7 * dt);
     if (f.v < 0) f.v = 0;
-    const L = f.t.gear ? f.t.gear.wb : 15;
-    const turnRate = clamp(err * 1.4, -1, 1) * Math.min(25, (f.v / Math.max(6, L)) * 57.3 * 0.7);
-    f.hdg = wrap360(f.hdg + turnRate * dt);
-    f.steer = clamp(err * 1.2, -60, 60);
+    // curvature to the lookahead point (pure pursuit), limited by the nose-wheel geometry; the yaw rate is
+    // rate-limited so the aircraft never snaps left/right, and the nose-wheel angle follows the curvature
+    const wb = f.t.gear ? f.t.gear.wb : 15;
+    const Ld = Math.max(4, Math.hypot(la.x - f.x, la.z - f.z));
+    const kMax = Math.tan(60 * DEG) / wb;
+    let kappa = clamp((2 * Math.sin(err * DEG)) / Ld, -kMax, kMax);
+    if (Math.abs(err) > 90) kappa = Math.sign(err) * kMax;
+    const rateT = (f.v * kappa) / DEG; // deg/s (positive = turning right)
+    f.yawRate = (f.yawRate || 0) + clamp(rateT - (f.yawRate || 0), -12 * dt, 12 * dt);
+    f.hdg = wrap360(f.hdg + f.yawRate * dt);
+    const steerT = clamp(Math.atan(wb * kappa) / DEG, -60, 60);
+    f.steer = (f.steer || 0) + clamp(steerT - (f.steer || 0), -30 * dt, 30 * dt);
     const h = headingVec(f.hdg);
     f.x += h.x * f.v * dt; f.z += h.z * f.v * dt;
     f.y = groundY(f.x, f.z) + f.gearH - 0.18; f.pitch = 0; f.roll = 0;
@@ -331,11 +351,11 @@ export class Traffic {
     switch (f.state) {
       case 'parked': {
         f.timer -= dt;
+        // the player has come close: bring this aircraft's ground services in (already set up)
+        if (!f.client && f.gate && (f._svcChk = (f._svcChk || 0) - dt) <= 0) { f._svcChk = 5; f.registerGround(false); }
         if (f.client && f.timer > 60 && f.timer < 75 && !f._prep) { f._prep = true; G.ground.aiPrepare(f.id); }
         if (f.timer <= 0) {
           if (f.client && !G.ground.aiReady(f.id)) { f.timer = 10; break; }
-          // far from the player: recycle instead of departing
-          if (!f.client && apDist(f.ap, G.player.fm.pos) > 60000) { f.dead = true; break; }
           if (!f.dest || f.dest === f.ap) f.dest = this.pickDest(f.ap, f.typeId);
           f.state = 'clearance'; f.timer = 6 + R() * 6; f._prep = false;
           f.say('clearance');
@@ -359,8 +379,9 @@ export class Traffic {
             G.ground.aiPush(f.id, f.pushDir, () => { f.pushDone = true; });
           } else {
             // unseen: simple kinematic push onto the lane
+            // no ground-service tug simulated here: animate a simple tail-first push onto the lane, then the turn
             const ln = g ? f.ap.nodes[g.laneNode] : this.nearestNode(f.ap, f.x, f.z, ['lane']);
-            f.pushDone = true; f.setPose(ln.x, ln.z, wrap360((g ? g.hdg : f.hdg) + (f.pushDir === 'left' ? 90 : -90)), 0);
+            f.pushAnim = { x0: f.x, z0: f.z, h0: f.hdg, x1: ln.x, z1: ln.z, h1: wrap360((g ? g.hdg : f.hdg) + (f.pushDir === 'left' ? 90 : -90)), t: 0 };
           }
           f.timer = 0;
         }
@@ -368,6 +389,15 @@ export class Traffic {
       }
       case 'pushback': {
         f.timer += dt;
+        if (f.pushAnim) {
+          const A = f.pushAnim; A.t = Math.min(1, A.t + dt / 50);
+          const m = smooth01(A.t / 0.75), r = smooth01((A.t - 0.45) / 0.55);
+          const px = f.x, pz = f.z;
+          f.x = lerp(A.x0, A.x1, m); f.z = lerp(A.z0, A.z1, m); f.hdg = wrap360(A.h0 + angDiff(A.h0, A.h1) * r);
+          f.v = 0; f.y = groundY(f.x, f.z) + f.gearH - 0.18; f.steer = clamp(angDiff(A.h0, A.h1) * (r > 0 && r < 1 ? 0.6 : 0), -60, 60);
+          void px; void pz;
+          if (A.t >= 1) { f.pushAnim = null; f.pushDone = true; f.steer = 0; f.yawRate = 0; }
+        }
         if (f.timer > 20) { f.engOn = true; f.n1T = 22; }
         if (f.pushDone) {
           f.engOn = true; f.n1T = 22;
@@ -425,37 +455,53 @@ export class Traffic {
         f.v += (2.1 - f.v * 0.004) * dt;
         const h = headingVec(f.hdg); f.x += h.x * f.v * dt; f.z += h.z * f.v * dt;
         f.y = groundY(f.x, f.z) + f.gearH - 0.18;
-        if (f.v > f.vr) f.pitch = Math.min(8.5, f.pitch + 2.8 * dt);
-        if (f.v > f.vr + 8 * KT && f.pitch > 7) { f.state = 'climb'; f.onGround = false; f.cruiseAlt = this.cruiseAltFor(f); f.timer = 0; f.vs = 2; }
+        // rotate at VR (~3 deg/s) and lift off smoothly: the climb starts from the runway, no jumps
+        if (f.v > f.vr) f.pitch = Math.min(8.5, f.pitch + 3 * dt);
+        if (f.v > f.vr + 6 * KT && f.pitch > 7) {
+          f.state = 'climb'; f.onGround = false; f.steer = 0; f.yawRate = 0; f.depAp = f.ap; f.cruiseAlt = this.cruiseAltFor(f); f.timer = 0; f.vs = 0.5;
+          f.ap = f.dest; this.arrivalSetup(f); f.patAlt = f.ap.elev + 2500 * FT;
+        }
         break;
       }
-      case 'climb': case 'cruise': case 'descent': case 'arrive': case 'hold': case 'final': case 'flare':
+      case 'climb': case 'cruise': case 'descent': case 'arrive': case 'hold': case 'final': case 'flare': case 'goAround':
         this.stepAir(f, dt); break;
       case 'rollout': {
-        f.n1T = f.v > 30 * KT ? 70 : 22; f.rev = f.v > 60 * KT ? 1 : 0; f.spoilers = f.v > 20 * KT ? 1 : 0;
-        f.pitch = Math.max(0, f.pitch - 2 * dt);
-        f.v = Math.max(9, f.v - 2.4 * dt);
-        const e = f.arrRw.end; const u = f.rwU;
+        f.timer += dt;
+        f.rev = f.v > 60 * KT ? 1 : 0; f.spoilers = f.v > 20 * KT ? 1 : 0;
+        f.n1T = f.rev ? 70 : 22;
+        f.pitch = f.timer < 1.2 ? f.pitch : Math.max(0, f.pitch - 1.6 * dt); f.roll = 0; // mains first, then lower the nose
+        const e = f.arrRw.end; const u = f.rwU; const rw = f.arrRw.rw;
         const dx = f.x - e.thr.x, dz = f.z - e.thr.z; const along = dx * u.x + dz * u.z; const cross = dx * -u.z + dz * u.x;
+        const alongOf = (n) => (n.x - e.thr.x) * u.x + (n.z - e.thr.z) * u.z;
+        // pick the first exit we can comfortably slow down for (to ~10 m/s with ~2 m/s^2)
+        if (!f.exitN && f.v < 45) {
+          const need = Math.max(0, (f.v * f.v - 100) / 4) + 40;
+          let best = null;
+          for (const rn of rw.nodes) { const a2 = alongOf(rn); if (a2 > along + need && (!best || a2 < alongOf(best))) best = rn; }
+          f.exitN = best || rw.nodes.reduce((bb, n) => (alongOf(n) > alongOf(bb) ? n : bb));
+        }
+        let vt = 9;
+        if (f.exitN) { const rem = alongOf(f.exitN) - along; vt = Math.max(9, Math.sqrt(Math.max(0, 81 + 2 * 1.8 * (rem - 75)))); vt = Math.min(vt, 21); }
+        const dec = f.v > 25 ? 2.4 : 1.8;
+        f.v = f.v > vt ? Math.max(vt, f.v - dec * dt) : Math.min(vt, f.v + 0.6 * dt);
         f.hdg = wrap360(e.hdg - clamp(cross * 0.6, -3, 3));
         const h = headingVec(f.hdg); f.x += h.x * f.v * dt; f.z += h.z * f.v * dt; f.y = groundY(f.x, f.z) + f.gearH - 0.18;
-        if (f.v < 16) {
-          // choose the next exit ahead
-          const rw = f.arrRw.rw;
-          let exitN = null, bu = Infinity;
-          for (const rn of rw.nodes) {
-            const a = (rn.x - e.thr.x) * u.x + (rn.z - e.thr.z) * u.z;
-            if (a > along + 60 && a - along < bu) { bu = a - along; exitN = rn; }
-          }
-          if (!exitN) exitN = rw.nodes.reduce((b, n) => (((n.x - e.thr.x) * u.x + (n.z - e.thr.z) * u.z) > ((b.x - e.thr.x) * u.x + (b.z - e.thr.z) * u.z) ? n : b));
+        if (f.exitN && alongOf(f.exitN) - along < 35) f.exitN = null; // overshot it: take the next one
+        if (f.exitN && alongOf(f.exitN) - along < 75) {
+          const exitN = f.exitN; f.exitN = null;
           const hold = f.ap.nodes.find((n) => n.kind === 'hold' && n.rwy === rw.id && n.station === exitN.station && (rw !== f.ap.runways[0] || n.v >= 0)) || f.ap.nodes.find((n) => n.kind === 'hold' && n.rwy === rw.id && n.station === exitN.station);
-          f.path = [{ x: exitN.x - u.x * 30, z: exitN.z - u.z * 30 }, { x: exitN.x, z: exitN.z, slow: 6 }, { x: hold.x, z: hold.z, slow: 6 }];
-          f.pi = 0; f.state = 'exit'; f.rev = 0; f.exitHold = hold;
+          f.path = [{ x: exitN.x - u.x * 30, z: exitN.z - u.z * 30, slow: 8 }, { x: exitN.x, z: exitN.z, slow: 7 }, { x: hold.x, z: hold.z, slow: 7 }];
+          f.pi = 0; f.state = 'exit'; f.rev = 0; f.exitHold = hold; f.noStop = true;
         }
         break;
       }
       case 'exit': {
         f.n1T = 22; f.spoilers = 0;
+        if (f.lock) {
+          // runway vacated as soon as the whole aircraft is clear of the runway edge
+          const e = f.arrRw.end, u = f.rwU; const cr = Math.abs((f.x - e.thr.x) * -u.z + (f.z - e.thr.z) * u.x);
+          if (cr > f.arrRw.rw.width / 2 + f.t.span / 2 + 5) this.unlock(f);
+        }
         if (this.follow(f, dt, 12)) {
           this.unlock(f); f.flaps = 0; this.setLights(f, 'taxi'); f.lights.strobe = false; f.lights.landing = false;
           f.say('vacated', { rw: f.arrRw.end.name });
@@ -476,7 +522,7 @@ export class Traffic {
         if (this.follow(f, dt, 9)) {
           const g = f.gate; const o = gateOriginFor(g, f.vis); f.setPose(o.x, o.z, g.hdg, 0);
           f.state = 'parked'; f.engOn = false; f.n1T = 0; this.setLights(f, 'park'); f.lights.beacon = true; f._beaconOffT = 30;
-          f.timer = 900 + R() * 1200; f.dest = this.pickDest(f.ap, f.typeId);
+          f.timer = 600 + R() * 600; f.dest = this.pickDest(f.ap, f.typeId);
           f.registerGround(true);
           f.say('parked', { gate: g.id });
         }
@@ -516,9 +562,21 @@ export class Traffic {
   }
   cruiseAltFor(f) {
     const d = apDist(f, f.dest);
-    const ft = clamp(Math.round((d / 1000) * 90 / 1000) * 1000, 9000, f.t.cat === 'turboprop' ? 22000 : 34000);
+    // ~1,000 ft of cruise altitude per 1.5 km of trip, between 8,000 ft and the type's ceiling
+    const ft = clamp(Math.round(d / 1500) * 1000, 8000, f.t.cat === 'turboprop' ? 24000 : 37000);
     return ft * FT;
   }
+  // runway-frame helpers: along = metres before the threshold on the approach side, cross = metres right of centreline
+  rwFrame(f, x, z) {
+    const e = f.arrRw.end, u = f.rwU;
+    const dx = x - e.thr.x, dz = z - e.thr.z;
+    return { along: -(dx * u.x + dz * u.z), cross: dx * -u.z + dz * u.x };
+  }
+  rwPoint(f, along, cross) {
+    const e = f.arrRw.end, u = f.rwU;
+    return { x: e.thr.x - u.x * along - u.z * cross, z: e.thr.z - u.z * along + u.x * cross };
+  }
+  // pick the arrival runway (wind) and build a pattern that always joins the localizer from below the glideslope
   arrivalSetup(f) {
     const ap = f.ap;
     const r = bestRunwayEnd(ap, this.wind(ap));
@@ -528,102 +586,208 @@ export class Traffic {
     const end = rw.ends[endIdx];
     f.arrRw = { rw, end, endIdx }; f.rw = rw;
     f.rwU = { x: (end.far.x - end.thr.x) / rw.len, z: (end.far.z - end.thr.z) / rw.len };
-    f.iaf = { x: end.thr.x - f.rwU.x * 17000, z: end.thr.z - f.rwU.z * 17000, y: ap.elev + 17000 * Math.tan(3 * DEG) + 30 };
+    f.patAlt = ap.elev + 2500 * FT; // join the localizer at 2,500 ft above the field (below the 3 degree path)
+    this.planPattern(f);
+  }
+  planPattern(f) {
+    const { along, cross } = this.rwFrame(f, f.x, f.z);
+    const s = cross >= 0 ? 1 : -1;
+    const wps = [];
+    if (along > 20000 && Math.abs(cross) < along * 0.45) {
+      // straight-in: a point on the extended centreline, then the localizer
+      wps.push({ ...this.rwPoint(f, Math.min(30000, along - 3000), cross * 0.25), name: 'IF' });
+    } else {
+      // downwind on the side we are already on, then a base leg onto a 30-40 degree intercept
+      if (along < 16000) wps.push({ ...this.rwPoint(f, Math.max(-4000, along - 2000), s * 7000), name: 'DW' });
+      wps.push({ ...this.rwPoint(f, 21000, s * 7000), name: 'BS' });
+      wps.push({ ...this.rwPoint(f, 23500, s * 2600), name: 'BI' });
+    }
+    f.wps = wps; f.wpi = 0;
+  }
+  distToGo(f) {
+    if (!f.wps) return apDist(f, f.ap);
+    let d = 0, px = f.x, pz = f.z;
+    for (let i = f.wpi; i < f.wps.length; i++) { const w = f.wps[i]; d += Math.hypot(w.x - px, w.z - pz); px = w.x; pz = w.z; }
+    const e = f.arrRw.end; d += Math.hypot(e.thr.x - px, e.thr.z - pz);
+    return d;
+  }
+  // lateral guidance along the waypoint list; returns the heading to fly and true when the list is finished
+  navWps(f) {
+    let w = f.wps[f.wpi];
+    while (w) {
+      const d = Math.hypot(w.x - f.x, w.z - f.z);
+      const brg = vecHeading(w.x - f.x, w.z - f.z);
+      // turn anticipation: sequence when inside the turn radius for the next leg, or once the point is behind us
+      const next = f.wps[f.wpi + 1];
+      const nextBrg = next ? vecHeading(next.x - w.x, next.z - w.z) : f.arrRw.end.hdg;
+      const R = (f.v * f.v) / (9.81 * Math.tan(25 * DEG));
+      const lead = clamp(R * Math.tan(Math.min(80, Math.abs(angDiff(brg, nextBrg))) * DEG / 2), 600, 5000);
+      if (d < lead || (d < 4000 && Math.abs(angDiff(f.hdg, brg)) > 100)) { f.wpi++; w = f.wps[f.wpi]; continue; }
+      return { hdg: brg, done: false };
+    }
+    return { hdg: f.hdg, done: true };
   }
   stepAir(f, dt) {
-    const ap = f.ap; const dest = f.state === 'climb' || f.state === 'cruise' ? f.dest : ap;
     f.onGround = false;
-    let tgtHdg = f.hdg, tgtAlt = f.y, tgtSpd = f.v, vsMax = 10;
+    const ap = f.ap;
+    let tgtHdg = f.hdg, tgtAlt = f.y, tgtSpd = f.v, vsUp = 12, vsDn = 9, maxBank = 25;
+    const apAgl = f.y - ap.elev;
+    const isTP = f.t.cat === 'turboprop';
+    f.timer += dt;
     if (f.state === 'climb' || f.state === 'cruise') {
-      if (!f.iaf || f.ap !== f.dest) { f.ap = f.dest; this.arrivalSetup(f); }
-      tgtHdg = vecHeading(f.iaf.x - f.x, f.iaf.z - f.z);
-      if (f.timer < 40 && f.depRw && f.state === 'climb') tgtHdg = f.depRw.end.hdg; // runway heading until ~1500 ft
-      f.timer += dt;
+      if (f.ap !== f.dest || !f.arrRw) { f.ap = f.dest; this.arrivalSetup(f); }
+      const depElev = f.depAp ? f.depAp.elev : f.ap.elev;
+      const agl = f.y - depElev;
+      // initial climb: runway heading to 1,500 ft, V2 + 15 to 1,000 ft, then accelerate
+      if (f.depRw && agl < 1500 * FT) { tgtHdg = f.depRw.end.hdg; maxBank = 5; } else tgtHdg = this.navWps(f).hdg;
       tgtAlt = f.cruiseAlt || 20000 * FT;
-      const agl = f.y - (f.depRw ? f.ap.elev : 0);
-      tgtSpd = (f.y < 10000 * FT ? 250 : 300) * KT; if (f.t.cat === 'turboprop') tgtSpd = Math.min(tgtSpd, 240 * KT);
-      if (f.timer < 30) tgtSpd = Math.min(tgtSpd, f.vr + 30 * KT);
-      vsMax = f.y < 10000 * FT ? 11 : 8;
-      if (f.timer > 4) f.gear = 0;
-      if (f.timer > 35) f.flaps = 0;
-      if (f.timer > 45 && f.lock) { this.unlock(f); f.say('departure'); }
-      void agl;
+      tgtSpd = (f.y < 10000 * FT ? 250 : 290) * KT; if (isTP) tgtSpd = Math.min(tgtSpd, 230 * KT);
+      if (agl < 1000 * FT) tgtSpd = Math.min(tgtSpd, f.vr + 25 * KT);
+      else if (agl < 3000 * FT) tgtSpd = Math.min(tgtSpd, 210 * KT);
+      vsUp = (f.y < 10000 * FT ? 12.5 : f.y < 25000 * FT ? 9 : 6) * (isTP ? 0.7 : 1);
+      if (agl > 50 * FT) f.gear = 0;
+      if (agl > 1200 * FT) f.flaps = Math.max(0, f.flaps - 0.05 * dt);
+      if (f.lock && (f.timer > 14 || agl > 400 * FT)) { this.unlock(f); f.say('departure'); } // runway free once we're airborne and clear
       if (f.state === 'climb' && Math.abs(f.y - tgtAlt) < 30) f.state = 'cruise';
-      // top of descent: 3 degree path to the IAF
-      const dI = Math.hypot(f.iaf.x - f.x, f.iaf.z - f.z);
-      if ((f.y - f.iaf.y) > dI * 0.05 - 800 && f.timer > 60) { f.state = 'descent'; f.say('descent'); }
+      // top of descent: a 3 degree path down to pattern altitude plus room to slow down
+      const dTogo = this.distToGo(f);
+      const need = (f.y - f.patAlt) / Math.tan(3 * DEG) + 12000;
+      if (agl > 1500 * FT && dTogo < need) { f.state = 'descent'; f.say('descent'); }
       this.setLights(f, 'air');
     } else if (f.state === 'descent' || f.state === 'arrive') {
-      if (!f.iaf) this.arrivalSetup(f);
-      const dI = Math.hypot(f.iaf.x - f.x, f.iaf.z - f.z);
-      tgtHdg = vecHeading(f.iaf.x - f.x, f.iaf.z - f.z);
-      tgtAlt = Math.max(f.iaf.y, f.iaf.y + dI * 0.055);
-      tgtAlt = Math.min(tgtAlt, f.y);
-      tgtSpd = (f.y < 10000 * FT ? (dI < 15000 ? 200 : 250) : 280) * KT;
-      vsMax = 12;
-      if (f.state === 'descent' && dI < 45000) { f.state = 'arrive'; f.say('approach'); }
-      if (dI < 9000) f.flaps = 0.2;
-      // intercept the localizer: within 2.5 km of the IAF or already on the extended centreline
-      const dx = f.x - f.arrRw.end.thr.x, dz = f.z - f.arrRw.end.thr.z; const along = -(dx * f.rwU.x + dz * f.rwU.z); const cross = dx * -f.rwU.z + dz * f.rwU.x;
-      if (dI < 2500 || (along > 6000 && along < 20000 && Math.abs(cross) < 1500 && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 60)) {
-        if (this.arrivalClose(ap, f.rw, 9)) { f.state = 'hold'; f.holdT = 150; f.say('hold'); }
-        else { f.state = 'final'; f.say('final', { rw: f.arrRw.end.name }); }
+      if (!f.arrRw || !f.wps) this.arrivalSetup(f);
+      const nav = this.navWps(f);
+      tgtHdg = nav.hdg;
+      const dTogo = this.distToGo(f);
+      // vertical profile: 3 degrees to pattern altitude ~12 km before the threshold
+      const prof = f.patAlt + Math.max(0, dTogo - 16000) * Math.tan(3 * DEG);
+      tgtAlt = Math.min(f.y + 50, prof);
+      tgtSpd = (f.y > 10500 * FT ? 280 : dTogo > 35000 ? 250 : dTogo > 24000 ? 210 : 185) * KT; if (isTP) tgtSpd = Math.min(tgtSpd, 220 * KT);
+      vsDn = f.y - prof > 300 ? 17 : 12;
+      f.spoilers = f.y - prof > 450 ? 0.6 : 0;
+      if (f.state === 'descent' && dTogo < 45000) { f.state = 'arrive'; f.say('approach'); }
+      if (dTogo < 30000) f.flaps = Math.max(f.flaps, 0.2);
+      if (f.wps[f.wpi] && f.wps[f.wpi].name === 'BI') f.flaps = Math.max(f.flaps, 0.4);
+      const { along, cross } = this.rwFrame(f, f.x, f.z);
+      const onIntercept = along > 9000 && along < 32000 && Math.abs(cross) < 3500 && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 70;
+      if (nav.done || (onIntercept && f.wpi >= f.wps.length - 1)) {
+        if (f.y - (ap.elev + along * Math.tan(3 * DEG)) > 350) { this.orbit(f, 'high'); }
+        else if (this.arrivalClose(ap, f.rw, 12)) { this.orbit(f, 'traffic'); f.say('hold'); }
+        else { f.state = 'final'; f.gsCap = false; f.timer = 0; f.say('final', { rw: f.arrRw.end.name }); }
       }
       this.setLights(f, 'air');
     } else if (f.state === 'hold') {
-      f.holdT -= dt; tgtHdg = wrap360(f.hdg + 3 * 2); tgtAlt = f.iaf.y + 300; tgtSpd = 210 * KT;
-      if (f.holdT <= 0) f.state = 'arrive';
+      // orbit: a steady rate-one turn while losing height / waiting for spacing, then re-plan the pattern
+      f.holdT -= dt; tgtHdg = wrap360(f.hdg + f.holdDir * 40); tgtSpd = 200 * KT;
+      tgtAlt = Math.max(f.patAlt, f.y - 600 * dt); vsDn = 15; f.spoilers = f.y - f.patAlt > 200 ? 0.6 : 0;
+      if (f.holdT <= 0 && f.y - f.patAlt < 150) { f.state = 'arrive'; this.planPattern(f); f.spoilers = 0; }
+    } else if (f.state === 'goAround') {
+      const e = f.arrRw.end;
+      tgtHdg = apAgl < 1500 * FT ? e.hdg : f.hdg; tgtAlt = ap.elev + 3000 * FT; tgtSpd = Math.max(f.v, f.vref + 25 * KT);
+      vsUp = 10; maxBank = apAgl < 400 * FT ? 3 : 25; f.spoilers = 0; f.rev = 0;
+      if (apAgl > 200 * FT) f.gear = 0;
+      if (apAgl > 800 * FT) f.flaps = Math.max(0.4, f.flaps - 0.1 * dt);
+      if (f.y > ap.elev + 2700 * FT) { f.state = 'arrive'; f.patAlt = ap.elev + 3000 * FT; this.planPattern(f); f.patAlt = ap.elev + 2500 * FT; }
+      this.setLights(f, 'air');
     } else if (f.state === 'final' || f.state === 'flare') {
       const e = f.arrRw.end; const u = f.rwU;
-      const dx = f.x - e.thr.x, dz = f.z - e.thr.z; const along = -(dx * u.x + dz * u.z); const cross = dx * -u.z + dz * u.x;
+      const { along, cross } = this.rwFrame(f, f.x, f.z);
       f.distThr = along;
-      // localizer tracking: intercept angle proportional to cross-track
-      tgtHdg = wrap360(e.hdg - clamp(cross * 0.03, -35, 35));
-      const gsAlt = ap.elev + Math.max(0, along) * Math.tan(3 * DEG) + 15;
-      tgtAlt = gsAlt; vsMax = 9;
-      tgtSpd = (along > 9000 ? 180 : along > 5500 ? 160 : this.t2vapp(f)) * KT;
-      if (along < 12000) f.gear = 1;
-      f.flaps = along < 4500 ? 1 : along < 8000 ? 0.65 : 0.4;
-      this.setLights(f, 'rwy');
-      if (along < 3500 && !f.lock) {
-        if (!this.lockRunway(f, ap, f.rw)) { this.goAround(f); return; }
-        f.say('landingClear', { rw: e.name });
-      }
       const gy = groundY(f.x, f.z) + f.gearH - 0.18;
-      if (f.y - gy < 14 && f.state === 'final') f.state = 'flare';
+      const hRw = f.y - gy;
+      // localizer: intercept angle proportional to cross-track (max 35 deg), tightening near the runway
+      tgtHdg = wrap360(e.hdg - clamp(cross * (along < 3000 ? 0.05 : 0.025), -35, 35));
+      maxBank = hRw < 60 ? 4 : hRw < 300 ? 12 : 25;
+      // glideslope: 3 degrees to a 50 ft threshold crossing; captured from below
+      const gsAlt = ap.elev + Math.max(0, along) * Math.tan(3 * DEG) + 15;
+      if (!f.gsCap && f.y >= gsAlt - 15) { f.gsCap = true; f.gear = 1; }
+      const vapp = this.t2vapp(f) * KT;
+      tgtSpd = along > 12000 ? 180 * KT : along > 7000 ? lerp(vapp + 10 * KT, 180 * KT, (along - 7000) / 5000) : vapp;
+      if (along < 13000) f.gear = 1;
+      f.flaps = Math.max(f.flaps, along < 7000 ? 1 : f.gsCap ? 0.65 : 0.4);
+      f.spoilers = 0;
+      this.setLights(f, 'rwy');
+      // spacing on final: slow early behind slower traffic, make a 360 if too close, go around only on short final
+      const gap = this.gapAhead(f, along);
+      if (gap < 9000) tgtSpd = Math.min(tgtSpd, vapp);
+      if (gap < 5000 && along > 7500 && f.state === 'final') { this.orbit(f, 'traffic'); f.say('hold'); return; }
+      if (along < 4500 && !f.lock) {
+        if (this.lockRunway(f, ap, f.rw)) f.say('landingClear', { rw: e.name });
+        else if (along < 700) { this.goAround(f); return; }
+      }
+      if (f.state === 'final') {
+        if (f.gsCap) {
+          // feed-forward descent along the glideslope plus a correction toward it
+          tgtAlt = gsAlt; f.vsCmd = -f.v * Math.tan(3 * DEG) + clamp((gsAlt - f.y) * 0.25, -3, 3);
+        } else { tgtAlt = Math.min(f.patAlt, gsAlt); f.vsCmd = null; }
+        // unstable: too high or not aligned close in -> go around (smoothly, no jumps)
+        if ((along < 3000 && (Math.abs(cross) > 60 || f.y - gsAlt > 60)) || along < -300 || (along < 400 && !f.lock)) { this.goAround(f); return; }
+        if (hRw < (isHeavy(f.t) ? 9.5 : 7.5)) { f.state = 'flare'; f.timer = 0; f.flareVs0 = f.vs; f.flarePitch = f.pitch; f.say('flare'); }
+      }
       if (f.state === 'flare') {
-        f.vs = Math.max(f.vs, -1.1); tgtAlt = gy - 2; f.pitch = lerp(f.pitch, 5.5, 1 - Math.exp(-dt * 1.5)); f.n1T = 30;
-        f.v -= 0.4 * dt;
-        f.y += f.vs * dt; f.vs = lerp(f.vs, -0.9, 1 - Math.exp(-dt * 2));
-        const h = headingVec(f.hdg); f.x += h.x * f.v * dt; f.z += h.z * f.v * dt; f.hdg = wrap360(f.hdg + clamp(angDiff(f.hdg, tgtHdg), -2, 2) * dt); f.roll = lerp(f.roll, 0, 1 - Math.exp(-dt * 3));
-        if (f.y <= gy) { f.y = gy; f.onGround = true; f.state = 'rollout'; f.vs = 0; f.say('touchdown'); }
+        // flare: idle thrust, raise the nose ~3 degrees and arrest the sink to a gentle touchdown on the mains
+        f.n1T = 22;
+        const k = 1 - Math.exp(-dt * 0.95);
+        f.vs = lerp(f.vs, -0.85, k);
+        if (f.timer > 6) f.vs = Math.min(f.vs, -1.0);
+        f.pitch = lerp(f.pitch, Math.min(f.flarePitch + 3.2, 7.5), 1 - Math.exp(-dt * 1.2));
+        f.roll = lerp(f.roll, 0, 1 - Math.exp(-dt * 2));
+        f.v = Math.max(f.v - 0.7 * dt, vapp - 12 * KT);
+        f.hdg = wrap360(f.hdg + clamp(angDiff(f.hdg, wrap360(e.hdg - clamp(cross * 0.08, -2, 2))), -2, 2) * dt);
+        f.y += f.vs * dt;
+        const h = headingVec(f.hdg); f.x += h.x * f.v * dt; f.z += h.z * f.v * dt;
+        // gently snap the last metres of centreline error
+        f.x -= -u.z * cross * Math.min(1, dt * 0.4); f.z -= u.x * cross * Math.min(1, dt * 0.4);
+        const gy2 = groundY(f.x, f.z) + f.gearH - 0.18;
+        if (f.y <= gy2) {
+          f.tdVs = f.vs; f.y = gy2; f.onGround = true; f.state = 'rollout'; f.vs = 0; f.timer = 0; f.say('touchdown');
+          f.spoilers = 1;
+        }
         return;
       }
-      if (along < -200) { this.goAround(f); return; }
     }
-    // ---- generic air kinematics
+    this.flyKinematics(f, dt, { tgtHdg, tgtAlt, tgtSpd, vsUp, vsDn, maxBank });
+  }
+  flyKinematics(f, dt, { tgtHdg, tgtAlt, tgtSpd, vsUp, vsDn, maxBank }) {
+    // terrain: never fly a target below 1,000 ft over the terrain ahead (smoothly - no position jumps)
+    if (f.state !== 'final' && f.state !== 'flare' && f.state !== 'goAround' && !(f.state === 'climb' && f.y - (f.depAp ? f.depAp.elev : 0) < 1500 * FT)) {
+      const h = headingVec(f.hdg); let ter = 0;
+      for (const d of [0, 2500, 5000]) ter = Math.max(ter, groundY(f.x + h.x * d, f.z + h.z * d));
+      tgtAlt = Math.max(tgtAlt, ter + 300);
+    }
     const err = angDiff(f.hdg, tgtHdg);
-    const bankT = clamp(err * 1.2, -25, 25);
-    f.roll = lerp(f.roll, bankT, 1 - Math.exp(-dt * 1.2));
-    const turnRate = (9.81 * Math.tan(f.roll * DEG)) / Math.max(60, f.v) / DEG;
+    const bankT = clamp(err * 1.4, -maxBank, maxBank);
+    f.roll += clamp(bankT - f.roll, -5 * dt, 5 * dt);
+    const turnRate = (9.81 * Math.tan(f.roll * DEG)) / Math.max(50, f.v) / DEG;
     f.hdg = wrap360(f.hdg + turnRate * dt);
-    f.v += clamp(tgtSpd - f.v, -1.0 * dt, 1.3 * dt);
-    const vsT = clamp((tgtAlt - f.y) * 0.08, -vsMax, vsMax);
-    f.vs = lerp(f.vs, vsT, 1 - Math.exp(-dt * 0.8));
+    f.v += clamp(tgtSpd - f.v, -0.9 * dt, 1.4 * dt);
+    const vsT = f.vsCmd != null && f.state === 'final' ? f.vsCmd : clamp((tgtAlt - f.y) * 0.09, -vsDn, vsUp);
+    f.vs += clamp(vsT - f.vs, -1.3 * dt, 1.3 * dt);
     f.y += f.vs * dt;
     const gamma = Math.atan2(f.vs, Math.max(40, f.v)) / DEG;
-    const aoa = clamp(5.5 - (f.v - this.t2vapp(f) * KT) * 0.06 - f.flaps * 2, 1.5, 9);
+    const vref = this.t2vapp(f) * KT;
+    const aoa = clamp(1.5 + 5 * (vref / Math.max(40, f.v)) ** 2 - f.flaps * 0.8, 1, 9.5);
     f.pitch = lerp(f.pitch, gamma + aoa, 1 - Math.exp(-dt * 1.5));
     const h = headingVec(f.hdg); const hs = f.v * Math.cos(gamma * DEG);
     f.x += h.x * hs * dt; f.z += h.z * hs * dt;
-    f.n1T = clamp(55 + (tgtSpd - f.v) * 2 + f.vs * 2.5, 28, 96);
-    // never descend into terrain
-    const gy = groundY(f.x, f.z); if (f.y < gy + 150 && f.state !== 'final') f.y = Math.max(f.y, gy + 150);
+    const climbing = f.state === 'climb' || f.state === 'goAround';
+    f.n1T = climbing && f.vs > 2 ? 90 : clamp(52 + (tgtSpd - f.v) * 2.5 + f.vs * 3 + f.flaps * 8 + (f.gear ? 5 : 0), 24, 96);
     if (Math.abs(f.x) > 140000 || Math.abs(f.z) > 140000) f.dead = true;
   }
+  // distance to the preceding arrival on the same runway (Infinity when none)
+  gapAhead(f, along) {
+    let g = Infinity;
+    for (const o of this.flights) {
+      if (o === f || o.ap !== f.ap || o.rw !== f.rw) continue;
+      if (o.state === 'final' || o.state === 'flare') { if (o.distThr < along) g = Math.min(g, along - o.distThr); }
+      else if (o.state === 'rollout' && o.lock) g = Math.min(g, along);
+    }
+    return g;
+  }
+  orbit(f, why) { f.state = 'hold'; f.holdT = why === 'traffic' ? 120 : 60; f.holdDir = this.rwFrame(f, f.x, f.z).cross >= 0 ? 1 : -1; f.vsCmd = null; }
   t2vapp(f) { return f.t.vref + 5; }
   goAround(f) {
-    this.unlock(f); f.state = 'climb'; f.timer = 25; f.cruiseAlt = f.ap.elev + 3000 * FT; f.dest = f.ap; f.iaf = null; f.flaps = 0.4; f.gear = 0;
+    this.unlock(f); f.state = 'goAround'; f.timer = 0; f.vsCmd = null; f.spoilers = 0; f.rev = 0; f.flaps = Math.min(f.flaps, 0.65);
     f.say('goAround');
   }
 

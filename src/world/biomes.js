@@ -1,5 +1,5 @@
 // Biome helpers shared by terrain coloring and vegetation placement.
-import { noiseA as N, noiseB as N2, cityInfluence, inAirportBounds, coastDist } from './geography.js';
+import { noiseA as N, noiseB as N2, cityInfluence, inAirportBounds, coastDist, ISLANDS } from './geography.js';
 import { smoothstep } from '../core/math.js';
 
 export function moisture(x, z) {
@@ -23,7 +23,8 @@ export function forestDensity(x, z, h, coast) {
 }
 // species weights: pine, spruce, oak, birch, palm, maple, cypress
 export function speciesAt(x, z, h, coast) {
-  const tropical = smoothstep(15000, 60000, z) * smoothstep(-10000, 40000, x) + (coast < 1500 ? smoothstep(10000, 40000, z) : 0);
+  let tropical = smoothstep(15000, 60000, z) * smoothstep(-10000, 40000, x) + (coast < 1500 ? smoothstep(10000, 40000, z) : 0);
+  for (const I of ISLANDS) if (Math.hypot(x - I.x, z - I.z) < I.r + 3000) tropical = 1.2; // islands are fully tropical
   const alpine = smoothstep(500, 1300, h);
   const r = N.noise2(x / 1300, z / 1300) * 0.5 + 0.5;
   return { tropical, alpine, r };

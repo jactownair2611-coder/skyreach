@@ -176,7 +176,10 @@ export class FlightModel {
     const armedTrigger = ctl.spoilersArmed && thrIdle && ((this.airT || 0) > 2 || gsNow > 72 * KT);
     const gsTarget = mainsDown && (armedTrigger || ctl.rev.some((r) => r)) ? 1 : 0;
     s.groundSpoiler += clamp(gsTarget - s.groundSpoiler, -dt * 1.5, dt * 2);
-    s.steer += clamp(ctl.tiller * (this.out.gs > 30 * KT ? 8 : 70) * DEG - s.steer, -dt * 0.8, dt * 0.8);
+    // nose-wheel steering: full 72 deg authority at taxi speed, fading smoothly to rudder-pedal steering (~8 deg) by 40 kt
+    const gsKt = (this.out.gs || 0) / KT;
+    const maxSteer = gsKt < 12 ? 72 : gsKt > 40 ? 8 : lerp(72, 8, (gsKt - 12) / 28);
+    s.steer += clamp(ctl.tiller * maxSteer * DEG - s.steer, -dt * 1.1, dt * 1.1);
 
     // ---- atmosphere
     const alt = this.pos.y;
@@ -265,7 +268,11 @@ export class FlightModel {
     w.x += (Mb.x - gyro.x) / Ix * dt;
     w.y += (Mb.y - gyro.y) / Iy * dt;
     w.z += (Mb.z - gyro.z) / Iz * dt;
-    if (ground.anyContact) { w.multiplyScalar(1 - dt * 0.6); }
+    if (ground.anyContact) {
+      // tyre scrub damps roll and pitch strongly; yaw is governed by the tyre forces themselves (only a light
+      // damper here, otherwise the nose wheel can't overcome it and tight turns become impossible)
+      const kd = 1 - dt * 0.6; w.x *= kd; w.z *= kd; w.y *= 1 - dt * (this.out.gs > 30 * KT ? 0.4 : 0.05);
+    }
     const dq = new THREE.Quaternion(w.x * dt * 0.5, w.y * dt * 0.5, w.z * dt * 0.5, 1);
     this.q.multiply(dq).normalize();
     // outputs

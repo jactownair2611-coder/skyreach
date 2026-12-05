@@ -27,6 +27,11 @@ export const CITIES = [
   { name: 'Kestrel Point', x: -13000, z: 67500, tier: 1, r: 3000, coastal: true },
   { name: 'Highland', x: 12000, z: -38000, tier: 1, r: 3000 },
   { name: 'Eastmoor', x: 42000, z: -12000, tier: 2, r: 3800 },
+  // tropical island towns (island-hopping chain off the east and south coasts)
+  { name: 'Palmera Cay', x: 94600, z: 10200, tier: 1, r: 1500, coastal: true },
+  { name: 'Isla Azul', x: 96300, z: 75400, tier: 1, r: 2000, coastal: true },
+  { name: 'Mango Cay', x: 77600, z: 95200, tier: 1, r: 1300, coastal: true },
+  { name: 'Hibiscus Harbour', x: 51200, z: 98000, tier: 1, r: 1500, coastal: true },
 ];
 
 // ---------------- Airports ----------------
@@ -54,6 +59,20 @@ export const AIRPORT_SPECS = [
   { id: 'STRK', name: 'Trailhead Strip', city: 'Ironridge', x: -55000, z: -26000, hdg: 0, len: 1700, size: 'small', gates: 3 },
   { id: 'SOLV', name: 'Olive Valley', city: 'Westhaven', x: -84000, z: 40000, hdg: 150, len: 2100, size: 'small', gates: 4 },
   { id: 'SGLD', name: 'Goldcoast Intl', city: 'Sunreach', x: 66000, z: -24000, hdg: 160, len: 3000, size: 'regional', gates: 8, cargo: 2 },
+  // tropical islands
+  { id: 'SPLC', name: 'Palmera Cay', city: 'Palmera Cay', x: 92000, z: 8000, hdg: 20, len: 2200, size: 'small', gates: 4, island: true },
+  { id: 'SAZL', name: 'Isla Azul Intl', city: 'Isla Azul', x: 94000, z: 72000, hdg: 110, len: 2800, size: 'regional', gates: 8, cargo: 1, island: true },
+  { id: 'SMGO', name: 'Mango Cay', city: 'Mango Cay', x: 76000, z: 92000, hdg: 75, len: 2000, size: 'small', gates: 4, island: true },
+  { id: 'SHBS', name: 'Hibiscus Harbour', city: 'Hibiscus Harbour', x: 50000, z: 95000, hdg: 95, len: 2100, size: 'small', gates: 4, island: true },
+];
+
+// Tropical islands: r = shore radius (m, with noisy coastline), peak = optional volcanic hill well clear of the runway
+export const ISLANDS = [
+  { name: 'Coral Key', x: 87000, z: 43000, r: 7500, wob: 1500 },
+  { name: 'Palmera Cay', x: 92600, z: 8800, r: 5200, wob: 700, peak: { x: 89400, z: 10600, r: 2200, h: 340 } },
+  { name: 'Isla Azul', x: 94600, z: 73200, r: 6400, wob: 800, peak: { x: 96800, z: 68500, r: 2400, h: 260 } },
+  { name: 'Mango Cay', x: 76400, z: 92900, r: 4600, wob: 600 },
+  { name: 'Hibiscus Harbour', x: 50300, z: 95900, r: 4800, wob: 600, peak: { x: 52800, z: 92600, r: 1800, h: 180 } },
 ];
 
 // ---------------- Rivers & Lakes ----------------
@@ -97,9 +116,12 @@ export function coastDist(x, z) {
   // bay near Halcyon
   const bay = Math.hypot((x - 26000) * 0.8, z - 76000) - 9000;
   d = Math.min(d, bay);
-  // Coral Key island
-  const isl = 7500 + N.noise2(x / 3000, z / 3000) * 1500 - Math.hypot(x - 87000, z - 43000);
-  d = Math.max(d, isl);
+  // islands (Coral Key and the tropical chain)
+  for (const I of ISLANDS) {
+    const dd = Math.hypot(x - I.x, z - I.z);
+    if (dd > I.r + I.wob + 9000) continue;
+    d = Math.max(d, I.r + N.noise2(x / 3000, z / 3000) * I.wob - dd);
+  }
   return d;
 }
 
@@ -128,6 +150,17 @@ function rawHeight(x, z) {
       const mask = smoothstep(m.r, m.r * 0.25, d);
       h += N.ridged(x / 14000, z / 14000, 6) * m.h * mask + N.fbm(x / 2500, z / 2500, 3) * 120 * mask;
     }
+  }
+  // islands are low and sandy apart from their volcanic hills
+  for (const I of ISLANDS) {
+    if (I.name === 'Coral Key') continue;
+    const d = Math.hypot(x - I.x, z - I.z);
+    if (d < I.r + 3000) h = lerp(h, 6 + Math.max(0, h - 14) * 0.12, smoothstep(I.r + 3000, I.r, d));
+  }
+  for (const I of ISLANDS) {
+    if (!I.peak) continue;
+    const pk = I.peak; const d = Math.hypot(x - pk.x, z - pk.z);
+    if (d < pk.r) h += pk.h * Math.pow(smoothstep(pk.r, 0, d), 1.6) * (0.85 + 0.3 * N.noise2(x / 900, z / 900));
   }
   // coastal ramp (beaches)
   const ramp = smoothstep(-200, 4500, cd);
@@ -158,6 +191,7 @@ export const AIRPORTS = AIRPORT_SPECS.map((s) => {
   const lay = buildLayout(s);
   let e = rawHeight(s.x, s.z);
   if (s.id === 'SCKY') e = 4;
+  if (s.island) e = Math.min(e, 5);
   lay.elev = Math.max(4, e);
   return lay;
 });
