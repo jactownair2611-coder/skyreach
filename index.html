@@ -4,8 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Skyreach Flight Simulator</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="src/ui/style.css">
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script>
+// Startup guard: show any loading problem on screen instead of hanging on "Starting..."
+(function () {
+  function show(msg) { var t = document.getElementById('loadText'); if (t && !window.__skyStarted) { t.textContent = msg; t.style.color = '#ffb4a8'; t.style.whiteSpace = 'pre-wrap'; t.style.maxWidth = '640px'; t.style.margin = '12px auto'; } }
+  window.__skyShow = show;
+  window.addEventListener('error', function (e) { show('Error while loading: ' + (e.message || (e.target && e.target.src) || 'unknown') + (e.filename ? '\n' + e.filename.split('/').pop() + ':' + e.lineno : '')); }, true);
+  window.addEventListener('unhandledrejection', function (e) { show('Error while loading: ' + (e.reason && e.reason.message || e.reason)); });
+  var c = document.createElement('canvas');
+  if (!(c.getContext('webgl2') || c.getContext('webgl'))) setTimeout(function () { show('WebGL is not available in this browser. Enable hardware acceleration (Chrome: Settings > System > Use graphics acceleration) or try a recent Chrome, Edge or Firefox on a computer.'); }, 0);
+  if (!(HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) setTimeout(function () { show('This browser is too old to run Skyreach. Please update it or use a recent Chrome, Edge, Firefox or Safari.'); }, 0);
+  setTimeout(function () { var t = document.getElementById('loadText'); if (t && t.textContent === 'Starting...') show('Still starting... if this does not change, refresh the page. A slow connection can take a while to download the game files.'); }, 25000);
+})();
+</script>
+<script type="importmap">{"imports":{"three":"./src/vendor/three.module.min.js","three/addons/":"./src/vendor/addons/"}}</script>
 </head>
 <body>
 <div id="app"></div>

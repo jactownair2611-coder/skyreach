@@ -64,7 +64,7 @@ export function say(text, kind = 'atc', who = '') {
 G.say = say;
 
 // ------------------------------------------------------------------ loading
-const loadStep = async (pct, text) => { $('loadBar').style.width = pct + '%'; $('loadText').textContent = text; await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); };
+const loadStep = async (pct, text) => { window.__skyStarted = true; $('loadBar').style.width = pct + '%'; $('loadText').textContent = text; await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); };
 async function boot() {
   try {
     await loadStep(5, 'Building sky and atmosphere');
@@ -94,7 +94,8 @@ async function boot() {
     if (q.get('autostart')) startFlight();
   } catch (e) {
     console.error(e);
-    $('loadText').textContent = 'Error: ' + e.message;
+    $('loadText').textContent = 'Error: ' + e.message + (e.stack ? '\n' + String(e.stack).split('\n').slice(0, 3).join('\n') : '');
+    $('loadText').style.whiteSpace = 'pre-wrap';
   }
 }
 
