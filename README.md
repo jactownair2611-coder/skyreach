@@ -1,0 +1,21 @@
+# Skyreach Flight Simulator
+
+A browser-based airliner flight simulator built with Three.js. No real airports: 22 fictional airports across 16 made-up cities on a large procedural map.
+
+## Run
+Serve the folder with any static server and open `index.html`:
+```
+python3 -m http.server 8123
+```
+
+## Features (first version)
+- Procedural terrain with mountains, beaches, rivers, lakes, oceans, grass, several tree species, cities with towers and suburban homes (chunked LOD)
+- Regional dynamic weather (rain/cloud/clear per region), volumetric-style clouds with turbulence and reduced visibility inside, day/night cycle with cloud-affected lighting, wing condensation
+- 16 aircraft types (Airbus, Boeing, Embraer, Bombardier, De Havilland; passenger and cargo) with round fuselages, wingtip devices, spinning fans inside nacelles, opening doors and full lighting
+- Interactive cockpit: PFD/ND/ECAM, FCU with HDG/ALT/SPD/VS, LNAV/VNAV, LOC/GS approach and autoland, fuel pumps, battery, lights
+- Jetbridges with wheels and telescoping tunnels, catering/fuel/baggage/belt loader/GPU/stairs, animated ground crew, pushback tugs
+- AI traffic using the same models and ground services, full gate-to-gate cycle
+- ATC with clearance, ground, tower, departure, center and approach, frequency handoffs and AI radio chatter
+
+## Controls
+H help, T ATC, Y ground services, B watch AI traffic, C change view, K doors, P parking brake.

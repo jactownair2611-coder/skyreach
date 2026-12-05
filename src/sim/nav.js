@@ -1,0 +1,107 @@
+// Navigation database: waypoints, VORs, ILS per runway end, route building for the FMC.
+import { AIRPORTS, CITIES } from '../world/geography.js';
+import { NM, FT, DEG, headingVec, vecHeading, wrap360, rng, clamp } from '../core/math.js';
+
+const R = rng(4242);
+const syll = ['KA', 'LO', 'MI', 'RE', 'SA', 'TU', 'VE', 'NO', 'BI', 'DA', 'FE', 'GO', 'HU', 'JI', 'PA', 'RO', 'ZE', 'WI', 'TA', 'LU'];
+const used = new Set();
+function fixName() {
+  for (;;) {
+    const n = (syll[(R() * syll.length) | 0] + syll[(R() * syll.length) | 0] + 'X').slice(0, 5).replace(/(.)(.)(.)(.)(.)/, (m) => m);
+    const s = n.slice(0, 4) + 'ABCDEFGHKLMNPRSTUVWXYZ'[(R() * 22) | 0];
+    if (!used.has(s)) { used.add(s); return s; }
+  }
+}
+
+export const FIXES = [];
+// enroute grid of fixes every ~22km
+for (let x = -90000; x <= 90000; x += 22000) for (let z = -90000; z <= 90000; z += 22000) {
+  FIXES.push({ id: fixName(), x: x + (R() - 0.5) * 8000, z: z + (R() - 0.5) * 8000, kind: 'fix' });
+}
+// VOR at each city
+export const VORS = CITIES.map((c, i) => ({ id: c.name.replace(/[^A-Z]/gi, '').toUpperCase().slice(0, 3), name: c.name, x: c.x + 3000, z: c.z - 2500, freq: (112.0 + i * 0.35).toFixed(2), kind: 'vor' }));
+for (const v of VORS) FIXES.push({ ...v });
+
+// ILS / runway ends
+export const ILS = [];
+let fq = 108.1;
+for (const ap of AIRPORTS) {
+  for (const rw of ap.runways) rw.ends.forEach((e, ei) => {
+    const ils = { ap: ap.id, rwy: e.name, end: e, rw, endIdx: ei, freq: fq.toFixed(2), course: e.hdg, thr: e.thr, elev: ap.elev, gs: 3.0, ident: 'I' + ap.id.slice(1, 3) + e.name.slice(0, 2) };
+    fq += 0.15; if (fq > 111.95) fq = 108.1;
+    e.ils = ils;
+    ILS.push(ils);
+  });
+}
+export function ilsFor(apId, rwyName) { return ILS.find((i) => i.ap === apId && i.rwy === rwyName); }
+export function ilsByFreq(f) { return ILS.filter((i) => Math.abs(+i.freq - +f) < 0.001); }
+
+// Communication frequencies per airport
+export function freqsFor(ap) {
+  const i = AIRPORTS.indexOf(ap);
+  const b = 118 + (i * 0.725) % 17;
+  const f = (k) => (Math.round((b + k * 0.175) * 200) / 200).toFixed(3);
+  return { atis: f(0), del: ap.size === 'small' ? null : f(1), gnd: f(2), twr: f(3), app: ap.size === 'small' ? null : f(4), dep: ap.size === 'small' ? null : f(5) };
+}
+export const CENTER = [
+  { name: 'Skyreach Center North', freq: '127.350', test: (x, z) => z < 0 },
+  { name: 'Skyreach Center South', freq: '132.475', test: (x, z) => z >= 0 },
+];
+
+function wpAt(id, x, z, extra = {}) { return { id, x, z, alt: null, spd: null, ...extra }; }
+
+// Choose a departure runway end given wind direction (deg from) - land/take off into wind
+export function bestRunwayEnd(ap, windDir = 270) {
+  let best = null, bs = -Infinity;
+  for (const rw of ap.runways) rw.ends.forEach((e, ei) => {
+    const s = Math.cos((e.hdg - windDir) * DEG) + (rw === ap.runways[0] ? 0.05 : 0);
+    if (s > bs) { bs = s; best = { rw, end: e, endIdx: ei }; }
+  });
+  return best;
+}
+
+// Build a full route from origin runway end to destination runway end
+export function buildRoute(orig, depRw, dest, arrRw, cruiseFt) {
+  const legs = [];
+  const de = depRw.end, ae = arrRw.end;
+  const dv = headingVec(de.hdg);
+  legs.push(wpAt('RW' + de.name, de.far.x, de.far.z, { kind: 'rwy', alt: null }));
+  // SID: climb out 6nm on runway heading then turn
+  legs.push(wpAt(orig.id.slice(1) + '1D', de.thr.x + dv.x * 6 * NM, de.thr.z + dv.z * 6 * NM, { kind: 'sid', alt: { above: 4000 * FT } }));
+  // approach geometry
+  const av = headingVec(ae.hdg);
+  const faf = wpAt('FF' + ae.name, ae.thr.x - av.x * 5 * NM, ae.thr.z - av.z * 5 * NM, { kind: 'faf', alt: { at: dest.elev + 1600 * FT }, spd: 160 });
+  const iaf = wpAt('IF' + ae.name, ae.thr.x - av.x * 11 * NM, ae.thr.z - av.z * 11 * NM, { kind: 'iaf', alt: { at: dest.elev + 3000 * FT }, spd: 200 });
+  const star = wpAt(dest.id.slice(1) + '1A', ae.thr.x - av.x * 20 * NM, ae.thr.z - av.z * 20 * NM, { kind: 'star', alt: { below: dest.elev + 7000 * FT }, spd: 230 });
+  // enroute fixes near the straight line from SID fix to STAR fix
+  const a = legs[1], b = star;
+  const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
+  const cands = [];
+  for (const f of FIXES) {
+    const t = ((f.x - a.x) * dx + (f.z - a.z) * dz) / (L * L);
+    if (t < 0.12 || t > 0.88) continue;
+    const px = a.x + dx * t, pz = a.z + dz * t;
+    const d = Math.hypot(f.x - px, f.z - pz);
+    if (d < 7000) cands.push({ f, t, d });
+  }
+  cands.sort((p, q) => p.t - q.t);
+  let lastT = -1;
+  for (const c of cands) if (c.t - lastT > 0.18) { legs.push(wpAt(c.f.id, c.f.x, c.f.z, { kind: c.f.kind })); lastT = c.t; }
+  legs.push(star, iaf, faf);
+  legs.push(wpAt('RW' + ae.name, ae.thr.x, ae.thr.z, { kind: 'rwy', alt: { at: dest.elev + 50 * FT }, spd: null, thr: true }));
+  // distances
+  let tot = 0;
+  for (let i = 1; i < legs.length; i++) { const d = Math.hypot(legs[i].x - legs[i - 1].x, legs[i].z - legs[i - 1].z); legs[i].dist = d; tot += d; legs[i].crs = vecHeading(legs[i].x - legs[i - 1].x, legs[i].z - legs[i - 1].z); }
+  legs[0].dist = 0; legs[0].crs = de.hdg;
+  const crz = cruiseFt ?? clamp(Math.round((tot / NM) * 350 / 1000) * 1000, 8000, 37000);
+  return { orig: orig.id, dest: dest.id, depRwy: de.name, arrRwy: ae.name, legs, total: tot, cruise: crz * FT, ils: ae.ils, active: 1 };
+}
+
+export function routeDistRemaining(route, x, z) {
+  if (!route) return 0;
+  const a = route.legs[route.active];
+  if (!a) return 0;
+  let d = Math.hypot(a.x - x, a.z - z);
+  for (let i = route.active + 1; i < route.legs.length; i++) d += route.legs[i].dist;
+  return d;
+}

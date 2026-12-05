@@ -1,0 +1,272 @@
+// Quadtree LOD terrain with skirts, biome vertex colors and a detail shader.
+import * as THREE from 'three';
+import { heightAt, MAP_HALF, inAirportBounds, cityInfluence, noiseA as N, noiseB as N2 } from './geography.js';
+import { moisture, aridity, forestDensity } from './biomes.js';
+import { clamp, smoothstep, lerp } from '../core/math.js';
+
+const SEG = 32;
+const ROOT = 16000;
+const MIN_SIZE = 500;
+const ROOT_N = Math.ceil((MAP_HALF + 8000) * 2 / ROOT);
+const ROOT_ORIGIN = -ROOT_N * ROOT / 2;
+
+const C = (hex) => new THREE.Color(hex);
+const COL = {
+  sandWet: C(0xb8a47c), sand: C(0xe0cfa2), grassLush: C(0x4f7d2f), grassMid: C(0x6b8a3a), grassDry: C(0x9a9550),
+  arid: C(0xa8784e), forest: C(0x2d4a22), forestDark: C(0x22381b), rock: C(0x6f675d), rockDark: C(0x4f4a44),
+  snow: C(0xf2f5f8), urban: C(0x7d7b74), airportGrass: C(0x6f9447), mud: C(0x6b5a3e), seabed: C(0x8d8060), alpine: C(0x6d7a4a),
+};
+const tmpC = new THREE.Color();
+const tmpOut = {};
+
+function makeDetailTexture() {
+  const s = 256;
+  const data = new Uint8Array(s * s * 4);
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+    // tileable noise via torus mapping
+    const a = (x / s) * Math.PI * 2, b = (y / s) * Math.PI * 2;
+    const nx = Math.cos(a) * 3, ny = Math.sin(a) * 3, nz = Math.cos(b) * 3, nw = Math.sin(b) * 3;
+    let v = N.noise2(nx + nz * 1.3, ny + nw * 0.7) * 0.5 + N2.noise2(nx * 3 + nw, ny * 3 + nz) * 0.3 + N.noise2(nx * 8 - nz, ny * 8 + nw) * 0.2;
+    v = clamp(v * 0.5 + 0.5, 0, 1);
+    const g = N2.noise2(nx * 5 + 3, nz * 5 + ny) * 0.5 + 0.5;
+    const i = (y * s + x) * 4;
+    data[i] = v * 255; data[i + 1] = g * 255; data[i + 2] = 128; data[i + 3] = 255;
+  }
+  const t = new THREE.DataTexture(data, s, s, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
+}
+
+export function makeTerrainMaterial() {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 });
+  const detail = makeDetailTexture();
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.detailTex = { value: detail };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed,1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nuniform sampler2D detailTex;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float dd = length(vWPos - cameraPosition);
+        vec4 d1 = texture2D(detailTex, vWPos.xz / 23.0);
+        vec4 d2 = texture2D(detailTex, vWPos.xz / 170.0);
+        vec4 d3 = texture2D(detailTex, vWPos.xz / 1900.0);
+        float nearK = 1.0 - smoothstep(300.0, 2500.0, dd);
+        float det = mix(1.0, 0.78 + 0.44 * d1.r, nearK) * (0.84 + 0.32 * d2.r) * (0.9 + 0.2 * d3.g);
+        diffuseColor.rgb *= det;
+        // subtle hue variation
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 1.0, 0.86), d3.r * 0.5);
+      `);
+  };
+  return mat;
+}
+
+export function terrainColor(x, z, h, slope, out) {
+  heightAt(x, z, tmpOut);
+  const coast = tmpOut.coast;
+  const water = tmpOut.water;
+  const m = moisture(x, z);
+  const ar = aridity(x, z);
+  let c = tmpC;
+  if (h < -1) {
+    c.copy(COL.seabed).lerp(COL.sandWet, smoothstep(-30, -1, h));
+  } else if (coast < 500 && h < 9) {
+    c.copy(COL.sandWet).lerp(COL.sand, smoothstep(0.3, 3, h));
+  } else {
+    c.copy(COL.grassMid).lerp(COL.grassLush, m);
+    c.lerp(COL.grassDry, clamp(0.6 - m, 0, 0.6));
+    c.lerp(COL.arid, ar * 0.8);
+    const f = forestDensity(x, z, h, coast);
+    c.lerp(f > 0.5 ? COL.forestDark : COL.forest, smoothstep(0.15, 0.6, f) * 0.85);
+    // alpine meadow & rock & snow
+    c.lerp(COL.alpine, smoothstep(900, 1500, h) * 0.6);
+    const rockK = clamp(smoothstep(0.45, 0.85, slope) + smoothstep(1500, 2300, h) * 0.6, 0, 1);
+    c.lerp(N2.noise2(x / 300, z / 300) > 0 ? COL.rock : COL.rockDark, rockK);
+    const snowLine = 2350 + N.noise2(x / 2000, z / 2000) * 250;
+    const snowK = smoothstep(snowLine, snowLine + 200, h) * (1 - smoothstep(0.7, 0.95, slope));
+    c.lerp(COL.snow, snowK);
+    const ci = cityInfluence(x, z);
+    c.lerp(COL.urban, ci * 0.55);
+    if (inAirportBounds(x, z, 0)) c.lerp(COL.airportGrass, 0.7);
+    if (water || (tmpOut.river && tmpOut.river.d < tmpOut.river.w * 1.6)) c.lerp(COL.mud, 0.6);
+  }
+  out[0] = c.r; out[1] = c.g; out[2] = c.b;
+}
+
+function buildTileGeometry(x0, z0, size) {
+  const n = SEG + 1;
+  const step = size / SEG;
+  // heights with 1-vertex border for normals
+  const hb = new Float32Array((n + 2) * (n + 2));
+  for (let j = -1; j <= n; j++) for (let i = -1; i <= n; i++) {
+    hb[(j + 1) * (n + 2) + (i + 1)] = heightAt(x0 + i * step, z0 + j * step);
+  }
+  const H = (i, j) => hb[(j + 1) * (n + 2) + (i + 1)];
+  const vCount = n * n + 4 * n; // + skirt
+  const pos = new Float32Array(vCount * 3);
+  const nor = new Float32Array(vCount * 3);
+  const col = new Float32Array(vCount * 3);
+  const rgb = [0, 0, 0];
+  let k = 0;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const h = H(i, j);
+    const dx = (H(i + 1, j) - H(i - 1, j)) / (2 * step);
+    const dz = (H(i, j + 1) - H(i, j - 1)) / (2 * step);
+    const nl = Math.hypot(dx, 1, dz);
+    const nx = -dx / nl, ny = 1 / nl, nz = -dz / nl;
+    pos[k * 3] = i * step; pos[k * 3 + 1] = h; pos[k * 3 + 2] = j * step;
+    nor[k * 3] = nx; nor[k * 3 + 1] = ny; nor[k * 3 + 2] = nz;
+    terrainColor(x0 + i * step, z0 + j * step, h, 1 - ny, rgb);
+    col[k * 3] = rgb[0]; col[k * 3 + 1] = rgb[1]; col[k * 3 + 2] = rgb[2];
+    k++;
+  }
+  const idx = [];
+  for (let j = 0; j < SEG; j++) for (let i = 0; i < SEG; i++) {
+    const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
+    idx.push(a, c, b, b, c, d);
+  }
+  // skirts
+  const skirtDepth = Math.max(8, size * 0.02);
+  const edges = [
+    Array.from({ length: n }, (_, i) => i),                 // top (j=0)
+    Array.from({ length: n }, (_, i) => (n - 1) * n + i),   // bottom
+    Array.from({ length: n }, (_, j) => j * n),             // left
+    Array.from({ length: n }, (_, j) => j * n + n - 1),     // right
+  ];
+  edges.forEach((edge, ei) => {
+    const base = k;
+    for (const vi of edge) {
+      pos[k * 3] = pos[vi * 3]; pos[k * 3 + 1] = pos[vi * 3 + 1] - skirtDepth; pos[k * 3 + 2] = pos[vi * 3 + 2];
+      nor[k * 3] = nor[vi * 3]; nor[k * 3 + 1] = nor[vi * 3 + 1]; nor[k * 3 + 2] = nor[vi * 3 + 2];
+      col[k * 3] = col[vi * 3]; col[k * 3 + 1] = col[vi * 3 + 1]; col[k * 3 + 2] = col[vi * 3 + 2];
+      k++;
+    }
+    for (let i = 0; i < n - 1; i++) {
+      const a = edge[i], b = edge[i + 1], c = base + i, d = base + i + 1;
+      // winding chosen per edge so the skirt faces outward
+      if (ei === 0 || ei === 3) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d);
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  g.computeBoundingBox();
+  return g;
+}
+
+export class Terrain {
+  constructor(scene) {
+    this.scene = scene;
+    this.group = new THREE.Group();
+    this.group.name = 'terrain';
+    scene.add(this.group);
+    this.mat = makeTerrainMaterial();
+    this.cache = new Map(); // key -> {mesh, last}
+    this.queue = [];
+    this.frame = 0;
+    this.detailK = 2.2;
+    this.buildFar();
+  }
+  buildFar() {
+    // low-res whole-continent backdrop (below detailed tiles)
+    const size = 260000, seg = 200;
+    const g = new THREE.PlaneGeometry(size, size, seg, seg);
+    g.rotateX(-Math.PI / 2);
+    const p = g.attributes.position;
+    const col = new Float32Array(p.count * 3);
+    const rgb = [0, 0, 0];
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i);
+      const h = Math.abs(x) < MAP_HALF + 8000 && Math.abs(z) < MAP_HALF + 8000 ? heightAt(x, z) : -300;
+      p.setY(i, h - 18);
+      terrainColor(x, z, h, 0.1, rgb);
+      col[i * 3] = rgb[0]; col[i * 3 + 1] = rgb[1]; col[i * 3 + 2] = rgb[2];
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    this.far = new THREE.Mesh(g, this.mat);
+    this.far.name = 'terrain-far';
+    this.far.receiveShadow = false;
+    this.scene.add(this.far);
+  }
+  key(x, z, s) { return `${x}|${z}|${s}`; }
+  getTile(x0, z0, size, build) {
+    const k = this.key(x0, z0, size);
+    let t = this.cache.get(k);
+    if (!t && build) {
+      const g = buildTileGeometry(x0, z0, size);
+      const mesh = new THREE.Mesh(g, this.mat);
+      mesh.position.set(x0, 0, z0);
+      mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      t = { mesh, last: 0, size };
+      this.cache.set(k, t);
+    }
+    if (t) t.last = this.frame;
+    return t;
+  }
+  // Collect leaves for current camera
+  update(cam, budgetMs = 7) {
+    this.frame++;
+    const cx = cam.x, cy = cam.y, cz = cam.z;
+    const want = [];
+    const t0 = performance.now();
+    const visit = (x0, z0, size) => {
+      const mx = x0 + size / 2, mz = z0 + size / 2;
+      const hgt = Math.max(0, cy - 100);
+      const dx = Math.max(Math.abs(cx - mx) - size / 2, 0), dz = Math.max(Math.abs(cz - mz) - size / 2, 0);
+      const d = Math.hypot(dx, dz, hgt * 0.8);
+      if (d > 95000) return;
+      if (size > MIN_SIZE && d < size * this.detailK) {
+        const h = size / 2;
+        // only subdivide if children exist (or can be built) — otherwise keep parent
+        const kids = [[x0, z0], [x0 + h, z0], [x0, z0 + h], [x0 + h, z0 + h]];
+        let ready = true;
+        for (const [kx, kz] of kids) if (!this.cache.has(this.key(kx, kz, h))) { ready = false; this.queue.push([kx, kz, h, d]); }
+        if (ready) { for (const [kx, kz] of kids) visit(kx, kz, h); return; }
+      }
+      want.push([x0, z0, size]);
+    };
+    this.queue.length = 0;
+    for (let j = 0; j < ROOT_N; j++) for (let i = 0; i < ROOT_N; i++) visit(ROOT_ORIGIN + i * ROOT, ROOT_ORIGIN + j * ROOT, ROOT);
+    // build queued children nearest-first within budget
+    this.queue.sort((a, b) => a[3] - b[3]);
+    let built = 0;
+    for (const [x, z, s] of this.queue) {
+      if (performance.now() - t0 > budgetMs && built > 0) break;
+      this.getTile(x, z, s, true);
+      built++;
+    }
+    // root tiles must always exist
+    const visible = new Set();
+    for (const [x, z, s] of want) {
+      const t = this.getTile(x, z, s, true);
+      visible.add(t.mesh);
+    }
+    // sync group
+    for (const m of [...this.group.children]) if (!visible.has(m)) this.group.remove(m);
+    for (const m of visible) if (m.parent !== this.group) this.group.add(m);
+    // eviction
+    if (this.cache.size > 900) {
+      const arr = [...this.cache.entries()].filter(([, t]) => !visible.has(t.mesh)).sort((a, b) => a[1].last - b[1].last);
+      for (let i = 0; i < arr.length - 700 && i < arr.length; i++) { arr[i][1].mesh.geometry.dispose(); this.cache.delete(arr[i][0]); }
+    }
+    this.pending = this.queue.length - built;
+    return this.pending;
+  }
+  // Pre-build tiles around a position (used during loading)
+  warm(pos, maxMs = 20000) {
+    const t0 = performance.now();
+    let p = 1;
+    while (p > 0 && performance.now() - t0 < maxMs) p = this.update(pos, 1000);
+  }
+}

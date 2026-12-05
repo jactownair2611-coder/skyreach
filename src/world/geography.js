@@ -1,0 +1,285 @@
+// The fictional continent of "Aerisia": 16 cities, 22 airports, coastlines, mountains,
+// rivers, lakes, beaches. Provides the authoritative height function used by terrain,
+// vegetation, buildings, aircraft ground contact and the AI.
+import { makeNoise, smoothstep, clamp, lerp, distToSegment, rng } from '../core/math.js';
+import { buildLayout } from './airportLayout.js';
+
+export const MAP_HALF = 100000; // map spans -100km..100km
+const N = makeNoise(7331);
+const N2 = makeNoise(9127);
+
+// ---------------- Cities ----------------
+// tier 3 = metropolis, 2 = city, 1 = town
+export const CITIES = [
+  { name: 'Port Meridian', x: 52000, z: 30000, tier: 3, r: 7500, coastal: true },
+  { name: 'Halcyon Bay', x: 18000, z: 60000, tier: 3, r: 7000, coastal: true },
+  { name: 'Northgate', x: -2000, z: -68000, tier: 3, r: 6500 },
+  { name: 'Cedar Falls', x: -28000, z: -14000, tier: 2, r: 5000 },
+  { name: 'Ironridge', x: -40000, z: -36000, tier: 2, r: 4000, mountain: true },
+  { name: 'Lakeside', x: -9000, z: 25000, tier: 2, r: 4200 },
+  { name: 'Westhaven', x: -78000, z: 18000, tier: 2, r: 4800 },
+  { name: 'Silverpine', x: -34000, z: -76000, tier: 1, r: 3000 },
+  { name: 'Sunreach', x: 58000, z: -42000, tier: 2, r: 4500, coastal: true },
+  { name: 'Coral Key', x: 88000, z: 47000, tier: 1, r: 2600, coastal: true },
+  { name: 'Redmesa', x: -72000, z: 60000, tier: 1, r: 3200 },
+  { name: 'Brightwater', x: 30000, z: 8000, tier: 2, r: 4200 },
+  { name: 'Ashford', x: -42000, z: 40000, tier: 1, r: 3200 },
+  { name: 'Kestrel Point', x: -13000, z: 67500, tier: 1, r: 3000, coastal: true },
+  { name: 'Highland', x: 12000, z: -38000, tier: 1, r: 3000 },
+  { name: 'Eastmoor', x: 42000, z: -12000, tier: 2, r: 3800 },
+];
+
+// ---------------- Airports ----------------
+// hdg = runway heading (true), len = main runway length (m)
+export const AIRPORT_SPECS = [
+  { id: 'SPMI', name: 'Port Meridian Intl', city: 'Port Meridian', x: 44000, z: 40500, hdg: 85, len: 3700, size: 'hub', gates: 14, cargo: 4 },
+  { id: 'SHBY', name: 'Halcyon Bay Intl', city: 'Halcyon Bay', x: 6500, z: 55000, hdg: 100, len: 3600, size: 'hub', gates: 14, cargo: 3 },
+  { id: 'SNGT', name: 'Northgate Intl', city: 'Northgate', x: 10500, z: -62000, hdg: 140, len: 3500, size: 'hub', gates: 12, cargo: 3 },
+  { id: 'SCDF', name: 'Cedar Falls Regional', city: 'Cedar Falls', x: -18500, z: -6500, hdg: 50, len: 2800, size: 'regional', gates: 8, cargo: 1 },
+  { id: 'SIRR', name: 'Ironridge Mountain', city: 'Ironridge', x: -33000, z: -43500, hdg: 120, len: 2500, size: 'regional', gates: 6 },
+  { id: 'SLKS', name: 'Lakeside Municipal', city: 'Lakeside', x: -500, z: 32000, hdg: 160, len: 2400, size: 'regional', gates: 6 },
+  { id: 'SWHV', name: 'Westhaven Intl', city: 'Westhaven', x: -68000, z: 11000, hdg: 30, len: 3100, size: 'regional', gates: 8, cargo: 2 },
+  { id: 'SSPN', name: 'Silverpine Field', city: 'Silverpine', x: -25000, z: -84000, hdg: 70, len: 1900, size: 'small', gates: 4 },
+  { id: 'SSRC', name: 'Sunreach Coastal', city: 'Sunreach', x: 49500, z: -50000, hdg: 10, len: 2900, size: 'regional', gates: 8 },
+  { id: 'SCKY', name: 'Coral Key Island', city: 'Coral Key', x: 85500, z: 39500, hdg: 60, len: 2300, size: 'small', gates: 4 },
+  { id: 'SRMS', name: 'Redmesa Regional', city: 'Redmesa', x: -63000, z: 68000, hdg: 135, len: 2600, size: 'regional', gates: 6 },
+  { id: 'SBWT', name: 'Brightwater Intl', city: 'Brightwater', x: 23000, z: 18500, hdg: 175, len: 3200, size: 'regional', gates: 10, cargo: 2 },
+  { id: 'SASH', name: 'Ashford County', city: 'Ashford', x: -50000, z: 31000, hdg: 95, len: 2000, size: 'small', gates: 4 },
+  { id: 'SKPT', name: 'Kestrel Point', city: 'Kestrel Point', x: -22500, z: 69500, hdg: 80, len: 2200, size: 'small', gates: 4 },
+  { id: 'SHLD', name: 'Highland Regional', city: 'Highland', x: 21000, z: -31000, hdg: 20, len: 2500, size: 'regional', gates: 6 },
+  { id: 'SEMR', name: 'Eastmoor Regional', city: 'Eastmoor', x: 51000, z: -5000, hdg: 145, len: 2700, size: 'regional', gates: 6 },
+  { id: 'SPMC', name: 'Meridian Cargo Field', city: 'Port Meridian', x: 62000, z: 18500, hdg: 175, len: 3300, size: 'regional', gates: 4, cargo: 6 },
+  { id: 'SHBE', name: 'Halcyon Executive', city: 'Halcyon Bay', x: 31000, z: 66500, hdg: 45, len: 1800, size: 'small', gates: 4 },
+  { id: 'SNGA', name: 'Northgate Airpark', city: 'Northgate', x: -15000, z: -61000, hdg: 90, len: 1900, size: 'small', gates: 4 },
+  { id: 'STRK', name: 'Trailhead Strip', city: 'Ironridge', x: -55000, z: -26000, hdg: 0, len: 1700, size: 'small', gates: 3 },
+  { id: 'SOLV', name: 'Olive Valley', city: 'Westhaven', x: -84000, z: 40000, hdg: 150, len: 2100, size: 'small', gates: 4 },
+  { id: 'SGLD', name: 'Goldcoast Intl', city: 'Sunreach', x: 66000, z: -24000, hdg: 160, len: 3000, size: 'regional', gates: 8, cargo: 2 },
+];
+
+// ---------------- Rivers & Lakes ----------------
+function densify(pts, seed) {
+  const r = rng(seed);
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
+    const steps = 8;
+    const nx = -(bz - az), nz = bx - ax;
+    const nl = Math.hypot(nx, nz) || 1;
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps;
+      const w = (s === 0) ? 0 : Math.sin(t * Math.PI) * (r() - 0.5) * 2600 + N.noise2((ax + t * (bx - ax)) / 9000, seed) * 1800 * (s === 0 ? 0 : 1);
+      out.push([ax + (bx - ax) * t + (nx / nl) * w, az + (bz - az) * t + (nz / nl) * w]);
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+export const RIVERS = [
+  { name: 'Meridian River', w: 120, pts: densify([[-50000, -48000], [-36000, -26000], [-22000, -18000], [-4000, -4000], [16000, 2000], [36000, 14000], [54000, 12000], [78000, 14000]], 11) },
+  { name: 'Ash River', w: 95, pts: densify([[-68000, -30000], [-62000, -2000], [-52000, 22000], [-36000, 50000], [-20000, 62000], [-4000, 84000]], 23) },
+  { name: 'Sunreach Creek', w: 70, pts: densify([[24000, -62000], [36000, -44000], [48000, -30000], [60000, -22000], [78000, -14000]], 37) },
+];
+export const LAKES = [
+  { name: 'Lake Serene', x: -14000, z: 16000, r: 4800 },
+  { name: 'Mirror Tarn', x: -56000, z: -16000, r: 2200 },
+  { name: 'Highland Lake', x: 22000, z: -44000, r: 3000 },
+  { name: 'Bayou Pond', x: 38000, z: 46000, r: 2200 },
+];
+
+// ---------------- Height ----------------
+// Signed distance to coast (positive = inland)
+export function coastDist(x, z) {
+  const w1 = N.fbm(z / 40000, 3.1, 4) * 11000 + N.noise2(z / 6000, 1.7) * 1500;
+  const w2 = N.fbm(x / 38000, 7.3, 4) * 10000 + N.noise2(x / 5000, 4.4) * 1400;
+  const w3 = N.fbm(z / 35000, 9.9, 3) * 8000;
+  const w4 = N.fbm(x / 35000, 2.2, 3) * 8000;
+  let d = Math.min(70000 + w1 - x, 74000 + w2 - z, 93000 + w3 + x, 93000 + w4 + z);
+  // bay near Halcyon
+  const bay = Math.hypot((x - 26000) * 0.8, z - 76000) - 9000;
+  d = Math.min(d, bay);
+  // Coral Key island
+  const isl = 7500 + N.noise2(x / 3000, z / 3000) * 1500 - Math.hypot(x - 87000, z - 43000);
+  d = Math.max(d, isl);
+  return d;
+}
+
+const MTN = [
+  { x: -62000, z: -58000, r: 42000, h: 3300 },
+  { x: -18000, z: -82000, r: 22000, h: 1700 },
+  { x: 32000, z: -70000, r: 20000, h: 1400 },
+  { x: -82000, z: -10000, r: 22000, h: 1500 },
+];
+
+function rawHeight(x, z) {
+  const cd = coastDist(x, z);
+  if (cd < -200) {
+    return Math.max(-420, -8 - (-cd) * 0.035 + N.noise2(x / 4000, z / 4000) * 6);
+  }
+  // rolling land
+  const southFlat = smoothstep(10000, 55000, z) * 0.7; // flatter low-lying south
+  let h = 14
+    + (N.fbm(x / 16000, z / 16000, 5) * 0.5 + 0.5) * 210 * (1 - southFlat)
+    + N.fbm(x / 3200, z / 3200, 4) * 35 * (1 - southFlat * 0.7)
+    + N2.noise2(x / 700, z / 700) * 5;
+  // mountains
+  for (const m of MTN) {
+    const d = Math.hypot(x - m.x, z - m.z);
+    if (d < m.r) {
+      const mask = smoothstep(m.r, m.r * 0.25, d);
+      h += N.ridged(x / 14000, z / 14000, 6) * m.h * mask + N.fbm(x / 2500, z / 2500, 3) * 120 * mask;
+    }
+  }
+  // coastal ramp (beaches)
+  const ramp = smoothstep(-200, 4500, cd);
+  h = lerp(-6, h, ramp);
+  if (cd > -200 && cd < 900) h = Math.min(h, lerp(-2, 6, smoothstep(-200, 900, cd)) + Math.max(0, h - 6) * smoothstep(300, 900, cd));
+  return h;
+}
+
+// river data precomputation: water level per vertex (monotonic descent)
+for (const rv of RIVERS) {
+  let prev = Infinity;
+  rv.levels = rv.pts.map(([x, z]) => {
+    let h = rawHeight(x, z) - 3;
+    h = Math.min(h, prev - 0.5);
+    prev = h;
+    return Math.max(0.4, h);
+  });
+  // Smooth to remove steps
+  for (let k = 0; k < 3; k++) for (let i = 1; i < rv.levels.length - 1; i++) rv.levels[i] = Math.min(rv.levels[i], (rv.levels[i - 1] + rv.levels[i + 1]) * 0.5 + 0.2);
+  let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity;
+  rv.pts.forEach(([x, z]) => { minx = Math.min(minx, x); maxx = Math.max(maxx, x); minz = Math.min(minz, z); maxz = Math.max(maxz, z); });
+  rv.bb = { minx: minx - 3000, maxx: maxx + 3000, minz: minz - 3000, maxz: maxz + 3000 };
+}
+for (const lk of LAKES) lk.level = rawHeight(lk.x, lk.z) - 2;
+
+// Airport layouts & elevations
+export const AIRPORTS = AIRPORT_SPECS.map((s) => {
+  const lay = buildLayout(s);
+  let e = rawHeight(s.x, s.z);
+  if (s.id === 'SCKY') e = 4;
+  lay.elev = Math.max(4, e);
+  return lay;
+});
+for (const c of CITIES) c.elev = Math.max(4, rawHeight(c.x, c.z));
+
+function riverInfo(x, z) {
+  let best = null;
+  for (const rv of RIVERS) {
+    if (x < rv.bb.minx || x > rv.bb.maxx || z < rv.bb.minz || z > rv.bb.maxz) continue;
+    for (let i = 0; i < rv.pts.length - 1; i++) {
+      const a = rv.pts[i], b = rv.pts[i + 1];
+      // quick reject
+      if (Math.abs(x - a[0]) > 6000 && Math.abs(x - b[0]) > 6000 && Math.sign(x - a[0]) === Math.sign(x - b[0])) continue;
+      if (Math.abs(z - a[1]) > 6000 && Math.abs(z - b[1]) > 6000 && Math.sign(z - a[1]) === Math.sign(z - b[1])) continue;
+      const r = distToSegment(x, z, a[0], a[1], b[0], b[1]);
+      if (!best || r.d < best.d) best = { d: r.d, level: lerp(rv.levels[i], rv.levels[i + 1], r.t), w: rv.w * (0.6 + 0.4 * (i / rv.pts.length)) + 30 };
+    }
+  }
+  return best;
+}
+
+export function airportLocal(ap, x, z) {
+  const dx = x - ap.C.x, dz = z - ap.C.z;
+  return { u: dx * ap.U.x + dz * ap.U.z, v: dx * ap.V.x + dz * ap.V.z };
+}
+
+// Final terrain height (meters). Also returns flags through `out` when provided.
+export function heightAt(x, z, out) {
+  let h = rawHeight(x, z);
+  let water = null;
+  // rivers
+  const ri = riverInfo(x, z);
+  if (ri && ri.d < ri.w * 4) {
+    const bed = ri.level - 3.5;
+    const k = smoothstep(ri.w * 4, ri.w * 0.5, ri.d);
+    h = lerp(h, Math.min(h, bed + (ri.d / ri.w) * 2), k);
+    if (ri.d < ri.w * 1.3) h = Math.min(h, bed + Math.max(0, ri.d - ri.w * 0.5) * 0.05);
+    if (h < ri.level) water = { type: 'river', level: ri.level };
+  }
+  // lakes
+  for (const lk of LAKES) {
+    const d = Math.hypot(x - lk.x, z - lk.z);
+    const rr = lk.r * (1 + 0.18 * N.noise2(x / 1600, z / 1600));
+    if (d < rr * 1.35) {
+      if (d < rr) {
+        const depth = 18 * Math.sqrt(1 - d / rr) + 1;
+        h = Math.min(h, lk.level - depth);
+        water = { type: 'lake', level: lk.level };
+      } else {
+        h = Math.max(h, lerp(lk.level + 0.8, h, smoothstep(rr, rr * 1.35, d)));
+      }
+    }
+  }
+  // cities - gentle flattening
+  for (const c of CITIES) {
+    const d = Math.hypot(x - c.x, z - c.z);
+    if (d < c.r * 1.4) {
+      const k = smoothstep(c.r * 1.4, c.r * 0.3, d) * 0.85;
+      if (!water) h = lerp(h, Math.max(h * 0.3 + c.elev * 0.7, 3), k);
+    }
+  }
+  // airports - fully flat
+  for (const ap of AIRPORTS) {
+    const dx = x - ap.C.x, dz = z - ap.C.z;
+    if (dx * dx + dz * dz > 9e6 * 4) continue;
+    const { u, v } = airportLocal(ap, x, z);
+    const b = ap.bounds;
+    const du = Math.max(b.umin - u, 0, u - b.umax);
+    const dv = Math.max(b.vmin - v, 0, v - b.vmax);
+    const d = Math.hypot(du, dv);
+    if (d < 1600) {
+      const k = smoothstep(1600, 0, d);
+      h = lerp(h, ap.elev, k);
+      if (d < 1) { h = ap.elev; water = null; }
+    }
+  }
+  if (out) {
+    out.water = water;
+    out.coast = coastDist(x, z);
+    out.river = ri;
+  }
+  return h;
+}
+
+// Ground/water surface height for collisions
+const _tmp = {};
+export function surfaceAt(x, z) {
+  const h = heightAt(x, z, _tmp);
+  let s = h;
+  let water = false;
+  if (h < 0 && _tmp.coast < 300) { s = 0; water = true; }
+  if (_tmp.water && _tmp.water.level > h) { s = _tmp.water.level; water = true; }
+  return { h: s, ground: h, water };
+}
+
+export function nearestCity(x, z) {
+  let best = CITIES[0], bd = Infinity;
+  for (const c of CITIES) { const d = Math.hypot(x - c.x, z - c.z); if (d < bd) { bd = d; best = c; } }
+  return { city: best, dist: bd };
+}
+export function cityInfluence(x, z) {
+  let m = 0;
+  for (const c of CITIES) {
+    const d = Math.hypot(x - c.x, z - c.z);
+    if (d < c.r * 1.3) m = Math.max(m, smoothstep(c.r * 1.3, c.r * 0.2, d));
+  }
+  return m;
+}
+export function airportById(id) { return AIRPORTS.find((a) => a.id === id); }
+export function nearestAirport(x, z) {
+  let best = null, bd = Infinity;
+  for (const a of AIRPORTS) { const d = Math.hypot(x - a.C.x, z - a.C.z); if (d < bd) { bd = d; best = a; } }
+  return { ap: best, dist: bd };
+}
+export function inAirportBounds(x, z, margin = 0) {
+  for (const ap of AIRPORTS) {
+    const dx = x - ap.C.x, dz = z - ap.C.z;
+    if (dx * dx + dz * dz > 3.6e7) continue;
+    const { u, v } = airportLocal(ap, x, z);
+    const b = ap.bounds;
+    if (u > b.umin - margin && u < b.umax + margin && v > b.vmin - margin && v < b.vmax + margin) return ap;
+  }
+  return null;
+}
+export { N as noiseA, N2 as noiseB, clamp };

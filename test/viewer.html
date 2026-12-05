@@ -1,0 +1,40 @@
+<!doctype html><html><head><meta charset="utf-8"><title>viewer</title>
+<style>body{margin:0;background:#888}#info{position:fixed;top:4px;left:4px;color:#fff;font:14px monospace}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head><body><div id="info"></div><script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { AircraftVisual, TYPES } from '../src/aircraft/model.js';
+const q = new URLSearchParams(location.search);
+const r = new THREE.WebGLRenderer({antialias:true, logarithmicDepthBuffer:true}); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
+r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true;
+const sc = new THREE.Scene(); sc.background = new THREE.Color('#9fb8d0');
+sc.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
+const sun = new THREE.DirectionalLight(0xffffff, 2.5); sun.position.set(30, 60, 40); sc.add(sun);
+const cam = new THREE.PerspectiveCamera(40, innerWidth/innerHeight, 0.1, 5000);
+const ctl = new OrbitControls(cam, r.domElement);
+const type = q.get('t') || 'A20N';
+const errs = [];
+window.onerror = (m) => errs.push(m);
+let ac;
+try {
+ ac = new AircraftVisual(type, q.get('a') || 'AER', {player:true});
+ sc.add(ac.root);
+ const gnd = new THREE.Mesh(new THREE.PlaneGeometry(400,400), new THREE.MeshStandardMaterial({color:'#666'})); gnd.rotation.x=-Math.PI/2; gnd.position.y=-ac.gearH; gnd.receiveShadow=true; sc.add(gnd);
+ const st = ac.state; st.flaps = +(q.get('flaps')||0); st.slats = st.flaps; st.gear = +(q.get('gear')??1); st.n1 = st.n1.map(()=>+(q.get('n1')||0));
+ for (const d of (q.get('doors')||'').split(',').filter(Boolean)) { st.doors[d]=1; st.doorPos[d]=1; }
+ st.lights.nav=st.lights.beacon=st.lights.landing=true; st.speedbrake=+(q.get('sb')||0);
+ st.elev=+(q.get('elev')||0); st.rudder=+(q.get('rud')||0); st.ailR=+(q.get('ail')||0); st.ailL=-st.ailR;
+} catch(e) { errs.push(e.stack); }
+const t = TYPES[type];
+const v = (q.get('v')||'34,0.35').split(',').map(Number);
+const dist = t.L * (+(q.get('z')||1.1));
+const az = v[0]*Math.PI/180, el = v[1];
+const tgt = new THREE.Vector3(+(q.get('tx')||0), +(q.get('ty')||0), +(q.get('tz')||0));
+cam.position.set(tgt.x + Math.cos(az)*dist*Math.cos(el), tgt.y + Math.sin(el)*dist, tgt.z + Math.sin(az)*dist*Math.cos(el)); ctl.target.copy(tgt); ctl.update();
+let tm=0;
+function loop(){ tm+=1/60; if(ac) ac.update(1/60, cam.position, tm); r.render(sc,cam); requestAnimationFrame(loop);} loop();
+document.getElementById('info').textContent = type + ' ' + (errs.join(' | '));
+window.__errs = errs;
+</script></body></html>

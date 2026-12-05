@@ -1,0 +1,54 @@
+<!doctype html><html><head><meta charset="utf-8"><title>cockpit</title>
+<style>body{margin:0;background:#888}#info{position:fixed;top:4px;left:4px;color:#fff;font:14px monospace;background:#0008}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head><body><div id="info"></div><script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { AircraftVisual, TYPES } from '../src/aircraft/model.js';
+import { FlightModel, flapDetents } from '../src/sim/flight.js';
+import { Systems } from '../src/sim/systems.js';
+import { Autopilot } from '../src/sim/autopilot.js';
+import { CDU } from '../src/cockpit/cdu.js';
+import { Cockpit } from '../src/cockpit/cockpit.js';
+import { AIRPORTS, airportById } from '../src/world/geography.js';
+import { FIXES } from '../src/sim/nav.js';
+const q = new URLSearchParams(location.search);
+const errs = []; window.onerror = (m, s, l, c, e) => errs.push(m + ' ' + (e && e.stack));
+const r = new THREE.WebGLRenderer({antialias:true, logarithmicDepthBuffer:true}); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
+r.toneMapping = THREE.ACESFilmicToneMapping;
+const sc = new THREE.Scene(); sc.background = new THREE.Color(q.get('night') ? '#05070c' : '#9fc0e0');
+sc.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
+const sun = new THREE.DirectionalLight(0xffffff, q.get('night') ? 0.02 : 2.5); sun.position.set(30, 60, 40); sc.add(sun);
+sc.add(new THREE.HemisphereLight(0xbcd, 0x553, q.get('night') ? 0.02 : 0.6));
+const cam = new THREE.PerspectiveCamera(+(q.get('fov')||70), innerWidth/innerHeight, 0.02, 5000);
+const type = q.get('t') || 'A20N';
+let ac, cp, fm, sys, ap, cdu;
+try {
+  ac = new AircraftVisual(type, 'AER', {player:true}); sc.add(ac.root);
+  const t = TYPES[type];
+  fm = new FlightModel(t); fm.setContacts(ac.contacts, ac.gearH);
+  fm.placeOnGround(0, 0, 0, 90); window.__world = { groundAt: () => ({ h: 0 }) };
+  sys = new Systems(t, fm); sys.readyToFly(); ap = new Autopilot(fm, sys);
+  const lever = { value: 0 };
+  const sim = { fm, sys, ap, t, lever, setLever: (v) => (lever.value = v), hours: () => 14.5 };
+  cdu = new CDU(sim); sim.cdu = cdu;
+  cdu.orig = airportById('SPMI'); cdu.dest = airportById('SBWT'); cdu._build();
+  cp = new Cockpit(ac, sim); cp.setVisible(true);
+  window.cp = cp; window.sim = sim;
+  ac.hi.getObjectByName('fuselage').visible = false;
+  const gnd = new THREE.Mesh(new THREE.PlaneGeometry(4000,4000), new THREE.MeshStandardMaterial({color:'#5a6a50'})); gnd.rotation.x=-Math.PI/2; gnd.position.y=-ac.gearH; sc.add(gnd);
+  const rw = new THREE.Mesh(new THREE.PlaneGeometry(3000,45), new THREE.MeshStandardMaterial({color:'#333'})); rw.rotation.x=-Math.PI/2; rw.position.set(1500,-ac.gearH+0.05,0); sc.add(rw);
+  const v = (q.get('v')||'0,-8').split(',').map(Number);
+  const eye = cp.eye(+(q.get('seat')||0));
+  const ex = q.get('e') ? q.get('e').split(',').map(Number) : [0,0,0];
+  const yaw = v[0]*Math.PI/180, pit = v[1]*Math.PI/180;
+  window.__camLocal = eye.clone().add(new THREE.Vector3(ex[0],ex[1],ex[2]));
+  window.__camDir = new THREE.Vector3(Math.cos(pit)*Math.cos(yaw), Math.sin(pit), Math.cos(pit)*Math.sin(yaw));
+  sys.sw.lights.panel = q.get('night') ? 0.8 : 0.5; sys.sw.lights.flood = q.get('night') ? 0.5 : 0;
+} catch(e) { errs.push(e.stack); }
+let tm=0;
+function loop(){ tm+=1/60; try { if(ac) ac.update(1/60, cam.position, tm); if (cp) { fm.step(1/60, window.__world); sys.update(1/60); ap.update(1/60, {pitch:0,roll:0,yaw:0,tiller:0,thr:null,brakeL:0,brakeR:0}); cp.update(1/60, { fm, ap, sys, t: TYPES[type], fam: cp.fam, wind: {dir: 250, spd: 8}, time: 14.5, airports: AIRPORTS, fixes: FIXES, cdu, flapLabel: flapDetents(TYPES[type])[fm.ctl.flapIdx].name, doors: ac.state.doors }); } } catch(e) { if (errs.length < 5) errs.push(e.stack); }
+ if (window.__camLocal) { ac.root.updateMatrixWorld(true); cam.position.copy(ac.root.localToWorld(window.__camLocal.clone())); cam.lookAt(ac.root.localToWorld(window.__camLocal.clone().add(window.__camDir))); }
+ r.render(sc,cam); document.getElementById('info').textContent = type + ' ' + errs.join(' | '); requestAnimationFrame(loop);} loop();
+window.__errs = errs;
+</script></body></html>

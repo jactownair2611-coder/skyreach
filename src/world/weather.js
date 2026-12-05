@@ -1,0 +1,353 @@
+// Regional dynamic weather: independent cells that evolve randomly, interpolated sampling,
+// instanced volumetric-style cloud clusters lit by the sun, in-cloud fog & turbulence,
+// rain streaks and lightning.
+import * as THREE from 'three';
+import { MAP_HALF, heightAt } from '../world/geography.js';
+import { rng, hash2, clamp, lerp, smoothstep, DEG, makeNoise } from '../core/math.js';
+
+const CELLS = 10;
+const CELL = (MAP_HALF * 2) / CELLS;
+export const WX_TYPES = {
+  CLEAR: { cover: 0.0, precip: 0, vis: 60000, base: 1500, thick: 400, turb: 0.05 },
+  FEW: { cover: 0.18, precip: 0, vis: 50000, base: 1200, thick: 700, turb: 0.12 },
+  SCATTERED: { cover: 0.38, precip: 0, vis: 40000, base: 1000, thick: 1100, turb: 0.2 },
+  BROKEN: { cover: 0.65, precip: 0.05, vis: 25000, base: 900, thick: 1500, turb: 0.3 },
+  OVERCAST: { cover: 0.92, precip: 0.1, vis: 14000, base: 700, thick: 1400, turb: 0.25 },
+  RAIN: { cover: 0.95, precip: 0.65, vis: 6000, base: 500, thick: 2600, turb: 0.45 },
+  STORM: { cover: 1.0, precip: 1.0, vis: 2500, base: 450, thick: 7000, turb: 0.95 },
+  FOG: { cover: 0.55, precip: 0, vis: 500, base: 0, thick: 160, turb: 0.03 },
+};
+const NAMES = Object.keys(WX_TYPES);
+const TRANS = {
+  CLEAR: { CLEAR: 5, FEW: 4, SCATTERED: 1, FOG: 0.6 },
+  FEW: { CLEAR: 3, FEW: 4, SCATTERED: 3 },
+  SCATTERED: { FEW: 3, SCATTERED: 4, BROKEN: 2.5 },
+  BROKEN: { SCATTERED: 2.5, BROKEN: 3, OVERCAST: 2, RAIN: 1 },
+  OVERCAST: { BROKEN: 2, OVERCAST: 3, RAIN: 2.5, FOG: 0.4 },
+  RAIN: { OVERCAST: 3, RAIN: 3, STORM: 1.2, BROKEN: 1 },
+  STORM: { RAIN: 4, STORM: 2 },
+  FOG: { FOG: 3, FEW: 2, OVERCAST: 1, CLEAR: 1.5 },
+};
+
+function puffTexture() {
+  const s = 256;
+  const c = document.createElement('canvas'); c.width = c.height = s;
+  const x = c.getContext('2d');
+  x.clearRect(0, 0, s, s);
+  const n = makeNoise(42);
+  const img = x.createImageData(s, s);
+  for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) {
+    const dx = (i - s / 2) / (s / 2), dy = (j - s / 2) / (s / 2);
+    const r = Math.hypot(dx, dy);
+    let v = Math.max(0, 1 - r);
+    v = Math.pow(v, 0.9);
+    const nn = n.fbm(i / 40, j / 40, 5) * 0.5 + 0.5;
+    v *= smoothstep(0.15, 0.75, nn * 0.75 + v * 0.55);
+    const k = (j * s + i) * 4;
+    img.data[k] = 255; img.data[k + 1] = 255; img.data[k + 2] = 255; img.data[k + 3] = clamp(v * 1.4, 0, 1) * 255;
+  }
+  x.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
+
+export class Weather {
+  constructor(scene, seed = 2026) {
+    this.scene = scene;
+    this.r = rng(seed);
+    this.cells = [];
+    const n = makeNoise(seed);
+    for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) {
+      // seed with spatially coherent initial weather
+      const v = n.fbm(i / 4, j / 4, 2) * 0.5 + 0.5;
+      const type = v < 0.25 ? 'CLEAR' : v < 0.42 ? 'FEW' : v < 0.58 ? 'SCATTERED' : v < 0.7 ? 'BROKEN' : v < 0.8 ? 'OVERCAST' : v < 0.9 ? 'RAIN' : 'SCATTERED';
+      const p = { ...WX_TYPES[type] };
+      this.cells.push({ i, j, type, target: type, cur: p, timer: 600 + this.r() * 2400, windDir: 200 + n.noise2(i / 3, j / 3) * 70, windSpd: 4 + this.r() * 8, flash: 0 });
+    }
+    this.globalWindDir = 220;
+    this.lockGlobal = null;
+    this.time = 0;
+    this.lightning = 0;
+    this.buildClouds();
+    this.buildRain();
+  }
+  setAll(type) {
+    for (const c of this.cells) { c.type = c.target = type; c.cur = { ...WX_TYPES[type] }; c.timer = 3600; }
+    this.lockGlobal = type;
+  }
+  unlock() { this.lockGlobal = null; }
+  cellAt(x, z) {
+    const i = clamp(Math.floor((x + MAP_HALF) / CELL), 0, CELLS - 1), j = clamp(Math.floor((z + MAP_HALF) / CELL), 0, CELLS - 1);
+    return this.cells[j * CELLS + i];
+  }
+  // bilinear sample of weather properties
+  sample(x, z) {
+    const fx = clamp((x + MAP_HALF) / CELL - 0.5, 0, CELLS - 1.001), fz = clamp((z + MAP_HALF) / CELL - 0.5, 0, CELLS - 1.001);
+    const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j;
+    const c00 = this.cells[j * CELLS + i].cur, c10 = this.cells[j * CELLS + i + 1].cur, c01 = this.cells[(j + 1) * CELLS + i].cur, c11 = this.cells[(j + 1) * CELLS + i + 1].cur;
+    const bl = (k) => lerp(lerp(c00[k], c10[k], tx), lerp(c01[k], c11[k], tx), tz);
+    const cell = this.cellAt(x, z);
+    // wind: interpolate as vector
+    const wv = (c) => [Math.sin(c.windDir * DEG) * c.windSpd, Math.cos(c.windDir * DEG) * c.windSpd];
+    const w00 = wv(this.cells[j * CELLS + i]), w10 = wv(this.cells[j * CELLS + i + 1]), w01 = wv(this.cells[(j + 1) * CELLS + i]), w11 = wv(this.cells[(j + 1) * CELLS + i + 1]);
+    const wx = lerp(lerp(w00[0], w10[0], tx), lerp(w01[0], w11[0], tx), tz), wz = lerp(lerp(w00[1], w10[1], tx), lerp(w01[1], w11[1], tx), tz);
+    let dir = Math.atan2(wx, wz) / DEG; if (dir < 0) dir += 360;
+    return { cover: bl('cover'), precip: bl('precip'), vis: bl('vis'), base: bl('base'), thick: bl('thick'), turb: bl('turb'), type: cell.type, windDir: dir, windSpd: Math.hypot(wx, wz) };
+  }
+  // wind vector (m/s, direction wind is blowing TOWARD) at position/alt
+  windAt(x, y, z, out = new THREE.Vector3()) {
+    const s = this.sample(x, z);
+    const agl = Math.max(1, y - heightAt(x, z));
+    const spd = s.windSpd * Math.pow(clamp(agl / 10, 0.3, 300), 0.143) * (1 + y / 9000);
+    const toDir = (s.windDir + 180 + y / 600) * DEG; // veer with height
+    out.set(Math.sin(toDir) * spd, 0, -Math.cos(toDir) * spd);
+    return out;
+  }
+  update(dt, timeScale = 1) {
+    this.time += dt;
+    const sdt = dt * timeScale;
+    for (const c of this.cells) {
+      c.timer -= sdt;
+      if (c.timer <= 0 && !this.lockGlobal) {
+        const opts = TRANS[c.type];
+        let tot = 0; for (const k in opts) tot += opts[k];
+        let r = this.r() * tot;
+        for (const k in opts) { r -= opts[k]; if (r <= 0) { c.target = k; break; } }
+        c.type = c.target;
+        c.timer = 900 + this.r() * 3600;
+        c.windSpd = clamp(c.windSpd + (this.r() - 0.5) * 4 + (c.type === 'STORM' ? 6 : 0), 1, 22);
+        c.windDir = (c.windDir + (this.r() - 0.5) * 40 + 360) % 360;
+      }
+      const tgt = WX_TYPES[c.type];
+      const k = 1 - Math.exp(-sdt / 400);
+      for (const p in tgt) c.cur[p] = lerp(c.cur[p], tgt[p], k);
+    }
+    // lightning
+    this.lightning = Math.max(0, this.lightning - dt * 6);
+  }
+
+  // ------------- Clouds -------------
+  buildClouds() {
+    this.puffTex = puffTexture();
+    this.maxPuffs = 14000;
+    const g = new THREE.InstancedBufferGeometry();
+    const base = new THREE.PlaneGeometry(1, 1);
+    g.index = base.index;
+    g.setAttribute('position', base.attributes.position);
+    g.setAttribute('uv', base.attributes.uv);
+    this.iPos = new Float32Array(this.maxPuffs * 4); // xyz, size
+    this.iData = new Float32Array(this.maxPuffs * 4); // opacity, shade(height in cluster), rot, darkness
+    g.setAttribute('iPos', new THREE.InstancedBufferAttribute(this.iPos, 4).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('iData', new THREE.InstancedBufferAttribute(this.iData, 4).setUsage(THREE.DynamicDrawUsage));
+    g.instanceCount = 0;
+    this.cloudU = {
+      map: { value: this.puffTex }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunColor: { value: new THREE.Color(1, 1, 1) },
+      ambient: { value: new THREE.Color(0.6, 0.65, 0.7) }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0.00002 },
+      flash: { value: 0 },
+    };
+    this.cloudMat = new THREE.ShaderMaterial({
+      uniforms: this.cloudU,
+      vertexShader: `
+        attribute vec4 iPos; attribute vec4 iData;
+        varying vec2 vUv; varying vec4 vData; varying float vFogDepth; varying vec3 vWorld; varying vec3 vView;
+        #include <common>
+        #include <logdepthbuf_pars_vertex>
+        void main(){
+          vUv = uv; vData = iData;
+          vec4 mvC = modelViewMatrix * vec4(iPos.xyz, 1.0);
+          float c = cos(iData.z), s = sin(iData.z);
+          vec2 p = vec2(position.x * c - position.y * s, position.x * s + position.y * c) * iPos.w;
+          mvC.xy += p;
+          vWorld = iPos.xyz;
+          vView = normalize(iPos.xyz - cameraPosition);
+          vFogDepth = -mvC.z;
+          gl_Position = projectionMatrix * mvC;
+          #include <logdepthbuf_vertex>
+        }`,
+      fragmentShader: `
+        uniform sampler2D map; uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 ambient; uniform vec3 fogColor; uniform float fogDensity; uniform float flash;
+        varying vec2 vUv; varying vec4 vData; varying float vFogDepth; varying vec3 vWorld; varying vec3 vView;
+        #include <logdepthbuf_pars_fragment>
+        void main(){
+          #include <logdepthbuf_fragment>
+          vec4 t = texture2D(map, vUv);
+          float a = t.a * vData.x;
+          // soften near camera to avoid hard sprite edges when flying through
+          a *= smoothstep(8.0, 120.0, vFogDepth);
+          if (a < 0.004) discard;
+          float h = vData.y; // 0 bottom .. 1 top of cluster
+          vec2 q = vUv - 0.5;
+          float edge = 1.0 - length(q) * 1.6;
+          float sunUp = clamp(sunDir.y * 2.0 + 0.2, 0.0, 1.0);
+          float fwd = pow(clamp(dot(vView, sunDir), 0.0, 1.0), 6.0); // forward scatter / silver lining
+          float lit = clamp(0.35 + h * 0.75 + q.y * 0.35, 0.0, 1.0);
+          vec3 shadowC = ambient * mix(0.55, 0.9, h) * (1.0 - vData.w * 0.55);
+          vec3 col = mix(shadowC, sunColor * 1.05 + ambient * 0.25, lit * sunUp * (1.0 - vData.w * 0.6));
+          col += sunColor * fwd * (1.0 - t.a) * 1.6 * sunUp;
+          col += vec3(0.8, 0.85, 1.0) * flash * (1.0 - h * 0.5);
+          float fogF = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+          col = mix(col, fogColor, clamp(fogF, 0.0, 1.0));
+          gl_FragColor = vec4(col * a, a);
+        }`,
+      transparent: true, depthWrite: false, blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    });
+    this.clouds = new THREE.Mesh(g, this.cloudMat);
+    this.clouds.frustumCulled = false;
+    this.clouds.renderOrder = 5;
+    this.scene.add(this.clouds);
+    this.clusterCache = new Map();
+    this.activeClusters = [];
+    this.cloudCenter = null;
+    this.sortTimer = 0;
+  }
+  // clusters per cell are deterministic slots; their visibility depends on cell cover
+  cellClusters(ci, cj) {
+    const key = ci + ',' + cj;
+    if (this.clusterCache.has(key)) return this.clusterCache.get(key);
+    const list = [];
+    const R = rng(ci * 7919 + cj * 104729 + 13);
+    const n = 70;
+    for (let k = 0; k < n; k++) {
+      const x = -MAP_HALF + (ci + R()) * CELL, z = -MAP_HALF + (cj + R()) * CELL;
+      const rank = R();
+      const sx = 500 + R() * 1400, sz = 500 + R() * 1400;
+      const puffs = [];
+      const np = 14 + Math.floor(R() * 14);
+      for (let p = 0; p < np; p++) {
+        const a = R() * Math.PI * 2, rr = Math.sqrt(R());
+        const px = Math.cos(a) * rr, pz = Math.sin(a) * rr;
+        const py = R(); // vertical fraction, domed shape
+        const dome = 1 - (px * px + pz * pz) * 0.75;
+        puffs.push({ px, pz, py: py * dome, size: 0.55 + R() * 0.6, rot: R() * 6.28 });
+      }
+      list.push({ x, z, rank, sx, sz, puffs, seed: R() });
+    }
+    this.clusterCache.set(key, list);
+    return list;
+  }
+  updateClouds(camPos, sky, dt) {
+    const U = this.cloudU;
+    U.sunDir.value.copy(sky.sunDir);
+    const day = sky.dayFactor;
+    U.sunColor.value.copy(sky.sun.color).multiplyScalar(lerp(0.06, 1.0, day));
+    U.ambient.value.setRGB(0.58, 0.64, 0.72).multiplyScalar(lerp(0.05, 1.0, day));
+    if (sky.state.golden > 0) U.sunColor.value.lerp(new THREE.Color(1.0, 0.55, 0.3), sky.state.golden * 0.6);
+    U.fogColor.value.copy(this.scene.fog.color);
+    U.fogDensity.value = this.scene.fog.density * 0.55;
+    U.flash.value = this.lightning;
+    // rebuild instance buffer every so often
+    this.sortTimer -= dt;
+    if (this.sortTimer > 0) return;
+    this.sortTimer = 0.25;
+    const R = 45000;
+    const items = [];
+    const ci0 = Math.floor((camPos.x - R + MAP_HALF) / CELL), ci1 = Math.floor((camPos.x + R + MAP_HALF) / CELL);
+    const cj0 = Math.floor((camPos.z - R + MAP_HALF) / CELL), cj1 = Math.floor((camPos.z + R + MAP_HALF) / CELL);
+    this.nearClusters = [];
+    for (let cj = Math.max(0, cj0); cj <= Math.min(CELLS - 1, cj1); cj++) for (let ci = Math.max(0, ci0); ci <= Math.min(CELLS - 1, ci1); ci++) {
+      for (const cl of this.cellClusters(ci, cj)) {
+        const d = Math.hypot(cl.x - camPos.x, cl.z - camPos.z);
+        if (d > R) continue;
+        const s = this.sample(cl.x, cl.z);
+        // fade in clusters by rank vs cover
+        const vis = smoothstep(cl.rank, cl.rank + 0.12, s.cover * 1.08);
+        if (vis <= 0.01) continue;
+        const ground = Math.max(0, heightAt(cl.x, cl.z));
+        const fog = s.type === 'FOG' || s.base < 80;
+        const base = ground + (fog ? 15 : s.base);
+        const thick = s.thick * (0.55 + cl.seed * 0.7);
+        const stratus = s.cover > 0.8 || fog;
+        const sx = stratus ? cl.sx * 1.9 : cl.sx, sz = stratus ? cl.sz * 1.9 : cl.sz;
+        const th = stratus ? Math.min(thick, fog ? 140 : 700) : thick;
+        const dark = clamp(s.precip * 0.9 + (s.cover - 0.6) * 0.6, 0, 1);
+        this.nearClusters.push({ x: cl.x, z: cl.z, y0: base, y1: base + th, sx, sz, vis, dark });
+        for (const p of cl.puffs) {
+          const px = cl.x + p.px * sx, pz = cl.z + p.pz * sz, py = base + p.py * th + th * 0.1;
+          const size = p.size * (stratus ? Math.max(sx, sz) * 0.75 : Math.min(th * 1.1, Math.max(sx, sz) * 0.9) + 250);
+          const dd = Math.hypot(px - camPos.x, py - camPos.y, pz - camPos.z);
+          items.push([dd, px, py, pz, size, vis * (fog ? 0.75 : 0.9), p.py, p.rot, dark]);
+        }
+      }
+    }
+    items.sort((a, b) => b[0] - a[0]);
+    const n = Math.min(items.length, this.maxPuffs);
+    const off = items.length - n;
+    for (let k = 0; k < n; k++) {
+      const it = items[k + off];
+      this.iPos[k * 4] = it[1]; this.iPos[k * 4 + 1] = it[2]; this.iPos[k * 4 + 2] = it[3]; this.iPos[k * 4 + 3] = it[4];
+      this.iData[k * 4] = it[5]; this.iData[k * 4 + 1] = it[6]; this.iData[k * 4 + 2] = it[7]; this.iData[k * 4 + 3] = it[8];
+    }
+    const g = this.clouds.geometry;
+    g.instanceCount = n;
+    g.attributes.iPos.needsUpdate = true;
+    g.attributes.iData.needsUpdate = true;
+    this.puffCount = n;
+  }
+  // Density 0..1 of cloud at a point (for fog/visibility/turbulence)
+  cloudDensityAt(p) {
+    if (!this.nearClusters) return 0;
+    let d = 0;
+    for (const c of this.nearClusters) {
+      if (p.y < c.y0 - 50 || p.y > c.y1 + 80) continue;
+      const nx = (p.x - c.x) / c.sx, nz = (p.z - c.z) / c.sz;
+      const r = nx * nx + nz * nz;
+      if (r > 1.1) continue;
+      const hy = (p.y - c.y0) / Math.max(1, c.y1 - c.y0);
+      const dome = 1 - r * 0.75;
+      if (hy > dome + 0.1) continue;
+      d = Math.max(d, smoothstep(1.1, 0.5, r) * c.vis * smoothstep(-0.15, 0.1, hy) * smoothstep(dome + 0.15, dome - 0.1, hy));
+    }
+    return d;
+  }
+  turbulenceAt(p, agl) {
+    const s = this.sample(p.x, p.z);
+    const inCloud = this.cloudDensityAt(p);
+    let t = s.turb * (agl < 900 ? 0.6 + s.windSpd / 25 : 0.4);
+    t += inCloud * (0.4 + s.turb);
+    if (s.type === 'STORM' && p.y < s.base + s.thick) t += 0.6;
+    return clamp(t, 0, 1.6);
+  }
+
+  // ------------- Rain -------------
+  buildRain() {
+    const N = 9000;
+    const pos = new Float32Array(N * 6);
+    this.rainSeeds = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) { this.rainSeeds[i * 3] = Math.random(); this.rainSeeds[i * 3 + 1] = Math.random(); this.rainSeeds[i * 3 + 2] = Math.random(); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+    this.rain = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xaab4c0, transparent: true, opacity: 0.0, depthWrite: false }));
+    this.rain.frustumCulled = false;
+    this.rain.renderOrder = 6;
+    this.scene.add(this.rain);
+    this.rainT = 0;
+  }
+  updateRain(camPos, camVel, precip, dt, belowBase) {
+    const on = precip > 0.15 && belowBase;
+    this.rain.material.opacity = on ? clamp(precip, 0, 1) * 0.45 : 0;
+    if (!on) return;
+    this.rainT += dt;
+    const N = this.rainSeeds.length / 3;
+    const box = 70, fall = 9;
+    const p = this.rain.geometry.attributes.position.array;
+    const cnt = Math.floor(N * clamp(precip, 0, 1));
+    const vx = -(camVel?.x || 0) * 0.04, vy = -fall * 0.06 - (camVel?.y || 0) * 0.04, vz = -(camVel?.z || 0) * 0.04;
+    for (let i = 0; i < N; i++) {
+      const k = i * 6;
+      if (i >= cnt) { p[k] = p[k + 3] = camPos.x; p[k + 1] = p[k + 4] = -1e5; p[k + 2] = p[k + 5] = camPos.z; continue; }
+      const sx = this.rainSeeds[i * 3], sy = this.rainSeeds[i * 3 + 1], sz = this.rainSeeds[i * 3 + 2];
+      const y = ((sy * box - this.rainT * fall * (0.8 + sx * 0.4)) % box + box) % box - box / 2;
+      const x = camPos.x + (sx - 0.5) * box, z = camPos.z + (sz - 0.5) * box;
+      p[k] = x; p[k + 1] = camPos.y + y; p[k + 2] = z;
+      p[k + 3] = x + vx * 2; p[k + 4] = camPos.y + y + vy * 8 - 0.9; p[k + 5] = z + vz * 2;
+    }
+    this.rain.geometry.attributes.position.needsUpdate = true;
+  }
+  maybeLightning(camPos, dt) {
+    const s = this.sample(camPos.x, camPos.z);
+    if (s.type === 'STORM' && Math.random() < dt * 0.15) { this.lightning = 1; return true; }
+    return false;
+  }
+}

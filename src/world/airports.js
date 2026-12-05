@@ -1,0 +1,496 @@
+// Airport rendering: runways with full markings, taxiways, aprons, terminals, towers,
+// hangars, lighting systems (edge, centerline, approach w/ sequenced flashers, PAPI), windsocks.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { AIRPORTS } from './geography.js';
+import { headingVec, DEG, rng, clamp, wrap360 } from '../core/math.js';
+import { makeGlowPointsMaterial } from './cities.js';
+
+function canvasTex(w, h, draw, rep = true) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); draw(x, w, h);
+  const t = new THREE.CanvasTexture(c);
+  if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }
+  t.anisotropy = 8;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function noiseFill(x, w, h, base, amp, n = 9000) {
+  x.fillStyle = base; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < n; i++) {
+    const v = Math.random() * amp - amp / 2;
+    x.fillStyle = v > 0 ? `rgba(255,255,255,${v})` : `rgba(0,0,0,${-v})`;
+    x.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1 + Math.random() * 2);
+  }
+}
+const TEX = {};
+function textures() {
+  if (TEX.asphalt) return TEX;
+  TEX.asphalt = canvasTex(512, 512, (x, w, h) => {
+    noiseFill(x, w, h, '#3d3e40', 0.18, 26000);
+    for (let i = 0; i < 6; i++) { x.strokeStyle = 'rgba(20,20,20,0.25)'; x.lineWidth = 1; x.beginPath(); x.moveTo(Math.random() * w, 0); x.bezierCurveTo(Math.random() * w, h / 3, Math.random() * w, h * 2 / 3, Math.random() * w, h); x.stroke(); }
+  });
+  TEX.concrete = canvasTex(512, 512, (x, w, h) => {
+    noiseFill(x, w, h, '#9a9890', 0.12, 20000);
+    x.strokeStyle = 'rgba(40,40,40,0.55)'; x.lineWidth = 2;
+    for (let i = 0; i <= 4; i++) { x.beginPath(); x.moveTo(i * w / 4, 0); x.lineTo(i * w / 4, h); x.stroke(); x.beginPath(); x.moveTo(0, i * h / 4); x.lineTo(w, i * h / 4); x.stroke(); }
+    for (let i = 0; i < 30; i++) { x.fillStyle = `rgba(60,55,45,${Math.random() * 0.12})`; x.beginPath(); x.ellipse(Math.random() * w, Math.random() * h, 10 + Math.random() * 40, 5 + Math.random() * 20, Math.random() * 3, 0, 7); x.fill(); }
+  });
+  TEX.facade = canvasTex(512, 256, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#5f7d93'); g.addColorStop(1, '#2f4656');
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+    x.fillStyle = 'rgba(255,255,255,0.12)'; x.fillRect(0, 0, w, h * 0.12);
+    x.fillStyle = '#cfd4d8';
+    for (let i = 0; i <= 16; i++) x.fillRect(i * w / 16 - 2, 0, 4, h);
+    x.fillRect(0, h * 0.48, w, 5); x.fillRect(0, 0, w, 8); x.fillRect(0, h - 10, w, 10);
+  });
+  TEX.facadeNight = canvasTex(512, 256, (x, w, h) => {
+    x.fillStyle = '#000'; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) {
+      if (Math.random() < 0.85) { x.fillStyle = `rgba(255,${210 + Math.random() * 40},${150 + Math.random() * 60},${0.6 + Math.random() * 0.4})`; x.fillRect(i * w / 16 + 3, j * h * 0.5 + 10, w / 16 - 6, h * 0.5 - 18); }
+    }
+  });
+  TEX.hangar = canvasTex(256, 256, (x, w, h) => {
+    x.fillStyle = '#b9bcbf'; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < w; i += 8) { x.fillStyle = i % 16 ? '#a9acaf' : '#c5c8cb'; x.fillRect(i, 0, 4, h); }
+  });
+  return TEX;
+}
+const numCache = new Map();
+function numberTex(txt) {
+  if (numCache.has(txt)) return numCache.get(txt);
+  const t = canvasTex(256, 512, (x, w, h) => {
+    x.clearRect(0, 0, w, h);
+    x.fillStyle = '#fff';
+    const num = txt.replace(/[LRC]/, ''), suf = txt.replace(/[0-9]/g, '');
+    x.font = 'bold 230px "Barlow Condensed", "Arial Narrow", sans-serif';
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.save(); x.scale(0.55, 1.35);
+    x.fillText(num, w / 2 / 0.55, (suf ? h * 0.62 : h * 0.5) / 1.35);
+    if (suf) x.fillText(suf, w / 2 / 0.55, h * 0.2 / 1.35);
+    x.restore();
+  }, false);
+  numCache.set(txt, t);
+  return t;
+}
+
+// Quad builder in heading frame
+class QuadBatch {
+  constructor() { this.pos = []; this.uv = []; this.idx = []; }
+  quad(cx, cz, y, hdg, along, across, uvScale = null) {
+    const U = headingVec(hdg), V = headingVec(hdg + 90);
+    const a2 = along / 2, c2 = across / 2;
+    const b = this.pos.length / 3;
+    const P = (sa, sc) => [cx + U.x * sa * a2 + V.x * sc * c2, y, cz + U.z * sa * a2 + V.z * sc * c2];
+    this.pos.push(...P(-1, -1), ...P(-1, 1), ...P(1, -1), ...P(1, 1));
+    if (uvScale) this.uv.push(0, 0, across / uvScale, 0, 0, along / uvScale, across / uvScale, along / uvScale);
+    else this.uv.push(0, 0, 1, 0, 0, 1, 1, 1);
+    this.idx.push(b, b + 1, b + 2, b + 2, b + 1, b + 3);
+  }
+  disc(cx, cz, y, r, uvScale = 30, seg = 20) {
+    const b = this.pos.length / 3;
+    this.pos.push(cx, y, cz); this.uv.push(cx / uvScale, cz / uvScale);
+    for (let i = 0; i <= seg; i++) { const a = (i / seg) * Math.PI * 2; const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r; this.pos.push(x, y, z); this.uv.push(x / uvScale, z / uvScale); }
+    for (let i = 0; i < seg; i++) this.idx.push(b, b + 2 + i, b + 1 + i);
+  }
+  segment(ax, az, bx, bz, y, w, uvScale = 30) {
+    const L = Math.hypot(bx - ax, bz - az);
+    if (L < 0.01) return;
+    const hdg = wrap360(Math.atan2(bx - ax, -(bz - az)) / DEG);
+    this.quad((ax + bx) / 2, (az + bz) / 2, y, hdg, L, w, uvScale);
+  }
+  mesh(mat) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setIndex(this.idx);
+    const n = new Float32Array(this.pos.length); for (let i = 1; i < n.length; i += 3) n[i] = 1;
+    g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
+    g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, mat);
+    m.receiveShadow = true;
+    return m;
+  }
+}
+
+class LightBatch {
+  constructor() { this.p = []; this.c = []; this.f = []; }
+  add(x, y, z, c, flash = 0) { this.p.push(x, y, z); this.c.push(...c); this.f.push(flash); }
+  points(mat) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    g.setAttribute('aFlash', new THREE.Float32BufferAttribute(this.f, 1));
+    const pts = new THREE.Points(g, mat);
+    pts.frustumCulled = false;
+    return pts;
+  }
+}
+
+const WHITE = [1, 0.95, 0.85], YEL = [1, 0.75, 0.2], GRN = [0.2, 1, 0.4], RED = [1, 0.1, 0.06], BLU = [0.2, 0.4, 1], TGRN = [0.1, 0.9, 0.3];
+
+export class Airports {
+  constructor(scene) {
+    this.scene = scene;
+    const T = textures();
+    this.mats = {
+      asphalt: new THREE.MeshStandardMaterial({ map: T.asphalt, roughness: 0.85, color: 0xffffff }),
+      taxi: new THREE.MeshStandardMaterial({ map: T.asphalt, roughness: 0.85, color: 0xcfcfcf }),
+      concrete: new THREE.MeshStandardMaterial({ map: T.concrete, roughness: 0.9 }),
+      white: new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.7 }),
+      yellow: new THREE.MeshStandardMaterial({ color: 0xe8b81e, roughness: 0.7 }),
+      rubber: new THREE.MeshStandardMaterial({ color: 0x111111, transparent: true, opacity: 0.35, roughness: 0.6, depthWrite: false }),
+      facade: new THREE.MeshStandardMaterial({ map: T.facade, emissiveMap: T.facadeNight, emissive: 0x000000, roughness: 0.15, metalness: 0.6 }),
+      roof: new THREE.MeshStandardMaterial({ color: 0xb8bcc0, roughness: 0.8, metalness: 0.2 }),
+      wall: new THREE.MeshStandardMaterial({ color: 0xd8d6cf, roughness: 0.8 }),
+      hangar: new THREE.MeshStandardMaterial({ map: T.hangar, roughness: 0.6, metalness: 0.4 }),
+      dark: new THREE.MeshStandardMaterial({ color: 0x2a2d30, roughness: 0.5, metalness: 0.5 }),
+      glass: new THREE.MeshPhysicalMaterial({ color: 0x3a6a7a, roughness: 0.05, metalness: 0.2, transmission: 0, transparent: true, opacity: 0.75, emissive: 0x000000 }),
+      metal: new THREE.MeshStandardMaterial({ color: 0x8c9095, roughness: 0.4, metalness: 0.8 }),
+      red: new THREE.MeshStandardMaterial({ color: 0xc0281e, roughness: 0.6 }),
+      orange: new THREE.MeshStandardMaterial({ color: 0xff6a10, roughness: 0.7, side: THREE.DoubleSide }),
+    };
+    this.lightMat = makeGlowPointsMaterial(1.2);
+    this.lightMat.vertexShader = this.lightMat.vertexShader.replace('attribute vec3 color;', 'attribute vec3 color; attribute float aFlash; varying float vF;').replace('vC = color;', 'vC = color; vF = aFlash;');
+    this.lightMat.fragmentShader = this.lightMat.fragmentShader
+      .replace('varying vec3 vC;', 'varying vec3 vC; varying float vF; uniform float uTime;')
+      .replace('gl_FragColor = vec4(', 'float fl = vF > 0.0 ? step(fract(uTime * 2.0 - vF), 0.06) * 3.0 : 1.0;\n gl_FragColor = vec4(fl * ')
+      .replace('a * uOpacity * vA);', 'a * uOpacity * vA * (vF > 0.0 ? step(fract(uTime * 2.0 - vF), 0.06) : 1.0));');
+    this.papis = [];
+    this.windsocks = [];
+    this.beacons = [];
+    this.groups = new Map();
+    for (const ap of AIRPORTS) this.build(ap);
+  }
+
+  build(ap) {
+    const g = new THREE.Group();
+    g.name = 'airport-' + ap.id;
+    const E = ap.elev;
+    const asphalt = new QuadBatch(), taxi = new QuadBatch(), conc = new QuadBatch(), white = new QuadBatch(), yellow = new QuadBatch(), rubber = new QuadBatch();
+    const lights = new LightBatch();
+    const W = ap.W;
+    const hub = ap.size === 'hub';
+
+    for (const rw of ap.runways) {
+      const c = rw.center;
+      const L = rw.len, Wd = rw.width;
+      asphalt.quad(c.x, c.z, E + 0.12, rw.hdg, L + 120, Wd + 10, 40);   // incl. blast pads
+      // edge lines
+      for (const s of [-1, 1]) {
+        const p = W(0, rw.v + s * (Wd / 2 - 1.2));
+        white.quad(p.x, p.z, E + 0.16, rw.hdg, L, 0.9);
+      }
+      // per end markings
+      rw.ends.forEach((end, ei) => {
+        const dir = ei === 0 ? 1 : -1; // +u for end 0
+        const uT = end.u; // threshold u
+        const at = (du, dv) => W(uT + dir * du, rw.v + dir * dv);
+        // threshold piano keys
+        const nStripes = Wd >= 60 ? 16 : Wd >= 45 ? 12 : 8;
+        const span = Wd - 6;
+        for (let i = 0; i < nStripes; i++) {
+          const dv = -span / 2 + (i + 0.5) * (span / nStripes) + (i >= nStripes / 2 ? 1.5 : -1.5);
+          const p = at(6 + 15, dv * 0.92);
+          white.quad(p.x, p.z, E + 0.16, end.hdg, 30, 1.8);
+        }
+        // threshold bar
+        { const p = at(2, 0); white.quad(p.x, p.z, E + 0.16, end.hdg, 1.8, Wd - 2); }
+        // designation
+        { const p = at(62, 0); const m = new THREE.Mesh(new THREE.PlaneGeometry(9, 18).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: numberTex(end.name), transparent: true, roughness: 0.7, depthWrite: false })); m.rotation.y = -end.hdg * DEG; m.position.set(p.x, E + 0.17, p.z); m.receiveShadow = true; g.add(m); }
+        // aiming point
+        for (const s of [-1, 1]) { const p = at(400, s * (Wd >= 45 ? 10 : 7)); white.quad(p.x, p.z, E + 0.16, end.hdg, 50, Wd >= 45 ? 9 : 6); }
+        // touchdown zone bars
+        const tdz = [[150, 3], [300, 2], [450, 2], [600, 1], [750, 1], [900, 1]];
+        for (const [du, n] of tdz) {
+          if (du === 450 && L < 2400) continue;
+          for (const s of [-1, 1]) for (let k = 0; k < n; k++) {
+            const p = at(du, s * (Wd >= 45 ? 9 + k * 3 : 6 + k * 2.4));
+            white.quad(p.x, p.z, E + 0.16, end.hdg, 22, 1.8);
+          }
+        }
+        // rubber deposits in touchdown zone
+        for (let k = 0; k < 14; k++) { const p = at(260 + k * 32 + Math.random() * 20, (Math.random() - 0.5) * 10); rubber.quad(p.x, p.z, E + 0.14, end.hdg, 30 + Math.random() * 40, 3 + Math.random() * 6); }
+        // approach lights
+        const appLen = hub ? 900 : ap.size === 'regional' ? 720 : 420;
+        for (let d = 30; d <= appLen; d += 30) {
+          const p = at(-d, 0);
+          const bar = d % 300 === 0 ? 5 : 2;
+          for (let b = -bar; b <= bar; b++) { const q = at(-d, b * 1.2); lights.add(q.x, E + 1.5 + d * 0.004, q.z, WHITE); }
+          if (d > 300 && hub) lights.add(p.x, E + 2 + d * 0.004, p.z, WHITE, (appLen - d) / appLen * 0.95 + 0.02);
+        }
+        // crossbar at 300m
+        for (let b = -14; b <= 14; b++) { const q = at(-300, b * 1.5); lights.add(q.x, E + 2.6, q.z, WHITE); }
+        // threshold lights green, end red
+        for (let b = -Wd / 2; b <= Wd / 2; b += 3) {
+          const q = at(-1, b); lights.add(q.x, E + 0.5, q.z, GRN);
+        }
+        // PAPI on left side, 300m from threshold
+        const papi = [];
+        for (let k = 0; k < 4; k++) {
+          const p = at(320, -(Wd / 2 + 15 + k * 9));
+          const box = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.9, 1.6), this.mats.dark);
+          box.position.set(p.x, E + 0.45, p.z); box.rotation.y = -end.hdg * DEG; g.add(box);
+          papi.push({ x: p.x, y: E + 1.1, z: p.z, idx: lights.p.length / 3 });
+          lights.add(p.x, E + 1.1, p.z, WHITE);
+        }
+        this.papis.push({ ap, end, lights: papi, angles: [3.5, 3.17, 2.83, 2.5], thr: end.thr, elev: E });
+      });
+      // runway end red lights (opposite thresholds)
+      rw.ends.forEach((end) => {
+        const dirU = headingVec(end.hdg), dirV = headingVec(end.hdg + 90);
+        for (let b = -Wd / 2; b <= Wd / 2; b += 3) lights.add(end.far.x + dirU.x * 1 + dirV.x * b, E + 0.5, end.far.z + dirU.z * 1 + dirV.z * b, RED);
+      });
+      // centerline dashes and lights
+      for (let du = -L / 2 + 120; du < L / 2 - 120; du += 60) {
+        const p = W(du + 18, rw.v); white.quad(p.x, p.z, E + 0.16, rw.hdg, 36, 0.9);
+      }
+      for (let du = -L / 2 + 8; du <= L / 2 - 8; du += hub ? 15 : 60) {
+        const p = W(du, rw.v);
+        // edge lights every 60m, last 600 yellow
+        if (Math.abs(Math.round(du) % 60) < 15.1) {
+          for (const s of [-1, 1]) {
+            const q = W(du, rw.v + s * (Wd / 2 + 2));
+            const nearEnd = Math.min(du + L / 2, L / 2 - du) < 600;
+            lights.add(q.x, E + 0.6, q.z, nearEnd ? YEL : WHITE);
+          }
+        }
+        if (hub) {
+          const toEnd = Math.min(du + L / 2, L / 2 - du);
+          const col = toEnd < 300 ? RED : toEnd < 900 ? ((Math.round(du / 15) % 2) ? RED : WHITE) : WHITE;
+          lights.add(p.x, E + 0.25, p.z, col);
+        }
+      }
+    }
+
+    // taxiways from graph edges
+    const twyW = hub ? 23 : 18;
+    for (const e of ap.edges) {
+      if (e.kind === 'runway') continue;
+      const a = ap.nodes[e.a], b = ap.nodes[e.b];
+      const w = e.kind === 'stand' ? 0 : twyW;
+      if (w > 0) taxi.segment(a.x, a.z, b.x, b.z, E + 0.1, w, 40);
+      // yellow centerline
+      yellow.segment(a.x, a.z, b.x, b.z, E + 0.15, 0.35);
+      // centerline lights green
+      const L = Math.hypot(b.x - a.x, b.z - a.z);
+      if (e.kind !== 'stand') for (let d = 15; d < L - 10; d += 30) { const t = d / L; lights.add(a.x + (b.x - a.x) * t, E + 0.25, a.z + (b.z - a.z) * t, TGRN); }
+      // edge lights blue
+      if (w > 0) {
+        const tx = (b.x - a.x) / L, tz = (b.z - a.z) / L;
+        for (let d = 20; d < L - 15; d += 50) for (const s of [-1, 1]) { const t = d / L; lights.add(a.x + (b.x - a.x) * t - tz * s * (w / 2 + 1), E + 0.4, a.z + (b.z - a.z) * t + tx * s * (w / 2 + 1), BLU); }
+      }
+    }
+    for (const n of ap.nodes) {
+      if (n.kind === 'twy' || n.kind === 'hold' || n.kind === 'lane') taxi.disc(n.x, n.z, E + 0.1, twyW / 2 + (n.kind === 'lane' ? 1.5 : 7), 40);
+      if (n.kind === 'hold') {
+        // hold-short bars (2 solid + 2 dashed) and stop bar lights
+        const rw = ap.runways.find((r) => r.id === n.rwy);
+        const toRw = Math.sign(rw.v - n.v);
+        for (let k = 0; k < 4; k++) {
+          const p = W(n.u, n.v + toRw * (k * 0.9 - 1.5));
+          if (k < 2) yellow.quad(p.x, p.z, E + 0.16, rw.hdg, twyW, 0.3);
+          else for (let s = -twyW / 2; s < twyW / 2; s += 2.6) { const q = W(n.u + s + 0.7, n.v + toRw * (k * 0.9 - 1.5)); yellow.quad(q.x, q.z, E + 0.16, rw.hdg, 1.4, 0.3); }
+        }
+        for (let s = -twyW / 2; s <= twyW / 2; s += 3) { const q = W(n.u + s, n.v - toRw * 2.5); lights.add(q.x, E + 0.3, q.z, RED); }
+      }
+    }
+
+    // aprons
+    const allU = ap.gates.map((gt) => gt.u);
+    const umin = Math.min(...allU) - 60, umax = Math.max(...allU) + 60;
+    {
+      const v0 = ap.twyOff + 14, v1 = ap.faceOff + 2;
+      const p = W((umin + umax) / 2, (v0 + v1) / 2);
+      conc.quad(p.x, p.z, E + 0.09, ap.H, umax - umin, v1 - v0, 20);
+      // service road behind stands
+      const sr = W((umin + umax) / 2, ap.faceOff - 6);
+      for (let k = -1; k <= 1; k += 2) { const q = W((umin + umax) / 2, ap.faceOff - 6 + k * 4); white.quad(q.x, q.z, E + 0.15, ap.H, umax - umin, 0.25); }
+    }
+    // stand markings
+    for (const gt of ap.gates) {
+      const ln = ap.nodes[gt.laneNode];
+      const stopV = ap.noseOff;
+      const lead = W(gt.u, (ap.laneOff + stopV) / 2);
+      yellow.quad(lead.x, lead.z, E + 0.16, gt.hdg, stopV - ap.laneOff, 0.35);
+      // stop bars for several types
+      for (const [dv, w] of [[0, 4], [-4, 3], [-8, 3]]) { const p = W(gt.u, stopV + dv); yellow.quad(p.x, p.z, E + 0.16, gt.hdg, 0.4, w); }
+      // stand safety lines (red, wingtip clearance) drawn as white
+      const half = (hub || gt.cargo ? 76 : ap.size === 'regional' ? 56 : 46) / 2;
+      for (const s of [-1, 1]) { const p = W(gt.u + s * half, (ap.laneOff + 30 + ap.faceOff) / 2); white.quad(p.x, p.z, E + 0.15, gt.hdg, ap.faceOff - ap.laneOff - 30, 0.25); }
+      // stand flood lights (masts) between stands
+      const mast = W(gt.u + half, ap.faceOff - 3);
+      this.addMast(g, mast.x, E, mast.z, lights);
+      // stand number sign
+      const sp = W(gt.u, ap.faceOff + 0.2);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(4, 2), new THREE.MeshBasicMaterial({ map: numberTexSign(gt.id), toneMapped: false }));
+      sign.position.set(sp.x, E + 9, sp.z); sign.rotation.y = -gt.hdg * DEG; g.add(sign);
+    }
+
+    const mats = this.mats;
+    const mA = asphalt.mesh(mats.asphalt), mT = taxi.mesh(mats.taxi), mC = conc.mesh(mats.concrete), mW = white.mesh(mats.white), mY = yellow.mesh(mats.yellow), mR = rubber.mesh(mats.rubber);
+    mR.renderOrder = 1;
+    g.add(mA, mT, mC, mW, mY, mR);
+
+    // terminal building
+    const t = ap.terminal;
+    this.addBuilding(g, ap, t.u0, t.u1, t.v0, t.v1, t.height, 'terminal');
+    if (ap.cargoBldg) this.addBuilding(g, ap, ap.cargoBldg.u0, ap.cargoBldg.u1, ap.cargoBldg.v0, ap.cargoBldg.v1, ap.cargoBldg.height, 'hangar');
+    // maintenance hangars near runway end
+    const hgU = ap.bounds.umin + 260;
+    for (let k = 0; k < (hub ? 3 : 1); k++) this.addHangar(g, ap, hgU + k * 95, ap.faceOff + 30, hub ? 85 : 55);
+    // control tower
+    this.addTower(g, ap.tower.x, E, ap.tower.z, hub ? 70 : ap.size === 'regional' ? 42 : 22, ap.H);
+    // fuel farm
+    for (let k = 0; k < (hub ? 4 : 2); k++) {
+      const p = W(hgU - 140 + (k % 2) * 30, ap.faceOff + 60 + Math.floor(k / 2) * 30);
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 12, 28), mats.wall);
+      tank.position.set(p.x, E + 6, p.z); tank.castShadow = true; g.add(tank);
+    }
+    // windsocks near both thresholds
+    for (const end of ap.runways[0].ends) {
+      const U = headingVec(end.hdg), V = headingVec(end.hdg + 90);
+      const x = end.thr.x + U.x * 300 + V.x * (ap.runways[0].width / 2 + 60), z = end.thr.z + U.z * 300 + V.z * (ap.runways[0].width / 2 + 60);
+      this.addWindsock(g, x, E, z);
+    }
+    g.add(lights.points(this.lightMat));
+    this.scene.add(g);
+    this.groups.set(ap.id, g);
+  }
+
+  addBuilding(g, ap, u0, u1, v0, v1, h, kind) {
+    const E = ap.elev;
+    const len = u1 - u0, dep = v1 - v0;
+    const c = ap.W((u0 + u1) / 2, (v0 + v1) / 2);
+    const grp = new THREE.Group();
+    grp.position.set(c.x, E, c.z);
+    grp.rotation.y = -ap.H * DEG; // local: -Z along runway heading, +X = toward +v
+    // Build in local frame where X = v (depth), Z = -u (length)
+    if (kind === 'terminal') {
+      const fac = this.mats.facade.clone();
+      fac.map = this.mats.facade.map.clone(); fac.map.needsUpdate = true; fac.map.repeat.set(len / 40, 1);
+      fac.emissiveMap = this.mats.facade.emissiveMap.clone(); fac.emissiveMap.needsUpdate = true; fac.emissiveMap.repeat.set(len / 40, 1);
+      this.facades = this.facades || []; this.facades.push(fac);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(dep, h, len), [this.mats.wall, this.mats.wall, this.mats.roof, this.mats.roof, this.mats.wall, this.mats.wall]);
+      body.position.y = h / 2; grp.add(body);
+      // glass airside facade (faces -X in local = toward apron)
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(len, h * 0.8), fac);
+      glass.rotation.y = -Math.PI / 2; glass.position.set(-dep / 2 - 0.05, h * 0.45, 0); grp.add(glass);
+      const glass2 = glass.clone(); glass2.rotation.y = Math.PI / 2; glass2.position.x = dep / 2 + 0.05; grp.add(glass2);
+      // curved roof canopy
+      const roof = new THREE.Mesh(new THREE.CylinderGeometry(dep * 1.2, dep * 1.2, len + 8, 40, 1, true, Math.PI - 0.42, 0.84).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xdfe3e6, metalness: 0.7, roughness: 0.3, side: THREE.DoubleSide }));
+      roof.position.y = h - dep * 1.2 * Math.cos(0.42) + 2.5; grp.add(roof);
+      // HVAC units on roof
+      for (let k = 0; k < len / 50; k++) { const b = new THREE.Mesh(new THREE.BoxGeometry(6, 2.5, 8), this.mats.metal); b.position.set(dep * 0.25, h + 2.6, -len / 2 + 25 + k * 50); grp.add(b); }
+      // landside canopy / road
+      const can = new THREE.Mesh(new THREE.BoxGeometry(14, 0.6, len * 0.8), this.mats.roof); can.position.set(dep / 2 + 7, 7, 0); grp.add(can);
+      for (let k = 0; k < 10; k++) { const col = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 7, 8), this.mats.metal); col.position.set(dep / 2 + 12, 3.5, -len * 0.4 + k * len * 0.8 / 9); grp.add(col); }
+      // name sign
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(len * 0.6, 120), 7), new THREE.MeshBasicMaterial({ map: signTex(ap.name), transparent: true, toneMapped: false }));
+      sign.position.set(-dep / 2 - 0.3, h + 4.5, 0); sign.rotation.y = -Math.PI / 2; grp.add(sign);
+      const sign2 = sign.clone(); sign2.position.x = dep / 2 + 0.3; sign2.rotation.y = Math.PI / 2; grp.add(sign2);
+    } else {
+      const mat = this.mats.hangar.clone(); mat.map = this.mats.hangar.map.clone(); mat.map.needsUpdate = true; mat.map.repeat.set(len / 20, h / 20);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(dep, h, len), mat); body.position.y = h / 2; grp.add(body);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(50, 6), new THREE.MeshBasicMaterial({ map: signTex(ap.id + ' CARGO'), transparent: true, toneMapped: false }));
+      sign.position.set(-dep / 2 - 0.3, h - 4, 0); sign.rotation.y = -Math.PI / 2; grp.add(sign);
+      // loading docks
+      for (let k = 0; k < len / 25; k++) { const d = new THREE.Mesh(new THREE.BoxGeometry(0.3, 6, 8), this.mats.dark); d.position.set(-dep / 2 - 0.2, 3, -len / 2 + 12 + k * 25); grp.add(d); }
+    }
+    grp.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    g.add(grp);
+  }
+  addHangar(g, ap, u, v, w) {
+    const c = ap.W(u, v + w * 0.45);
+    const grp = new THREE.Group(); grp.position.set(c.x, ap.elev, c.z); grp.rotation.y = -ap.H * DEG;
+    const mat = this.mats.hangar.clone(); mat.map = this.mats.hangar.map.clone(); mat.map.needsUpdate = true; mat.map.repeat.set(6, 2);
+    const arch = new THREE.Mesh(new THREE.CylinderGeometry(w / 2, w / 2, w * 0.9, 32, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), mat);
+    arch.scale.set(1, 0.55, 1); arch.position.y = 0; grp.add(arch);
+    const door = new THREE.Mesh(new THREE.CircleGeometry(w / 2, 32, 0, Math.PI), this.mats.dark);
+    door.scale.set(1, 0.55, 1); door.rotation.y = -Math.PI / 2; door.position.x = -w * 0.45 - 0.1; grp.add(door);
+    grp.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    g.add(grp);
+  }
+  addTower(g, x, E, z, h, hdg) {
+    const grp = new THREE.Group(); grp.position.set(x, E, z);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 4.5, h, 20), this.mats.wall); shaft.position.y = h / 2; grp.add(shaft);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(22, 8, 16), this.mats.wall); base.position.y = 4; grp.add(base);
+    const under = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 4, 4, 8), this.mats.wall); under.position.y = h + 2; grp.add(under);
+    const cab = new THREE.Mesh(new THREE.CylinderGeometry(9.5, 8.5, 6, 8, 1, true), this.mats.glass); cab.position.y = h + 7; grp.add(cab);
+    for (let k = 0; k < 8; k++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.4, 6, 0.4), this.mats.dark); const a = (k / 8) * Math.PI * 2 + Math.PI / 8; m.position.set(Math.cos(a) * 9.1, h + 7, Math.sin(a) * 9.1); grp.add(m); }
+    const roof = new THREE.Mesh(new THREE.CylinderGeometry(10.5, 10, 1.2, 8), this.mats.dark); roof.position.y = h + 10.6; grp.add(roof);
+    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.25, 9, 6), this.mats.metal); ant.position.y = h + 15.5; grp.add(ant);
+    const radar = new THREE.Mesh(new THREE.BoxGeometry(6, 1.2, 0.4), this.mats.metal); radar.position.y = h + 13; grp.add(radar);
+    this.beacons.push({ obj: radar, kind: 'radar' });
+    grp.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
+    g.add(grp);
+  }
+  addMast(g, x, E, z, lights) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.35, 22, 6), this.mats.metal);
+    m.position.set(x, E + 11, z); g.add(m);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.6, 1.2), this.mats.dark); head.position.set(x, E + 22, z); g.add(head);
+    lights.add(x, E + 21.6, z, [1, 0.9, 0.7]);
+  }
+  addWindsock(g, x, E, z) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 7, 6), this.mats.metal); pole.position.set(x, E + 3.5, z); g.add(pole);
+    const pivot = new THREE.Group(); pivot.position.set(x, E + 6.8, z); g.add(pivot);
+    const segs = [];
+    for (let k = 0; k < 5; k++) {
+      const s = new THREE.Mesh(new THREE.CylinderGeometry(0.5 - k * 0.06, 0.5 - (k + 1) * 0.06, 0.9, 12, 1, true).rotateZ(Math.PI / 2), k % 2 ? new THREE.MeshStandardMaterial({ color: 0xffffff, side: THREE.DoubleSide }) : this.mats.orange);
+      s.position.x = 0.45 + k * 0.9; pivot.add(s); segs.push(s);
+    }
+    this.windsocks.push({ pivot, segs });
+  }
+
+  update(t, camPos, night, lowVis, wind) {
+    this.lightMat.uniforms.uTime.value = t;
+    this.lightMat.uniforms.uOpacity.value = Math.max(night, lowVis * 0.9, 0.12);
+    if (this.facades) for (const f of this.facades) f.emissive.setScalar(night * 0.9);
+    // PAPI colors for papis within 25km of camera
+    for (const p of this.papis) {
+      const dx = camPos.x - p.thr.x, dz = camPos.z - p.thr.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 25000) continue;
+      const g = this.groups.get(p.ap.id);
+      const pts = g.children[g.children.length - 1];
+      const col = pts.geometry.attributes.color;
+      const ang = Math.atan2(camPos.y - p.elev, Math.max(1, d - 320)) / DEG;
+      p.lights.forEach((l, i) => {
+        const white = ang > p.angles[i];
+        col.setXYZ(l.idx, white ? 1 : 1, white ? 0.95 : 0.08, white ? 0.85 : 0.05);
+      });
+      col.needsUpdate = true;
+    }
+    // windsocks
+    if (wind) {
+      const ws = wind.spd;
+      for (const w of this.windsocks) {
+        const toHdg = wind.dir + 180; // sock points downwind
+        w.pivot.rotation.y = (90 - toHdg) * DEG;
+        const droop = clamp(1 - ws / 15, 0, 1);
+        w.segs.forEach((s, k) => { s.rotation.z = -droop * 0.9 * (k + 1) / 5 + Math.sin(t * 6 + k) * 0.04; s.position.y = -droop * 0.35 * k; });
+      }
+    }
+    for (const b of this.beacons) b.obj.rotation.y = t * 2.5;
+  }
+}
+
+function signTex(text) {
+  return canvasTex(1024, 64, (x, w, h) => {
+    x.clearRect(0, 0, w, h);
+    x.fillStyle = '#f2f2f2';
+    x.font = '600 46px "Barlow", "Arial", sans-serif';
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(text.toUpperCase(), w / 2, h / 2 + 2);
+  }, false);
+}
+const signCache = new Map();
+function numberTexSign(id) {
+  if (signCache.has(id)) return signCache.get(id);
+  const t = canvasTex(128, 64, (x, w, h) => {
+    x.fillStyle = '#ffcc00'; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#111'; x.font = 'bold 44px "Barlow", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(id, w / 2, h / 2 + 2);
+  }, false);
+  signCache.set(id, t);
+  return t;
+}

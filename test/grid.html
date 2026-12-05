@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head><body><script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { AircraftVisual, TYPES } from '../src/aircraft/model.js';
+const q = new URLSearchParams(location.search);
+const W=innerWidth,H=innerHeight;
+const r = new THREE.WebGLRenderer({antialias:true}); r.setSize(W,H); document.body.appendChild(r.domElement);
+r.toneMapping = THREE.ACESFilmicToneMapping; r.setScissorTest(true);
+const env = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
+const types = (q.get('types')||Object.keys(TYPES).join(',')).split(',');
+const cols = +(q.get('cols')||4), rows=Math.ceil(types.length/cols);
+const v = (q.get('v')||'40,0.3').split(',').map(Number);
+const errs=[];
+const scenes = types.map((t,i)=>{
+  const sc = new THREE.Scene(); sc.background=new THREE.Color('#9fb8d0'); sc.environment=env;
+  const sun = new THREE.DirectionalLight(0xffffff, 2.5); sun.position.set(30,60,40); sc.add(sun);
+  let ac=null; try { ac = new AircraftVisual(t, q.get('a')||['AER','MRD','CST','HJT','SBR','NGT','AFR','GLC'][i%8], {player:true}); sc.add(ac.root);
+   const st=ac.state; st.gear=+(q.get('gear')??1); st.flaps=+(q.get('flaps')||0); st.slats=st.flaps; ac.update(0.016,new THREE.Vector3(),0); } catch(e){ errs.push(t+': '+e.stack); }
+  const cam = new THREE.PerspectiveCamera(35,(W/cols)/(H/rows),0.5,3000);
+  const T=TYPES[t]; const d=T.L*(+(q.get('z')||1.25)); const az=v[0]*Math.PI/180, el=v[1];
+  cam.position.set(Math.cos(az)*d*Math.cos(el), Math.sin(el)*d, Math.sin(az)*d*Math.cos(el)); cam.lookAt(0,0,0);
+  return {sc,cam,ac,t};
+});
+scenes.forEach((s,i)=>{ const c=i%cols, rr=Math.floor(i/cols); const w=W/cols,h=H/rows; r.setViewport(c*w,(rows-1-rr)*h,w,h); r.setScissor(c*w,(rows-1-rr)*h,w,h); r.render(s.sc,s.cam); });
+document.title = errs.length? 'ERR':'OK'; if (errs.length) console.error(errs.join('\n'));
+</script></body></html>
