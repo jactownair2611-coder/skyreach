@@ -24,4 +24,5 @@ python3 -m http.server 8123
 - Up / Down arrows: thrust levers (End = idle, Home = TOGA, hold R at idle = reverse)
 - Space or Period: brakes, P: parking brake, [ / ]: flaps, G: gear, /: speedbrake (Shift+/ arms ground spoilers)
 - Z: autopilot on/off, Shift+Z: autothrust
+- Joystick / HOTAS: Esc menu or main menu > Joystick setup (assign axes and buttons by moving / pressing them)
 - T: ATC, Y: ground services, B: watch AI traffic, C or 1-5: views, K: doors, H: help

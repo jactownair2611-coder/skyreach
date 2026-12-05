@@ -23,6 +23,7 @@ import { Cockpit } from './cockpit/cockpit.js';
 import { GroundOps } from './ground/ground.js';
 import { Traffic } from './ai/traffic.js';
 import { ATC } from './atc/atc.js';
+import { JoystickPanel } from './ui/joystickPanel.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -47,6 +48,12 @@ G.scene = scene; G.renderer = renderer; G.camera = camera;
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 const input = new Input();
 G.input = input;
+const joyPanel = new JoystickPanel(input.joy);
+G.joyPanel = joyPanel;
+addEventListener('gamepadconnected', (e) => {
+  const name = e.gamepad.id.replace(/\s*\(.*?\)\s*/g, ' ').trim();
+  if (G.started) say(`Joystick connected: ${name}. Open Menu (Esc) > Joystick setup to check or change the axis assignments.`, 'pilot');
+});
 const audio = G.audio = new Audio();
 
 // ------------------------------------------------------------------ messages
@@ -293,6 +300,13 @@ function updateCamera(dt) {
     camera.fov = 50; camera.updateProjectionMatrix();
     return;
   }
+  // joystick hat / buttons: look around
+  const JH = input.joy.held;
+  const lx = (JH.lookR ? 1 : 0) - (JH.lookL ? 1 : 0), ly = (JH.lookU ? 1 : 0) - (JH.lookD ? 1 : 0);
+  if (lx || ly) {
+    if (G.view === 'cockpit') { cam.yaw = clamp(cam.yaw - lx * 1.6 * dt, -165 * DEG, 165 * DEG); cam.pitch = clamp(cam.pitch + ly * 1.0 * dt, -70 * DEG, 75 * DEG); }
+    else { cam.extYaw -= lx * 1.4 * dt; cam.extPitch = clamp(cam.extPitch + ly * 0.9 * dt, -0.2, 1.45); }
+  }
   const foc = G.camFocus && !G.camFocus.dead && G.traffic && G.traffic.flights.includes(G.camFocus) ? G.camFocus : (G.camFocus = null);
   const root = foc ? foc.vis.root : P.vis.root; root.updateMatrixWorld();
   const L = foc ? foc.t.L : P.t.L;
@@ -399,6 +413,24 @@ cv.addEventListener('wheel', (e) => {
 
 // ------------------------------------------------------------------ keyboard commands
 function handleKeys(P) {
+  for (const a of input.joy.events) {
+    const P2 = G.player; if (!P2 || G.paused || !G.started) break;
+    const fm = P2.fm, ap = P2.ap;
+    switch (a) {
+      case 'apDisc': if (ap.mcp.ap) { ap.disconnectAP(); audio.click(); } break;
+      case 'apToggle': ap.mcp.ap ? ap.disconnectAP() : ap.engageAP(); audio.click(); break;
+      case 'atToggle': ap.mcp.at ? ap.disconnectAT() : ap.engageAT(); audio.click(); break;
+      case 'toga': P2._joyToga = true; break;
+      case 'park': fm.ctl.park = !fm.ctl.park; break;
+      case 'gear': fm.ctl.gearDown = !fm.ctl.gearDown; audio.clunk(); break;
+      case 'flapsDn': fm.ctl.flapIdx = Math.min(fm.detents.length - 1, fm.ctl.flapIdx + 1); audio.clunk(); break;
+      case 'flapsUp': fm.ctl.flapIdx = Math.max(0, fm.ctl.flapIdx - 1); audio.clunk(); break;
+      case 'spdbrk': fm.ctl.speedbrake = fm.ctl.speedbrake > 0 ? 0 : 1; break;
+      case 'armSpl': fm.ctl.spoilersArmed = !fm.ctl.spoilersArmed; break;
+      case 'view': setView(VIEWS[(VIEWS.indexOf(G.view) + 1) % VIEWS.length]); break;
+      case 'atc': G.atc?.togglePanel(); G.ground?.closePanel(); break;
+    }
+  }
   for (const k of input.takePressed()) {
     const c = k.code;
     if (c === 'Escape') { togglePause(); continue; }
@@ -475,8 +507,9 @@ function simPlayer(dt) {
   if (input.down('ArrowUp', 'PageUp', 'Equal', 'NumpadAdd', 'F3')) { lv.value = Math.min(1, Math.max(0, lv.value) + thrRate); mv = true; }
   if (input.down('ArrowDown', 'PageDown', 'Minus', 'NumpadSubtract', 'F2')) { lv.value = Math.max(0, lv.value - thrRate); mv = true; }
   if (input.down('F1', 'End')) { lv.value = 0; mv = true; }
-  if (input.gpThrottle !== null && input.gpThrottle !== undefined) { const tv = clamp((1 - input.gpThrottle) / 2, 0, 1); if (P._gpThr === undefined || Math.abs(tv - P._gpThr) > 0.01) { if (P._gpThr !== undefined) { lv.value = tv; mv = true; } P._gpThr = tv; } }
-  const revKey = input.down('KeyR', 'F2') && lv.value <= 0.02;
+  const J = input.joy.state, JH = input.joy.held;
+  if (J.throttle !== undefined) { const tv = J.throttle; if (P._gpThr === undefined || Math.abs(tv - P._gpThr) > 0.01) { lv.value = tv; mv = true; P._gpThr = tv; } }
+  const revKey = (input.down('KeyR', 'F2') || JH.reverse) && lv.value <= 0.02;
   if (mv) lv.moved = true;
   const isAirbus = P.t.cockpit === 'airbus';
   for (let i = 0; i < lv.v.length; i++) lv.v[i] = Math.max(0, lv.value);
@@ -489,11 +522,15 @@ function simPlayer(dt) {
     // on the ground A/D also steer (nose wheel at taxi speed, rudder at speed) so the aircraft turns with the keys
     const steer = clamp(ax.yaw + ax.roll, -1, 1);
     inp.yaw = steer;
-    inp.tiller = fm.out.gs < 25 ? steer : 0;
+    inp.tiller = fm.out.gs < 25 ? (J.tiller !== undefined && Math.abs(J.tiller) > 0.02 ? J.tiller : steer) : 0;
   } else inp.tiller = 0;
   const brk = input.down('Period', 'NumpadDecimal', 'Space') ? 1 : 0;
-  inp.brakeL = brk || (input.down('Comma') ? 1 : 0); inp.brakeR = brk;
+  const jb = JH.brakes ? 1 : 0;
+  inp.brakeL = Math.max(brk, jb, input.down('Comma') ? 1 : 0, J.brakeL || 0); inp.brakeR = Math.max(brk, jb, J.brakeR || 0);
+  if (JH.trimUp) fm.ctl.trim = clamp(fm.ctl.trim + dt * 0.4, -2.5, 2.5);
+  if (JH.trimDn) fm.ctl.trim = clamp(fm.ctl.trim - dt * 0.4, -2.5, 2.5);
   inp.toga = false;
+  if (P._joyToga) { P._joyToga = false; inp.toga = true; lv.value = 1; }
   if (input.down('Home') && !P._togaLatch) { inp.toga = true; P._togaLatch = true; lv.value = 1; }
   if (!input.down('Home')) P._togaLatch = false;
   P.sim.stickPitch = ax.pitch; P.sim.stickRoll = ax.roll;
@@ -557,6 +594,8 @@ $('pTimeScale').onchange = () => { G.timeScale = +$('pTimeScale').value; };
 $('pSimRate').onchange = () => { G.simRate = +$('pSimRate').value; };
 $('pWx').onchange = () => applyWeather($('pWx').value);
 $('pResume').onclick = () => togglePause(false);
+$('pJoy').onclick = () => joyPanel.toggle(true);
+$('mJoy').onclick = () => joyPanel.toggle(true);
 $('pMenu').onclick = () => { togglePause(false); removePlayer(); G.started = false; G.traffic?.reset(0); $('hud').classList.add('hidden'); $('menu').classList.remove('hidden'); };
 document.querySelectorAll('#hudBtns button').forEach((b) => b.onclick = () => {
   const k = b.dataset.k;
@@ -567,7 +606,7 @@ document.querySelectorAll('#hudBtns button').forEach((b) => b.onclick = () => {
   if (k === 'pause') togglePause();
 });
 const HELP = [
-  ['Flight controls', [['W / S', 'Pitch: nose down / nose up'], ['A / D', 'Roll left / right (also steers on the ground)'], ['Q / E  or  Left / Right arrows', 'Rudder and nose-wheel steering'], ['Up / Down arrows  (or PageUp / PageDown)', 'Thrust levers'], ['End', 'Thrust idle'], ['R (hold, levers idle)', 'Reverse thrust'], ['Home', 'TOGA'], ['Period / Space (hold)', 'Brakes'], ['P', 'Parking brake'], ['[ / ]', 'Flaps up / down'], ['G', 'Landing gear'], ['/  (Shift+/ arm)', 'Speedbrake / arm ground spoilers'], ['Joystick / gamepad', 'Left stick pitch and roll, joystick twist rudder, throttle axis (each axis activates once you move it)']]],
+  ['Flight controls', [['W / S', 'Pitch: nose down / nose up'], ['A / D', 'Roll left / right (also steers on the ground)'], ['Q / E  or  Left / Right arrows', 'Rudder and nose-wheel steering'], ['Up / Down arrows  (or PageUp / PageDown)', 'Thrust levers'], ['End', 'Thrust idle'], ['R (hold, levers idle)', 'Reverse thrust'], ['Home', 'TOGA'], ['Period / Space (hold)', 'Brakes'], ['P', 'Parking brake'], ['[ / ]', 'Flaps up / down'], ['G', 'Landing gear'], ['/  (Shift+/ arm)', 'Speedbrake / arm ground spoilers'], ['Joystick / HOTAS', 'Fully supported: Menu (Esc) or main menu > Joystick setup to assign axes and buttons (each axis activates once you move it)']]],
   ['Autoflight', [['Z', 'Autopilot on/off'], ['Shift+Z', 'Autothrottle on/off'], ['Cockpit FCU / MCP', 'Click buttons, mouse wheel on knobs; push (left click) / pull (right click)'], ['CDU / MCDU', 'Click keys. INIT: FROM/TO (e.g. SPMI/SBWT) builds the LNAV/VNAV route']]],
   ['Views', [['1-5 or C', 'Cockpit, chase, orbit, tower, flyby'], ['Mouse drag', 'Look around / orbit'], ['Mouse wheel', 'Zoom (or turn a knob under the cursor)'], ['V', 'Swap captain / first officer seat'], ['B', 'Watch nearby AI traffic (cycle)'], ['Click switches', 'Every cockpit switch is interactive; hover for a tooltip']]],
   ['Lights and systems', [['L', 'Landing + runway turnoff lights'], ['O', 'Strobes'], ['N', 'Nav + logo'], ['J', 'Beacon'], ['I', 'Taxi light'], ['Shift+E', 'Automatic engine start']]],

@@ -48,3 +48,36 @@ kbd { font: 11px ui-monospace, monospace; color: var(--mut); border: 1px solid v
 #pausePanel { left: 50%; top: 50%; transform: translate(-50%, -50%); width: 360px; display: flex; flex-direction: column; gap: 10px; }
 #crash { left: 50%; top: 40%; transform: translate(-50%, -50%); text-align: center; border-color: #ff6b6b; }
 @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
+/* joystick setup */
+#joyPanel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(980px, 96vw); max-height: 92vh; overflow: auto; z-index: 60; font-size: 13px; pointer-events: auto; }
+#joyPanel h4 { margin: 14px 0 6px; color: var(--acc); }
+#joyPanel .jmut { color: var(--mut); margin: 0 0 10px; line-height: 1.45; }
+#joyPanel button { padding: 4px 10px; font-size: 12px; margin-left: 4px; }
+.jdevs { display: flex; flex-direction: column; gap: 8px; }
+.jdev { border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.jdname { font-weight: 600; margin-bottom: 6px; }
+.jraw { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 12px; }
+.jrax { display: flex; align-items: center; gap: 6px; font: 11px ui-monospace, monospace; color: var(--mut); }
+.jtrack, .jlive { position: relative; flex: 1; height: 8px; background: #0b141d; border: 1px solid var(--line); border-radius: 4px; min-width: 90px; }
+.jtrack i { position: absolute; top: -2px; width: 4px; height: 10px; margin-left: -2px; background: var(--acc); border-radius: 2px; left: 50%; }
+.jlive i { position: absolute; top: 0; height: 100%; background: var(--acc); border-radius: 3px; }
+.jlive.c::after { content: ''; position: absolute; left: 50%; top: -2px; width: 1px; height: 10px; background: var(--mut); }
+.jlive.idle { opacity: 0.45; }
+.jbtns { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 6px; }
+.jb { min-width: 20px; padding: 1px 4px; text-align: center; border: 1px solid var(--line); border-radius: 4px; font: 11px ui-monospace, monospace; color: var(--mut); }
+.jb.on { background: var(--acc); color: #04121f; }
+.jtab { width: 100%; border-collapse: collapse; }
+.jtab th { text-align: left; color: var(--mut); font-weight: 500; padding: 2px 6px; }
+.jtab td { padding: 3px 6px; border-top: 1px solid var(--line); vertical-align: middle; }
+.jtab input[type=range] { width: 90px; }
+.jbind { color: #cfe3f5; font-size: 12px; }
+.jwait { color: #ffd166; }
+.jnow { white-space: nowrap; }
+.jbgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3px 18px; }
+.jbrow { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--line); padding: 3px 0; }
+.jbrow .jbn { width: 150px; flex: none; }
+.jbrow { min-width: 0; } .jbrow button { flex: none; }
+.jbrow .jbind { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jdot { width: 8px; height: 8px; border-radius: 50%; background: #253241; flex: none; }
+.jdot.on { background: #7ddc88; }
+@media (max-width: 760px) { .jbgrid { grid-template-columns: 1fr; } }
