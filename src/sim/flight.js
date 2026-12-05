@@ -120,6 +120,7 @@ export class FlightModel {
     this.vel.set(0, 0, 0); this.w.set(0, 0, 0);
     this.onGround = true; this.crashed = null;
     this.surf.gear = 1; this.ctl.gearDown = true;
+    this.airT = 0; this.surf.groundSpoiler = 0; this.surf.spoiler = 0; this.surf.rud = 0; this.surf.ail = 0; this.surf.elev = 0; this.surf.steer = 0;
   }
   placeInAir(x, y, z, hdg, spd) {
     this.q.setFromAxisAngle(V3(0, 1, 0), (90 - hdg) * DEG);
@@ -128,6 +129,7 @@ export class FlightModel {
     const f = V3(1, 0, 0).applyQuaternion(this.q); f.y = 0; f.normalize();
     this.vel.copy(f).multiplyScalar(spd);
     this.w.set(0, 0, 0); this.onGround = false; this.crashed = null;
+    this.airT = 10; this.surf.groundSpoiler = 0; this.surf.spoiler = 0; this.surf.rud = 0; this.surf.ail = 0; this.surf.steer = 0;
     this.surf.gear = 0; this.ctl.gearDown = false; this.ctl.park = false;
     for (const e of this.eng) e.setRunning();
   }
@@ -165,7 +167,14 @@ export class FlightModel {
     s.spoiler += clamp(ctl.speedbrake - s.spoiler, -dt * 1.2, dt * 1.2);
     // ground spoilers: armed + on ground + thrust idle
     const thrIdle = ctl.thr.every((v) => v < 0.08) || ctl.rev.some((r) => r);
-    const gsTarget = (ctl.spoilersArmed || ctl.rev.some((r) => r)) && this.wow[1] && this.wow[2] && thrIdle ? 1 : 0;
+    // Real logic: armed spoilers only deploy after a touchdown (aircraft was airborne) or for a
+    // rejected takeoff above ~72 kt with the levers at idle; reverse selection also deploys them.
+    // They never deploy just because the aircraft is sitting armed on the runway at idle.
+    if (!this.onGround) this.airT = (this.airT || 0) + dt; else if ((this.out.gs || 0) < 8 * KT) this.airT = 0;
+    const gsNow = this.out.gs || 0;
+    const mainsDown = this.wow[1] && this.wow[2];
+    const armedTrigger = ctl.spoilersArmed && thrIdle && ((this.airT || 0) > 2 || gsNow > 72 * KT);
+    const gsTarget = mainsDown && (armedTrigger || ctl.rev.some((r) => r)) ? 1 : 0;
     s.groundSpoiler += clamp(gsTarget - s.groundSpoiler, -dt * 1.5, dt * 2);
     s.steer += clamp(ctl.tiller * (this.out.gs > 30 * KT ? 8 : 70) * DEG - s.steer, -dt * 0.8, dt * 0.8);
 

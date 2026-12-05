@@ -18,4 +18,10 @@ python3 -m http.server 8123
 - ATC with clearance, ground, tower, departure, center and approach, frequency handoffs and AI radio chatter
 
 ## Controls
-H help, T ATC, Y ground services, B watch AI traffic, C change view, K doors, P parking brake.
+- W / S: pitch (nose down / nose up)
+- A / D: roll (also steers on the ground)
+- Q / E or Left / Right arrows: rudder and nose-wheel steering
+- Up / Down arrows: thrust levers (End = idle, Home = TOGA, hold R at idle = reverse)
+- Space or Period: brakes, P: parking brake, [ / ]: flaps, G: gear, /: speedbrake (Shift+/ arms ground spoilers)
+- Z: autopilot on/off, Shift+Z: autothrust
+- T: ATC, Y: ground services, B: watch AI traffic, C or 1-5: views, K: doors, H: help

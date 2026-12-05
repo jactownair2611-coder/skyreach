@@ -46,6 +46,7 @@ scene.add(camera);
 G.scene = scene; G.renderer = renderer; G.camera = camera;
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 const input = new Input();
+G.input = input;
 const audio = G.audio = new Audio();
 
 // ------------------------------------------------------------------ messages
@@ -203,7 +204,13 @@ function startFlight() {
       const d = 10 * NM;
       const x = e.thr.x - u.x * d, z = e.thr.z - u.z * d;
       const y = dest.elev + Math.tan(3 * DEG) * d + 15;
-      fm.placeInAir(x, y, z, e.hdg, (t.vref + 25) * KT);
+      // start trimmed for the wind: crab into the crosswind so the ground track follows the localizer
+      const wv = G.worldIf.windAt ? G.worldIf.windAt(x, y, z, new THREE.Vector3()) : new THREE.Vector3();
+      const tasF = (t.vref + 25) * KT, fwd = headingVec(e.hdg);
+      const cross = wv.x * fwd.z * -1 + wv.z * fwd.x; // wind component to the right of track (m/s)
+      const crab = Math.asin(clamp(-cross / tasF, -0.3, 0.3)) / DEG;
+      fm.placeInAir(x, y, z, wrap360(e.hdg + crab), tasF);
+      fm.vel.add(wv);
       fm.ctl.flapIdx = fm.detents.length - 3; fm.ctl.gearDown = true; fm.surf.gear = 1; fm.surf.flap = fm.detents[fm.ctl.flapIdx].flap; fm.surf.slat = fm.detents[fm.ctl.flapIdx].slat;
       fm.ctl.spoilersArmed = true; sys.sw.autobrake = 'MED';
       cdu.orig = dep; cdu.dest = dest;
@@ -213,6 +220,7 @@ function startFlight() {
       for (let i = 0; i < fm.eng.length; i++) { fm.eng[i].n1 = 55; fm.eng[i].n2 = 80; }
       P.phase = 'final';
       G.view = 'cockpit';
+      setTimeout(() => say('Autopilot and autothrust are flying the ILS (LOC / GS). Press Z or move the controls to hand-fly.', 'pilot'), 1500);
     }
   } else {
     const gid = $('mStand').value;
@@ -407,7 +415,7 @@ function handleKeys(P) {
       case 'BracketLeft': case 'F6': fm.ctl.flapIdx = Math.max(0, fm.ctl.flapIdx - 1); audio.clunk(); break;
       case 'Slash': if (k.shift) fm.ctl.spoilersArmed = !fm.ctl.spoilersArmed; else fm.ctl.speedbrake = fm.ctl.speedbrake > 0 ? 0 : 1; break;
       case 'KeyP': fm.ctl.park = !fm.ctl.park; break;
-      case 'KeyA': if (k.shift) { ap.mcp.at ? ap.disconnectAT() : ap.engageAT(); } else { ap.mcp.ap ? ap.disconnectAP() : ap.engageAP(); } audio.click(); break;
+      case 'KeyZ': if (k.shift) { ap.mcp.at ? ap.disconnectAT() : ap.engageAT(); } else { ap.mcp.ap ? ap.disconnectAP() : ap.engageAP(); } audio.click(); break;
       case 'Home': if (k.shift) P.lever.value = 1; break;
       case 'KeyT': G.atc?.togglePanel(); G.ground?.closePanel(); break;
       case 'KeyY': G.ground?.togglePanel(); G.atc?.closePanel(); break;
@@ -464,10 +472,10 @@ function simPlayer(dt) {
   // throttle keys
   const thrRate = 0.45 * dt;
   let mv = false;
-  if (input.down('PageUp', 'Equal', 'NumpadAdd', 'F3')) { lv.value = Math.min(1, Math.max(0, lv.value) + thrRate); mv = true; }
-  if (input.down('PageDown', 'Minus', 'NumpadSubtract', 'F2')) { lv.value = Math.max(0, lv.value - thrRate); mv = true; }
+  if (input.down('ArrowUp', 'PageUp', 'Equal', 'NumpadAdd', 'F3')) { lv.value = Math.min(1, Math.max(0, lv.value) + thrRate); mv = true; }
+  if (input.down('ArrowDown', 'PageDown', 'Minus', 'NumpadSubtract', 'F2')) { lv.value = Math.max(0, lv.value - thrRate); mv = true; }
   if (input.down('F1', 'End')) { lv.value = 0; mv = true; }
-  if (input.gp) { const a = input.gp.axes; if (a.length > 3 && Math.abs(a[3]) > 0.05) { lv.value = clamp((1 - a[3]) / 2, 0, 1); mv = true; } }
+  if (input.gpThrottle !== null && input.gpThrottle !== undefined) { const tv = clamp((1 - input.gpThrottle) / 2, 0, 1); if (P._gpThr === undefined || Math.abs(tv - P._gpThr) > 0.01) { if (P._gpThr !== undefined) { lv.value = tv; mv = true; } P._gpThr = tv; } }
   const revKey = input.down('KeyR', 'F2') && lv.value <= 0.02;
   if (mv) lv.moved = true;
   const isAirbus = P.t.cockpit === 'airbus';
@@ -477,7 +485,12 @@ function simPlayer(dt) {
   lv.moved = false;
   inp.rev = revKey || lv.value < -0.05;
   inp.pitch = ax.pitch; inp.roll = ax.roll; inp.yaw = ax.yaw;
-  inp.tiller = fm.out.gs < 25 ? ax.yaw : 0;
+  if (fm.onGround) {
+    // on the ground A/D also steer (nose wheel at taxi speed, rudder at speed) so the aircraft turns with the keys
+    const steer = clamp(ax.yaw + ax.roll, -1, 1);
+    inp.yaw = steer;
+    inp.tiller = fm.out.gs < 25 ? steer : 0;
+  } else inp.tiller = 0;
   const brk = input.down('Period', 'NumpadDecimal', 'Space') ? 1 : 0;
   inp.brakeL = brk || (input.down('Comma') ? 1 : 0); inp.brakeR = brk;
   inp.toga = false;
@@ -554,8 +567,8 @@ document.querySelectorAll('#hudBtns button').forEach((b) => b.onclick = () => {
   if (k === 'pause') togglePause();
 });
 const HELP = [
-  ['Flight controls', [['Arrows / Numpad 8-2-4-6', 'Pitch and roll'], ['Z / X  (Numpad 0 / Enter)', 'Rudder and nose-wheel tiller'], ['PageUp / PageDown  or  + / -', 'Thrust levers'], ['End', 'Thrust idle'], ['R (hold, levers idle)', 'Reverse thrust'], ['Home', 'TOGA'], ['Period / Space (hold)', 'Brakes'], ['P', 'Parking brake'], ['[ / ]', 'Flaps up / down'], ['G', 'Landing gear'], ['/  (Shift+/ arm)', 'Speedbrake / arm ground spoilers'], ['Gamepad', 'Sticks for pitch/roll/rudder, throttle axis']]],
-  ['Autoflight', [['A', 'Autopilot on/off'], ['Shift+A', 'Autothrottle on/off'], ['Cockpit FCU / MCP', 'Click buttons, mouse wheel on knobs; push (left click) / pull (right click)'], ['CDU / MCDU', 'Click keys. INIT: FROM/TO (e.g. SPMI/SBWT) builds the LNAV/VNAV route']]],
+  ['Flight controls', [['W / S', 'Pitch: nose down / nose up'], ['A / D', 'Roll left / right (also steers on the ground)'], ['Q / E  or  Left / Right arrows', 'Rudder and nose-wheel steering'], ['Up / Down arrows  (or PageUp / PageDown)', 'Thrust levers'], ['End', 'Thrust idle'], ['R (hold, levers idle)', 'Reverse thrust'], ['Home', 'TOGA'], ['Period / Space (hold)', 'Brakes'], ['P', 'Parking brake'], ['[ / ]', 'Flaps up / down'], ['G', 'Landing gear'], ['/  (Shift+/ arm)', 'Speedbrake / arm ground spoilers'], ['Joystick / gamepad', 'Left stick pitch and roll, joystick twist rudder, throttle axis (each axis activates once you move it)']]],
+  ['Autoflight', [['Z', 'Autopilot on/off'], ['Shift+Z', 'Autothrottle on/off'], ['Cockpit FCU / MCP', 'Click buttons, mouse wheel on knobs; push (left click) / pull (right click)'], ['CDU / MCDU', 'Click keys. INIT: FROM/TO (e.g. SPMI/SBWT) builds the LNAV/VNAV route']]],
   ['Views', [['1-5 or C', 'Cockpit, chase, orbit, tower, flyby'], ['Mouse drag', 'Look around / orbit'], ['Mouse wheel', 'Zoom (or turn a knob under the cursor)'], ['V', 'Swap captain / first officer seat'], ['B', 'Watch nearby AI traffic (cycle)'], ['Click switches', 'Every cockpit switch is interactive; hover for a tooltip']]],
   ['Lights and systems', [['L', 'Landing + runway turnoff lights'], ['O', 'Strobes'], ['N', 'Nav + logo'], ['J', 'Beacon'], ['I', 'Taxi light'], ['Shift+E', 'Automatic engine start']]],
   ['ATC and ground', [['T', 'ATC menu (digits pick options)'], ['Y', 'Ground services: jetbridge, stairs, catering, fuel, baggage, pushback'], ['K', 'Open / close passenger doors']]],
@@ -646,7 +659,7 @@ window.advanceTime = (ms) => {
   G.manualTime = true;
   const steps = Math.max(1, Math.round(ms / (1000 / 60)));
   for (let i = 0; i < steps; i++) frame(1 / 60);
-  renderer.render(scene, camera);
+  if (!G.noRender) renderer.render(scene, camera);
   return G.t;
 };
 window.render_game_to_text = () => {

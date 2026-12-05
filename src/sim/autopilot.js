@@ -3,6 +3,7 @@
 import { DEG, RAD, KT, FT, NM, G, clamp, lerp, angDiff, headingVec, vecHeading, wrap360 } from '../core/math.js';
 import { routeDistRemaining } from './nav.js';
 
+const kRoll = (ias) => clamp(Math.pow(150 / Math.max(ias, 60), 1.5), 0.3, 2.2);
 export class Autopilot {
   constructor(fm, sys) {
     this.fm = fm; this.sys = sys; this.t = fm.t;
@@ -82,7 +83,7 @@ export class Autopilot {
     this.prevIasA = o.ias;
     if (this.apDiscAlert) this.apDiscAlert = Math.max(0, this.apDiscAlert - dt);
     // pilot override disconnects
-    if (m.ap && (Math.abs(input.pitch) > 0.6 || Math.abs(input.roll) > 0.6) && !this.rollout) this.disconnectAP('OVERRIDE');
+    if (m.ap && (Math.abs(input.pitch) > 0.35 || Math.abs(input.roll) > 0.35) && !this.rollout) this.disconnectAP('OVERRIDE');
     if (m.ap && !this.sys.ac) this.disconnectAP('ELEC');
     // speed target
     const machNow = o.mach;
@@ -260,16 +261,20 @@ export class Autopilot {
       ctl.elev = input.pitch;
     } else {
       // FBW normal law: stick commands flight-path rate, neutral holds path, auto-trim
-      if (this.manGamma === undefined || this.prevGround) this.manGamma = gamma;
+      if (this.manGamma === undefined || this.prevGround || this.wasActive) this.manGamma = gamma;
+      // on stick release, settle on (close to) the current flight path instead of overshooting
+      if (Math.abs(input.pitch) < 0.02 && Math.abs(this.prevStickP || 0) >= 0.02) this.manGamma = gamma + (this.manGamma - gamma) * 0.1;
+      this.prevStickP = input.pitch;
       if (agl < 50 && Math.abs(input.pitch) < 0.05) this.manGamma = Math.min(this.manGamma, gamma + 0.3);
-      this.manGamma = clamp(this.manGamma + input.pitch * 4.5 * dt * (Math.abs(phi) > 33 ? 0.5 : 1), -15, 18);
-      if (Math.abs(input.pitch) > 0.02) this.manGamma = lerp(this.manGamma, gamma + input.pitch * 6, dt * 0.8);
+      this.manGamma = clamp(this.manGamma + input.pitch * 6 * dt * (Math.abs(phi) > 33 ? 0.5 : 1), -15, 18);
+      if (Math.abs(input.pitch) > 0.02) this.manGamma = lerp(this.manGamma, gamma + input.pitch * 8, dt * 1.0);
       const tT = clamp(alpha + this.manGamma, -15, 25);
       ctl.elev = clamp(kq * (0.1 * (tT - theta) - 0.22 * qd) + input.pitch * 0.25, -1, 1);
       // alpha protection
       if (fm.stall > 0 || alpha > 12 + fm.surf.slat * 3) ctl.elev = Math.min(ctl.elev, -0.2);
     }
     if (!fm.onGround) this.manGamma = this.manGamma ?? gamma;
+    this.wasActive = !!(active && vsT !== null);
     if (fm.onGround) this.manGamma = undefined;
     this.prevGround = fm.onGround;
     // auto-trim (integrates elevator to zero)
@@ -281,13 +286,22 @@ export class Autopilot {
       else if (this.law === 'direct') phiCmd = null;
       else {
         if (this.manPhi === undefined) this.manPhi = phi;
-        this.manPhi = clamp(this.manPhi + input.roll * 15 * dt, -67, 67);
-        if (Math.abs(input.roll) < 0.05 && Math.abs(this.manPhi) > 33) this.manPhi -= Math.sign(this.manPhi) * 5 * dt;
-        if (Math.abs(input.roll) > 0.05) this.manPhi = lerp(this.manPhi, phi + input.roll * 8, dt * 2);
-        phiCmd = this.manPhi;
+        if (Math.abs(input.roll) > 0.05) {
+          // stick deflection commands a roll rate (full stick = 15 deg/s), bank limited to 67 deg
+          let pCmd = input.roll * 15;
+          if (phi * Math.sign(pCmd) > 60) pCmd *= clamp((67 - Math.abs(phi)) / 7, 0, 1);
+          const phNeed = (pCmd * DEG) * fm.b / (2 * tas);
+          const ff = (0.48 * phNeed) / 0.135;
+          ctl.ail = clamp(ff + 0.03 * kRoll(ias) * (pCmd - pd), -1, 1);
+          this.manPhi = phi; phiCmd = undefined;
+        } else {
+          // neutral stick holds the bank angle; beyond 33 deg it returns towards 33
+          if (Math.abs(this.manPhi) > 33) this.manPhi -= Math.sign(this.manPhi) * 5 * dt;
+          phiCmd = this.manPhi;
+        }
       }
       if (phiCmd !== null && phiCmd !== undefined) { const kr = clamp(Math.pow(150 / Math.max(ias, 60), 1.5), 0.3, 2.2); ctl.ail = clamp(kr * (0.045 * (phiCmd - phi) - 0.12 * pd), -1, 1); }
-      else ctl.ail = input.roll;
+      else if (this.law === 'direct' || active) ctl.ail = input.roll;
       if (active) this.manPhi = phi;
     }
     // yaw damper / turn coordination

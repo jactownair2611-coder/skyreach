@@ -21,24 +21,41 @@ export class Input {
   takePressed() { const p = this.pressed; this.pressed = []; return p; }
   update(dt) {
     const k = this;
-    const tgtP = (k.down('ArrowDown', 'Numpad2') ? 1 : 0) - (k.down('ArrowUp', 'Numpad8') ? 1 : 0);
-    const tgtR = (k.down('ArrowRight', 'Numpad6') ? 1 : 0) - (k.down('ArrowLeft', 'Numpad4') ? 1 : 0);
-    const tgtY = (k.down('KeyX', 'NumpadEnter') ? 1 : 0) - (k.down('KeyZ', 'Numpad0') ? 1 : 0);
-    const rate = 2.2, ret = 3.0;
+    // W/S pitch (W = nose down, S = nose up), A/D roll, Q/E or Left/Right arrows rudder + nose wheel.
+    // Up/Down arrows are the thrust levers (handled in main.js). Numpad kept as an alternative.
+    const tgtP = (k.down('KeyS', 'Numpad2') ? 1 : 0) - (k.down('KeyW', 'Numpad8') ? 1 : 0);
+    const tgtR = (k.down('KeyD', 'Numpad6') ? 1 : 0) - (k.down('KeyA', 'Numpad4') ? 1 : 0);
+    const tgtY = (k.down('KeyE', 'ArrowRight', 'NumpadEnter') ? 1 : 0) - (k.down('KeyQ', 'ArrowLeft', 'Numpad0') ? 1 : 0);
+    const rate = 3.2, ret = 4.5;
     const ax = this.axes;
     ax.pitch = approach(ax.pitch, tgtP, (tgtP ? rate : ret), dt);
     ax.roll = approach(ax.roll, tgtR, (tgtR ? rate : ret), dt);
     ax.yaw = approach(ax.yaw, tgtY, (tgtY ? rate : ret), dt);
-    // gamepad
+    this.kbd = { pitch: !!tgtP, roll: !!tgtR, yaw: !!tgtY };
+    // gamepad / joystick: calibrated against its resting position so a controller, wheel or headset
+    // that reports a non-centred axis at rest can never push the controls on its own.
+    // An axis only becomes live after it has been moved clearly away from rest; keyboard always wins.
     this.gp = null;
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    for (const p of pads) if (p && p.connected) { this.gp = p; break; }
+    for (const p of pads) if (p && p.connected && p.axes && p.axes.length >= 2) { this.gp = p; break; }
     if (this.gp) {
-      const a = this.gp.axes, dz = (v) => (Math.abs(v) < 0.08 ? 0 : v);
-      if (dz(a[1])) ax.pitch = clamp(dz(a[1]), -1, 1);
-      if (dz(a[0])) ax.roll = clamp(dz(a[0]), -1, 1);
-      if (a.length > 2 && dz(a[2])) ax.yaw = clamp(dz(a[2]), -1, 1);
-    }
+      const id = this.gp.id + this.gp.index;
+      if (this.gpCal?.id !== id) this.gpCal = { id, rest: [...this.gp.axes], live: this.gp.axes.map(() => false) };
+      const cal = this.gpCal, a = this.gp.axes;
+      const val = (i) => {
+        if (i >= a.length) return null;
+        const d = a[i] - cal.rest[i];
+        if (!cal.live[i] && Math.abs(d) > 0.35) cal.live[i] = true;
+        if (!cal.live[i]) return null;
+        const v = Math.abs(a[i]) < 0.12 ? 0 : a[i];
+        return clamp(v, -1, 1);
+      };
+      const gPitch = val(1), gRoll = val(0), gYaw = this.gp.mapping === 'standard' ? null : val(2);
+      if (gPitch !== null && !this.kbd.pitch) ax.pitch = gPitch;
+      if (gRoll !== null && !this.kbd.roll) ax.roll = gRoll;
+      if (gYaw !== null && !this.kbd.yaw) ax.yaw = gYaw;
+      this.gpThrottle = this.gp.mapping === 'standard' ? null : val(3);
+    } else { this.gpCal = null; this.gpThrottle = null; }
     return ax;
   }
 }
