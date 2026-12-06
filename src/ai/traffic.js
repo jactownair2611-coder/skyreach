@@ -15,26 +15,83 @@ const R = rng(7771);
 const pick = (a) => a[Math.floor(R() * a.length)];
 const CARGO_TYPES = ['B77F', 'B748F', 'B763F'];
 const PAX_BY_SIZE = {
-  hub: ['A20N', 'A21N', 'A333', 'A359', 'B738', 'B38M', 'B77W', 'B789', 'E175', 'E290', 'CRJ9', 'BCS3', 'DH8D'],
-  regional: ['A20N', 'B738', 'B38M', 'E175', 'E290', 'CRJ9', 'BCS3', 'DH8D', 'A21N'],
-  small: ['E175', 'CRJ9', 'DH8D', 'E290'],
+  hub: ['A20N', 'A21N', 'A319', 'A332', 'A333', 'A343', 'A359', 'A35K', 'A388', 'B736', 'B737', 'B738', 'B739', 'B38M', 'B39M', 'B752', 'B744', 'B77W', 'B788', 'B789', 'B78X', 'E175', 'E290', 'CRJ7', 'CRJ9', 'CRJX', 'BCS3', 'DH8D', 'AT76', 'GLF6', 'GL7T'],
+  regional: ['A20N', 'A319', 'A21N', 'B737', 'B738', 'B38M', 'B739', 'B752', 'E175', 'E290', 'CRJ2', 'CRJ7', 'CRJ9', 'CRJX', 'BCS3', 'DH8D', 'AT76', 'C68A', 'GLF6', 'LJ75'],
+  small: ['E175', 'CRJ2', 'CRJ7', 'CRJ9', 'DH8D', 'AT76', 'E290', 'C68A', 'LJ75', 'E55P'],
 };
-const PAX_AIRLINES = AIRLINES.filter((a) => !a.cargo);
+// island strips are short-hop country: turboprops, small regionals and business jets
+const ISLAND_FLEET = {
+  hub: PAX_BY_SIZE.hub,
+  regional: ['A319', 'A20N', 'B737', 'B738', 'E175', 'E290', 'CRJ7', 'CRJ9', 'BCS3', 'DH8D', 'AT76', 'AT76', 'DHC6', 'GLF6', 'C68A', 'LJ75'],
+  small: ['DHC6', 'DHC6', 'AT76', 'AT76', 'DH8D', 'CRJ2', 'E175', 'C68A', 'LJ75', 'E55P', 'E55P'],
+};
+const TROPIC_IDS = ['ISA', 'PLM', 'HBS', 'CRL', 'SUN', 'LAG', 'MNG', 'TRT', 'REF', 'KAI', 'SOL', 'VRD', 'BRS', 'CAS', 'OCN', 'HRZ', 'CST'];
+const PAX_AIRLINES = AIRLINES.filter((a) => !a.cargo && !a.private);
+const TROPIC_AIRLINES = PAX_AIRLINES.filter((a) => TROPIC_IDS.includes(a.id));
+const PRIVATE_AIRLINES = AIRLINES.filter((a) => a.private);
 const CARGO_AIRLINES = AIRLINES.filter((a) => a.cargo);
 const isHeavy = (t) => t.cat === 'wide' || t.cat === 'jumbo';
+// rough still-air range limits so the Twin Otter does not try to cross the ocean
+const maxRange = (t) => t.id === 'DHC6' ? 160000 : t.cat === 'turboprop' ? 420000 : Infinity;
+const tropical = (ap) => !!(ap.island || ap.solaria || ap.x > 85000);
+function airlineFor(t, ap, cargo) {
+  if (cargo) return pick(CARGO_AIRLINES.length ? CARGO_AIRLINES : AIRLINES);
+  if (t.cat === 'bizjet') return pick(PRIVATE_AIRLINES);
+  if (tropical(ap) && R() < 0.7) return pick(TROPIC_AIRLINES);
+  return pick(PAX_AIRLINES);
+}
 const isCargoType = (id) => CARGO_TYPES.includes(id);
 
+// Replace each path corner with a circular arc (radius scaled to the aircraft, limited by the leg
+// lengths). Arc points carry `r` so the follower can slow for them. Returns the new points and an
+// index map from old to new indices.
+function filletPath(pts, t, x0, z0) {
+  const wb = t.gear ? t.gear.wb : 15;
+  const Rw = clamp(wb * 0.9 + 6, 14, 34);
+  const out = [], map = [];
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    map[i] = out.length;
+    if (i === pts.length - 1 || p.noFillet) { out.push(p); continue; }
+    const a = i === 0 ? { x: x0, z: z0 } : pts[i - 1], b = pts[i + 1];
+    const ax = p.x - a.x, az = p.z - a.z, bx = b.x - p.x, bz = b.z - p.z;
+    const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+    if (la < 1 || lb < 1) { out.push(p); continue; }
+    const ux = ax / la, uz = az / la, vx = bx / lb, vz = bz / lb;
+    const th = Math.acos(clamp(ux * vx + uz * vz, -1, 1));
+    if (th < 12 * DEG || th > 150 * DEG) { out.push(p); continue; }
+    const tanH = Math.tan(th / 2);
+    let R = Math.min(Rw, (la * (i === 0 ? 0.9 : 0.48)) / tanH, (lb * (i + 1 === pts.length - 1 ? 0.9 : 0.48)) / tanH);
+    if (R < 6) { out.push(p); continue; }
+    const T = R * tanH;
+    const sx = p.x - ux * T, sz = p.z - uz * T; // arc start
+    const turn = Math.sign(ux * vz - uz * vx);     // +1 = turning right (x right, z back)
+    const cx = sx - uz * R * turn, cz = sz + ux * R * turn;
+    const n = Math.max(3, Math.ceil(th / (12 * DEG)));
+    const a0 = Math.atan2(sz - cz, sx - cx);
+    for (let k = 0; k <= n; k++) {
+      const ang = a0 + turn * th * (k / n);
+      const q = { x: cx + Math.cos(ang) * R, z: cz + Math.sin(ang) * R, r: R };
+      if (k === 0) { for (const key of Object.keys(p)) if (key !== 'x' && key !== 'z') q[key] = p[key]; q.r = R; }
+      out.push(q);
+    }
+  }
+  return { pts: out, map };
+}
 function apDist(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
 function fitsGate(g, ap, typeId) {
   const t = TYPES[typeId];
   if (isCargoType(typeId)) return g.cargo;
   if (g.cargo) return false;
   if (isHeavy(t) && ap.size !== 'hub') return false;
+  // the A380 needs room either side (80 m span on 80 m hub stands)
+  if (typeId === 'A388' && (g.idx % 3 !== 0 || !g.jetbridge)) return false;
   return true;
 }
 function typesFor(ap, cargo) {
   if (cargo) return ap.size === 'hub' ? CARGO_TYPES : ['B763F'];
-  return PAX_BY_SIZE[ap.size] || PAX_BY_SIZE.small;
+  const fleet = ap.island ? ISLAND_FLEET : PAX_BY_SIZE;
+  return fleet[ap.size] || fleet.small;
 }
 function gateOriginFor(g, vis) { const f = headingVec(g.hdg); return { x: g.nose.x - f.x * (vis.info.xN + 1.2), z: g.nose.z - f.z * (vis.info.xN + 1.2) }; }
 function groundY(x, z) { return surfaceAt(x, z).h; }
@@ -114,7 +171,7 @@ export class Traffic {
   newFlight(ap, dest, cargo = R() < 0.18) {
     const types = typesFor(ap, cargo).filter((id) => TYPES[id]);
     const typeId = pick(types);
-    const airline = isCargoType(typeId) ? pick(CARGO_AIRLINES.length ? CARGO_AIRLINES : AIRLINES) : pick(PAX_AIRLINES);
+    const airline = airlineFor(TYPES[typeId], ap, isCargoType(typeId));
     if (!dest) dest = this.pickDest(ap, typeId);
     const f = new AIFlight(this, { typeId, airline, ap, dest });
     this.flights.push(f);
@@ -122,7 +179,7 @@ export class Traffic {
   }
   pickDest(ap, typeId) {
     const t = TYPES[typeId];
-    const ok = AIRPORTS.filter((a) => a !== ap && apDist(a, ap) > 25000 && (!isHeavy(t) || a.size === 'hub') && (a.size !== 'small' || t.cat === 'regional' || t.cat === 'turboprop') && (!isCargoType(typeId) || a.gates.some((g) => g.cargo)));
+    const ok = AIRPORTS.filter((a) => a !== ap && apDist(a, ap) > 25000 && (!isHeavy(t) || a.size === 'hub') && (a.size !== 'small' || t.cat === 'regional' || t.cat === 'turboprop' || t.cat === 'bizjet') && apDist(a, ap) < maxRange(t) && (!isCargoType(typeId) || a.gates.some((g) => g.cargo)));
     return ok.length ? pick(ok) : AIRPORTS.find((a) => a !== ap);
   }
   freeGates(ap, typeId) { return ap.gates.filter((g) => !g.occupied && fitsGate(g, ap, typeId)); }
@@ -138,7 +195,7 @@ export class Traffic {
       const types = typesFor(ap, cargo).filter((id) => TYPES[id] && fitsGate(g, ap, id));
       if (!types.length) continue;
       const typeId = pick(types);
-      const airline = cargo ? pick(CARGO_AIRLINES) : pick(PAX_AIRLINES);
+      const airline = airlineFor(TYPES[typeId], ap, cargo);
       const f = new AIFlight(this, { typeId, airline, ap, dest: this.pickDest(ap, typeId) });
       this.flights.push(f);
       // staggered departures: the first couple leave soon so the airport comes alive immediately
@@ -153,7 +210,7 @@ export class Traffic {
     const from = AIRPORTS.filter((a) => a !== ap && apDist(a, ap) > 30000);
     const origin = from.length ? pick(from) : AIRPORTS[0];
     const f = this.newFlight(origin, ap, ap.gates.some((g) => g.cargo) && R() < 0.2);
-    if (isHeavy(f.t) && ap.size !== 'hub') { this.remove(f); return null; }
+    if ((isHeavy(f.t) && ap.size !== 'hub') || apDist(origin, ap) > maxRange(f.t) || (ap.size === 'small' && !['regional', 'turboprop', 'bizjet'].includes(f.t.cat))) { this.remove(f); return null; }
     const brg = vecHeading(origin.x - ap.x, origin.z - ap.z);
     const d = headingVec(brg);
     f.x = ap.x + d.x * dist; f.z = ap.z + d.z * dist;
@@ -253,7 +310,10 @@ export class Traffic {
 
   // follow a ground path of points with pure pursuit; returns true when the end is reached
   follow(f, dt, vmax = 9) {
-    const pts = f.path; if (!pts || f.pi >= pts.length) return true;
+    if (!f.path || f.pi >= f.path.length) return true;
+    // round every corner of a new path into an arc so the gear stays on the pavement
+    if (f._filleted !== f.path) { const r = filletPath(f.path, f.t, f.x, f.z); f.pi = r.map[f.pi] ?? f.pi; f.path = r.pts; f._filleted = r.pts; f._p0 = { x: f.x, z: f.z }; }
+    const pts = f.path;
     // spacing: stop for any aircraft (AI or player) close ahead
     const blocked = this.blockedAhead(f);
     let tgt = pts[f.pi];
@@ -265,19 +325,37 @@ export class Traffic {
     if (tgt.rwyEnter && this.runwayBusy(f.ap, tgt.rwyEnter, f.id) && Math.hypot(tgt.x - f.x, tgt.z - f.z) < 70) { f.v = Math.max(0, f.v - 2 * dt); f.waitRwy = true; return false; }
     if (tgt.rwyEnter && this.playerOnRunway(f.ap, tgt.rwyEnter) && d < 70) { f.v = Math.max(0, f.v - 2 * dt); return false; }
     f.waitRwy = false;
-    // pure-pursuit lookahead point: walk `look` metres along the path from the current target
-    const look = clamp(f.v * 2.6, 9, 32);
+    // steer from the middle of the wheelbase: on an arc the nose swings out and the mains cut in by
+    // about the same small amount, instead of the nose wheel running wide into the grass
+    const wb0 = f.t.gear ? f.t.gear.wb : 15;
+    const hh = headingVec(f.hdg), refA = wb0 * 0.42;
+    const rx = f.x + hh.x * refA, rz = f.z + hh.z * refA;
+    // pure-pursuit lookahead point: project onto the current leg, then walk `look` metres along the path
+    // (aiming at a far-away waypoint instead would let a small heading error grow into a big offset)
+    const look = clamp(f.v * 1.6, 7, 20);
     let la = tgt;
-    if (d < look && !last) {
-      let rem = look - d, a = tgt, j = f.pi + 1;
-      la = pts[j];
-      while (j < pts.length) {
-        const b = pts[j]; const sl = Math.hypot(b.x - a.x, b.z - a.z);
-        if (sl >= rem) { const k = rem / Math.max(0.01, sl); la = { x: lerp(a.x, b.x, k), z: lerp(a.z, b.z, k) }; break; }
-        rem -= sl; a = b; la = b; j++;
-      }
+    {
+      const p0 = f.pi > 0 ? pts[f.pi - 1] : (f._p0 || tgt);
+      const sx = tgt.x - p0.x, sz = tgt.z - p0.z, sl = Math.hypot(sx, sz);
+      let rem;
+      if (sl > 0.5) {
+        const tp = clamp(((rx - p0.x) * sx + (rz - p0.z) * sz) / sl, 0, sl);
+        rem = look - (sl - tp);
+        if (rem <= 0) la = { x: p0.x + sx / sl * (tp + look), z: p0.z + sz / sl * (tp + look) };
+      } else rem = look - d;
+      if (rem > 0 && !last) {
+        let a = tgt, j = f.pi + 1;
+        la = pts[j];
+        while (j < pts.length) {
+          const b = pts[j]; const bl = Math.hypot(b.x - a.x, b.z - a.z);
+          if (bl >= rem) { const k = rem / Math.max(0.01, bl); la = { x: lerp(a.x, b.x, k), z: lerp(a.z, b.z, k) }; break; }
+          rem -= bl; a = b; la = b; j++;
+        }
+      } else if (rem > 0) la = tgt;
     }
-    const want = vecHeading(la.x - f.x, la.z - f.z);
+    const aheadOfRef = (la.x - rx) * hh.x + (la.z - rz) * hh.z;
+    const useRef = aheadOfRef > 3 && f.v > 0.3;
+    const want = useRef ? vecHeading(la.x - rx, la.z - rz) : vecHeading(la.x - f.x, la.z - f.z);
     const err = angDiff(f.hdg, want);
     // speed: slow for corners and at the end
     let corner = 0;
@@ -287,13 +365,21 @@ export class Traffic {
     if (Math.abs(err) > 30) vt = Math.min(vt, 3);
     if (last && !f.noStop) vt = Math.min(vt, Math.sqrt(Math.max(0, d - 0.3) * 1.2) + 0.05);
     if (tgt.slow) vt = Math.min(vt, tgt.slow);
+    // slow down ahead of curves (arc radius stored on filleted points): ~1.2 m/s^2 lateral, 1 m/s^2 braking
+    {
+      let dist = d, prev = tgt;
+      for (let j = f.pi; j < pts.length && dist < 140; j++) {
+        const q = pts[j]; if (j > f.pi) { dist += Math.hypot(q.x - prev.x, q.z - prev.z); prev = q; }
+        if (q.r) vt = Math.min(vt, Math.sqrt(1.2 * q.r + 2 * 1.0 * Math.max(0, dist - 4)));
+      }
+    }
     if (blocked) vt = 0;
     f.v += clamp(vt - f.v, -1.6 * dt, 0.7 * dt);
     if (f.v < 0) f.v = 0;
     // curvature to the lookahead point (pure pursuit), limited by the nose-wheel geometry; the yaw rate is
     // rate-limited so the aircraft never snaps left/right, and the nose-wheel angle follows the curvature
     const wb = f.t.gear ? f.t.gear.wb : 15;
-    const Ld = Math.max(4, Math.hypot(la.x - f.x, la.z - f.z));
+    const Ld = Math.max(4, useRef ? Math.hypot(la.x - rx, la.z - rz) + refA : Math.hypot(la.x - f.x, la.z - f.z));
     const kMax = Math.tan(60 * DEG) / wb;
     let kappa = clamp((2 * Math.sin(err * DEG)) / Ld, -kMax, kMax);
     if (Math.abs(err) > 90) kappa = Math.sign(err) * kMax;
@@ -563,7 +649,7 @@ export class Traffic {
   cruiseAltFor(f) {
     const d = apDist(f, f.dest);
     // ~1,000 ft of cruise altitude per 1.5 km of trip, between 8,000 ft and the type's ceiling
-    const ft = clamp(Math.round(d / 1500) * 1000, 8000, f.t.cat === 'turboprop' ? 24000 : 37000);
+    const ft = clamp(Math.round(d / 1500) * 1000, 8000, Math.min(f.t.cat === 'turboprop' ? (f.t.id === 'DHC6' ? 12000 : 24000) : f.t.cat === 'bizjet' ? 45000 : 37000, f.t.ceiling || 37000));
     return ft * FT;
   }
   // runway-frame helpers: along = metres before the threshold on the approach side, cross = metres right of centreline
@@ -746,6 +832,7 @@ export class Traffic {
         return;
       }
     }
+    tgtSpd = Math.min(tgtSpd, (f.t.vmo || 340) * 0.92 * KT, f.y < 10000 * FT ? 250 * KT : 1e9);
     this.flyKinematics(f, dt, { tgtHdg, tgtAlt, tgtSpd, vsUp, vsDn, maxBank });
   }
   flyKinematics(f, dt, { tgtHdg, tgtAlt, tgtSpd, vsUp, vsDn, maxBank }) {

@@ -1,6 +1,6 @@
 // Quadtree LOD terrain with skirts, biome vertex colors and a detail shader.
 import * as THREE from 'three';
-import { heightAt, MAP_HALF, inAirportBounds, cityInfluence, noiseA as N, noiseB as N2 } from './geography.js';
+import { heightAt, MAP_HALF, WORLD, SOLARIA, inAirportBounds, cityInfluence, noiseA as N, noiseB as N2 } from './geography.js';
 import { moisture, aridity, forestDensity } from './biomes.js';
 import { clamp, smoothstep, lerp } from '../core/math.js';
 
@@ -9,6 +9,8 @@ const ROOT = 16000;
 const MIN_SIZE = 500;
 const ROOT_N = Math.ceil((MAP_HALF + 8000) * 2 / ROOT);
 const ROOT_ORIGIN = -ROOT_N * ROOT / 2;
+// root grid covers the whole world (Aerisia, the ocean and Solaria); roots are only visited near the camera
+const ROOT_NX = Math.ceil((WORLD.x1 - ROOT_ORIGIN) / ROOT), ROOT_NZ = ROOT_N;
 
 const C = (hex) => new THREE.Color(hex);
 const COL = {
@@ -176,26 +178,31 @@ export class Terrain {
     this.buildFar();
   }
   buildFar() {
-    // low-res whole-continent backdrop (below detailed tiles)
-    const size = 260000, seg = 200;
+    // low-res backdrops (below detailed tiles): one for Aerisia, one for Solaria
+    this.far = this._farPlane(0, 0, 260000, 200, (x, z) => (Math.abs(x) < MAP_HALF + 8000 && Math.abs(z) < MAP_HALF + 8000 ? heightAt(x, z) : -300));
+    this.far2 = this._farPlane(SOLARIA.x, SOLARIA.z, 200000, 150, (x, z) => heightAt(x, z));
+  }
+  _farPlane(cx, cz, size, seg, hf) {
     const g = new THREE.PlaneGeometry(size, size, seg, seg);
     g.rotateX(-Math.PI / 2);
+    g.translate(cx, 0, cz);
     const p = g.attributes.position;
     const col = new Float32Array(p.count * 3);
     const rgb = [0, 0, 0];
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i);
-      const h = Math.abs(x) < MAP_HALF + 8000 && Math.abs(z) < MAP_HALF + 8000 ? heightAt(x, z) : -300;
+      const h = hf(x, z);
       p.setY(i, h - 18);
       terrainColor(x, z, h, 0.1, rgb);
       col[i * 3] = rgb[0]; col[i * 3 + 1] = rgb[1]; col[i * 3 + 2] = rgb[2];
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.computeVertexNormals();
-    this.far = new THREE.Mesh(g, this.mat);
-    this.far.name = 'terrain-far';
-    this.far.receiveShadow = false;
-    this.scene.add(this.far);
+    const m = new THREE.Mesh(g, this.mat);
+    m.name = 'terrain-far';
+    m.receiveShadow = false;
+    this.scene.add(m);
+    return m;
   }
   key(x, z, s) { return `${x}|${z}|${s}`; }
   getTile(x0, z0, size, build) {
@@ -237,7 +244,9 @@ export class Terrain {
       want.push([x0, z0, size]);
     };
     this.queue.length = 0;
-    for (let j = 0; j < ROOT_N; j++) for (let i = 0; i < ROOT_N; i++) visit(ROOT_ORIGIN + i * ROOT, ROOT_ORIGIN + j * ROOT, ROOT);
+    const i0 = Math.max(0, Math.floor((cx - 96000 - ROOT_ORIGIN) / ROOT)), i1 = Math.min(ROOT_NX - 1, Math.floor((cx + 96000 - ROOT_ORIGIN) / ROOT));
+    const j0 = Math.max(0, Math.floor((cz - 96000 - ROOT_ORIGIN) / ROOT)), j1 = Math.min(ROOT_NZ - 1, Math.floor((cz + 96000 - ROOT_ORIGIN) / ROOT));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) visit(ROOT_ORIGIN + i * ROOT, ROOT_ORIGIN + j * ROOT, ROOT);
     // build queued children nearest-first within budget
     this.queue.sort((a, b) => a[3] - b[3]);
     let built = 0;

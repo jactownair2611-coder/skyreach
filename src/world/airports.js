@@ -127,6 +127,38 @@ class LightBatch {
   }
 }
 
+// Ground light pools: additive radial decals that make lit pavement readable at night
+class PoolBatch {
+  constructor() { this.pos = []; this.uv = []; this.col = []; this.idx = []; }
+  add(x, y, z, r, c, k = 1, stretch = 1, hdg = 0) {
+    const U = headingVec(hdg), V = headingVec(hdg + 90);
+    const b = this.pos.length / 3, ra = r * stretch;
+    for (const [sa, sc] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) { this.pos.push(x + U.x * sa * ra + V.x * sc * r, y, z + U.z * sa * ra + V.z * sc * r); this.col.push(c[0] * k, c[1] * k, c[2] * k); }
+    this.uv.push(0, 0, 1, 0, 0, 1, 1, 1);
+    this.idx.push(b, b + 1, b + 2, b + 2, b + 1, b + 3);
+  }
+  mesh(mat) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setIndex(this.idx); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, mat); m.renderOrder = 2; m.name = 'lightPools';
+    return m;
+  }
+}
+let poolTex = null;
+function poolTexture() {
+  if (poolTex) return poolTex;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d');
+  const gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.75)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.25)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+  poolTex = new THREE.CanvasTexture(c); return poolTex;
+}
+const SODIUM = [1, 0.78, 0.48], LED = [0.92, 0.95, 1];
+
 const WHITE = [1, 0.95, 0.85], YEL = [1, 0.75, 0.2], GRN = [0.2, 1, 0.4], RED = [1, 0.1, 0.06], BLU = [0.2, 0.4, 1], TGRN = [0.1, 0.9, 0.3];
 
 export class Airports {
@@ -150,12 +182,13 @@ export class Airports {
       red: new THREE.MeshStandardMaterial({ color: 0xc0281e, roughness: 0.6 }),
       orange: new THREE.MeshStandardMaterial({ color: 0xff6a10, roughness: 0.7, side: THREE.DoubleSide }),
     };
-    this.lightMat = makeGlowPointsMaterial(1.2);
+    this.lightMat = makeGlowPointsMaterial(1.75);
     this.lightMat.vertexShader = this.lightMat.vertexShader.replace('attribute vec3 color;', 'attribute vec3 color; attribute float aFlash; varying float vF;').replace('vC = color;', 'vC = color; vF = aFlash;');
     this.lightMat.fragmentShader = this.lightMat.fragmentShader
       .replace('varying vec3 vC;', 'varying vec3 vC; varying float vF; uniform float uTime;')
       .replace('gl_FragColor = vec4(', 'float fl = vF > 0.0 ? step(fract(uTime * 2.0 - vF), 0.06) * 3.0 : 1.0;\n gl_FragColor = vec4(fl * ')
       .replace('a * uOpacity * vA);', 'a * uOpacity * vA * (vF > 0.0 ? step(fract(uTime * 2.0 - vF), 0.06) : 1.0));');
+    this.poolMat = new THREE.MeshBasicMaterial({ map: poolTexture(), vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, fog: true });
     this.papis = [];
     this.windsocks = [];
     this.beacons = [];
@@ -169,6 +202,7 @@ export class Airports {
     const E = ap.elev;
     const asphalt = new QuadBatch(), taxi = new QuadBatch(), conc = new QuadBatch(), white = new QuadBatch(), yellow = new QuadBatch(), rubber = new QuadBatch();
     const lights = new LightBatch();
+    const pools = new PoolBatch(); this._pools = pools;
     const W = ap.W;
     const hub = ap.size === 'hub';
 
@@ -241,6 +275,10 @@ export class Airports {
         const dirU = headingVec(end.hdg), dirV = headingVec(end.hdg + 90);
         for (let b = -Wd / 2; b <= Wd / 2; b += 3) lights.add(end.far.x + dirU.x * 1 + dirV.x * b, E + 0.5, end.far.z + dirU.z * 1 + dirV.z * b, RED);
       });
+      // soft wash along the runway so the surface and markings read at night
+      for (let du = -L / 2 + 40; du <= L / 2 - 40; du += 80) { const p = W(du, rw.v); pools.add(p.x, E + 0.22, p.z, Wd * 0.55, LED, 0.16, 1.6, rw.hdg); }
+      // threshold / end bars glow
+      for (const end of rw.ends) { pools.add(end.thr.x, E + 0.22, end.thr.z, Wd * 0.6, GRN, 0.35, 0.5, end.hdg); }
       // centerline dashes and lights
       for (let du = -L / 2 + 120; du < L / 2 - 120; du += 60) {
         const p = W(du + 18, rw.v); white.quad(p.x, p.z, E + 0.16, rw.hdg, 36, 0.9);
@@ -253,6 +291,8 @@ export class Airports {
             const q = W(du, rw.v + s * (Wd / 2 + 2));
             const nearEnd = Math.min(du + L / 2, L / 2 - du) < 600;
             lights.add(q.x, E + 0.6, q.z, nearEnd ? YEL : WHITE);
+            const qp = W(du, rw.v + s * (Wd / 2 - 3));
+            pools.add(qp.x, E + 0.22, qp.z, 9, nearEnd ? YEL : WHITE, 0.55, 2.2, rw.hdg);
           }
         }
         if (hub) {
@@ -274,11 +314,12 @@ export class Airports {
       yellow.segment(a.x, a.z, b.x, b.z, E + 0.15, 0.35);
       // centerline lights green
       const L = Math.hypot(b.x - a.x, b.z - a.z);
-      if (e.kind !== 'stand') for (let d = 15; d < L - 10; d += 30) { const t = d / L; lights.add(a.x + (b.x - a.x) * t, E + 0.25, a.z + (b.z - a.z) * t, TGRN); }
+      if (e.kind !== 'stand') for (let d = 15; d < L - 10; d += 30) { const t = d / L; lights.add(a.x + (b.x - a.x) * t, E + 0.25, a.z + (b.z - a.z) * t, TGRN); pools.add(a.x + (b.x - a.x) * t, E + 0.21, a.z + (b.z - a.z) * t, 5, TGRN, 0.4); }
+      if (w > 0) { const hd = wrap360(Math.atan2(b.x - a.x, -(b.z - a.z)) / DEG); for (let d = 0; d < L; d += 40) { const t = (d + 20) / L; if (t > 1) break; pools.add(a.x + (b.x - a.x) * t, E + 0.2, a.z + (b.z - a.z) * t, w * 0.62, SODIUM, 0.2, 1.3, hd); } }
       // edge lights blue
       if (w > 0) {
         const tx = (b.x - a.x) / L, tz = (b.z - a.z) / L;
-        for (let d = 20; d < L - 15; d += 50) for (const s of [-1, 1]) { const t = d / L; lights.add(a.x + (b.x - a.x) * t - tz * s * (w / 2 + 1), E + 0.4, a.z + (b.z - a.z) * t + tx * s * (w / 2 + 1), BLU); }
+        for (let d = 20; d < L - 15; d += 50) for (const s of [-1, 1]) { const t = d / L; lights.add(a.x + (b.x - a.x) * t - tz * s * (w / 2 + 1), E + 0.4, a.z + (b.z - a.z) * t + tx * s * (w / 2 + 1), BLU); pools.add(a.x + (b.x - a.x) * t - tz * s * (w / 2 - 0.5), E + 0.21, a.z + (b.z - a.z) * t + tx * s * (w / 2 - 0.5), 4.5, BLU, 0.5); }
       }
     }
     for (const n of ap.nodes) {
@@ -307,6 +348,13 @@ export class Airports {
       const sr = W((umin + umax) / 2, ap.faceOff - 6);
       for (let k = -1; k <= 1; k += 2) { const q = W((umin + umax) / 2, ap.faceOff - 6 + k * 4); white.quad(q.x, q.z, E + 0.15, ap.H, umax - umin, 0.25); }
     }
+    // high-mast apron lighting along the taxilane
+    for (let u = umin + 40; u <= umax - 40; u += hub ? 120 : 100) {
+      const pm = W(u, (ap.twyOff + ap.laneOff) / 2 + 6); pools.add(pm.x, E + 0.2, pm.z, 62, SODIUM, 0.3, 1.0, ap.H);
+    }
+    // terminal frontage glow
+    { const tt = ap.terminal; const n = Math.max(2, Math.round((tt.u1 - tt.u0) / 60));
+      for (let k = 0; k < n; k++) { const u = tt.u0 + (k + 0.5) * (tt.u1 - tt.u0) / n; const p = W(u, tt.v0 - 10); pools.add(p.x, E + 0.2, p.z, 34, [1, 0.88, 0.66], 0.4, 1.0, ap.H); } }
     // stand markings
     for (const gt of ap.gates) {
       const ln = ap.nodes[gt.laneNode];
@@ -321,6 +369,10 @@ export class Airports {
       // stand flood lights (masts) between stands
       const mast = W(gt.u + half, ap.faceOff - 3);
       this.addMast(g, mast.x, E, mast.z, lights);
+      const pc = W(gt.u, (ap.laneOff + ap.faceOff) / 2);
+      pools.add(pc.x, E + 0.2, pc.z, half * 1.25, LED, 0.42, 1.0, gt.hdg);
+      const pl = W(gt.u + half * 0.5, ap.laneOff + 4);
+      pools.add(pl.x, E + 0.2, pl.z, half * 1.1, SODIUM, 0.26, 1.0, gt.hdg);
       // stand number sign
       const sp = W(gt.u, ap.faceOff + 0.2);
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(4, 2), new THREE.MeshBasicMaterial({ map: numberTexSign(gt.id), toneMapped: false }));
@@ -353,6 +405,7 @@ export class Airports {
       const x = end.thr.x + U.x * 300 + V.x * (ap.runways[0].width / 2 + 60), z = end.thr.z + U.z * 300 + V.z * (ap.runways[0].width / 2 + 60);
       this.addWindsock(g, x, E, z);
     }
+    g.add(pools.mesh(this.poolMat));
     g.add(lights.points(this.lightMat));
     this.scene.add(g);
     this.groups.set(ap.id, g);
@@ -425,11 +478,11 @@ export class Airports {
     grp.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
     g.add(grp);
   }
-  addMast(g, x, E, z, lights) {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.35, 22, 6), this.mats.metal);
-    m.position.set(x, E + 11, z); g.add(m);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.6, 1.2), this.mats.dark); head.position.set(x, E + 22, z); g.add(head);
-    lights.add(x, E + 21.6, z, [1, 0.9, 0.7]);
+  addMast(g, x, E, z, lights, h = 22) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.35, h, 6), this.mats.metal);
+    m.position.set(x, E + h / 2, z); g.add(m);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.6, 1.2), this.mats.dark); head.position.set(x, E + h, z); g.add(head);
+    for (const o of [-0.8, 0, 0.8]) lights.add(x + o, E + h - 0.4, z, [1, 0.92, 0.75]);
   }
   addWindsock(g, x, E, z) {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 7, 6), this.mats.metal); pole.position.set(x, E + 3.5, z); g.add(pole);
@@ -444,8 +497,10 @@ export class Airports {
 
   update(t, camPos, night, lowVis, wind) {
     this.lightMat.uniforms.uTime.value = t;
-    this.lightMat.uniforms.uOpacity.value = Math.max(night, lowVis * 0.9, 0.12);
-    if (this.facades) for (const f of this.facades) f.emissive.setScalar(night * 0.9);
+    this.lightMat.uniforms.uOpacity.value = Math.max(Math.min(1, night * 1.4), lowVis * 0.9, 0.12);
+    if (this.facades) for (const f of this.facades) f.emissive.setScalar(night * 1.7);
+    this.poolMat.opacity = clamp(night * 1.15, 0, 1);
+    this.mats.glass.emissive.setRGB(0.35 * night, 0.42 * night, 0.4 * night);
     // PAPI colors for papis within 25km of camera
     for (const p of this.papis) {
       const dx = camPos.x - p.thr.x, dz = camPos.z - p.thr.z;

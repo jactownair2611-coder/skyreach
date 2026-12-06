@@ -61,6 +61,49 @@ function drawLogo(x, kind, cx, cy, s, c1, c2) {
     case 'box':
       x.fillRect(-0.6, -0.5, 1.2, 1.0); x.fillStyle = c2; x.fillRect(-0.6, -0.08, 1.2, 0.16); x.fillRect(-0.08, -0.5, 0.16, 1.0);
       break;
+    case 'palm':
+      x.fillRect(-0.06, -0.2, 0.12, 0.95);
+      for (let i = 0; i < 6; i++) { const ang = -Math.PI * 0.95 + i * Math.PI * 0.38; x.save(); x.translate(0, -0.25); x.rotate(ang); x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(0.35, -0.22, 0.75, 0.05); x.quadraticCurveTo(0.35, -0.05, 0, 0.06); x.fill(); x.restore(); }
+      x.fillStyle = c2; x.beginPath(); x.arc(0.1, -0.12, 0.08, 0, Math.PI * 2); x.arc(-0.1, -0.1, 0.08, 0, Math.PI * 2); x.fill();
+      break;
+    case 'hibiscus':
+      for (let i = 0; i < 5; i++) { x.save(); x.rotate(i * Math.PI * 2 / 5); x.beginPath(); x.ellipse(0, -0.42, 0.28, 0.4, 0, 0, Math.PI * 2); x.fill(); x.restore(); }
+      x.fillStyle = c2; x.beginPath(); x.arc(0, 0, 0.14, 0, Math.PI * 2); x.fill(); x.fillRect(-0.03, -0.55, 0.06, 0.5);
+      break;
+    case 'leaf':
+      x.beginPath(); x.moveTo(0, 0.85); x.quadraticCurveTo(-0.8, 0, 0, -0.85); x.quadraticCurveTo(0.8, 0, 0, 0.85); x.fill();
+      x.strokeStyle = c2; x.lineWidth = 0.06; x.beginPath(); x.moveTo(0, 0.8); x.lineTo(0, -0.7); x.stroke();
+      break;
+    case 'diamond':
+      x.beginPath(); x.moveTo(0, -0.85); x.lineTo(0.55, 0); x.lineTo(0, 0.85); x.lineTo(-0.55, 0); x.closePath(); x.fill();
+      x.fillStyle = c2; x.beginPath(); x.moveTo(0, -0.45); x.lineTo(0.28, 0); x.lineTo(0, 0.45); x.lineTo(-0.28, 0); x.closePath(); x.fill();
+      break;
+    case 'crown':
+      x.beginPath(); x.moveTo(-0.7, 0.45); x.lineTo(-0.8, -0.4); x.lineTo(-0.35, 0.05); x.lineTo(0, -0.6); x.lineTo(0.35, 0.05); x.lineTo(0.8, -0.4); x.lineTo(0.7, 0.45); x.closePath(); x.fill();
+      break;
+    case 'mountain':
+      x.beginPath(); x.moveTo(-0.9, 0.5); x.lineTo(-0.3, -0.45); x.lineTo(0.05, 0.05); x.lineTo(0.35, -0.25); x.lineTo(0.9, 0.5); x.closePath(); x.fill();
+      x.fillStyle = c2; x.beginPath(); x.moveTo(-0.45, -0.22); x.lineTo(-0.3, -0.45); x.lineTo(-0.15, -0.22); x.closePath(); x.fill();
+      break;
+    case 'chevron':
+      x.lineWidth = 0.22; x.lineJoin = 'miter';
+      x.beginPath(); x.moveTo(-0.6, -0.5); x.lineTo(0.2, 0); x.lineTo(-0.6, 0.5); x.stroke();
+      x.strokeStyle = c2; x.beginPath(); x.moveTo(-0.1, -0.5); x.lineTo(0.7, 0); x.lineTo(-0.1, 0.5); x.stroke();
+      break;
+    case 'feather':
+      x.beginPath(); x.moveTo(-0.7, 0.7); x.quadraticCurveTo(-0.3, -0.6, 0.75, -0.75); x.quadraticCurveTo(0.4, 0.2, -0.7, 0.7); x.fill();
+      x.strokeStyle = c2; x.lineWidth = 0.05; x.beginPath(); x.moveTo(-0.7, 0.7); x.quadraticCurveTo(0, -0.1, 0.7, -0.7); x.stroke();
+      break;
+    case 'circle':
+      x.beginPath(); x.arc(0, 0, 0.7, 0, Math.PI * 2); x.fill();
+      x.fillStyle = c2; x.beginPath(); x.arc(0.15, -0.1, 0.38, 0, Math.PI * 2); x.fill();
+      break;
+    case 'turtle':
+      x.beginPath(); x.ellipse(0, 0, 0.45, 0.58, 0, 0, Math.PI * 2); x.fill();
+      x.beginPath(); x.arc(0, -0.72, 0.17, 0, Math.PI * 2); x.fill();
+      for (const [px, py, r] of [[-0.5, -0.35, -0.6], [0.5, -0.35, 0.6], [-0.42, 0.45, 0.6], [0.42, 0.45, -0.6]]) { x.save(); x.translate(px, py); x.rotate(r); x.beginPath(); x.ellipse(0, 0, 0.12, 0.26, 0, 0, Math.PI * 2); x.fill(); x.restore(); }
+      x.strokeStyle = c2; x.lineWidth = 0.05; x.beginPath(); x.moveTo(0, -0.5); x.lineTo(0, 0.5); x.moveTo(-0.38, 0); x.lineTo(0.38, 0); x.stroke();
+      break;
     case 'globe':
       x.lineWidth = 0.09; x.beginPath(); x.arc(0, 0, 0.75, 0, Math.PI * 2); x.stroke();
       x.beginPath(); x.ellipse(0, 0, 0.32, 0.75, 0, 0, Math.PI * 2); x.stroke();
@@ -79,25 +122,87 @@ function paintSide(t, al, flip, reg) {
   const RX = (s0, s1) => { const a = PX(s0), b = PX(s1); return [Math.min(a, b), Math.abs(b - a)]; };
   const PY = (a) => (a / 180) * HS;
   const kx = W / L, ky = HS / (Math.PI * R);
-  // base colors
+  // base colors + style-specific fuselage art
+  const off = (t.windows.a || 76) - 76; // shift bands for aircraft with lower main-deck windows (A380)
+  const P = (a) => PY(Math.min(180, a + off));
+  const nl0 = t.nose.len * t.D;
+  const style = al.style || 'classic';
   x.fillStyle = al.top; x.fillRect(0, 0, W, HS);
-  const bellyStart = 108;
-  x.fillStyle = al.belly; x.fillRect(0, PY(bellyStart), W, HS);
-  // cheatline sweep: from nose under the windows to the tail
-  x.fillStyle = al.cheat;
-  x.beginPath();
-  x.moveTo(PX(t.nose.len * t.D * 0.9), PY(100));
-  x.bezierCurveTo(PX(L * 0.4), PY(98), PX(L * 0.62), PY(104), PX(L * 0.8), PY(70));
-  x.lineTo(PX(L), PY(0)); x.lineTo(PX(L), PY(130));
-  x.bezierCurveTo(PX(L * 0.75), PY(112), PX(L * 0.45), PY(108), PX(t.nose.len * t.D * 0.9), PY(106));
-  x.closePath(); x.fill();
-  x.fillStyle = al.cheat2;
-  x.beginPath();
-  x.moveTo(PX(t.nose.len * t.D), PY(108));
-  x.bezierCurveTo(PX(L * 0.45), PY(110), PX(L * 0.75), PY(114), PX(L), PY(132));
-  x.lineTo(PX(L), PY(138));
-  x.bezierCurveTo(PX(L * 0.75), PY(119), PX(L * 0.45), PY(113), PX(t.nose.len * t.D), PY(111));
-  x.closePath(); x.fill();
+  const bellyStart = style === 'private' ? 120 : 108;
+  x.fillStyle = al.belly; x.fillRect(0, P(bellyStart), W, HS);
+  if (style === 'classic') {
+    // cheatline sweep: from nose under the windows to the tail
+    x.fillStyle = al.cheat;
+    x.beginPath();
+    x.moveTo(PX(nl0 * 0.9), P(100));
+    x.bezierCurveTo(PX(L * 0.4), P(98), PX(L * 0.62), P(104), PX(L * 0.8), P(70));
+    x.lineTo(PX(L), PY(0)); x.lineTo(PX(L), P(130));
+    x.bezierCurveTo(PX(L * 0.75), P(112), PX(L * 0.45), P(108), PX(nl0 * 0.9), P(106));
+    x.closePath(); x.fill();
+    x.fillStyle = al.cheat2;
+    x.beginPath();
+    x.moveTo(PX(nl0), P(108));
+    x.bezierCurveTo(PX(L * 0.45), P(110), PX(L * 0.75), P(114), PX(L), P(132));
+    x.lineTo(PX(L), P(138));
+    x.bezierCurveTo(PX(L * 0.75), P(119), PX(L * 0.45), P(113), PX(nl0), P(111));
+    x.closePath(); x.fill();
+  } else if (style === 'stripe') {
+    // straight double stripe just below the windows, nose to tail
+    x.fillStyle = al.cheat; x.fillRect(0, P(90), W, PY(9));
+    x.fillStyle = al.cheat2; x.fillRect(0, P(101), W, PY(4));
+  } else if (style === 'swoosh') {
+    // big belly-to-tail swoosh covering the rear fuselage
+    x.fillStyle = al.cheat;
+    x.beginPath();
+    x.moveTo(PX(L * 0.18), P(150));
+    x.bezierCurveTo(PX(L * 0.45), P(140), PX(L * 0.62), P(110), PX(L * 0.78), PY(30));
+    x.lineTo(PX(L * 0.84), PY(0)); x.lineTo(PX(L), PY(0)); x.lineTo(PX(L), PY(180)); x.lineTo(PX(L * 0.18), PY(180));
+    x.closePath(); x.fill();
+    x.fillStyle = al.cheat2;
+    x.beginPath();
+    x.moveTo(PX(L * 0.2), P(156));
+    x.bezierCurveTo(PX(L * 0.46), P(146), PX(L * 0.64), P(118), PX(L * 0.79), PY(42));
+    x.lineTo(PX(L * 0.81), PY(44));
+    x.bezierCurveTo(PX(L * 0.66), P(124), PX(L * 0.48), P(152), PX(L * 0.22), P(162));
+    x.closePath(); x.fill();
+  } else if (style === 'tropic') {
+    // sunset band that widens towards the tail, with a lighter accent
+    const g = x.createLinearGradient(PX(nl0), 0, PX(L), 0);
+    g.addColorStop(0, al.cheat); g.addColorStop(1, al.cheat2);
+    x.fillStyle = g;
+    x.beginPath();
+    x.moveTo(PX(nl0 * 0.6), P(112));
+    x.bezierCurveTo(PX(L * 0.35), P(108), PX(L * 0.6), P(100), PX(L * 0.82), PY(20));
+    x.lineTo(PX(L), PY(0)); x.lineTo(PX(L), PY(180)); x.lineTo(PX(nl0 * 0.6), PY(180));
+    x.closePath(); x.fill();
+    x.globalAlpha = 0.35; x.fillStyle = '#ffffff';
+    for (let i = 0; i < 3; i++) {
+      x.beginPath();
+      x.moveTo(PX(L * (0.42 + i * 0.07)), PY(180));
+      x.bezierCurveTo(PX(L * (0.55 + i * 0.07)), P(140), PX(L * (0.66 + i * 0.06)), P(110), PX(L * (0.8 + i * 0.05)), PY(40));
+      x.lineTo(PX(L * (0.81 + i * 0.05)), PY(44));
+      x.bezierCurveTo(PX(L * (0.67 + i * 0.06)), P(115), PX(L * (0.56 + i * 0.07)), P(146), PX(L * (0.445 + i * 0.07)), PY(180));
+      x.closePath(); x.fill();
+    }
+    x.globalAlpha = 1;
+  } else if (style === 'private') {
+    // twin pinstripes through the window line rising to the tail
+    for (const [c, a0, w] of [[al.cheat, 98, 7], [al.cheat2, 108, 3]]) {
+      x.fillStyle = c;
+      x.beginPath();
+      x.moveTo(PX(nl0 * 0.5), P(a0 + 8));
+      x.bezierCurveTo(PX(L * 0.35), P(a0), PX(L * 0.6), P(a0), PX(L * 0.95), P(a0 - 40));
+      x.lineTo(PX(L * 0.95), P(a0 - 40 + w));
+      x.bezierCurveTo(PX(L * 0.6), P(a0 + w), PX(L * 0.35), P(a0 + w), PX(nl0 * 0.5), P(a0 + 8 + w));
+      x.closePath(); x.fill();
+    }
+  } else if (style === 'nose') {
+    // colored nose sweep plus thin belly line
+    x.fillStyle = al.cheat;
+    x.beginPath(); x.moveTo(PX(0), 0); x.lineTo(PX(nl0 * 1.6), 0); x.quadraticCurveTo(PX(nl0 * 1.1), P(90), PX(nl0 * 2.4), PY(180)); x.lineTo(PX(0), PY(180)); x.closePath(); x.fill();
+    x.fillStyle = al.cheat2; x.fillRect(0, P(112), W, PY(5));
+  }
+  // style 'euro' paints nothing extra: clean fuselage, colored tail and titles
   // tail-cone color sweep matching fin
   x.fillStyle = al.tail;
   x.beginPath(); x.moveTo(PX(L * 0.8), PY(0)); x.quadraticCurveTo(PX(L * 0.86), PY(40), PX(L * 0.97), PY(60)); x.lineTo(PX(L), PY(60)); x.lineTo(PX(L), 0); x.closePath(); x.fill();
@@ -114,15 +219,15 @@ function paintSide(t, al, flip, reg) {
   // windows
   const wn = t.windows;
   const big = wn.big;
-  const ww = big ? 0.27 : 0.23, wh = big ? 0.47 : 0.34;
-  const winA = 76;
+  const ww = wn.oval ? 0.42 : big ? 0.27 : 0.23, wh = wn.oval ? 0.34 : big ? 0.47 : 0.34;
+  const winA = wn.a || 76;
   const drawWin = (s, a) => {
     const w = ww * kx, h = (wh * ky);
     const X = PX(s) - w / 2, Y = PY(a) - h / 2;
     const g = x.createLinearGradient(0, Y, 0, Y + h);
     g.addColorStop(0, '#2b3946'); g.addColorStop(0.5, '#0e141b'); g.addColorStop(1, '#1c2630');
     x.fillStyle = 'rgba(0,0,0,0.25)'; roundRect(x, X - 2, Y - 2, w + 4, h + 4, Math.min(w, h) * 0.45); x.fill();
-    x.fillStyle = g; roundRect(x, X, Y, w, h, Math.min(w, h) * 0.42); x.fill();
+    x.fillStyle = g; roundRect(x, X, Y, w, h, Math.min(w, h) * (wn.oval ? 0.5 : 0.42)); x.fill();
   };
   if (!t.cargo) {
     for (let s = wn.s0; s <= wn.s1; s += wn.pitch) {
@@ -134,6 +239,10 @@ function paintSide(t, al, flip, reg) {
     for (let s = wn.s0; s <= wn.s1; s += wn.pitch) drawWin(s, t.windows.upper ? 34 : winA);
   }
   if (t.windows.upper && !t.cargo) for (let s = 9; s < 30; s += 0.533) drawWin(s, 34);
+  if (wn.upperDeck && !t.cargo) {
+    const u = wn.upperDeck;
+    for (let s = u.s0; s <= u.s1; s += wn.pitch) { if ((u.skip || []).some(([a, b]) => s > a && s < b)) continue; drawWin(s, u.a); }
+  }
   // doors outlines
   for (const d of doors) {
     if (d.side === 'C') continue;
@@ -144,7 +253,7 @@ function paintSide(t, al, flip, reg) {
     if (d.kind === 'pax') {
       // door window and handle
       const dw = ww * kx * 0.9, dh = wh * ky * 0.85;
-      x.fillStyle = '#121820'; roundRect(x, PX(d.s) - dw / 2, PY(winA) - dh / 2, dw, dh, dw * 0.4); x.fill();
+      x.fillStyle = '#121820'; roundRect(x, PX(d.s) - dw / 2, PY(d.a < 70 ? d.a - 6 : winA) - dh / 2, dw, dh, dw * 0.4); x.fill();
       x.fillStyle = 'rgba(40,40,40,0.6)'; x.fillRect(PX(d.s) - w * 0.2, PY(d.a + dA * 0.15), w * 0.4, 5);
     }
   }
@@ -172,12 +281,13 @@ function paintSide(t, al, flip, reg) {
   const fs = titleH * ky;
   x.translate(PX(L * 0.2), PY(52));
   x.scale(kx / ky, 1);
-  x.fillStyle = al.cheat;
+  x.fillStyle = al.titleColor || al.cheat;
   x.font = `${al.font === 'serif' ? '700' : '800'} ${fs}px ${al.font === 'serif' ? '"Cormorant Garamond", Georgia, serif' : '"Barlow", "Helvetica Neue", Arial, sans-serif'}`;
   x.textBaseline = 'middle'; x.textAlign = flip ? 'right' : 'left';
-  x.fillText(al.name.toUpperCase(), 0, 0);
+  if (al.title !== false) x.fillText((al.title || al.name).toUpperCase(), 0, 0);
   x.restore();
   // logo near the door / type marker on nose
+  if (al.private) { x.save(); x.translate(PX(L * 0.7), P(64)); x.scale(kx / ky, 1); x.fillStyle = al.cheat; x.textAlign = flip ? 'right' : 'left'; x.textBaseline = 'middle'; x.font = `700 ${Math.min(0.6, R * 0.3) * ky}px "Barlow", Arial, sans-serif`; x.fillText(reg, 0, 0); x.restore(); }
   x.save(); x.translate(PX(L * 0.86), PY(80)); x.scale(kx / ky, 1); x.fillStyle = '#333'; x.textAlign = flip ? 'right' : 'left'; x.font = `600 ${0.28 * ky}px "Barlow", Arial, sans-serif`; x.fillText(reg, 0, 0); x.restore();
   x.save(); x.translate(PX(nl * 1.15), PY(96)); x.scale(kx / ky, 1); x.fillStyle = al.cheat; x.textAlign = flip ? 'right' : 'left'; x.font = `700 ${0.3 * ky}px "Barlow", Arial, sans-serif`; x.fillText(t.name.replace(/^(Airbus|Boeing|Embraer|Bombardier|De Havilland) /, ''), 0, 0); x.restore();
   // nose radome slightly different tone / static ports
@@ -188,7 +298,8 @@ function paintSide(t, al, flip, reg) {
 export function fuselageTexture(t, al) {
   const key = 'f|' + t.id + '|' + al.id;
   if (cache.has(key)) return cache.get(key);
-  const reg = 'A-' + al.id.slice(0, 1) + t.icao.slice(-2) + String((t.L * 7 | 0) % 100).padStart(2, '0');
+  const reg = al.private ? 'N' + String(100 + ((t.L * 37 | 0) + al.id.charCodeAt(1) * 7) % 900) + al.id.slice(0, 2)
+    : (al.reg || 'A-') + al.id.slice(0, 1) + t.icao.slice(-2) + String((t.L * 7 | 0) % 100).padStart(2, '0');
   const left = paintSide(t, al, false, reg);
   const right = paintSide(t, al, true, reg);
   const c = document.createElement('canvas'); c.width = W; c.height = HS * 2;
@@ -213,8 +324,13 @@ export function tailTexture(t, al) {
   g.addColorStop(0, al.tail); g.addColorStop(1, shade(al.tail, -0.15));
   x.fillStyle = g; x.fillRect(0, 0, w / 2, h);
   x.fillStyle = al.tail2;
-  x.beginPath(); x.moveTo(0, h * 0.85); x.quadraticCurveTo(w * 0.2, h * 0.7, w / 2, h * 0.92); x.lineTo(w / 2, h); x.lineTo(0, h); x.closePath(); x.fill();
-  drawLogo(x, al.logo, w * 0.22, h * 0.42, h * 0.22, al.tail2 === al.tail ? '#ffffff' : al.tail2, '#ffffff');
+  const ts = al.tailStyle || 'solid';
+  if (ts === 'split') { x.beginPath(); x.moveTo(0, h * 0.55); x.lineTo(w / 2, h * 0.05); x.lineTo(w / 2, h); x.lineTo(0, h); x.closePath(); x.fill(); }
+  else if (ts === 'bands') { for (let i = 0; i < 3; i++) { x.fillStyle = i % 2 ? al.tail2 : (al.tail3 || '#ffffff'); x.beginPath(); x.moveTo(0, h * (0.62 + i * 0.1)); x.lineTo(w / 2, h * (0.38 + i * 0.1)); x.lineTo(w / 2, h * (0.44 + i * 0.1)); x.lineTo(0, h * (0.68 + i * 0.1)); x.closePath(); x.fill(); } }
+  else if (ts === 'sunset') { const sg = x.createLinearGradient(0, 0, 0, h); sg.addColorStop(0, al.tail); sg.addColorStop(0.55, al.tail2); sg.addColorStop(1, al.tail3 || al.tail2); x.fillStyle = sg; x.fillRect(0, 0, w / 2, h); }
+  else if (ts === 'white') { x.fillStyle = '#f4f6f8'; x.fillRect(0, 0, w / 2, h); x.fillStyle = al.tail2; x.beginPath(); x.moveTo(0, h * 0.85); x.quadraticCurveTo(w * 0.2, h * 0.7, w / 2, h * 0.92); x.lineTo(w / 2, h); x.lineTo(0, h); x.closePath(); x.fill(); }
+  else { x.beginPath(); x.moveTo(0, h * 0.85); x.quadraticCurveTo(w * 0.2, h * 0.7, w / 2, h * 0.92); x.lineTo(w / 2, h); x.lineTo(0, h); x.closePath(); x.fill(); }
+  drawLogo(x, al.logo, w * 0.22, h * 0.42, h * 0.22, al.logoColor || (al.tail2 === al.tail || ts === 'split' || ts === 'sunset' ? '#ffffff' : al.tail2), al.logoColor2 || '#ffffff');
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const cx = c.getContext('2d');
   cx.drawImage(half, 0, 0);

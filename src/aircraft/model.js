@@ -553,19 +553,20 @@ function buildTurboprop(t, M, hi, side) {
   const seg = hi ? 40 : 14;
   const g = new THREE.Group(); g.name = 'engine';
   // nacelle body: front spinner area -> top cowl -> long aft section containing gear
-  const prof = [[0.42 * Rm, -0.25], [0.8 * Rm, -0.5], [Rm, -1.2], [Rm * 1.02, -2.6], [Rm * 0.98, -4.4], [Rm * 0.8, -6.0], [Rm * 0.35, -Ln]];
+  const k = Ln / 7.4; // nacelle stations scale with nacelle length (Q400 = 7.4 m)
+  const prof = [[0.42 * Rm, -0.25 * k], [0.8 * Rm, -0.5 * k], [Rm, -1.2 * k], [Rm * 1.02, -2.6 * k], [Rm * 0.98, -4.4 * k], [Rm * 0.8, -6.0 * k], [Rm * 0.35, -Ln]];
   const nac = latheX(prof.reverse(), seg);
   // make nacelle taller (oval) & intake scoop below
   const p = nac.attributes.position;
   for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setY(i, y * (y < 0 ? 1.35 : 1.15)); }
   nac.computeVertexNormals();
   g.add(new THREE.Mesh(nac, M.cowl));
-  const scoop = new THREE.SphereGeometry(1, 16, 10); scoop.scale(0.9, 0.22, 0.32); scoop.translate(-1.1, -Rm * 1.1, 0);
+  const scoop = new THREE.SphereGeometry(1, 16, 10); scoop.scale(0.9 * k, 0.22 * Math.min(1, Rm / 0.6), 0.32 * Math.min(1, Rm / 0.6)); scoop.translate(-1.1 * k, -Rm * 1.1, 0);
   g.add(new THREE.Mesh(scoop, M.cowl));
-  const scoopHole = new THREE.CircleGeometry(0.2, 12); scoopHole.rotateY(Math.PI / 2); scoopHole.scale(1, 0.6, 1); scoopHole.translate(-0.25, -Rm * 1.1, 0);
+  const scoopHole = new THREE.CircleGeometry(0.2, 12); scoopHole.rotateY(Math.PI / 2); scoopHole.scale(1, 0.6, 1); scoopHole.scale(Math.min(1, Rm / 0.6), Math.min(1, Rm / 0.6), 1); scoopHole.translate(-0.25 * k, -Rm * 1.1, 0);
   g.add(new THREE.Mesh(scoopHole, M.dark));
   // exhaust stub (outboard side)
-  const ex = latheX([[0.18, 0], [0.2, -0.5]], 12); ex.rotateY(side * 0.6); ex.translate(-2.6, Rm * 0.2, side * Rm * 0.9);
+  const ex = latheX([[0.18, 0], [0.2, -0.5]], 12); ex.rotateY(side * 0.6); ex.translate(-2.6 * k, Rm * 0.2, side * Rm * 0.9);
   g.add(new THREE.Mesh(ex, M.exhaust));
   // propeller
   const prop = new THREE.Group(); prop.name = 'prop';
@@ -576,8 +577,8 @@ function buildTurboprop(t, M, hi, side) {
     const rad = V(0, Math.cos(th), Math.sin(th)), tan = V(0, -Math.sin(th), Math.cos(th));
     const pos = [], idx = []; const nS = 8, nC = 4;
     for (let i = 0; i <= nS; i++) {
-      const u = i / nS, r = lerp(0.3, R, u);
-      const chord = lerp(0.24, 0.34, Math.sin(u * Math.PI * 0.7)) * (1 - 0.6 * u * u);
+      const u = i / nS, r = lerp(Math.min(0.3, R * 0.2), R, u);
+      const chord = lerp(0.24, 0.34, Math.sin(u * Math.PI * 0.7)) * (1 - 0.6 * u * u) * clamp(e.propD / 4.11, 0.55, 1.1);
       const beta = lerp(55, 18, u) * DEG;
       const sweepT = 0.25 * u * u * u;
       for (let j = 0; j <= nC; j++) {
@@ -728,6 +729,16 @@ function buildTemplate(typeId, airlineId, hi) {
     const df = new THREE.SphereGeometry(1, 30, 12); df.scale(t.rootChord * 0.85, 0.45, R * 0.75);
     df.translate(xN - t.wingS * t.L - t.rootChord * 0.45, Hh * 0.88, 0); root.add(new THREE.Mesh(df, M.belly));
   }
+  // main gear sponsons (ATR / Twin Otter style) and wing struts
+  if (gr.type === 'sponson') {
+    for (const sd of [-1, 1]) {
+      const sp = new THREE.SphereGeometry(1, hi ? 28 : 10, hi ? 12 : 6);
+      const sS = xN - (xNG - gr.wb); const pr = prof(sS);
+      sp.scale(Math.max(2.2, gr.wheelD * 2.6), Math.max(0.35, Hh * 0.28), Math.max(0.3, gr.track / 2 - pr.hw * 0.7));
+      sp.translate(xNG - gr.wb, pr.yB + Hh * 0.22, sd * pr.hw * 0.75);
+      root.add(new THREE.Mesh(sp, M.belly));
+    }
+  }
   // antenna & probes (hi only)
   if (hi) {
     const ant = new THREE.BoxGeometry(0.35, 0.28, 0.04); ant.translate(xN - t.L * 0.3, prof(t.L * 0.3).yT + 0.13, 0); root.add(new THREE.Mesh(ant, M.dark));
@@ -744,6 +755,15 @@ function buildTemplate(typeId, airlineId, hi) {
   const wR = buildWing(t, M, xN, 1, hi), wL = buildWing(t, M, xN, -1, hi);
   root.add(wR.group, wL.group);
   info.surfaces = { flaps: [...wR.surfaces.flaps, ...wL.surfaces.flaps], slats: [...wR.surfaces.slats, ...wL.surfaces.slats], ailerons: [...wR.surfaces.ailerons, ...wL.surfaces.ailerons], spoilers: [...wR.surfaces.spoilers, ...wL.surfaces.spoilers] };
+  // wing struts (Twin Otter)
+  if (t.struts) for (const w of [wL, wR]) {
+    const st = w.pf.st(t.struts.eta || 0.42);
+    const top = st.le.clone().add(V(-st.chord * 0.35, -st.tc * st.chord * 0.4, 0));
+    const sS = t.wingS * t.L + st.chord * 0.35; const pr = prof(sS);
+    const bot = V(top.x, pr.yB + (pr.yT - pr.yB) * 0.18, Math.sign(top.z) * pr.hw * 0.92);
+    if (gr.type === 'sponson') bot.z = Math.sign(top.z) * (gr.track / 2 - 0.2), bot.y = prof(xN - (xNG - gr.wb)).yB + Hh * 0.3;
+    root.add(new THREE.Mesh(geomBetween(bot, top, Math.max(0.05, t.D * 0.035), 8), M.belly));
+  }
   // --- tail
   const tl = buildTail(t, M, xN, prof, hi);
   root.add(tl.group);
@@ -761,7 +781,7 @@ function buildTemplate(typeId, airlineId, hi) {
     for (const f of e.pos) for (const side of [-1, 1]) posList.push({ f, side });
     posList.sort((a, b) => a.side * a.f - b.side * b.f); // left outboard .. right outboard
     for (const { f, side } of posList) {
-      const z = e.type === 'turboprop' ? gr.track / 2 : f * t.span / 2;
+      const z = e.type === 'turboprop' && gr.type === 'nacelle' ? gr.track / 2 : f * t.span / 2;
       const { st } = wingY(z);
       const eng = e.type === 'turbofan' ? buildTurbofan(t, M, hi) : buildTurboprop(t, M, hi, side);
       const ycl = e.type === 'turbofan' ? st.le.y - Math.max(e.drop, eng.Rm + 0.05) : st.le.y - e.drop;
@@ -808,7 +828,7 @@ function buildTemplate(typeId, airlineId, hi) {
     info.gear.legs.push({ ...leg, kind: 'nose', x: xNG, z: 0, attachY });
     // nose gear bay doors
     const doors = [];
-    for (const sd of [-1, 1]) {
+    if (!gr.fixed) for (const sd of [-1, 1]) {
       const dg = new THREE.BoxGeometry(gr.noseS * 0.28 + 1.2, 0.03, R * 0.32); dg.translate(0, 0, sd * R * 0.16);
       const piv = new THREE.Group(); piv.position.set(xNG + 0.2, prof(gr.noseS).yB + 0.03, sd * R * 0.02);
       piv.add(new THREE.Mesh(dg, M.fus)); root.add(piv); doors.push({ piv, side: sd });
@@ -824,10 +844,11 @@ function buildTemplate(typeId, airlineId, hi) {
   for (const m of mainSpecs) {
     let attachY;
     if (gr.type === 'nacelle') { attachY = info.engines.find((en) => en.side === m.side).pos.y - 0.6; }
+    else if (gr.type === 'sponson') attachY = prof(xN - m.x).yB + Hh * 0.25;
     else if (m.body) attachY = prof(t.L * 0.5).yB + 0.6;
     else { const { st } = wingY(Math.abs(m.z)); attachY = st.le.y - st.tc * st.chord * 0.3; }
     const len = attachY - (-gr.gearH + rwM);
-    const leg = buildGearLeg({ len, rw: rwM, ww: wwM, n: m.n, axleHalf: m.n === 2 ? wwM * 0.62 : wwM * 0.75, bogieL, nose: false, side: m.side, noDoor: gr.noDoors || gr.type === 'nacelle' || m.body }, M, hi);
+    const leg = buildGearLeg({ len, rw: rwM, ww: wwM, n: m.n, axleHalf: m.n === 2 ? wwM * 0.62 : wwM * 0.75, bogieL, nose: false, side: m.side, noDoor: gr.noDoors || gr.fixed || gr.type === 'nacelle' || gr.type === 'sponson' || m.body }, M, hi);
     leg.group.position.set(m.x, attachY, m.z);
     leg.group.name = 'gearMain';
     root.add(leg.group);
@@ -1074,7 +1095,7 @@ export class AircraftVisual {
     if (useHi) this._ensureHi();
     if (this.hi) this.hi.visible = useHi;
     this.lo.visible = !useHi;
-    if (this.loGear) this.loGear.visible = st.gear > 0.5;
+    if (this.loGear) this.loGear.visible = st.gear > 0.5 || this.type.gear.fixed;
     // doors animate always (state)
     for (const k of Object.keys(st.doors)) {
       const tgt = st.doors[k];
@@ -1122,7 +1143,7 @@ export class AircraftVisual {
       if (e.rev) e.rev.position.x = -(st.rev[i] ?? 0) * 0.6;
     });
     // gear
-    const g = st.gear; // 1 = down & locked
+    const g = this.type.gear.fixed ? 1 : st.gear; // 1 = down & locked
     const ext = smoothstep(0.2, 1, g);
     P.legs.forEach((l, i) => {
       if (l.kind === 'nose' || l.nacelle) l.group.rotation.z = (1 - ext) * (l.nacelle ? 92 : 95) * DEG * (l.nacelle ? 1 : 1);

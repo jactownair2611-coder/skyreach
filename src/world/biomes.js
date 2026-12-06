@@ -6,7 +6,8 @@ export function moisture(x, z) {
   // wetter north/east, arid south-west (Redmesa)
   const base = N.fbm(x / 30000 + 11, z / 30000 - 4, 3) * 0.5 + 0.5;
   const arid = smoothstep(-20000, -80000, x) * smoothstep(20000, 70000, z);
-  return Math.max(0, base - arid * 0.7);
+  const lush = x > 250000 ? 0.25 : 0; // Solaria rainforest
+  return Math.min(1, Math.max(0, base - arid * 0.7) + lush);
 }
 export function aridity(x, z) {
   return smoothstep(-30000, -80000, x) * smoothstep(25000, 70000, z);
@@ -24,7 +25,8 @@ export function forestDensity(x, z, h, coast) {
 // species weights: pine, spruce, oak, birch, palm, maple, cypress
 export function speciesAt(x, z, h, coast) {
   let tropical = smoothstep(15000, 60000, z) * smoothstep(-10000, 40000, x) + (coast < 1500 ? smoothstep(10000, 40000, z) : 0);
-  for (const I of ISLANDS) if (Math.hypot(x - I.x, z - I.z) < I.r + 3000) tropical = 1.2; // islands are fully tropical
+  if (x > 110000) tropical = 1.2; // the open-ocean islands and Solaria are fully tropical
+  else for (const I of ISLANDS) if (Math.hypot(x - I.x, z - I.z) < I.r + 3000) tropical = 1.2; // islands are fully tropical
   const alpine = smoothstep(500, 1300, h);
   const r = N.noise2(x / 1300, z / 1300) * 0.5 + 0.5;
   return { tropical, alpine, r };

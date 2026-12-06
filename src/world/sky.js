@@ -146,7 +146,7 @@ export class SkySystem {
     const grd = new THREE.Color(0x4a4535).multiplyScalar(lerp(0.08, 1, day));
     this.hemi.color.copy(skyCol); this.hemi.groundColor.copy(grd);
     this.hemi.intensity = lerp(0.25, 1.15, day) * (1 + cover * 0.35);
-    this.ambient.intensity = 0.15 + this.nightFactor * 0.25;
+    this.ambient.intensity = 0.15 + this.nightFactor * 0.42;
 
     // fog color: horizon tint
     const fc = this.fogColor;

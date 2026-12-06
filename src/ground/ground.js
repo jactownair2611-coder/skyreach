@@ -316,6 +316,8 @@ export class GroundOps {
   }
   bridgeFor(c, idx = 0) {
     if (!c.gate || !c.gate.jetbridge) return null;
+    // small turboprops and business jets board by stairs, not jet bridges
+    if (c.t.cat === 'bizjet' || c.t.cat === 'turboprop' || c.t.D < 2.6) return null;
     if (!this.bridges.has(c.ap.id + ':built')) this.ensureBridges({ x: c.ap.x, z: c.ap.z });
     return this.bridges.get(`${c.ap.id}:${c.gate.id}:${idx}`) || null;
   }
@@ -394,7 +396,7 @@ export class GroundOps {
     this.placeProps(c);
     if (instant) {
       const b = this.bridgeFor(c, 0);
-      if (b) { b.dock(c, 'L1', true); if (b.client === c) c.svc.bridge = { state: 'on' }; const b2 = this.bridgeFor(c, 1); if (b2 && c.doors.includes('L2') && c.t.cat === 'wide') { b2.dock(c, 'L2', true); } }
+      if (b) { b.dock(c, 'L1', true); if (b.client === c) c.svc.bridge = { state: 'on' }; const b2 = this.bridgeFor(c, 1); if (b2 && c.doors.includes('L2') && (c.t.cat === 'wide' || c.t.cat === 'jumbo')) { b2.dock(c, 'L2', true); } }
       else if (c.doors.includes('L1') && c.t.cat !== 'cargo') this.svcStairs(c, true, true);
       this.svcGPU(c, true, true);
     } else {
@@ -483,7 +485,7 @@ export class GroundOps {
     const b = this.bridgeFor(c, 0);
     if (!b) return this.svcStairs(c, on);
     const b2 = this.bridgeFor(c, 1);
-    if (on) { b.dock(c, 'L1'); if (b2 && c.doors.includes('L2') && c.t.cat === 'wide') b2.dock(c, 'L2'); c.svc.bridge = { state: 'on' }; }
+    if (on) { b.dock(c, 'L1'); if (b2 && c.doors.includes('L2') && (c.t.cat === 'wide' || c.t.cat === 'jumbo')) b2.dock(c, 'L2'); c.svc.bridge = { state: 'on' }; }
     else { if (b.client === c) b.undock(); if (b2 && b2.client === c) b2.undock(); delete c.svc.bridge; }
   }
   svcGPU(c, on, instant = false) {
@@ -505,7 +507,7 @@ export class GroundOps {
       if (c.svc.catering) return;
       const rd = c.doors.filter((d) => /^R\d/.test(d));
       if (!rd.length) return;
-      const doors = c.t.cat === 'wide' ? [rd[0], rd[rd.length - 1]] : [rd[rd.length - 1]];
+      const doors = (c.t.cat === 'wide' || c.t.cat === 'jumbo') ? [rd[0], rd[rd.length - 1]] : [rd[rd.length - 1]];
       const al = AIRLINES.find((x) => x.id === c.airline || x === c.airline) || AIRLINES[0];
       const units = doors.map((door) => {
         const m = makeCateringTruck(parseInt((al.tail || '#1f4fa0').slice(1), 16));
@@ -594,7 +596,7 @@ export class GroundOps {
       if (c.svc.bags) return;
       const cargoDoors = c.doors.filter((d) => ['FWD', 'AFT', 'BULK'].includes(d));
       const main = c.doors.includes('MDC') ? ['MDC'] : [];
-      const wide = c.t.cat === 'wide' || c.t.cat === 'cargo';
+      const wide = (c.t.cat === 'wide' || c.t.cat === 'jumbo') || c.t.cat === 'cargo';
       const units = [];
       const use = [...main, ...cargoDoors.filter((d) => d !== 'BULK' || !wide)].slice(0, 3);
       for (const door of use) {
@@ -788,7 +790,7 @@ export class GroundOps {
   startPush(c, dir = 'left', onDone) {
     if (c.push) return;
     this.prepareDeparture(c);
-    const heavy = c.t.cat === 'wide' || c.t.cat === 'cargo';
+    const heavy = (c.t.cat === 'wide' || c.t.cat === 'jumbo') || c.t.cat === 'cargo';
     const m = makeTug(heavy); const tug = this.spawnVeh(c, m, -1);
     const bar = makeTowbar(heavy ? 7 : 5.5); this.group.add(bar); bar.visible = false;
     const barLen = bar.userData.len;

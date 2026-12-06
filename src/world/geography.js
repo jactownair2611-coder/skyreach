@@ -1,10 +1,14 @@
-// The fictional continent of "Aerisia": 16 cities, 22 airports, coastlines, mountains,
+// The fictional continent of "Aerisia", the tropical continent of "Solaria" across the ocean and
+// the island chains between them: cities, airports, coastlines, mountains,
 // rivers, lakes, beaches. Provides the authoritative height function used by terrain,
 // vegetation, buildings, aircraft ground contact and the AI.
 import { makeNoise, smoothstep, clamp, lerp, distToSegment, rng } from '../core/math.js';
 import { buildLayout } from './airportLayout.js';
 
-export const MAP_HALF = 100000; // map spans -100km..100km
+export const MAP_HALF = 100000; // Aerisia spans -100km..100km
+// Whole world: Aerisia in the west, open ocean with island chains, and the tropical continent of Solaria in the east
+export const WORLD = { x0: -108000, x1: 492000, z0: -108000, z1: 108000 };
+export const SOLARIA = { name: 'Solaria', x: 404000, z: 0, ax: 62000, az: 88000 };
 const N = makeNoise(7331);
 const N2 = makeNoise(9127);
 
@@ -32,6 +36,22 @@ export const CITIES = [
   { name: 'Isla Azul', x: 96300, z: 75400, tier: 1, r: 2000, coastal: true },
   { name: 'Mango Cay', x: 77600, z: 95200, tier: 1, r: 1300, coastal: true },
   { name: 'Hibiscus Harbour', x: 51200, z: 98000, tier: 1, r: 1500, coastal: true },
+  // mid-ocean islands
+  { name: 'Brisa Cay', x: 151500, z: 22500, tier: 1, r: 1200, coastal: true },
+  { name: 'Orchid Atoll', x: 131500, z: -57500, tier: 1, r: 1100, coastal: true },
+  { name: 'Seashell Cay', x: 181000, z: 72500, tier: 1, r: 1200, coastal: true },
+  { name: 'Tortuga Key', x: 206500, z: -27500, tier: 1, r: 1500, coastal: true },
+  { name: 'Coconut Island', x: 256800, z: 37500, tier: 1, r: 1500, coastal: true },
+  { name: 'Laguna Azul', x: 301500, z: -42500, tier: 1, r: 1500, coastal: true },
+  { name: 'Pina Islet', x: 326000, z: 77800, tier: 1, r: 1100, coastal: true },
+  { name: 'Kailani', x: 471500, z: 97500, tier: 1, r: 1300, coastal: true },
+  // Solaria
+  { name: 'Solmara', x: 349000, z: 2000, tier: 3, r: 6500, coastal: true, solaria: true },
+  { name: 'Puerto Brisa', x: 368000, z: 60000, tier: 2, r: 4000, coastal: true, solaria: true },
+  { name: 'Verdemar', x: 447000, z: -46000, tier: 2, r: 4200, solaria: true },
+  { name: 'Playa Dorada', x: 455000, z: 42000, tier: 2, r: 3600, coastal: true, solaria: true },
+  { name: 'Cascada', x: 391000, z: -66000, tier: 1, r: 2600, solaria: true },
+  { name: 'Selva Verde', x: 404000, z: 24000, tier: 1, r: 2200, solaria: true },
 ];
 
 // ---------------- Airports ----------------
@@ -64,6 +84,22 @@ export const AIRPORT_SPECS = [
   { id: 'SAZL', name: 'Isla Azul Intl', city: 'Isla Azul', x: 94000, z: 72000, hdg: 110, len: 2800, size: 'regional', gates: 8, cargo: 1, island: true },
   { id: 'SMGO', name: 'Mango Cay', city: 'Mango Cay', x: 76000, z: 92000, hdg: 75, len: 2000, size: 'small', gates: 4, island: true },
   { id: 'SHBS', name: 'Hibiscus Harbour', city: 'Hibiscus Harbour', x: 50000, z: 95000, hdg: 95, len: 2100, size: 'small', gates: 4, island: true },
+  // mid-ocean island chain (stepping stones between Aerisia and Solaria)
+  { id: 'SBRZ', name: 'Brisa Cay', city: 'Brisa Cay', x: 150000, z: 20000, hdg: 65, len: 2300, size: 'small', gates: 4, island: true },
+  { id: 'SORC', name: 'Orchid Atoll', city: 'Orchid Atoll', x: 130000, z: -60000, hdg: 105, len: 2000, size: 'small', gates: 4, island: true },
+  { id: 'SSHL', name: 'Seashell Cay', city: 'Seashell Cay', x: 180000, z: 70000, hdg: 140, len: 2100, size: 'small', gates: 4, island: true },
+  { id: 'STRT', name: 'Tortuga Key Intl', city: 'Tortuga Key', x: 204000, z: -30000, hdg: 80, len: 2900, size: 'regional', gates: 8, cargo: 1, island: true },
+  { id: 'SCOC', name: 'Coconut Island', city: 'Coconut Island', x: 254000, z: 35000, hdg: 35, len: 2600, size: 'regional', gates: 6, island: true },
+  { id: 'SLGA', name: 'Laguna Azul', city: 'Laguna Azul', x: 299000, z: -45000, hdg: 120, len: 2400, size: 'small', gates: 4, island: true },
+  { id: 'SPNA', name: 'Pina Islet', city: 'Pina Islet', x: 324000, z: 75000, hdg: 15, len: 1900, size: 'small', gates: 3, island: true },
+  { id: 'SKAI', name: 'Kailani', city: 'Kailani', x: 469000, z: 95000, hdg: 100, len: 2200, size: 'small', gates: 4, island: true },
+  // Solaria, the tropical continent across the ocean
+  { id: 'SOLM', name: 'Solmara Intl', city: 'Solmara', x: 356000, z: 15000, hdg: 95, len: 3800, size: 'hub', gates: 14, cargo: 3, solaria: true },
+  { id: 'SPBR', name: 'Puerto Brisa', city: 'Puerto Brisa', x: 362000, z: 49000, hdg: 130, len: 2900, size: 'regional', gates: 8, cargo: 1, solaria: true },
+  { id: 'SVRD', name: 'Verdemar Regional', city: 'Verdemar', x: 439000, z: -37000, hdg: 40, len: 2700, size: 'regional', gates: 6, solaria: true },
+  { id: 'SPLY', name: 'Playa Dorada Intl', city: 'Playa Dorada', x: 446000, z: 30000, hdg: 165, len: 3100, size: 'regional', gates: 10, cargo: 1, solaria: true },
+  { id: 'SCAS', name: 'Cascada Field', city: 'Cascada', x: 386000, z: -71000, hdg: 10, len: 2000, size: 'small', gates: 4, solaria: true },
+  { id: 'SSVA', name: 'Selva Verde Airstrip', city: 'Selva Verde', x: 397000, z: 32000, hdg: 70, len: 1900, size: 'small', gates: 3, solaria: true },
 ];
 
 // Tropical islands: r = shore radius (m, with noisy coastline), peak = optional volcanic hill well clear of the runway
@@ -73,6 +109,14 @@ export const ISLANDS = [
   { name: 'Isla Azul', x: 94600, z: 73200, r: 6400, wob: 800, peak: { x: 96800, z: 68500, r: 2400, h: 260 } },
   { name: 'Mango Cay', x: 76400, z: 92900, r: 4600, wob: 600 },
   { name: 'Hibiscus Harbour', x: 50300, z: 95900, r: 4800, wob: 600, peak: { x: 52800, z: 92600, r: 1800, h: 180 } },
+  { name: 'Brisa Cay', x: 150800, z: 20800, r: 4800, wob: 600 },
+  { name: 'Orchid Atoll', x: 130600, z: -58600, r: 4600, wob: 600 },
+  { name: 'Seashell Cay', x: 180600, z: 71000, r: 4700, wob: 600, peak: { x: 177400, z: 73800, r: 1500, h: 150 } },
+  { name: 'Tortuga Key', x: 204400, z: -29200, r: 6200, wob: 800, peak: { x: 205600, z: -34600, r: 2300, h: 380 } },
+  { name: 'Coconut Island', x: 254600, z: 35800, r: 5600, wob: 700, peak: { x: 258800, z: 33200, r: 1800, h: 220 } },
+  { name: 'Laguna Azul', x: 299700, z: -44100, r: 5000, wob: 650 },
+  { name: 'Pina Islet', x: 324500, z: 75900, r: 4300, wob: 500 },
+  { name: 'Kailani', x: 469800, z: 95600, r: 4800, wob: 600, peak: { x: 472600, z: 99400, r: 1700, h: 300 } },
 ];
 
 // ---------------- Rivers & Lakes ----------------
@@ -116,6 +160,12 @@ export function coastDist(x, z) {
   // bay near Halcyon
   const bay = Math.hypot((x - 26000) * 0.8, z - 76000) - 9000;
   d = Math.min(d, bay);
+  // Solaria: a noisy ellipse far to the east
+  if (x > 250000) {
+    const S = SOLARIA, ex = (x - S.x) / S.ax, ez = (z - S.z) / S.az, er = Math.hypot(ex, ez);
+    const wob = N.fbm(x / 30000 + 3.3, z / 30000 - 1.1, 4) * 9000 + N.noise2(x / 5000, z / 5000) * 1400;
+    d = Math.max(d, (1 - er) * Math.min(S.ax, S.az) * 1.15 + wob);
+  }
   // islands (Coral Key and the tropical chain)
   for (const I of ISLANDS) {
     const dd = Math.hypot(x - I.x, z - I.z);
@@ -130,6 +180,9 @@ const MTN = [
   { x: -18000, z: -82000, r: 22000, h: 1700 },
   { x: 32000, z: -70000, r: 20000, h: 1400 },
   { x: -82000, z: -10000, r: 22000, h: 1500 },
+  // Solaria's volcanic spine
+  { x: 418000, z: -6000, r: 26000, h: 1700 },
+  { x: 404000, z: -52000, r: 16000, h: 1100 },
 ];
 
 function rawHeight(x, z) {

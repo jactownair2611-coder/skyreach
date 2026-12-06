@@ -1,6 +1,6 @@
 # Skyreach Flight Simulator
 
-A browser-based airliner flight simulator built with Three.js. No real airports: 26 fictional airports across 20 made-up cities on a large procedural map, including a chain of tropical islands for island hopping.
+A browser-based airliner flight simulator built with Three.js. No real airports: 40 fictional airports on a large procedural world. The home continent of Aerisia, a long chain of tropical islands for island hopping, and the tropical continent of Solaria about 270 km across the ocean for trans-ocean flights.
 
 ## Run
 Serve the folder with any static server and open `index.html`:
@@ -11,11 +11,22 @@ python3 -m http.server 8123
 ## Features (first version)
 - Procedural terrain with mountains, beaches, rivers, lakes, oceans, grass, several tree species, cities with towers and suburban homes (chunked LOD)
 - Regional dynamic weather (rain/cloud/clear per region), volumetric-style clouds with turbulence and reduced visibility inside, day/night cycle with cloud-affected lighting, wing condensation
-- 16 aircraft types (Airbus, Boeing, Embraer, Bombardier, De Havilland; passenger and cargo) with round fuselages, wingtip devices, spinning fans inside nacelles, opening doors and full lighting
+- 39 aircraft types with round fuselages, wingtip devices, spinning fans inside nacelles, opening doors and full lighting:
+  - Airbus A319neo, A320neo, A321neo, A220-300, A330-200/-300, A340-300, A350-900/-1000, A380-800
+  - Boeing 737-600/-700/-800/-900ER, 737 MAX 8/9, 757-200, 747-400, 747-8F, 767-300F, 777-300ER, 777F, 787-8/-9/-10
+  - Embraer E175, E190-E2, CRJ200/700/900/1000
+  - Dash 8-400, ATR 72-600, DHC-6 Twin Otter (fixed gear, wing struts)
+  - Business jets: Gulfstream G650ER, Global 7500, Citation Latitude, Learjet 75, Phenom 300E
+- 45 liveries in several paint styles (classic cheatline, euro white, swoosh, tropical sunset, nose, stripe and private-owner schemes), including island carriers, cargo operators and private / charter jets
+- Wing view from a passenger window for every aircraft (key 6, V swaps wings)
+- Night lighting: lit runway, taxiway and apron surfaces, high-mast floodlights and illuminated terminals
 - Interactive cockpit: PFD/ND/ECAM, FCU with HDG/ALT/SPD/VS, LNAV/VNAV, LOC/GS approach and autoland, fuel pumps, battery, lights
 - Jetbridges with wheels and telescoping tunnels, catering/fuel/baggage/belt loader/GPU/stairs, animated ground crew, pushback tugs
 - AI traffic using the same models and ground services, full gate-to-gate cycle: pushback, taxi, takeoff, climb, cruise, descent, pattern / ILS approach, flare, rollout, taxi to the gate, turnaround with ground services, and off again
 - Tropical island chain off the east and south coasts: Coral Key (SCKY), Palmera Cay (SPLC), Isla Azul Intl (SAZL), Mango Cay (SMGO) and Hibiscus Harbour (SHBS)
+- Mid-ocean islands for hopping across: Brisa Cay (SBRZ), Orchid Atoll (SORC), Seashell Cay (SSHL), Tortuga Key Intl (STRT), Coconut Island (SCOC), Laguna Azul (SLGA), Pina Islet (SPNA) and Kailani (SKAI)
+- Solaria, a tropical continent with mountains and rainforest: Solmara Intl hub (SOLM), Puerto Brisa (SPBR), Verdemar (SVRD), Playa Dorada Intl (SPLY), Cascada Field (SCAS) and Selva Verde (SSVA)
+- Every airport has full ground service (stairs or jetbridges, fuel, catering, baggage, GPU, pushback)
 - ATC with clearance, ground, tower, departure, center and approach, frequency handoffs and AI radio chatter
 
 ## Controls
@@ -26,4 +37,4 @@ python3 -m http.server 8123
 - Space or Period: brakes, P: parking brake, [ / ]: flaps, G: gear, /: speedbrake (Shift+/ arms ground spoilers)
 - Z: autopilot on/off, Shift+Z: autothrust
 - Joystick / HOTAS: Esc menu or main menu > Joystick setup (assign axes and buttons by moving / pressing them)
-- T: ATC, Y: ground services, B: watch AI traffic, C or 1-5: views, K: doors, H: help
+- T: ATC, Y: ground services, B: watch AI traffic, C or 1-6: views (6 = wing view), K: doors, H: help

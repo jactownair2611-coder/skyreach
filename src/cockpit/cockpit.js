@@ -78,7 +78,7 @@ export class Cockpit {
     this.visual = visual; this.sim = sim;
     const t = this.t = visual.type;
     this.fam = ['airbus'].includes(t.cockpit) ? 'airbus' : 'boeing';
-    this.sidestick = /^A|BCS3|E290/.test(visual.typeId);
+    this.sidestick = t.cockpit === 'airbus' || visual.typeId === 'E290';
     this.group = new THREE.Group(); this.group.name = 'cockpit';
     this.group.visible = false;
     visual.root.add(this.group);

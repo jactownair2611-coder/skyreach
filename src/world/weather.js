@@ -2,11 +2,12 @@
 // instanced volumetric-style cloud clusters lit by the sun, in-cloud fog & turbulence,
 // rain streaks and lightning.
 import * as THREE from 'three';
-import { MAP_HALF, heightAt } from '../world/geography.js';
+import { WORLD, heightAt } from '../world/geography.js';
 import { rng, hash2, clamp, lerp, smoothstep, DEG, makeNoise } from '../core/math.js';
 
-const CELLS = 10;
-const CELL = (MAP_HALF * 2) / CELLS;
+const CELL = 20000;
+const CX = Math.ceil((WORLD.x1 - WORLD.x0) / CELL), CZ = Math.ceil((WORLD.z1 - WORLD.z0) / CELL);
+const X0 = WORLD.x0, Z0 = WORLD.z0;
 export const WX_TYPES = {
   CLEAR: { cover: 0.0, precip: 0, vis: 60000, base: 1500, thick: 400, turb: 0.05 },
   FEW: { cover: 0.18, precip: 0, vis: 50000, base: 1200, thick: 700, turb: 0.12 },
@@ -58,7 +59,7 @@ export class Weather {
     this.r = rng(seed);
     this.cells = [];
     const n = makeNoise(seed);
-    for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) {
+    for (let j = 0; j < CZ; j++) for (let i = 0; i < CX; i++) {
       // seed with spatially coherent initial weather
       const v = n.fbm(i / 4, j / 4, 2) * 0.5 + 0.5;
       const type = v < 0.25 ? 'CLEAR' : v < 0.42 ? 'FEW' : v < 0.58 ? 'SCATTERED' : v < 0.7 ? 'BROKEN' : v < 0.8 ? 'OVERCAST' : v < 0.9 ? 'RAIN' : 'SCATTERED';
@@ -78,19 +79,19 @@ export class Weather {
   }
   unlock() { this.lockGlobal = null; }
   cellAt(x, z) {
-    const i = clamp(Math.floor((x + MAP_HALF) / CELL), 0, CELLS - 1), j = clamp(Math.floor((z + MAP_HALF) / CELL), 0, CELLS - 1);
-    return this.cells[j * CELLS + i];
+    const i = clamp(Math.floor((x - X0) / CELL), 0, CX - 1), j = clamp(Math.floor((z - Z0) / CELL), 0, CZ - 1);
+    return this.cells[j * CX + i];
   }
   // bilinear sample of weather properties
   sample(x, z) {
-    const fx = clamp((x + MAP_HALF) / CELL - 0.5, 0, CELLS - 1.001), fz = clamp((z + MAP_HALF) / CELL - 0.5, 0, CELLS - 1.001);
+    const fx = clamp((x - X0) / CELL - 0.5, 0, CX - 1.001), fz = clamp((z - Z0) / CELL - 0.5, 0, CZ - 1.001);
     const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j;
-    const c00 = this.cells[j * CELLS + i].cur, c10 = this.cells[j * CELLS + i + 1].cur, c01 = this.cells[(j + 1) * CELLS + i].cur, c11 = this.cells[(j + 1) * CELLS + i + 1].cur;
+    const c00 = this.cells[j * CX + i].cur, c10 = this.cells[j * CX + i + 1].cur, c01 = this.cells[(j + 1) * CX + i].cur, c11 = this.cells[(j + 1) * CX + i + 1].cur;
     const bl = (k) => lerp(lerp(c00[k], c10[k], tx), lerp(c01[k], c11[k], tx), tz);
     const cell = this.cellAt(x, z);
     // wind: interpolate as vector
     const wv = (c) => [Math.sin(c.windDir * DEG) * c.windSpd, Math.cos(c.windDir * DEG) * c.windSpd];
-    const w00 = wv(this.cells[j * CELLS + i]), w10 = wv(this.cells[j * CELLS + i + 1]), w01 = wv(this.cells[(j + 1) * CELLS + i]), w11 = wv(this.cells[(j + 1) * CELLS + i + 1]);
+    const w00 = wv(this.cells[j * CX + i]), w10 = wv(this.cells[j * CX + i + 1]), w01 = wv(this.cells[(j + 1) * CX + i]), w11 = wv(this.cells[(j + 1) * CX + i + 1]);
     const wx = lerp(lerp(w00[0], w10[0], tx), lerp(w01[0], w11[0], tx), tz), wz = lerp(lerp(w00[1], w10[1], tx), lerp(w01[1], w11[1], tx), tz);
     let dir = Math.atan2(wx, wz) / DEG; if (dir < 0) dir += 360;
     return { cover: bl('cover'), precip: bl('precip'), vis: bl('vis'), base: bl('base'), thick: bl('thick'), turb: bl('turb'), type: cell.type, windDir: dir, windSpd: Math.hypot(wx, wz) };
@@ -210,7 +211,7 @@ export class Weather {
     const R = rng(ci * 7919 + cj * 104729 + 13);
     const n = 70;
     for (let k = 0; k < n; k++) {
-      const x = -MAP_HALF + (ci + R()) * CELL, z = -MAP_HALF + (cj + R()) * CELL;
+      const x = X0 + (ci + R()) * CELL, z = Z0 + (cj + R()) * CELL;
       const rank = R();
       const sx = 500 + R() * 1400, sz = 500 + R() * 1400;
       const puffs = [];
@@ -243,10 +244,10 @@ export class Weather {
     this.sortTimer = 0.25;
     const R = 45000;
     const items = [];
-    const ci0 = Math.floor((camPos.x - R + MAP_HALF) / CELL), ci1 = Math.floor((camPos.x + R + MAP_HALF) / CELL);
-    const cj0 = Math.floor((camPos.z - R + MAP_HALF) / CELL), cj1 = Math.floor((camPos.z + R + MAP_HALF) / CELL);
+    const ci0 = Math.floor((camPos.x - R - X0) / CELL), ci1 = Math.floor((camPos.x + R - X0) / CELL);
+    const cj0 = Math.floor((camPos.z - R - Z0) / CELL), cj1 = Math.floor((camPos.z + R - Z0) / CELL);
     this.nearClusters = [];
-    for (let cj = Math.max(0, cj0); cj <= Math.min(CELLS - 1, cj1); cj++) for (let ci = Math.max(0, ci0); ci <= Math.min(CELLS - 1, ci1); ci++) {
+    for (let cj = Math.max(0, cj0); cj <= Math.min(CZ - 1, cj1); cj++) for (let ci = Math.max(0, ci0); ci <= Math.min(CX - 1, ci1); ci++) {
       for (const cl of this.cellClusters(ci, cj)) {
         const d = Math.hypot(cl.x - camPos.x, cl.z - camPos.z);
         if (d > R) continue;

@@ -12,7 +12,7 @@ import { Cities } from './world/cities.js';
 import { Airports } from './world/airports.js';
 import { Weather } from './world/weather.js';
 import { AircraftVisual } from './aircraft/model.js';
-import { TYPES, AIRLINES } from './aircraft/types.js';
+import { TYPES, AIRLINES, liveriesFor } from './aircraft/types.js';
 import { FlightModel, flapDetents } from './sim/flight.js';
 import { Systems } from './sim/systems.js';
 import { Autopilot } from './sim/autopilot.js';
@@ -111,10 +111,17 @@ async function boot() {
 function opt(sel, v, t) { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); }
 function buildMenu() {
   const mType = $('mType'), mAir = $('mAirline'), mDep = $('mDep'), mDest = $('mDest');
-  for (const [id, t] of Object.entries(TYPES)) opt(mType, id, `${t.name}${t.cargo ? ' (cargo)' : ''}`);
+  { // group types by category in the menu
+    const groups = [['Airliners - narrowbody', 'narrow'], ['Airliners - widebody', 'wide'], ['Airliners - jumbo', 'jumbo'], ['Regional jets', 'regional'], ['Turboprops', 'turboprop'], ['Business jets', 'bizjet']];
+    for (const [label, cat] of groups) {
+      const og = document.createElement('optgroup'); og.label = label;
+      for (const [id, t] of Object.entries(TYPES)) if (t.cat === cat) opt(og, id, `${t.name}${t.cargo ? ' (cargo)' : ''}`);
+      if (og.children.length) mType.appendChild(og);
+    }
+  }
   const fillAirlines = () => {
     const t = TYPES[mType.value]; mAir.innerHTML = '';
-    for (const a of AIRLINES) if (!!a.cargo === !!t.cargo || (!t.cargo && !a.cargo)) opt(mAir, a.id, a.name);
+    for (const a of liveriesFor(t)) opt(mAir, a.id, a.private && a.title === false ? `Private owner (${a.id})` : a.name);
     if (!mAir.options.length) for (const a of AIRLINES) opt(mAir, a.id, a.name);
   };
   for (const ap of AIRPORTS) { opt(mDep, ap.id, `${ap.id}  ${ap.name}`); opt(mDest, ap.id, `${ap.id}  ${ap.name}`); }
@@ -185,7 +192,7 @@ function startFlight() {
     setLever: (v) => { lever.value = clamp(v, -1, 1); lever.moved = true; },
     hours: () => G.hours,
     wind: (apt) => { const s = G.weather.sample(apt.x, apt.z); return { dir: s.windDir, spd: s.windSpd / KT }; },
-    gearToggle: () => { fm.ctl.gearDown = !fm.ctl.gearDown; audio.clunk(); },
+    gearToggle: () => { if (t.gear.fixed) return; fm.ctl.gearDown = !fm.ctl.gearDown; audio.clunk(); },
     onChime: () => audio.chime(),
     com: () => G.atc?.comState(),
   };
@@ -271,7 +278,8 @@ G.worldIf = {
 // ------------------------------------------------------------------ cameras
 const cam = { yaw: 0, pitch: -8 * DEG, fov: 62, seat: 0, extYaw: 200 * DEG, extPitch: 8 * DEG, extDist: 1.2, flyby: null, headOff: new THREE.Vector3(), pos: new THREE.Vector3(), vel: new THREE.Vector3() };
 G.cam = cam;
-const VIEWS = ['cockpit', 'chase', 'orbit', 'tower', 'flyby'];
+const VIEWS = ['cockpit', 'chase', 'orbit', 'tower', 'flyby', 'wing'];
+const wingYaw = (side) => (side > 0 ? -118 : 118) * DEG; // look out and slightly aft towards the wingtip
 function setView(v) {
   G.view = v;
   const P = G.player;
@@ -282,6 +290,7 @@ function setView(v) {
     P.vis.glow.visible = true;
   }
   if (v === 'cockpit') { cam.fov = 62; cam.yaw = 0; cam.pitch = -8 * DEG; }
+  else if (v === 'wing') { cam.wingSide = cam.wingSide || 1; cam.fov = 64; cam.yaw = wingYaw(cam.wingSide); cam.pitch = -10 * DEG; }
   else cam.fov = 55;
   if (v === 'flyby') cam.flyby = null;
   $('tip').style.display = 'none';
@@ -304,7 +313,7 @@ function updateCamera(dt) {
   const JH = input.joy.held;
   const lx = (JH.lookR ? 1 : 0) - (JH.lookL ? 1 : 0), ly = (JH.lookU ? 1 : 0) - (JH.lookD ? 1 : 0);
   if (lx || ly) {
-    if (G.view === 'cockpit') { cam.yaw = clamp(cam.yaw - lx * 1.6 * dt, -165 * DEG, 165 * DEG); cam.pitch = clamp(cam.pitch + ly * 1.0 * dt, -70 * DEG, 75 * DEG); }
+    if (G.view === 'cockpit' || G.view === 'wing') { cam.yaw = clamp(cam.yaw - lx * 1.6 * dt, -178 * DEG, 178 * DEG); cam.pitch = clamp(cam.pitch + ly * 1.0 * dt, -70 * DEG, 75 * DEG); }
     else { cam.extYaw -= lx * 1.4 * dt; cam.extPitch = clamp(cam.extPitch + ly * 0.9 * dt, -0.2, 1.45); }
   }
   const foc = G.camFocus && !G.camFocus.dead && G.traffic && G.traffic.flights.includes(G.camFocus) ? G.camFocus : (G.camFocus = null);
@@ -321,6 +330,22 @@ function updateCamera(dt) {
     _q2.setFromEuler(_e.set(0, cam.yaw - Math.PI / 2, 0, 'YXZ'));
     const qp = new THREE.Quaternion().setFromAxisAngle(_v1.set(1, 0, 0), cam.pitch);
     camera.quaternion.copy(_q1).multiply(_q2).multiply(qp);
+  } else if (VW === 'wing') {
+    // passenger window view: just outside the skin at a window row behind the wing root
+    const vis = foc ? foc.vis : P.vis, t = vis.type, info = vis.info;
+    const side = cam.wingSide || 1;
+    const s = Math.min(t.L * 0.72, t.wingS * t.L + t.rootChord * (t.highWing ? 0.55 : 0.85));
+    const pr = info.prof(s);
+    const a = (t.windows.a || 76) * DEG, hh = (pr.yT - pr.yB) / 2;
+    // low-wing types: keep the eye well above the wing (upper half of the cabin) so the whole wing is in view
+    let ey = hh * Math.cos(a);
+    if (!t.highWing) ey = Math.max(ey, hh * 0.3);
+    const ez = pr.hw * Math.sqrt(Math.max(0.05, 1 - (ey / Math.max(0.01, hh)) ** 2)) + 0.22;
+    const eye = _v1.set(info.xN - s, pr.yM + ey, side * ez);
+    camera.position.copy(root.localToWorld(eye));
+    _q2.setFromEuler(_e.set(0, cam.yaw - Math.PI / 2, 0, 'YXZ'));
+    const qp = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), cam.pitch);
+    camera.quaternion.copy(root.quaternion).multiply(_q2).multiply(qp);
   } else if (VW === 'chase') {
     const fwd = _v1.set(1, 0, 0).applyQuaternion(root.quaternion); fwd.y *= 0.3; fwd.normalize();
     const d = L * 1.25 * cam.extDist;
@@ -356,12 +381,12 @@ function updateCamera(dt) {
     camera.lookAt(root.position);
   }
   // keep external cameras above ground
-  if (G.view !== 'cockpit') {
+  if (G.view !== 'cockpit' && VW !== 'wing') {
     const gh = surfaceAt(camera.position.x, camera.position.z).h + 1.6;
     if (camera.position.y < gh) camera.position.y = gh;
   }
   camera.fov += (cam.fov - camera.fov) * Math.min(1, dt * 8);
-  camera.near = VW === 'cockpit' ? 0.03 : 0.3;
+  camera.near = VW === 'cockpit' ? 0.03 : VW === 'wing' ? 0.08 : 0.3;
   camera.updateProjectionMatrix();
   cam.vel.copy(camera.position).sub(prev).divideScalar(Math.max(dt, 1e-3));
 }
@@ -391,6 +416,7 @@ addEventListener('mousemove', (e) => {
     mouse.moved += Math.abs(dx) + Math.abs(dy);
     if (mouse.moved >= 5 || !mouse.ctl) {
       if (G.view === 'cockpit') { cam.yaw -= dx * 0.0042 * (cam.fov / 62); cam.pitch = clamp(cam.pitch - dy * 0.0042 * (cam.fov / 62), -70 * DEG, 75 * DEG); cam.yaw = clamp(cam.yaw, -165 * DEG, 165 * DEG); }
+      else if (G.view === 'wing') { cam.yaw -= dx * 0.0042 * (cam.fov / 62); cam.pitch = clamp(cam.pitch - dy * 0.0042 * (cam.fov / 62), -60 * DEG, 45 * DEG); const c0 = wingYaw(cam.wingSide || 1); cam.yaw = clamp(cam.yaw, c0 - 80 * DEG, c0 + 80 * DEG); }
       else { cam.extYaw -= dx * 0.006; cam.extPitch = clamp(cam.extPitch + dy * 0.004, -0.2, 1.45); }
     }
   } else if (G.view === 'cockpit' && G.player) {
@@ -439,7 +465,7 @@ function handleKeys(P) {
     const fm = P.fm, ap = P.ap, sys = P.sys;
     if (G.atc && G.atc.panelOpen && /^Digit[0-9]$/.test(c)) { G.atc.choose(+c.slice(5)); continue; }
     if (G.ground && G.ground.panelOpen && /^Digit[0-9]$/.test(c)) { G.ground.choose(+c.slice(5)); continue; }
-    if (/^Digit[1-5]$/.test(c)) { setView(VIEWS[+c.slice(5) - 1]); continue; }
+    if (/^Digit[1-6]$/.test(c)) { setView(VIEWS[+c.slice(5) - 1]); continue; }
     switch (c) {
       case 'KeyC': setView(VIEWS[(VIEWS.indexOf(G.view) + 1) % VIEWS.length]); break;
       case 'KeyG': fm.ctl.gearDown = !fm.ctl.gearDown; audio.clunk(); break;
@@ -457,7 +483,7 @@ function handleKeys(P) {
       case 'KeyJ': { const L = sys.sw.lights; L.beacon = !L.beacon; } break;
       case 'KeyI': { const L = sys.sw.lights; L.taxi = !L.taxi; } break;
       case 'KeyE': if (k.shift) quickStart(P); break;
-      case 'KeyV': cam.seat = 1 - cam.seat; break;
+      case 'KeyV': if (G.view === 'wing') { cam.wingSide = -(cam.wingSide || 1); cam.yaw = wingYaw(cam.wingSide); } else cam.seat = 1 - cam.seat; break;
       case 'KeyK': G.ground?.toggleDoors(P); break;
       case 'KeyB': {
         // cycle the external camera through nearby AI traffic (B again past the last returns to your aircraft)
@@ -608,7 +634,7 @@ document.querySelectorAll('#hudBtns button').forEach((b) => b.onclick = () => {
 const HELP = [
   ['Flight controls', [['W / S', 'Pitch: nose down / nose up'], ['A / D', 'Roll left / right (also steers on the ground)'], ['Q / E  or  Left / Right arrows', 'Rudder and nose-wheel steering'], ['Up / Down arrows  (or PageUp / PageDown)', 'Thrust levers'], ['End', 'Thrust idle'], ['R (hold, levers idle)', 'Reverse thrust'], ['Home', 'TOGA'], ['Period / Space (hold)', 'Brakes'], ['P', 'Parking brake'], ['[ / ]', 'Flaps up / down'], ['G', 'Landing gear'], ['/  (Shift+/ arm)', 'Speedbrake / arm ground spoilers'], ['Joystick / HOTAS', 'Fully supported: Menu (Esc) or main menu > Joystick setup to assign axes and buttons (each axis activates once you move it)']]],
   ['Autoflight', [['Z', 'Autopilot on/off'], ['Shift+Z', 'Autothrottle on/off'], ['Cockpit FCU / MCP', 'Click buttons, mouse wheel on knobs; push (left click) / pull (right click)'], ['CDU / MCDU', 'Click keys. INIT: FROM/TO (e.g. SPMI/SBWT) builds the LNAV/VNAV route']]],
-  ['Views', [['1-5 or C', 'Cockpit, chase, orbit, tower, flyby'], ['Mouse drag', 'Look around / orbit'], ['Mouse wheel', 'Zoom (or turn a knob under the cursor)'], ['V', 'Swap captain / first officer seat'], ['B', 'Watch nearby AI traffic (cycle)'], ['Click switches', 'Every cockpit switch is interactive; hover for a tooltip']]],
+  ['Views', [['1-6 or C', 'Cockpit, chase, orbit, tower, flyby, wing (passenger window)'], ['Mouse drag', 'Look around / orbit'], ['Mouse wheel', 'Zoom (or turn a knob under the cursor)'], ['V', 'Swap captain / first officer seat (wing view: swap left / right wing)'], ['B', 'Watch nearby AI traffic (cycle)'], ['Click switches', 'Every cockpit switch is interactive; hover for a tooltip']]],
   ['Lights and systems', [['L', 'Landing + runway turnoff lights'], ['O', 'Strobes'], ['N', 'Nav + logo'], ['J', 'Beacon'], ['I', 'Taxi light'], ['Shift+E', 'Automatic engine start']]],
   ['ATC and ground', [['T', 'ATC menu (digits pick options)'], ['Y', 'Ground services: jetbridge, stairs, catering, fuel, baggage, pushback'], ['K', 'Open / close passenger doors']]],
   ['Sim', [['Esc', 'Pause menu: time of day, time speed, sim rate, weather'], ['H', 'This help']]],
@@ -680,7 +706,7 @@ function frame(dt) {
       airports: AIRPORTS, fixes: FIXES, traffic: G.traffic ? G.traffic.tcas(P) : [], weather: G.weather, cdu: P.cdu, flapLabel, doors: P.vis.state.doors, baro: 1013,
     });
     const e0 = P.fm.eng[0];
-    audio.update({ n1: e0 ? e0.n1 : 0, n2: e0 ? e0.n2 : 0, prop: P.t.engines.type === 'turboprop', ias: (P.fm.out.ias || 0) / KT, onGround: P.fm.onGround, gs: P.fm.out.gs || 0, inside: G.view === 'cockpit', rain: G.wx ? G.wx.precip : 0, dist: camera.position.distanceTo(P.fm.pos), apu: P.sys.apuN / 100 });
+    audio.update({ n1: e0 ? e0.n1 : 0, n2: e0 ? e0.n2 : 0, prop: P.t.engines.type === 'turboprop', ias: (P.fm.out.ias || 0) / KT, onGround: P.fm.onGround, gs: P.fm.out.gs || 0, inside: G.view === 'cockpit' || G.view === 'wing', rain: G.wx ? G.wx.precip : 0, dist: camera.position.distanceTo(P.fm.pos), apu: P.sys.apuN / 100 });
     if (P.ap.apDiscAlert && !P._cav) { audio.cavalry(); P._cav = true; } if (!P.ap.apDiscAlert) P._cav = false;
   }
   updateHud(dt);
