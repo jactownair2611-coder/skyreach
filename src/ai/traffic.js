@@ -5,7 +5,7 @@
 // runway occupancy locks and taxi spacing, and always points the nose along the direction of travel.
 import * as THREE from 'three';
 import { AircraftVisual } from '../aircraft/model.js';
-import { TYPES, AIRLINES } from '../aircraft/types.js';
+import { TYPES, AIRLINES, liveriesFor } from '../aircraft/types.js';
 import { AIRPORTS, surfaceAt } from '../world/geography.js';
 import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js';
 import { bestRunwayEnd } from '../sim/nav.js';
@@ -15,15 +15,15 @@ const R = rng(7771);
 const pick = (a) => a[Math.floor(R() * a.length)];
 const CARGO_TYPES = ['B77F', 'B748F', 'B763F'];
 const PAX_BY_SIZE = {
-  hub: ['A20N', 'A21N', 'A319', 'A332', 'A333', 'A343', 'A359', 'A35K', 'A388', 'B736', 'B737', 'B738', 'B739', 'B38M', 'B39M', 'B752', 'B744', 'B77W', 'B788', 'B789', 'B78X', 'E175', 'E290', 'CRJ7', 'CRJ9', 'CRJX', 'BCS3', 'DH8D', 'AT76', 'GLF6', 'GL7T'],
-  regional: ['A20N', 'A319', 'A21N', 'B737', 'B738', 'B38M', 'B739', 'B752', 'E175', 'E290', 'CRJ2', 'CRJ7', 'CRJ9', 'CRJX', 'BCS3', 'DH8D', 'AT76', 'C68A', 'GLF6', 'LJ75'],
-  small: ['E175', 'CRJ2', 'CRJ7', 'CRJ9', 'DH8D', 'AT76', 'E290', 'C68A', 'LJ75', 'E55P'],
+  hub: ['A20N', 'A21N', 'A319', 'A332', 'A333', 'A343', 'A359', 'A35K', 'A388', 'B736', 'B737', 'B738', 'B739', 'B38M', 'B39M', 'B752', 'B744', 'B77W', 'B788', 'B789', 'B78X', 'E175', 'E290', 'CRJ7', 'CRJ9', 'CRJX', 'BCS3', 'DH8D', 'AT76', 'GLF6', 'GL7T', 'A320', 'A320', 'B753', 'B712', 'MD88', 'MD90', 'B772', 'B77L', 'B763', 'B764', 'A339', 'A346', 'B748', 'E145', 'PC12'],
+  regional: ['A20N', 'A319', 'A21N', 'B737', 'B738', 'B38M', 'B739', 'B752', 'E175', 'E290', 'CRJ2', 'CRJ7', 'CRJ9', 'CRJX', 'BCS3', 'DH8D', 'AT76', 'C68A', 'GLF6', 'LJ75', 'A320', 'B712', 'B712', 'MD82', 'MD88', 'B753', 'E145', 'E145', 'C208', 'PC12', 'BE58', 'SR22'],
+  small: ['E175', 'CRJ2', 'CRJ7', 'CRJ9', 'DH8D', 'AT76', 'E290', 'C68A', 'LJ75', 'E55P', 'E145', 'E145', 'C172', 'C172', 'SR22', 'PA28', 'BE58', 'C208', 'PC12'],
 };
 // island strips are short-hop country: turboprops, small regionals and business jets
 const ISLAND_FLEET = {
   hub: PAX_BY_SIZE.hub,
-  regional: ['A319', 'A20N', 'B737', 'B738', 'E175', 'E290', 'CRJ7', 'CRJ9', 'BCS3', 'DH8D', 'AT76', 'AT76', 'DHC6', 'GLF6', 'C68A', 'LJ75'],
-  small: ['DHC6', 'DHC6', 'AT76', 'AT76', 'DH8D', 'CRJ2', 'E175', 'C68A', 'LJ75', 'E55P', 'E55P'],
+  regional: ['A319', 'A20N', 'B737', 'B738', 'E175', 'E290', 'CRJ7', 'CRJ9', 'BCS3', 'DH8D', 'AT76', 'AT76', 'DHC6', 'GLF6', 'C68A', 'LJ75', 'C208', 'PC12', 'E145', 'B712'],
+  small: ['DHC6', 'DHC6', 'AT76', 'AT76', 'DH8D', 'CRJ2', 'E175', 'C68A', 'LJ75', 'E55P', 'E55P', 'C208', 'C208', 'C208', 'BE58', 'PC12', 'C172', 'SR22'],
 };
 const TROPIC_IDS = ['ISA', 'PLM', 'HBS', 'CRL', 'SUN', 'LAG', 'MNG', 'TRT', 'REF', 'KAI', 'SOL', 'VRD', 'BRS', 'CAS', 'OCN', 'HRZ', 'CST'];
 const PAX_AIRLINES = AIRLINES.filter((a) => !a.cargo && !a.private);
@@ -32,11 +32,15 @@ const PRIVATE_AIRLINES = AIRLINES.filter((a) => a.private);
 const CARGO_AIRLINES = AIRLINES.filter((a) => a.cargo);
 const isHeavy = (t) => t.cat === 'wide' || t.cat === 'jumbo';
 // rough still-air range limits so the Twin Otter does not try to cross the ocean
-const maxRange = (t) => t.id === 'DHC6' ? 160000 : t.cat === 'turboprop' ? 420000 : Infinity;
+const GA_RANGE = { C172: 200000, PA28: 200000, SR22: 320000, BE58: 420000, C208: 400000, PC12: 900000 };
+const maxRange = (t) => t.id === 'DHC6' ? 160000 : GA_RANGE[t.id] || (t.cat === 'turboprop' ? 420000 : Infinity);
+// GA cruise altitudes (ft): low and slow for the pistons
+const GA_CRUISE = { C172: 6500, PA28: 6500, SR22: 9500, BE58: 9500, C208: 10500, PC12: 25000 };
+const SMALL_OK = ['regional', 'turboprop', 'bizjet', 'ga'];
 const tropical = (ap) => !!(ap.island || ap.solaria || ap.x > 85000);
 function airlineFor(t, ap, cargo) {
   if (cargo) return pick(CARGO_AIRLINES.length ? CARGO_AIRLINES : AIRLINES);
-  if (t.cat === 'bizjet') return pick(PRIVATE_AIRLINES);
+  if (t.cat === 'bizjet' || t.cat === 'ga') return pick(liveriesFor(t));
   if (tropical(ap) && R() < 0.7) return pick(TROPIC_AIRLINES);
   return pick(PAX_AIRLINES);
 }
@@ -179,7 +183,7 @@ export class Traffic {
   }
   pickDest(ap, typeId) {
     const t = TYPES[typeId];
-    const ok = AIRPORTS.filter((a) => a !== ap && apDist(a, ap) > 25000 && (!isHeavy(t) || a.size === 'hub') && (a.size !== 'small' || t.cat === 'regional' || t.cat === 'turboprop' || t.cat === 'bizjet') && apDist(a, ap) < maxRange(t) && (!isCargoType(typeId) || a.gates.some((g) => g.cargo)));
+    const ok = AIRPORTS.filter((a) => a !== ap && apDist(a, ap) > 25000 && (!isHeavy(t) || a.size === 'hub') && (a.size !== 'small' || SMALL_OK.includes(t.cat)) && apDist(a, ap) < maxRange(t) && (!isCargoType(typeId) || a.gates.some((g) => g.cargo)));
     return ok.length ? pick(ok) : AIRPORTS.find((a) => a !== ap);
   }
   freeGates(ap, typeId) { return ap.gates.filter((g) => !g.occupied && fitsGate(g, ap, typeId)); }
@@ -210,7 +214,7 @@ export class Traffic {
     const from = AIRPORTS.filter((a) => a !== ap && apDist(a, ap) > 30000);
     const origin = from.length ? pick(from) : AIRPORTS[0];
     const f = this.newFlight(origin, ap, ap.gates.some((g) => g.cargo) && R() < 0.2);
-    if ((isHeavy(f.t) && ap.size !== 'hub') || apDist(origin, ap) > maxRange(f.t) || (ap.size === 'small' && !['regional', 'turboprop', 'bizjet'].includes(f.t.cat))) { this.remove(f); return null; }
+    if ((isHeavy(f.t) && ap.size !== 'hub') || apDist(origin, ap) > maxRange(f.t) || (ap.size === 'small' && !SMALL_OK.includes(f.t.cat))) { this.remove(f); return null; }
     const brg = vecHeading(origin.x - ap.x, origin.z - ap.z);
     const d = headingVec(brg);
     f.x = ap.x + d.x * dist; f.z = ap.z + d.z * dist;
@@ -649,7 +653,8 @@ export class Traffic {
   cruiseAltFor(f) {
     const d = apDist(f, f.dest);
     // ~1,000 ft of cruise altitude per 1.5 km of trip, between 8,000 ft and the type's ceiling
-    const ft = clamp(Math.round(d / 1500) * 1000, 8000, Math.min(f.t.cat === 'turboprop' ? (f.t.id === 'DHC6' ? 12000 : 24000) : f.t.cat === 'bizjet' ? 45000 : 37000, f.t.ceiling || 37000));
+    const cap = Math.min(GA_CRUISE[f.t.id] || (f.t.cat === 'turboprop' ? (f.t.id === 'DHC6' ? 12000 : 24000) : f.t.cat === 'bizjet' ? 45000 : 37000), f.t.ceiling || 37000);
+    const ft = clamp(Math.round(d / 1500) * 1000, Math.min(8000, cap), cap);
     return ft * FT;
   }
   // runway-frame helpers: along = metres before the threshold on the approach side, cross = metres right of centreline
@@ -718,7 +723,8 @@ export class Traffic {
     const ap = f.ap;
     let tgtHdg = f.hdg, tgtAlt = f.y, tgtSpd = f.v, vsUp = 12, vsDn = 9, maxBank = 25;
     const apAgl = f.y - ap.elev;
-    const isTP = f.t.cat === 'turboprop';
+    const isTP = f.t.cat === 'turboprop' || f.t.cat === 'ga';
+    const ga = f.t.cat === 'ga' ? (f.t.vmo < 210 ? 0.3 : 0.55) : 1; // GA climbs and descends gently
     f.timer += dt;
     if (f.state === 'climb' || f.state === 'cruise') {
       if (f.ap !== f.dest || !f.arrRw) { f.ap = f.dest; this.arrivalSetup(f); }
@@ -730,7 +736,7 @@ export class Traffic {
       tgtSpd = (f.y < 10000 * FT ? 250 : 290) * KT; if (isTP) tgtSpd = Math.min(tgtSpd, 230 * KT);
       if (agl < 1000 * FT) tgtSpd = Math.min(tgtSpd, f.vr + 25 * KT);
       else if (agl < 3000 * FT) tgtSpd = Math.min(tgtSpd, 210 * KT);
-      vsUp = (f.y < 10000 * FT ? 12.5 : f.y < 25000 * FT ? 9 : 6) * (isTP ? 0.7 : 1);
+      vsUp = (f.y < 10000 * FT ? 12.5 : f.y < 25000 * FT ? 9 : 6) * (isTP ? 0.7 : 1) * ga;
       if (agl > 50 * FT) f.gear = 0;
       if (agl > 1200 * FT) f.flaps = Math.max(0, f.flaps - 0.05 * dt);
       if (f.lock && (f.timer > 14 || agl > 400 * FT)) { this.unlock(f); f.say('departure'); } // runway free once we're airborne and clear
@@ -749,7 +755,7 @@ export class Traffic {
       const prof = f.patAlt + Math.max(0, dTogo - 16000) * Math.tan(3 * DEG);
       tgtAlt = Math.min(f.y + 50, prof);
       tgtSpd = (f.y > 10500 * FT ? 280 : dTogo > 35000 ? 250 : dTogo > 24000 ? 210 : 185) * KT; if (isTP) tgtSpd = Math.min(tgtSpd, 220 * KT);
-      vsDn = f.y - prof > 300 ? 17 : 12;
+      vsDn = (f.y - prof > 300 ? 17 : 12) * Math.max(0.5, ga);
       f.spoilers = f.y - prof > 450 ? 0.6 : 0;
       if (f.state === 'descent' && dTogo < 45000) { f.state = 'arrive'; f.say('approach'); }
       if (dTogo < 30000) f.flaps = Math.max(f.flaps, 0.2);
@@ -833,6 +839,7 @@ export class Traffic {
       }
     }
     tgtSpd = Math.min(tgtSpd, (f.t.vmo || 340) * 0.92 * KT, f.y < 10000 * FT ? 250 * KT : 1e9);
+    if (f.t.cat === 'ga' && f.state !== 'final' && f.state !== 'flare') tgtSpd = Math.min(tgtSpd, (f.state === 'arrive' || f.state === 'hold' || f.state === 'goAround' ? f.t.vref * 1.6 : f.t.vmo * 0.85) * KT);
     this.flyKinematics(f, dt, { tgtHdg, tgtAlt, tgtSpd, vsUp, vsDn, maxBank });
   }
   flyKinematics(f, dt, { tgtHdg, tgtAlt, tgtSpd, vsUp, vsDn, maxBank }) {

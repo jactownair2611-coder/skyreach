@@ -88,7 +88,7 @@ export class FlightModel {
     this.q = new THREE.Quaternion();
     this.w = new THREE.Vector3(); // body angular velocity (rad/s): x roll, y yaw(left+), z pitch
     this.eng = [];
-    const nE = type.engines.type === 'rear' ? 2 : type.engines.pos.length * 2;
+    const nE = type.engines.single ? 1 : type.engines.type === 'rear' ? 2 : type.engines.pos.length * 2;
     for (let i = 0; i < nE; i++) this.eng.push(new Engine(type, i));
     // pilot/AP surface commands (-1..1)
     this.ctl = { elev: 0, ail: 0, rud: 0, tiller: 0, thr: new Array(nE).fill(0), brakeL: 0, brakeR: 0, park: true, flapIdx: 0, speedbrake: 0, spoilersArmed: false, gearDown: true, rev: new Array(nE).fill(false), trim: 0 };
@@ -111,6 +111,10 @@ export class FlightModel {
   get mass() { return this.t.mass.empty + this.fuel + this.payload; }
   setContacts(contacts, gearH) {
     this.contacts = contacts.map((c) => ({ ...c, k: 0, d: 0 }));
+    // static load split from the gear geometry (nose vs mains), so light aircraft with the mains well aft
+    // of the CG get a nose strut stiff enough for their real nose load
+    const n = this.contacts.find((c) => c.name === 'nose'), mn = this.contacts.find((c) => c.name !== 'nose');
+    this.noseShare = n && mn && n.x > mn.x ? clamp(Math.max(0.12, -mn.x / (n.x - mn.x)), 0.12, 0.3) : 0.12;
     this.gearH = gearH;
   }
   // place on ground at world (x, groundY, z) facing heading (deg)
@@ -316,7 +320,8 @@ export class FlightModel {
       if (gnd.water && !cp.belly) { this.crashed = 'Ditched in water'; return { anyContact: true }; }
       any = true; this.wow[i] = true;
       const vp = new THREE.Vector3().crossVectors(wW, r).add(this.vel);
-      const share = isNose ? 0.12 : 0.44;
+      const ns = this.noseShare || 0.12;
+      const share = isNose ? ns : (1 - ns) / 2;
       const kk = k0 * share / 0.28;
       const dd = 2 * Math.sqrt(kk * m * share) * 0.9;
       let N = kk * pen - dd * vp.y;

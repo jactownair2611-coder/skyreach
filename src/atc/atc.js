@@ -85,7 +85,8 @@ export class ATC {
   tune(fc) { if (fc) { this.active = fc.freq; this.renderPanel(true); } }
   cruiseFor(P) {
     const d = Math.hypot(P.dest.x - P.dep.x, P.dest.z - P.dep.z);
-    const ft = clamp(Math.round((d / 1000) * 0.09) * 1000, 9000, P.t.cat === 'turboprop' ? 24000 : Math.min(37000, P.t.ceiling || 37000));
+    const gaCap = { C172: 6500, PA28: 6500, SR22: 9500, BE58: 9500, C208: 10500, PC12: 25000 }[P.typeId];
+    const ft = gaCap ? clamp(Math.round((d / 1000) * 0.06) * 1000 + 500, 3500, gaCap) : clamp(Math.round((d / 1000) * 0.09) * 1000, 9000, P.t.cat === 'turboprop' ? 24000 : Math.min(37000, P.t.ceiling || 37000));
     // semicircular rule: eastbound odd, westbound even
     const brg = vecHeading(P.dest.x - P.dep.x, P.dest.z - P.dep.z);
     let fl = Math.round(ft / 1000);

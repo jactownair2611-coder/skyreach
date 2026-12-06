@@ -397,7 +397,7 @@ export class GroundOps {
     if (instant) {
       const b = this.bridgeFor(c, 0);
       if (b) { b.dock(c, 'L1', true); if (b.client === c) c.svc.bridge = { state: 'on' }; const b2 = this.bridgeFor(c, 1); if (b2 && c.doors.includes('L2') && (c.t.cat === 'wide' || c.t.cat === 'jumbo')) { b2.dock(c, 'L2', true); } }
-      else if (c.doors.includes('L1') && c.t.cat !== 'cargo') this.svcStairs(c, true, true);
+      else if (c.doors.includes('L1') && c.t.cat !== 'cargo' && c.t.cat !== 'ga') this.svcStairs(c, true, true);
       this.svcGPU(c, true, true);
     } else {
       // marshaller/chocks crew arrives
@@ -490,7 +490,7 @@ export class GroundOps {
   }
   svcGPU(c, on, instant = false) {
     if (on) {
-      if (c.svc.gpu) return;
+      if (c.svc.gpu || c.t.cat === 'ga') return; // light aircraft run on their own battery
       const m = makeGPU(); const v = this.spawnVeh(c, m, -1);
       const lx = c.xNG + 2.5, lz = -3.2;
       const tgt = c.local(lx, lz); const hdg = c.hdgRel(180);

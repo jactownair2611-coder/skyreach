@@ -11,14 +11,18 @@ python3 -m http.server 8123
 ## Features (first version)
 - Procedural terrain with mountains, beaches, rivers, lakes, oceans, grass, several tree species, cities with towers and suburban homes (chunked LOD)
 - Regional dynamic weather (rain/cloud/clear per region), volumetric-style clouds with turbulence and reduced visibility inside, day/night cycle with cloud-affected lighting, wing condensation
-- 39 aircraft types with round fuselages, wingtip devices, spinning fans inside nacelles, opening doors and full lighting:
-  - Airbus A319neo, A320neo, A321neo, A220-300, A330-200/-300, A340-300, A350-900/-1000, A380-800
-  - Boeing 737-600/-700/-800/-900ER, 737 MAX 8/9, 757-200, 747-400, 747-8F, 767-300F, 777-300ER, 777F, 787-8/-9/-10
-  - Embraer E175, E190-E2, CRJ200/700/900/1000
+- 59 aircraft types with round fuselages, wingtip devices, spinning fans inside nacelles, opening doors and full lighting:
+  - Airbus A319neo, A320ceo, A320neo, A321neo, A220-300, A330-200/-300, A330-900neo, A340-300/-600, A350-900/-1000, A380-800
+  - Boeing 717-200, 737-600/-700/-800/-900ER, 737 MAX 8/9 (true-to-scale split scimitar winglets), 757-200/-300, 747-400, 747-8 Intercontinental, 747-8F, 767-300ER/-400ER, 767-300F, 777-200ER/-200LR, 777-300ER, 777F, 787-8/-9/-10
+  - McDonnell Douglas MD-82, MD-88, MD-90
+  - Embraer ERJ-145, E175, E190-E2, CRJ200/700/900/1000
   - Dash 8-400, ATR 72-600, DHC-6 Twin Otter (fixed gear, wing struts)
   - Business jets: Gulfstream G650ER, Global 7500, Citation Latitude, Learjet 75, Phenom 300E
-- 45 liveries in several paint styles (classic cheatline, euro white, swoosh, tropical sunset, nose, stripe and private-owner schemes), including island carriers, cargo operators and private / charter jets
+  - General aviation: Cessna 172S, Cessna 208B Grand Caravan, Cirrus SR22, Piper PA-28 Archer, Beechcraft Baron 58, Pilatus PC-12 (single-engine props, fixed spring gear, wheel pants)
+- 50 liveries in several paint styles (classic cheatline, euro white, swoosh, tropical sunset, nose, stripe and private-owner schemes), including island carriers, cargo operators and private / charter jets
 - Wing view from a passenger window for every aircraft (key 6, V swaps wings)
+- Camera bar: one-click buttons (or keys 1-6) for cockpit, chase, orbit, tower, flyby and wing views
+- Move around the cockpit: Shift + arrows (fore/aft, left/right), Shift + PageUp/PageDown (up/down), right-mouse drag, X to reset the seat
 - Night lighting: lit runway, taxiway and apron surfaces, high-mast floodlights and illuminated terminals
 - Interactive cockpit: PFD/ND/ECAM, FCU with HDG/ALT/SPD/VS, LNAV/VNAV, LOC/GS approach and autoland, fuel pumps, battery, lights
 - Jetbridges with wheels and telescoping tunnels, catering/fuel/baggage/belt loader/GPU/stairs, animated ground crew, pushback tugs

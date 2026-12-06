@@ -139,8 +139,9 @@ export class Cockpit {
       const dx0 = Math.max(0.6, pw.x - this.E.x);
       this.E.y = clamp(pw.y + Math.tan(16 * DEG) * dx0, pe.yM + (pe.yT - pe.yM) * 0.35, pe.yT - 0.62);
     }
+    if (t.cat === 'ga') this.E.y = pe.yT - 0.3; // light aircraft: eye just under the cabin roof
     this.hwE = pe.hw;
-    this.kW = clamp(t.D / 3.95, 0.72, 1.18);
+    this.kW = clamp(t.D / 3.95, t.cat === 'ga' ? 0.5 : 0.72, 1.18);
     this.zSeat = Math.min(0.53, pe.hw * 0.4);
     // windshield bottom
     const ws = this.polys[0];

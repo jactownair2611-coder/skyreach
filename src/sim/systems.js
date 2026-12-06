@@ -113,7 +113,7 @@ export class Systems {
     fm.fuel = this.fuelTotal();
     // engine start & update called by main with bleed
     // ---- hydraulics
-    fm.eng.forEach((e, i) => { const k = i < fm.eng.length / 2 ? 0 : 1; this.hydP[k] = e.running ? 3000 : (s.hydElec[k] && this.ac ? 2950 : Math.max(0, this.hydP[k] - dt * 300)); });
+    fm.eng.forEach((e, i) => { for (const k of (fm.eng.length === 1 ? [0, 1] : [i < fm.eng.length / 2 ? 0 : 1])) this.hydP[k] = e.running ? 3000 : (s.hydElec[k] && this.ac ? 2950 : Math.max(0, this.hydP[k] - dt * 300)); });
     this.hydP[2] = Math.max(this.hydP[0], this.hydP[1]) > 2000 ? 3000 : (this.ac ? 2900 : 0);
     fm.hyd = this.hydP[0] > 1500 || this.hydP[1] > 1500 || this.hydP[2] > 1500;
     // ---- pressurization

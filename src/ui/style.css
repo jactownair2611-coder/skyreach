@@ -81,3 +81,9 @@ kbd { font: 11px ui-monospace, monospace; color: var(--mut); border: 1px solid v
 .jdot { width: 8px; height: 8px; border-radius: 50%; background: #253241; flex: none; }
 .jdot.on { background: #7ddc88; }
 @media (max-width: 760px) { .jbgrid { grid-template-columns: 1fr; } }
+/* camera bar: jump straight to any view */
+#viewBar { position: absolute; right: 10px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; max-width: min(620px, 38vw); }
+#viewBar button { background: rgba(8, 12, 18, 0.7); padding: 5px 9px; font-size: 12px; }
+#viewBar button.on { background: var(--acc); color: #04121f; border-color: var(--acc); }
+#viewBar button.on kbd { color: #04121f; border-color: rgba(4, 18, 31, 0.4); }
+@media (max-width: 700px) { #viewBar { max-width: 60vw; bottom: auto; top: 54px; } #viewBar kbd { display: none; } }

@@ -27,7 +27,9 @@ export class Input {
     // Up/Down arrows are the thrust levers (handled in main.js). Numpad kept as an alternative.
     const tgtP = (k.down('KeyS', 'Numpad2') ? 1 : 0) - (k.down('KeyW', 'Numpad8') ? 1 : 0);
     const tgtR = (k.down('KeyD', 'Numpad6') ? 1 : 0) - (k.down('KeyA', 'Numpad4') ? 1 : 0);
-    const tgtY = (k.down('KeyE', 'ArrowRight', 'NumpadEnter') ? 1 : 0) - (k.down('KeyQ', 'ArrowLeft', 'Numpad0') ? 1 : 0);
+    // Shift + arrows move the pilot's head in the cockpit view, so they don't steer then
+    const head = this.headMode && k.down('ShiftLeft', 'ShiftRight');
+    const tgtY = (k.down('KeyE', 'NumpadEnter') || (!head && k.down('ArrowRight')) ? 1 : 0) - (k.down('KeyQ', 'Numpad0') || (!head && k.down('ArrowLeft')) ? 1 : 0);
     const rate = 3.2, ret = 4.5;
     const ax = this.axes;
     ax.pitch = approach(ax.pitch, tgtP, (tgtP ? rate : ret), dt);

@@ -60,6 +60,15 @@ export function fuselageProfile(t) {
     if (s < nl) {
       const u = clamp(s / nl, 0, 1);
       const b = 1 - (1 - u) * (1 - u);
+      if (t.nose.style === 'ga') {
+        // piston/turboprop cowling: blunt front behind the spinner, then a raked windshield up to the cabin roof
+        const uC = t.nose.cowl || 0.55;
+        yT = u < uC ? Hh * (0.28 + 0.2 * Math.pow(u / uC, 0.45)) : Hh * (0.48 + 0.52 * smoothstep(uC, 1, u));
+        yB = -Hh * (0.42 + 0.58 * Math.pow(b, 0.45));
+        hw = R * (0.5 + 0.5 * Math.pow(b, 0.4));
+        const yM = (yT + yB) / 2;
+        return { yT, yB, hw, yM };
+      }
       if (t.nose.style === 'boeing747') yT = -d + (Hh + d) * Math.pow(b, eT);
       else {
         // radome rising to a windshield sill, then a steeply raked windshield up to the crown
@@ -226,7 +235,8 @@ function wingletStations(t, tip, side) {
   const P = {
     sharklet: { r: 0.55, cant: 8, h: t.wingtipH, sw: 38, ct: 0.42 },
     blended: { r: 1.0, cant: 18, h: t.wingtipH, sw: 42, ct: 0.3 },
-    scimitar: { r: 1.0, cant: 18, h: t.wingtipH, sw: 42, ct: 0.28 },
+    // 737 MAX AT winglet: sharp junction (no big blend), 2.5 m upper blade tapering to a point
+    scimitar: { r: 0.22, cant: 14, h: t.wingtipH, sw: 50, ct: 0.2 },
     a350: { r: 2.4, cant: 22, h: t.wingtipH, sw: 45, ct: 0.3 },
     a330: { r: 0.45, cant: 10, h: t.wingtipH, sw: 40, ct: 0.4 },
     canted: { r: 0.6, cant: 28, h: t.wingtipH, sw: 40, ct: 0.4 },
@@ -261,17 +271,20 @@ function wingletStations(t, tip, side) {
   return out;
 }
 function ventralStations(t, tip, side) {
-  // 737 MAX / scimitar lower strake
+  // 737 MAX AT winglet lower blade: 1.37 m long, raked down about 60 deg and swept back, tapering to a point
   const out = [];
-  const c0 = tip.chord * 0.7;
-  for (let i = 1; i <= 4; i++) {
-    const u = i / 4;
-    const le = tip.le.clone(); le.x -= tip.chord * 0.18 + u * 0.9 * Math.tan(45 * DEG); le.y -= u * 0.9; le.z += u * 0.25 * side;
-    out.push({ le, chord: lerp(c0, c0 * 0.35, u), tc: 0.09, roll: side * (-75 * DEG), twist: 0, v: 1 });
+  const L = 1.37, dn = Math.sin(60 * DEG), outw = Math.cos(60 * DEG);
+  const c0 = tip.chord * 0.62;
+  for (let i = 1; i <= 5; i++) {
+    const u = i / 5;
+    const le = tip.le.clone();
+    le.x -= tip.chord * 0.12 + u * L * Math.tan(48 * DEG) * 0.75;
+    le.y -= u * L * dn; le.z += u * L * outw * side;
+    const chord = lerp(c0, c0 * 0.28, Math.pow(u, 0.9));
+    out.push({ le, chord, tc: 0.09, roll: side * (-60 * DEG), twist: 0, v: 1 });
   }
   return out;
 }
-
 // Build one wing side. Returns { group, surfaces, tipLE, lightPts, enginePoint(eta) }
 function buildWing(t, M, xN, side, hi) {
   const pf = wingPlanform(t, side, xN);
@@ -348,7 +361,7 @@ function buildWing(t, M, xN, side, hi) {
   if (wl.length) {
     fixed.push(loftBand([tip, ...wl], 0, 1, { N, capStart: false }));
     const last = wl[wl.length - 1]; tipLE = last.le.clone(); tipChord = last.chord;
-    if (t.wingtip === 'scimitar') fixed.push(loftBand([{ ...tip, le: tip.le.clone().add(V(-tip.chord * 0.1, 0, 0)), chord: tip.chord * 0.75 }, ...ventralStations(t, tip, side)], 0, 1, { N, capStart: true }));
+    if (t.wingtip === 'scimitar') fixed.push(loftBand([{ ...tip, le: tip.le.clone().add(V(-tip.chord * 0.12, 0, 0)), chord: tip.chord * 0.62 }, ...ventralStations(t, tip, side)], 0, 1, { N, capStart: true }));
   }
   const wingGeo = mergeGeometries(fixed.map((x) => x.index ? x : x), false);
   const wm = new THREE.Mesh(wingGeo, M.wing); wm.name = 'wingFixed';
@@ -651,7 +664,8 @@ function buildGearLeg(o, M, hi) {
     for (const zz of [-o.axleHalf, o.axleHalf]) { const w = buildWheel(o.rw, o.ww, M, hi); w.position.set(x, y, zz); wheelsG.add(w); wheels.push(w); }
   };
   let bogie = null;
-  if (o.n === 2) axle(0, 0);
+  if (o.n === 1) { const w = buildWheel(o.rw, o.ww, M, hi); wheelsG.add(w); wheels.push(w); const ag = new THREE.CylinderGeometry(0.035, 0.035, o.ww * 1.2, 8); ag.rotateX(Math.PI / 2); wheelsG.add(new THREE.Mesh(ag, M.gear)); }
+  else if (o.n === 2) axle(0, 0);
   else {
     bogie = new THREE.Group(); bogie.name = 'bogie'; wheelsG.add(bogie);
     const beam = new THREE.Mesh(new THREE.BoxGeometry(o.bogieL + 0.4, 0.22, 0.24), M.gear); bogie.add(beam);
@@ -695,7 +709,7 @@ function buildTemplate(typeId, airlineId, hi) {
   const root = new THREE.Group(); root.name = typeId;
   const prof = fuselageProfile(t);
   const gr = t.gear;
-  const xNG = gr.wb * 0.92, xN = xNG + gr.noseS, xMG = xNG - gr.wb;
+  const xNG = gr.wb * (t.cat === 'ga' ? 0.8 : 0.92), xN = xNG + gr.noseS, xMG = xNG - gr.wb;
   const R = t.D / 2, Hh = t.H / 2;
   const segA = hi ? 72 : 24;
   const info = { t, al, xN, xNG, xMG, prof, gearH: gr.gearH, lights: [] };
@@ -730,7 +744,7 @@ function buildTemplate(typeId, airlineId, hi) {
     df.translate(xN - t.wingS * t.L - t.rootChord * 0.45, Hh * 0.88, 0); root.add(new THREE.Mesh(df, M.belly));
   }
   // main gear sponsons (ATR / Twin Otter style) and wing struts
-  if (gr.type === 'sponson') {
+  if (gr.type === 'sponson' && !gr.spring) {
     for (const sd of [-1, 1]) {
       const sp = new THREE.SphereGeometry(1, hi ? 28 : 10, hi ? 12 : 6);
       const sS = xN - (xNG - gr.wb); const pr = prof(sS);
@@ -776,7 +790,14 @@ function buildTemplate(typeId, airlineId, hi) {
   info.engines = [];
   const pfR = wR.pf;
   const wingY = (z) => { const eta = clamp((Math.abs(z) - pfR.z0) / (pfR.b0 - pfR.z0), 0, 1); const st = pfR.st(eta); return { st, eta }; };
-  if (e.type === 'turbofan' || e.type === 'turboprop') {
+  if (e.single) {
+    // single-engine nose propeller (Cessna 172, Caravan, PC-12...): the cowling is the fuselage nose
+    const eng = buildTurboprop(t, M, hi, 1);
+    eng.group.children.forEach((c) => { if (c !== eng.prop && c !== eng.blur) c.visible = false; });
+    eng.group.position.set(xN + 0.02, prof(0.25).yM, 0);
+    root.add(eng.group);
+    info.engines.push({ ...eng, side: 0, pos: eng.group.position.clone() });
+  } else if (e.type === 'turbofan' || e.type === 'turboprop') {
     const posList = [];
     for (const f of e.pos) for (const side of [-1, 1]) posList.push({ f, side });
     posList.sort((a, b) => a.side * a.f - b.side * b.f); // left outboard .. right outboard
@@ -821,7 +842,7 @@ function buildTemplate(typeId, airlineId, hi) {
   {
     const attachY = prof(gr.noseS).yB + 0.35;
     const len = attachY - (-gr.gearH + rwN);
-    const leg = buildGearLeg({ len, rw: rwN, ww: wwN, n: 2, axleHalf: wwN * 0.62, nose: true, side: 0 }, M, hi);
+    const leg = buildGearLeg({ len, rw: rwN, ww: wwN, n: gr.singleWheel ? 1 : 2, axleHalf: wwN * 0.62, nose: true, side: 0 }, M, hi);
     leg.group.position.set(xNG, attachY, 0);
     leg.group.name = 'gearNose';
     root.add(leg.group);
@@ -838,12 +859,13 @@ function buildTemplate(typeId, airlineId, hi) {
   // mains
   const mainSpecs = [];
   const bogieL = gr.type === 'bogie6' ? gr.wheelD * 2.4 : gr.wheelD * 1.45;
-  const nW = gr.type === 'bogie6' ? 6 : (gr.type === 'bogie4' || gr.type === 'jumbo') ? 4 : 2;
+  const nW = gr.singleWheel ? 1 : gr.type === 'bogie6' ? 6 : (gr.type === 'bogie4' || gr.type === 'jumbo') ? 4 : 2;
   for (const side of [-1, 1]) mainSpecs.push({ side, z: gr.track / 2 * side, x: xMG, n: nW });
   if (gr.type === 'jumbo') for (const side of [-1, 1]) mainSpecs.push({ side, z: 1.9 * side, x: xMG - 3.6, n: 4, body: true });
   for (const m of mainSpecs) {
     let attachY;
     if (gr.type === 'nacelle') { attachY = info.engines.find((en) => en.side === m.side).pos.y - 0.6; }
+    else if (gr.spring) attachY = -gr.gearH + rwM + Math.max(0.18, rwM * 0.8); // short stub at the wheel; the spring leg is drawn below
     else if (gr.type === 'sponson') attachY = prof(xN - m.x).yB + Hh * 0.25;
     else if (m.body) attachY = prof(t.L * 0.5).yB + 0.6;
     else { const { st } = wingY(Math.abs(m.z)); attachY = st.le.y - st.tc * st.chord * 0.3; }
@@ -853,6 +875,13 @@ function buildTemplate(typeId, airlineId, hi) {
     leg.group.name = 'gearMain';
     root.add(leg.group);
     info.gear.legs.push({ ...leg, kind: m.body ? 'body' : 'main', side: m.side, x: m.x, z: m.z, attachY, nacelle: gr.type === 'nacelle' });
+    if (gr.spring) {
+      // Cessna-style flat spring leg from the lower fuselage out to the wheel
+      const pr = prof(xN - m.x);
+      const top = V(m.x, pr.yB + 0.12, m.side * pr.hw * 0.55), bot = V(m.x, attachY, m.z);
+      root.add(new THREE.Mesh(geomBetween(top, bot, Math.max(0.035, rwM * 0.16), 8), M.gear));
+      if (gr.fairings) { const fp = new THREE.SphereGeometry(1, 14, 8); fp.scale(rwM * 1.45, rwM * 1.05, gr.wheelD * 0.32); fp.translate(m.x - rwM * 0.15, -gr.gearH + rwM * 1.05, m.z); root.add(new THREE.Mesh(fp, M.fus)); }
+    }
   }
   info.contacts = [
     { name: 'nose', x: xNG, z: 0 },
@@ -1208,7 +1237,7 @@ export class AircraftVisual {
 }
 
 export function defaultVisualState(t) {
-  const n = t.engines.pos ? t.engines.pos.length * 2 : 2;
+  const n = engineCount(t);
   return {
     flaps: 0, slats: 0, ailL: 0, ailR: 0, elev: 0, rudder: 0, speedbrake: 0, groundSpoilers: false,
     gear: 1, n1: new Array(n).fill(0), rev: new Array(n).fill(0), steer: 0, wheelRot: [0, 0], compress: [0, 0, 0, 0, 0],
@@ -1217,5 +1246,5 @@ export function defaultVisualState(t) {
   };
 }
 
-export function engineCount(t) { return t.engines.type === 'rear' ? 2 : t.engines.pos.length * 2; }
+export function engineCount(t) { return t.engines.single ? 1 : t.engines.type === 'rear' ? 2 : t.engines.pos.length * 2; }
 export { TYPES, AIRLINES };
