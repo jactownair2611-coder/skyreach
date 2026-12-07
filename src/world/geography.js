@@ -102,6 +102,25 @@ export const AIRPORT_SPECS = [
   { id: 'SSVA', name: 'Selva Verde Airstrip', city: 'Selva Verde', x: 397000, z: 32000, hdg: 70, len: 1900, size: 'small', gates: 3, solaria: true },
 ];
 
+// City-airports: a few regional / international fields sit inside their city (San Diego / Chicago Midway
+// style). The city is re-centred so downtown lies just off one approach end, offset to the side, with
+// suburbs wrapped around the field. side = which side of the approach course downtown sits on.
+const CITY_AIRPORTS = [
+  { city: 'Brightwater', ap: 'SBWT', side: 1, r: 6500 },
+  { city: 'Cedar Falls', ap: 'SCDF', side: -1, r: 6500 },
+  { city: 'Eastmoor', ap: 'SEMR', side: 1, r: 6000 },
+  { city: 'Westhaven', ap: 'SWHV', side: -1, r: 6500 },
+];
+for (const ca of CITY_AIRPORTS) {
+  const c = CITIES.find((k) => k.name === ca.city), s = AIRPORT_SPECS.find((k) => k.id === ca.ap);
+  if (!c || !s) continue;
+  const h = s.hdg * Math.PI / 180, fx = Math.sin(h), fz = -Math.cos(h); // landing direction for runway end 0
+  const rx = -fz, rz = fx; // right of the approach course
+  const back = s.len / 2 + 1900, lat = 1350 * ca.side;
+  c.x = s.x - fx * back + rx * lat; c.z = s.z - fz * back + rz * lat;
+  c.r = ca.r; c.tier = Math.max(c.tier, 2); c.airport = s.id;
+}
+
 // Tropical islands: r = shore radius (m, with noisy coastline), peak = optional volcanic hill well clear of the runway
 export const ISLANDS = [
   { name: 'Coral Key', x: 87000, z: 43000, r: 7500, wob: 1500 },
@@ -248,7 +267,7 @@ export const AIRPORTS = AIRPORT_SPECS.map((s) => {
   lay.elev = Math.max(4, e);
   return lay;
 });
-for (const c of CITIES) c.elev = Math.max(4, rawHeight(c.x, c.z));
+for (const c of CITIES) c.elev = c.airport ? AIRPORTS.find((a) => a.id === c.airport).elev : Math.max(4, rawHeight(c.x, c.z));
 
 function riverInfo(x, z) {
   let best = null;

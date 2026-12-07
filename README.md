@@ -32,6 +32,9 @@ python3 -m http.server 8123
 - Solaria, a tropical continent with mountains and rainforest: Solmara Intl hub (SOLM), Puerto Brisa (SPBR), Verdemar (SVRD), Playa Dorada Intl (SPLY), Cascada Field (SCAS) and Selva Verde (SSVA)
 - Every airport has full ground service (stairs or jetbridges, fuel, catering, baggage, GPU, pushback)
 - ATC with clearance, ground, tower, departure, center and approach, frequency handoffs and AI radio chatter
+- City airports: Brightwater Intl (SBWT), Cedar Falls Regional (SCDF), Eastmoor Regional (SEMR) and Westhaven Intl (SWHV) sit inside their cities, San Diego / Chicago Midway style, with downtown off the approach end and building heights limited under the approach and beside the runways
+- Cars driving the city streets and highways in the right-hand lane, with headlights and taillights at night
+- Graphics presets: Performance (laptops / integrated graphics), Balanced, High and Ultra. The game picks one from your GPU at startup (marked "recommended"), and you can force one with `?gfx=0`-`3` in the URL. Each preset scales shadows, tree and building draw distance, cloud density, airport detail, ground equipment and AI aircraft detail. Dynamic resolution lowers the render resolution automatically when the frame rate drops below about 30 fps and raises it again when there is headroom
 
 ## Controls
 - W / S: pitch (nose down / nose up)

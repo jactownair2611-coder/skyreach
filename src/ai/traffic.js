@@ -110,7 +110,7 @@ class AIFlight {
     this.al = airline; this.airline = airline.id;
     this.callsign = `${airline.call} ${100 + Math.floor(R() * 899)}`;
     this.ap = ap; this.dest = dest;
-    this.vis = new AircraftVisual(typeId, airline.id, { lodDist: 900 });
+    this.vis = new AircraftVisual(typeId, airline.id, { lodDist: tr.G.quality ? tr.G.quality.aiLod : 900 });
     this.vis.setShadows(true);
     tr.G.scene.add(this.vis.root);
     this.gearH = this.vis.gearH;

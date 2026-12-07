@@ -175,6 +175,8 @@ export class Terrain {
     this.queue = [];
     this.frame = 0;
     this.detailK = 2.2;
+    this.range = 95000;
+    this.credit = 0;
     this.buildFar();
   }
   buildFar() {
@@ -232,7 +234,7 @@ export class Terrain {
       const hgt = Math.max(0, cy - 100);
       const dx = Math.max(Math.abs(cx - mx) - size / 2, 0), dz = Math.max(Math.abs(cz - mz) - size / 2, 0);
       const d = Math.hypot(dx, dz, hgt * 0.8);
-      if (d > 95000) return;
+      if (d > this.range) return;
       if (size > MIN_SIZE && d < size * this.detailK) {
         const h = size / 2;
         // only subdivide if children exist (or can be built) — otherwise keep parent
@@ -249,10 +251,15 @@ export class Terrain {
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) visit(ROOT_ORIGIN + i * ROOT, ROOT_ORIGIN + j * ROOT, ROOT);
     // build queued children nearest-first within budget
     this.queue.sort((a, b) => a[3] - b[3]);
+    // time credit carries over between frames so one slow tile does not stall every frame:
+    // a tile that takes 20 ms on a 2 ms budget is built roughly every 10th frame instead.
     let built = 0;
+    this.credit = Math.min(this.credit + budgetMs, budgetMs * 12);
     for (const [x, z, s] of this.queue) {
-      if (performance.now() - t0 > budgetMs && built > 0) break;
+      if (this.credit <= 0 || (performance.now() - t0 > budgetMs && built > 0)) break;
+      const tb = performance.now();
       this.getTile(x, z, s, true);
+      this.credit -= performance.now() - tb;
       built++;
     }
     // root tiles must always exist

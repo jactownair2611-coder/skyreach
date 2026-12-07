@@ -488,7 +488,46 @@ export class Cockpit {
     // centre section geometry
     const W = Math.min(0.9, zHalf * 2 - 0.5);
     const u0 = -W / 2;
-    if (fam === 'airbus') {
+    if (this.t.cat === 'ga') {
+      // light aircraft: compact Garmin-style autopilot strip using the full glareshield width, one function per
+      // column (window on top, knob and its mode button side by side underneath) so nothing is crowded together
+      const Wg = zHalf * 2 - 0.06, cols = 6, cw = Wg / cols, gu0 = -Wg / 2;
+      const C = (i) => gu0 + cw * (i + 0.5);
+      const kr = clamp(cw * 0.14, 0.011, 0.016), bo = clamp(cw * 0.27, 0.03, 0.045);
+      p.rect(0, 0, Wg, 0.094, { col: '#8a8f94', lw: 0.0012 });
+      for (let i = 1; i < cols; i++) p.rect(gu0 + cw * i, 0, 0.0015, 0.08, { col: '#2a2d30' });
+      // AP / FD / YD
+      p.label('AUTOPILOT', C(0), 0.044, { px: 0.006 });
+      this.pb(p, C(0) - bo * 0.55, 0.016, { id: 'cmdA', label: 'AP', top: '', bot: '', botCol: GREEN, get: () => ({ bot: mcp.ap }), click: () => (mcp.ap ? ap.disconnectAP('MCP') : ap.engageAP()), w: 0.028, h: 0.018 });
+      this.pb(p, C(0) + bo * 0.55, 0.016, { id: 'fd0', label: 'FD', top: '', bot: '', botCol: GREEN, get: () => ({ bot: mcp.fd }), click: () => { mcp.fd = !mcp.fd; }, w: 0.028, h: 0.018 });
+      this.pb(p, C(0), -0.026, { id: 'atArm', label: 'A/T', top: '', bot: '', botCol: GREEN, get: () => ({ bot: mcp.at }), click: () => (mcp.at ? ap.disconnectAT('MCP') : ap.engageAT()), w: 0.028, h: 0.018 });
+      // HDG
+      this.lcd(p, C(1), 0.026, Math.min(0.06, cw * 0.6), 0.02, () => pad(Math.round(mcp.hdg) % 360, 3));
+      p.label('HDG', C(1), 0.044, { px: 0.0062 });
+      this.knob(p, C(1) - bo * 0.5, -0.02, { id: 'hdgK', r: kr, tip: 'Heading bug (wheel); click to sync to current heading', get: () => mcp.hdg * DEG, wheel: (d) => { mcp.hdg = ((mcp.hdg + d) % 360 + 360) % 360; }, click: () => { mcp.hdg = Math.round(fm.heading); } });
+      this.pb(p, C(1) + bo * 0.6, -0.02, { id: 'hdgSel', label: 'HDG', top: '', bot: '', botCol: GREEN, get: () => ({ bot: ap.lat === 'HDG' }), click: () => ap.setLat('HDG'), w: 0.026, h: 0.016 });
+      // NAV / APR
+      p.label('NAV', C(2), 0.044, { px: 0.0062 });
+      this.pb(p, C(2) - bo * 0.55, 0.012, { id: 'lnav', label: 'NAV', top: '', bot: '', botCol: GREEN, get: () => ({ bot: ap.lat === 'LNAV' || ap.armed.lnav }), click: () => ap.setLat('LNAV'), w: 0.028, h: 0.018 });
+      this.pb(p, C(2) + bo * 0.55, 0.012, { id: 'loc', label: 'LOC', top: '', bot: '', botCol: GREEN, get: () => ({ bot: ap.armed.loc || ap.lat === 'LOC' }), click: () => ap.setLat('LOC'), w: 0.028, h: 0.018 });
+      this.pb(p, C(2), -0.028, { id: 'app', label: 'APR', top: '', bot: '', botCol: GREEN, get: () => ({ bot: ap.armed.gs || ap.ver === 'GS' }), click: () => { mcp.autoland = true; ap.setVer('APP'); }, w: 0.028, h: 0.018 });
+      // ALT
+      this.lcd(p, C(3), 0.026, Math.min(0.075, cw * 0.7), 0.02, () => pad(mcp.alt, 5));
+      p.label('ALT', C(3), 0.044, { px: 0.0062 });
+      this.knob(p, C(3) - bo * 0.5, -0.02, { id: 'altK', r: kr, tip: 'Altitude preselect (wheel = 100 ft, right-click toggles 1000 ft steps)', get: () => mcp.alt / 1000, wheel: (d) => { mcp.alt = clamp(Math.round((mcp.alt + d * (this.altStep || 100)) / 100) * 100, 0, 30000); }, rclick: () => { this.altStep = this.altStep === 1000 ? 100 : 1000; } });
+      this.pb(p, C(3) + bo * 0.6, -0.02, { id: 'altHold', label: 'ALT', top: '', bot: '', botCol: GREEN, get: () => ({ bot: ap.ver === 'ALT' }), click: () => ap.setVer('ALT'), w: 0.026, h: 0.016 });
+      // V/S
+      this.lcd(p, C(4), 0.026, Math.min(0.06, cw * 0.6), 0.02, () => (ap.ver === 'VS' ? (mcp.vs >= 0 ? '+' : '-') + String(Math.abs(mcp.vs)).padStart(4, ' ') : ''));
+      p.label('VS', C(4), 0.044, { px: 0.0062 });
+      this.knob(p, C(4) - bo * 0.5, -0.02, { id: 'vsK', r: kr * 0.8, tip: 'Vertical speed wheel (100 fpm)', get: () => mcp.vs / 500, wheel: (d) => { mcp.vs = clamp(mcp.vs + d * 100, -3000, 3000); } });
+      this.pb(p, C(4) + bo * 0.6, -0.02, { id: 'vs', label: 'VS', top: '', bot: '', botCol: GREEN, get: () => ({ bot: ap.ver === 'VS' }), click: () => ap.setVer('VS'), w: 0.026, h: 0.016 });
+      // IAS / FLC
+      this.lcd(p, C(5), 0.026, Math.min(0.05, cw * 0.5), 0.02, () => pad(Math.round(mcp.spd), 3));
+      p.label('IAS', C(5), 0.044, { px: 0.0062 });
+      this.knob(p, C(5) - bo * 0.5, -0.02, { id: 'spdK', r: kr, tip: 'Speed bug (wheel)', get: () => mcp.spd * 0.1, wheel: (d) => { mcp.spd = clamp(mcp.spd + d, 50, 300); } });
+      this.pb(p, C(5) + bo * 0.6, -0.02, { id: 'flch', label: 'FLC', top: '', bot: '', botCol: GREEN, get: () => ({ bot: ap.ver === 'FLCH' }), click: () => ap.setVer('FLCH'), w: 0.026, h: 0.016 });
+      return;
+    } else if (fam === 'airbus') {
       p.rect(0, 0, W, 0.094, { col: '#9aa' , lw: 0.0012 });
       // SPD
       const uS = u0 + 0.07;

@@ -10,6 +10,42 @@ import {
   makeStairs, makeGPU, makeCargoLoader, makeCone, makeChock, makeWorker, poseWorker, makeJetbridge, makeBag,
 } from './models.js';
 import { AIRLINES } from '../aircraft/types.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// Mid-distance LOD for ground equipment: bake a model's current pose into one vertex-coloured mesh
+// (one draw call instead of ~30-110). Rebuilt periodically so articulated poses stay roughly current.
+const SNAP_MAT = new THREE.MeshLambertMaterial({ vertexColors: true });
+const _inv = new THREE.Matrix4(), _mm = new THREE.Matrix4();
+function bakeSnapshot(root) {
+  root.updateMatrixWorld(true);
+  _inv.copy(root.matrixWorld).invert();
+  const geos = [];
+  const walk = (o, vis) => {
+    if (o.userData.isSnap) return;
+    vis = vis && o.visible;
+    if (vis && o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && o.geometry?.attributes.position) {
+      let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+      if (!g.attributes.normal) g.computeVertexNormals();
+      g.applyMatrix4(_mm.multiplyMatrices(_inv, o.matrixWorld));
+      const m = Array.isArray(o.material) ? o.material[0] : o.material;
+      const c = m && m.color ? m.color : new THREE.Color(0.6, 0.6, 0.6);
+      const n = g.attributes.position.count, cl = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { cl[i * 3] = c.r; cl[i * 3 + 1] = c.g; cl[i * 3 + 2] = c.b; }
+      g.setAttribute('color', new THREE.BufferAttribute(cl, 3));
+      geos.push(g);
+    }
+    for (const ch of o.children) walk(ch, vis);
+  };
+  walk(root, true);
+  if (!geos.length) return null;
+  const merged = mergeGeometries(geos, false);
+  for (const g of geos) g.dispose();
+  if (!merged) return null;
+  const mesh = new THREE.Mesh(merged, SNAP_MAT);
+  mesh.userData.isSnap = true; mesh.castShadow = false; mesh.receiveShadow = false;
+  return mesh;
+}
 
 const $ = (id) => document.getElementById(id);
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -895,12 +931,38 @@ export class GroundOps {
     c.pushFinished = true;
   }
 
+  countMeshes(o) {
+    if (o.userData._nm == null) { let n = 0; o.traverse((c) => { if (c.isMesh) n++; }); o.userData._nm = n; }
+    return o.userData._nm;
+  }
   // ---------------- per-frame
   update(dt) {
     this.t += dt;
     const cam = this.G.camera.position;
     this.ensureBridges(cam);
     runTimers(this, dt);
+    // distance cull ground equipment (vehicles, crew, props, bridges) by moving far objects to a hidden layer;
+    // this leaves the gameplay-driven .visible flags untouched
+    if ((this._cullN = (this._cullN || 0) + 1) % 15 === 0) {
+      const Q = this.G.quality, R = Q ? Q.groundDist : 4000, near = Q ? Q.groundNear : 150;
+      let baked = 0;
+      for (const ch of this.group.children) {
+        const p = ch.position, d = Math.hypot(p.x - cam.x, p.z - cam.z, Math.max(0, cam.y - p.y) * 1.5);
+        let st = d > R ? 2 : d > near && this.countMeshes(ch) > 6 ? 1 : 0; // 0 full, 1 baked, 2 hidden
+        const u = ch.userData;
+        if (st === 1 && (!u.snap || this.t - u.snapT > 6) && baked < 3) {
+          if (u.snap) { ch.remove(u.snap); u.snap.geometry.dispose(); }
+          u.snap = bakeSnapshot(ch); u.snapT = this.t; baked++;
+          if (u.snap) { ch.add(u.snap); u._st = -1; }
+        }
+        if (st === 1 && !u.snap) st = 0;
+        if (u._st !== st) {
+          u._st = st;
+          ch.traverse((o) => { if (o === u.snap) return; o.layers.set(st === 0 ? 0 : 1); });
+          if (u.snap) u.snap.layers.set(st === 1 ? 0 : 1);
+        }
+      }
+    }
     for (const [k, b] of this.bridges) if (b instanceof Bridge) b.update(dt);
     for (const c of [...this.clients.values()]) {
       if (!c.vis.root.parent && !c.isPlayer) { this.removeClient(c.id); continue; }

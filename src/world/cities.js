@@ -2,7 +2,7 @@
 // homes with pitched roofs, street grid, highways and street lights.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CITIES, heightAt, inAirportBounds, surfaceAt } from './geography.js';
+import { CITIES, AIRPORTS, heightAt, inAirportBounds, surfaceAt } from './geography.js';
 import { rng, clamp, smoothstep } from '../core/math.js';
 
 // Building material with procedural windows (per-instance size via instanceColor channel tricks)
@@ -80,6 +80,33 @@ function houseGeomLo() {
   return out;
 }
 
+// Obstacle limitation around runways: returns the max building height (m above ground) allowed at x,z,
+// or -1 if nothing may be built (approach-light corridor). Approach surface ~1:40 from the threshold,
+// transitional surface 1:7 beside the runway.
+const RW_ENDS = [];
+for (const ap of AIRPORTS) for (const rw of ap.runways) for (const e of rw.ends) {
+  const h = e.hdg * Math.PI / 180;
+  RW_ENDS.push({ x: e.thr.x, z: e.thr.z, fx: Math.sin(h), fz: -Math.cos(h), len: rw.len });
+}
+export function obstacleCap(x, z) {
+  let cap = Infinity;
+  for (const e of RW_ENDS) {
+    const dx = x - e.x, dz = z - e.z;
+    if (Math.abs(dx) > 16000 || Math.abs(dz) > 16000) continue;
+    const along = -(dx * e.fx + dz * e.fz); // >0 before the threshold (approach side)
+    const lat = Math.abs(dx * e.fz - dz * e.fx);
+    if (along > 0 && along < 15000) {
+      if (along < 1000 && lat < 70) return -1;
+      const half = 160 + along * 0.15;
+      if (lat < half) cap = Math.min(cap, 12 + along * 0.025);
+      else if (lat < half + 900) cap = Math.min(cap, 12 + along * 0.025 + (lat - half) / 7);
+    } else if (along <= 0 && along > -e.len) {
+      cap = Math.min(cap, Math.max(0, lat - 160) / 7 + 6);
+    }
+  }
+  return cap;
+}
+
 export class Cities {
   constructor(scene) {
     this.scene = scene;
@@ -88,7 +115,15 @@ export class Cities {
     this.group = new THREE.Group();
     scene.add(this.group);
     this.lightPts = [];
+    this.q = { houseHi: 5500, houseLo: 17000, houseShadow: true, towerDist: 45000, towerShadow: true, cars: 300 };
     this.build();
+    this.cars = new CityCars(this.group, this.paths);
+  }
+  setQuality(q) {
+    this.q = q;
+    for (const t of this.towerSets) { t.mesh.castShadow = q.towerShadow; }
+    for (const c of this.houseCells) c.hi.castShadow = q.houseShadow;
+    this.cars.setLimit(q.cars);
   }
   build() {
     const towers = [], houses = [], roads = [];
@@ -99,8 +134,8 @@ export class Cities {
       const rot = r() * Math.PI;
       const ca = Math.cos(rot), sa = Math.sin(rot);
       const toW = (u, v) => ({ x: c.x + u * ca - v * sa, z: c.z + u * sa + v * ca });
-      const downtownR = c.r * (c.tier === 3 ? 0.22 : c.tier === 2 ? 0.16 : 0.1);
-      const maxH = c.tier === 3 ? 320 : c.tier === 2 ? 140 : 45;
+      const downtownR = c.r * (c.tier === 3 ? 0.22 : c.airport ? 0.2 : c.tier === 2 ? 0.16 : 0.1);
+      const maxH = c.tier === 3 ? 320 : c.airport ? 230 : c.tier === 2 ? 140 : 45;
       // grid streets
       const nb = Math.ceil(ext / block);
       for (let i = -nb; i <= nb; i++) {
@@ -125,7 +160,8 @@ export class Cities {
             const hgt = 30 + Math.pow(r(), 1.6) * maxH * (0.35 + 0.65 * t);
             const ou = (r() - 0.5) * (block - 20 - w) * 0.9, ov = (r() - 0.5) * (block - 20 - dpt) * 0.9;
             const q = toW(cu + ou, cv + ov);
-            towers.push({ x: q.x, z: q.z, y: heightAt(q.x, q.z) - 1, w, d: dpt, h: hgt, rot, style: r() * 0.4 + 0.6, tone: r() });
+            const lim = obstacleCap(q.x, q.z); if (lim < 8) continue;
+            towers.push({ x: q.x, z: q.z, y: heightAt(q.x, q.z) - 1, w, d: dpt, h: Math.min(hgt, lim), rot, style: r() * 0.4 + 0.6, tone: r(), ci });
           }
         } else if (d < c.r * 0.45) {
           // mid-rise commercial / apartment blocks
@@ -135,7 +171,8 @@ export class Cities {
             const hgt = 9 + r() * (c.tier === 1 ? 14 : 38);
             const ou = (r() - 0.5) * (block - 18 - w), ov = (r() - 0.5) * (block - 18 - dpt);
             const q = toW(cu + ou, cv + ov);
-            towers.push({ x: q.x, z: q.z, y: heightAt(q.x, q.z) - 1, w, d: dpt, h: hgt, rot, style: r() * 0.6, tone: r() });
+            const lim = obstacleCap(q.x, q.z); if (lim < 8) continue;
+            towers.push({ x: q.x, z: q.z, y: heightAt(q.x, q.z) - 1, w, d: dpt, h: Math.min(hgt, lim), rot, style: r() * 0.6, tone: r(), ci });
           }
         } else {
           // suburbs: homes around block perimeter
@@ -146,40 +183,55 @@ export class Cities {
             const hv = cv + side * (block / 2 - 16);
             const q = toW(hu, hv);
             const sw = 9 + r() * 5, sd = 8 + r() * 5;
-            houses.push({ x: q.x, z: q.z, y: heightAt(q.x, q.z) - 0.3, w: sw, d: sd, h: 3 + (r() < 0.35 ? 3 : 0), rot: rot + (side > 0 ? Math.PI : 0), tone: r() });
+            if (obstacleCap(q.x, q.z) < 4) continue;
+            const pl = toW(hu, hv + side * (sd / 2 + 1.5)); // porch light on the street side
+            houses.push({ lx: pl.x, lz: pl.z, x: q.x, z: q.z, y: heightAt(q.x, q.z) - 0.3, w: sw, d: sd, h: 3 + (r() < 0.35 ? 3 : 0), rot: rot + (side > 0 ? Math.PI : 0), tone: r() });
           }
         }
       }
     }
-    // towers instanced
-    const tg = boxUnit();
-    const tmesh = new THREE.InstancedMesh(tg, this.bmat, towers.length);
-    const info = new Float32Array(towers.length * 4);
+    // towers instanced, one mesh per city so whole downtowns can be distance culled
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     const col = new THREE.Color();
-    towers.forEach((t, i) => {
-      q.setFromAxisAngle(up, -t.rot);
-      m.compose(p.set(t.x, t.y, t.z), q, s.set(t.w, t.h, t.d));
-      tmesh.setMatrixAt(i, m);
-      col.setHSL(0.08 + t.tone * 0.5, 0.06 + t.tone * 0.08, 0.42 + t.tone * 0.3);
-      if (t.style > 0.66) col.setHSL(0.55, 0.15, 0.35 + t.tone * 0.2);
-      tmesh.setColorAt(i, col);
-      info.set([t.w, t.h, t.style, t.d / t.w], i * 4);
-    });
-    tg.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 4));
-    tmesh.castShadow = true; tmesh.receiveShadow = true;
-    this.group.add(tmesh);
-    // roof details for tall towers (antennas / mechanical boxes)
-    const tall = towers.filter((t) => t.h > 80);
     const roofG = mergeGeometries([new THREE.BoxGeometry(0.4, 0.06, 0.4).translate(0, 0.03, 0), new THREE.CylinderGeometry(0.01, 0.015, 0.25, 4).translate(0.1, 0.15, 0.1)]);
-    const rmesh = new THREE.InstancedMesh(roofG, new THREE.MeshStandardMaterial({ color: 0x777777, roughness: 0.6, metalness: 0.5 }), tall.length);
-    tall.forEach((t, i) => {
-      q.setFromAxisAngle(up, -t.rot);
-      m.compose(p.set(t.x, t.y + t.h, t.z), q, s.set(t.w, t.w, t.d));
-      rmesh.setMatrixAt(i, m);
-      this.lightPts.push([t.x, t.y + t.h + t.w * 0.25, t.z, 1]); // red obstruction light
-    });
-    this.group.add(rmesh);
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x777777, roughness: 0.6, metalness: 0.5 });
+    this.towerSets = [];
+    const byCity = new Map();
+    for (const t of towers) { let l = byCity.get(t.ci); if (!l) { l = []; byCity.set(t.ci, l); } l.push(t); }
+    for (const [ci, list] of byCity) {
+      const tg = boxUnit();
+      const tmesh = new THREE.InstancedMesh(tg, this.bmat, list.length);
+      const info = new Float32Array(list.length * 4);
+      list.forEach((t, i) => {
+        q.setFromAxisAngle(up, -t.rot);
+        m.compose(p.set(t.x, t.y, t.z), q, s.set(t.w, t.h, t.d));
+        tmesh.setMatrixAt(i, m);
+        col.setHSL(0.08 + t.tone * 0.5, 0.06 + t.tone * 0.08, 0.42 + t.tone * 0.3);
+        if (t.style > 0.66) col.setHSL(0.55, 0.15, 0.35 + t.tone * 0.2);
+        tmesh.setColorAt(i, col);
+        info.set([t.w, t.h, t.style, t.d / t.w], i * 4);
+      });
+      tg.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 4));
+      tmesh.computeBoundingSphere();
+      tmesh.castShadow = true; tmesh.receiveShadow = true;
+      this.group.add(tmesh);
+      // roof details for tall towers (antennas / mechanical boxes)
+      const tall = list.filter((t) => t.h > 80);
+      let rmesh = null;
+      if (tall.length) {
+        rmesh = new THREE.InstancedMesh(roofG, roofMat, tall.length);
+        tall.forEach((t, i) => {
+          q.setFromAxisAngle(up, -t.rot);
+          m.compose(p.set(t.x, t.y + t.h, t.z), q, s.set(t.w, t.w, t.d));
+          rmesh.setMatrixAt(i, m);
+          this.lightPts.push([t.x, t.y + t.h + t.w * 0.25, t.z, 1]); // red obstruction light
+        });
+        rmesh.computeBoundingSphere();
+        this.group.add(rmesh);
+      }
+      const c = CITIES[ci];
+      this.towerSets.push({ mesh: tmesh, roof: rmesh, x: c.x, z: c.z, r: c.r });
+    }
 
     // houses instanced, bucketed into 3 km cells so they can be frustum + distance culled (LOD)
     const hg = houseGeom(), hgLo = houseGeomLo();
@@ -189,7 +241,7 @@ export class Cities {
     houses.forEach((h, i) => {
       const k = Math.floor(h.x / CELL) + ',' + Math.floor(h.z / CELL);
       let c = cells.get(k); if (!c) { c = []; cells.set(k, c); } c.push(h);
-      if (i % 3 === 0) this.lightPts.push([h.x, h.y + 2, h.z, 0]);
+      if (i % 3 === 0) this.lightPts.push([h.lx, h.y + 2.2, h.lz, 0]);
     });
     this.houseCells = [];
     for (const list of cells.values()) {
@@ -213,7 +265,9 @@ export class Cities {
 
     // roads as ribbons sampled across terrain
     const pos = [], idx = [];
+    this.paths = [];
     const addRibbon = (a, b, w, step = 60, lift = 0.35) => {
+      let path = null;
       const L = Math.hypot(b.x - a.x, b.z - a.z);
       const n = Math.max(2, Math.ceil(L / step));
       const tx = (b.x - a.x) / L, tz = (b.z - a.z) / L;
@@ -224,8 +278,10 @@ export class Cities {
         const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
         const sf = surfaceAt(x, z);
         const skip = sf.water || inAirportBounds(x, z, 30);
-        if (skip) { started = false; continue; }
+        if (skip) { started = false; path = null; continue; }
         const y = sf.h + lift;
+        if (!path) { path = { pts: [], w, hw: w > 20 }; this.paths.push(path); }
+        path.pts.push(x, y, z);
         const vi = pos.length / 3;
         pos.push(x - tz * w / 2, y, z + tx * w / 2, x + tz * w / 2, y, z - tx * w / 2);
         if (started) idx.push(vi - 2, vi, vi - 1, vi - 1, vi, vi + 1);
@@ -288,12 +344,18 @@ export class Cities {
     this.lights.frustumCulled = false;
     this.group.add(this.lights);
   }
-  update(night, cam) {
+  update(night, cam, dt = 0) {
     this.nightU.value = night;
+    if (cam) this.cars.update(cam, dt, night);
     if (cam && this.houseCells) {
       for (const c of this.houseCells) {
         const d = Math.hypot(c.x - cam.x, c.z - cam.z);
-        c.hi.visible = d < 5500; c.lo.visible = d >= 5500 && d < 17000;
+        c.hi.visible = d < this.q.houseHi; c.lo.visible = d >= this.q.houseHi && d < this.q.houseLo;
+      }
+      for (const t of this.towerSets) {
+        const d = Math.hypot(t.x - cam.x, t.z - cam.z) - t.r;
+        t.mesh.visible = d < this.q.towerDist;
+        if (t.roof) t.roof.visible = d < Math.min(8000, this.q.towerDist);
       }
     }
     this.lights.material.uniforms.uOpacity.value = night;
@@ -331,4 +393,109 @@ export function makeGlowPointsMaterial(size = 4, opts = {}) {
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...opts,
   });
+}
+
+// Traffic on city streets and highways: instanced cars that follow the sampled road ribbons in the
+// right-hand lane, turning around at the ends. Only roads near the camera are populated.
+class CityCars {
+  constructor(group, paths) {
+    const R = rng(77);
+    this.R = R;
+    this.paths = paths.filter((p) => p.pts.length >= 6);
+    for (const p of this.paths) {
+      const n = p.pts.length / 3, a = p.pts;
+      p.cum = new Float32Array(n);
+      let L = 0;
+      for (let i = 1; i < n; i++) { L += Math.hypot(a[i * 3] - a[i * 3 - 3], a[i * 3 + 2] - a[i * 3 - 1]); p.cum[i] = L; }
+      p.len = L; p.cx = (a[0] + a[(n - 1) * 3]) / 2; p.cz = (a[2] + a[(n - 1) * 3 + 2]) / 2; p.rad = L / 2;
+      p.speed = p.hw ? 26 + R() * 6 : p.w > 12 ? 15 + R() * 3 : 10 + R() * 3;
+    }
+    this.max = 600;
+    const body = new THREE.BoxGeometry(4.4, 1.0, 1.8).translate(0, 0.75, 0);
+    const cabin = new THREE.BoxGeometry(2.3, 0.65, 1.6).translate(-0.25, 1.55, 0);
+    const paint = (g, c) => { const g2 = g.toNonIndexed(); const n = g2.attributes.position.count; const cl = new Float32Array(n * 3); for (let i = 0; i < n; i++) cl.set(c, i * 3); g2.setAttribute('color', new THREE.BufferAttribute(cl, 3)); g2.deleteAttribute('uv'); return g2; };
+    const geo = mergeGeometries([paint(body, [1, 1, 1]), paint(cabin, [0.22, 0.25, 0.3])]);
+    this.mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), this.max);
+    this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const pal = [0xf2f2f2, 0x1b1b1d, 0x8c9096, 0xb3b7bc, 0x9a1c1c, 0x1f3c7a, 0x2d5a3a, 0xd8d0bd, 0x5a5d63, 0xc9a227];
+    const col = new THREE.Color();
+    for (let i = 0; i < this.max; i++) { col.set(pal[Math.floor(R() * pal.length)]); this.mesh.setColorAt(i, col); }
+    group.add(this.mesh);
+    // head / tail lights for night
+    this.lp = new Float32Array(this.max * 2 * 3);
+    const lc = new Float32Array(this.max * 2 * 3);
+    for (let i = 0; i < this.max; i++) { lc.set([1, 0.92, 0.75], i * 6); lc.set([0.9, 0.06, 0.03], i * 6 + 3); }
+    const lg = new THREE.BufferGeometry();
+    lg.setAttribute('position', new THREE.BufferAttribute(this.lp, 3).setUsage(THREE.DynamicDrawUsage));
+    lg.setAttribute('color', new THREE.BufferAttribute(lc, 3));
+    lg.setDrawRange(0, 0);
+    this.lights = new THREE.Points(lg, makeGlowPointsMaterial(1.4));
+    this.lights.frustumCulled = false;
+    group.add(this.lights);
+    this.cars = []; this.limit = 300; this.near = []; this.nearSet = new Set(); this.nearT = 99; this.nearAt = null;
+    this.m = new THREE.Matrix4();
+  }
+  setLimit(n) { this.limit = Math.min(this.max, n); }
+  refreshNear(cam) {
+    const RAD = 7000;
+    this.near = this.paths.filter((p) => Math.hypot(p.cx - cam.x, p.cz - cam.z) - p.rad < RAD);
+    this.nearSet = new Set(this.near);
+    this.nearCum = []; let L = 0;
+    for (const p of this.near) { L += p.len; this.nearCum.push(L); }
+    this.nearLen = L; this.nearAt = { x: cam.x, z: cam.z }; this.nearT = 0;
+  }
+  spawn(car) {
+    const r = this.R() * this.nearLen, cum = this.nearCum;
+    let lo = 0, hi = cum.length - 1;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < r) lo = mid + 1; else hi = mid; }
+    const p = this.near[lo];
+    car.p = p; car.s = this.R() * p.len; car.dir = this.R() < 0.5 ? 1 : -1; car.i = 0; car.v = p.speed;
+  }
+  update(cam, dt, night) {
+    const far = cam.y > 4500 || this.limit <= 0;
+    this.mesh.visible = !far; this.lights.visible = !far && night > 0.15;
+    if (far) return;
+    this.nearT += dt;
+    if (!this.nearAt || this.nearT > 3 || Math.hypot(cam.x - this.nearAt.x, cam.z - this.nearAt.z) > 1200) {
+      this.refreshNear(cam);
+      for (const c of this.cars) if (!this.nearSet.has(c.p)) this.spawn(c);
+    }
+    if (!this.near.length) { this.mesh.count = 0; this.lights.geometry.setDrawRange(0, 0); return; }
+    // density follows the amount of nearby road so suburbs do not look empty and towns are not jammed
+    const want = Math.min(this.limit, Math.round(this.nearLen / 90));
+    while (this.cars.length < want) { const c = {}; this.spawn(c); this.cars.push(c); }
+    if (this.cars.length > want) this.cars.length = want;
+    const m = this.m.elements, lp = this.lp, lit = night > 0.15;
+    for (let k = 0; k < this.cars.length; k++) {
+      const c = this.cars[k], p = c.p, a = p.pts, cum = p.cum, n = cum.length;
+      c.s += c.dir * c.v * dt;
+      if (c.s >= p.len) { c.s = p.len - 0.01; c.dir = -1; } else if (c.s <= 0) { c.s = 0.01; c.dir = 1; }
+      let i = Math.min(c.i, n - 2);
+      while (i < n - 2 && cum[i + 1] < c.s) i++;
+      while (i > 0 && cum[i] > c.s) i--;
+      c.i = i;
+      const seg = cum[i + 1] - cum[i] || 1, t = (c.s - cum[i]) / seg;
+      const x0 = a[i * 3], y0 = a[i * 3 + 1], z0 = a[i * 3 + 2], x1 = a[i * 3 + 3], y1 = a[i * 3 + 4], z1 = a[i * 3 + 5];
+      let fx = (x1 - x0) / seg * c.dir, fz = (z1 - z0) / seg * c.dir;
+      const off = p.w * 0.25;
+      const x = x0 + (x1 - x0) * t - fz * off, y = y0 + (y1 - y0) * t, z = z0 + (z1 - z0) * t + fx * off;
+      // rotation about Y that maps local +x to (fx, 0, fz)
+      m[0] = fx; m[1] = 0; m[2] = fz; m[3] = 0;
+      m[4] = 0; m[5] = 1; m[6] = 0; m[7] = 0;
+      m[8] = -fz; m[9] = 0; m[10] = fx; m[11] = 0;
+      m[12] = x; m[13] = y; m[14] = z; m[15] = 1;
+      this.mesh.setMatrixAt(k, this.m);
+      if (lit) {
+        lp[k * 6] = x + fx * 2.3; lp[k * 6 + 1] = y + 0.8; lp[k * 6 + 2] = z + fz * 2.3;
+        lp[k * 6 + 3] = x - fx * 2.3; lp[k * 6 + 4] = y + 0.9; lp[k * 6 + 5] = z - fz * 2.3;
+      }
+    }
+    this.mesh.count = this.cars.length;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (lit) {
+      this.lights.geometry.attributes.position.needsUpdate = true;
+      this.lights.geometry.setDrawRange(0, this.cars.length * 2);
+      this.lights.material.uniforms.uOpacity.value = night;
+    }
+  }
 }

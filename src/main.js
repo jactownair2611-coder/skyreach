@@ -24,17 +24,25 @@ import { GroundOps } from './ground/ground.js';
 import { Traffic } from './ai/traffic.js';
 import { ATC } from './atc/atc.js';
 import { JoystickPanel } from './ui/joystickPanel.js';
+import { QUALITY, detectTier, gpuName, DynamicResolution } from './core/quality.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
 const G = window.G = {
   hours: 9.5, timeScale: 1, simRate: 1, paused: false, started: false, t: 0, view: 'cockpit',
-  gfx: 2, wxMode: 'DYNAMIC', trafficLevel: 2, msgs: [],
+  gfx: 1, wxMode: 'DYNAMIC', trafficLevel: 2, msgs: [],
 };
 
 // ------------------------------------------------------------------ renderer / scene
-const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+G.gpu = gpuName();
+G.autoGfx = detectTier(G.gpu);
+{ const saved = q.get('gfx');
+  G.gfx = saved != null && saved !== '' && QUALITY[+saved] ? +saved : G.autoGfx; }
+G.quality = QUALITY[G.gfx];
+// MSAA is expensive on integrated GPUs; it is fixed at context creation so decide it from the boot tier
+const renderer = new THREE.WebGLRenderer({ antialias: G.gfx >= 2, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+const dynRes = new DynamicResolution(renderer);
+dynRes.configure(G.quality);
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -95,6 +103,7 @@ async function boot() {
     G.atc = new ATC(G);
     G.traffic = new Traffic(G);
     await loadStep(96, 'Preparing menu');
+    applyQuality(G.gfx);
     buildMenu();
     $('loading').classList.add('hidden');
     $('menu').classList.remove('hidden');
@@ -126,6 +135,9 @@ function buildMenu() {
   };
   for (const ap of AIRPORTS) { opt(mDep, ap.id, `${ap.id}  ${ap.name}`); opt(mDest, ap.id, `${ap.id}  ${ap.name}`); }
   mType.value = q.get('type') || 'A20N'; fillAirlines();
+  { const g = $('mGfx'); g.value = String(G.gfx);
+    for (const o of g.options) if (+o.value === G.autoGfx) o.textContent += ' (recommended)';
+    g.onchange = () => applyQuality(+g.value); }
   mDep.value = q.get('dep') || 'SPMI'; mDest.value = q.get('dest') || 'SBWT';
   const fillStands = () => {
     const ap = airportById(mDep.value), t = TYPES[mType.value], s = $('mStand'); s.innerHTML = '';
@@ -165,13 +177,41 @@ function gateOrigin(g, vis) {
   const f = headingVec(g.hdg);
   return { x: g.nose.x - f.x * (vis.info.xN + 1.2), z: g.nose.z - f.z * (vis.info.xN + 1.2) };
 }
+// Apply a graphics tier to every subsystem (renderer, shadows, trees, cities, airports, clouds, traffic LOD).
+function applyQuality(tier) {
+  const Q = QUALITY[tier] || QUALITY[1];
+  G.gfx = tier; G.quality = Q;
+  dynRes.configure(Q);
+  const sun = G.sky?.sun;
+  if (sun) {
+    const type = Q.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    const changed = renderer.shadowMap.type !== type || sun.castShadow !== Q.shadows;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = type;
+    sun.castShadow = Q.shadows;
+    if (sun.shadow.mapSize.x !== Q.shadowMap) {
+      sun.shadow.mapSize.set(Q.shadowMap, Q.shadowMap);
+      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    }
+    renderer.shadowMap.autoUpdate = Q.shadowEvery <= 1;
+    renderer.shadowMap.needsUpdate = true;
+    if (changed) scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
+  }
+  G.veg?.setQuality(Q);
+  G.cities?.setQuality(Q);
+  G.airports?.setQuality(Q);
+  if (G.weather) G.weather.puffLimit = Q.clouds;
+  if (G.terrain) { G.terrain.detailK = Q.terrainK; G.terrain.range = Q.terrainRange; }
+  if (G.traffic) for (const f of G.traffic.flights || []) if (f.vis) f.vis.lodDist = Q.aiLod;
+}
+G.applyQuality = applyQuality;
 function startFlight() {
   buildViewBar(); cam.headOff.set(0, 0, 0);
   audio.start();
   const typeId = $('mType').value, airline = $('mAirline').value;
   const dep = airportById($('mDep').value), dest = airportById($('mDest').value);
   const state = $('mState').value;
-  G.gfx = +$('mGfx').value;
+  if (+$('mGfx').value !== G.gfx) applyQuality(+$('mGfx').value);
   G.trafficLevel = +$('mTraffic').value;
   applyWeather($('mWx').value);
   if (G.player) removePlayer();
@@ -706,11 +746,11 @@ function updateWorld(dt) {
   G.weather.updateClouds(cp, G.sky, dt);
   G.weather.updateRain(cp, cam.vel, wx.precip, dt, cp.y < wx.base);
   if (G.weather.maybeLightning(cp, dt)) setTimeout(() => audio.beep(40, 1.2, 'sawtooth', 0.15), 600 + Math.random() * 2500);
-  G.terrain.update(cp, G.gfx >= 2 ? 8 : 5);
+  G.terrain.update(cp, G.quality.terrainBudget);
   G.water.update(G.t, cp, 0.6 + wx.windSpd / 12);
   const agl = cp.y - surfaceAt(cp.x, cp.z).h;
   G.veg.update(cp, agl);
-  G.cities.update(G.night, cp);
+  G.cities.update(G.night, cp, dt);
   G.airports.update(G.t, cp, G.night, 1 - smoothstep(800, 5000, vis), { dir: wx.windDir, spd: wx.windSpd });
   G.wx = wx;
   G.shadowFocus = focus;
@@ -752,6 +792,9 @@ function frame(dt) {
     if (P.ap.apDiscAlert && !P._cav) { audio.cavalry(); P._cav = true; } if (!P.ap.apDiscAlert) P._cav = false;
   }
   updateHud(dt);
+  if (!G.manualTime) dynRes.sample(dt);
+  G.frameNo = (G.frameNo || 0) + 1;
+  if (!renderer.shadowMap.autoUpdate && G.frameNo % G.quality.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
   if (!G.noRender) renderer.render(scene, camera);
 }
 function loop() {

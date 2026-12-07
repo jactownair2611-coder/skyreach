@@ -405,8 +405,13 @@ export class Airports {
       const x = end.thr.x + U.x * 300 + V.x * (ap.runways[0].width / 2 + 60), z = end.thr.z + U.z * 300 + V.z * (ap.runways[0].width / 2 + 60);
       this.addWindsock(g, x, E, z);
     }
-    g.add(pools.mesh(this.poolMat));
-    g.add(lights.points(this.lightMat));
+    const poolMesh = pools.mesh(this.poolMat), lightPts = lights.points(this.lightMat);
+    // split into always-visible surfaces/lights and a detail group (buildings, hangars, props) that is distance culled
+    const core = new Set([mA, mT, mC, mW, mY, mR]);
+    const detail = new THREE.Group(); detail.name = 'detail';
+    for (const ch of [...g.children]) if (!core.has(ch)) detail.add(ch);
+    g.add(detail, poolMesh, lightPts);
+    g.userData = { ap, detail, lights: lightPts };
     this.scene.add(g);
     this.groups.set(ap.id, g);
   }
@@ -495,8 +500,20 @@ export class Airports {
     this.windsocks.push({ pivot, segs });
   }
 
+  setQuality(q) { this.q = q; this._cullT = 99; }
   update(t, camPos, night, lowVis, wind) {
     this.lightMat.uniforms.uTime.value = t;
+    // distance culling of airport detail (terminals, hangars, props); runway surfaces and lights stay
+    this._cullT = (this._cullT || 0) + 1;
+    if (this._cullT > 20 && this.q) {
+      this._cullT = 0;
+      for (const g of this.groups.values()) {
+        const ap = g.userData.ap; if (!ap) continue;
+        const d = Math.hypot(ap.C.x - camPos.x, ap.C.z - camPos.z);
+        g.visible = d < this.q.apFar;
+        g.userData.detail.visible = d < this.q.apDetail;
+      }
+    }
     this.lightMat.uniforms.uOpacity.value = Math.max(Math.min(1, night * 1.4), lowVis * 0.9, 0.12);
     if (this.facades) for (const f of this.facades) f.emissive.setScalar(night * 1.7);
     this.poolMat.opacity = clamp(night * 1.15, 0, 1);
@@ -507,7 +524,7 @@ export class Airports {
       const d = Math.hypot(dx, dz);
       if (d > 25000) continue;
       const g = this.groups.get(p.ap.id);
-      const pts = g.children[g.children.length - 1];
+      const pts = g.userData.lights;
       const col = pts.geometry.attributes.color;
       const ang = Math.atan2(camPos.y - p.elev, Math.max(1, d - 320)) / DEG;
       p.lights.forEach((l, i) => {

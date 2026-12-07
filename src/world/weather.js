@@ -273,7 +273,7 @@ export class Weather {
       }
     }
     items.sort((a, b) => b[0] - a[0]);
-    const n = Math.min(items.length, this.maxPuffs);
+    const n = Math.min(items.length, this.puffLimit || this.maxPuffs);
     const off = items.length - n;
     for (let k = 0; k < n; k++) {
       const it = items[k + off];
