@@ -84,14 +84,6 @@ export class Systems {
   fuelTotal() { return this.tanks.L + this.tanks.C + this.tanks.R; }
   update(dt) {
     const s = this.sw, fm = this.fm;
-    // ---- engine start logic (Airbus mode selector IGN/START or Boeing GRD switch)
-    fm.eng.forEach((e, i) => {
-      const startAvailable = this.family === '787' ? this.starterPower : (this.bleed && this.dc);
-      if (this.family === 'airbus' && s.ignSel === 'START' && s.engMaster[i] && !e.running && e.n2 < 50 && startAvailable) s.engStart[i] = true;
-      if (this.family === 'airbus' && s.ignSel === 'START' && !s.engMaster[i] && !e.running) s.engStart[i] = false;
-      // Boeing start selectors and the 787 start command are momentary in normal operation.
-      if (e.running && e.n2 > 55) s.engStart[i] = false;
-    });
     // ---- APU
     if (s.apuMaster && s.bat) {
       if (s.apuStart && this.apuN < 1) this.apuStarting = true;
@@ -131,6 +123,16 @@ export class Systems {
     this.starterPower = this.family === '787'
       ? !!(this.dc && (this.apuAvail || ext || engGen))
       : (this.electricalStart ? !!this.dc : !!(this.bleed && this.dc));
+    // ---- engine start logic. Use the architecture-specific starter supply
+    // calculated above: DC starter-generators for piston/turboprop aircraft,
+    // pneumatic start with DC controls for conventional turbofans, and the
+    // 787's electrically powered start system.
+    fm.eng.forEach((e, i) => {
+      const startAvailable = this.starterPower;
+      if (this.family === 'airbus' && s.ignSel === 'START' && s.engMaster[i] && !e.running && e.n2 < 50 && startAvailable) s.engStart[i] = true;
+      if (this.family === 'airbus' && s.ignSel === 'START' && !s.engMaster[i] && !e.running) s.engStart[i] = false;
+      if (e.running && e.n2 > 55) s.engStart[i] = false;
+    });
     // ---- fuel feed
     const pumpsL = this.ac && (s.pumpL[0] || s.pumpL[1]);
     const pumpsR = this.ac && (s.pumpR[0] || s.pumpR[1]);
