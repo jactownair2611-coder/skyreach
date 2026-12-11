@@ -450,8 +450,44 @@ export class Airports {
           pier.castShadow = true; pier.receiveShadow = true; g.add(pier);
         }
       };
+      const bridgeTaxiV = bridgeRw.v + bridgeRw.width / 2 + 165;
       addRoadBridgeSpan(bridgeRw.v, bridgeRw.width + 16);
-      addRoadBridgeSpan(bridgeRw.v + bridgeRw.width / 2 + 165, twyW + 16);
+      addRoadBridgeSpan(bridgeTaxiV, twyW + 16);
+
+      // Retaining walls follow the same height profile along the raised
+      // runway and taxiway. A wide opening at u=0 leaves the road portal clear.
+      const wallParts = [];
+      const collectRampWalls = (vCenter, halfWidth) => {
+        for (const side of [-1, 1]) {
+          const v = vCenter + side * (halfWidth + 3);
+          for (let u = -bridgeRw.bridgeRampHalfLength + 40; u <= bridgeRw.bridgeRampHalfLength - 40; u += 40) {
+            if (Math.abs(u) < 40) continue;
+            const p = W(u, v);
+            const h = surfaceAt(p.x, p.z).h - E;
+            if (h > 0.65) wallParts.push({ p, h });
+          }
+        }
+      };
+      collectRampWalls(bridgeRw.v, bridgeRw.width / 2 + 5);
+      collectRampWalls(bridgeTaxiV, twyW / 2 + 5);
+      if (wallParts.length) {
+        const wallMesh = new THREE.InstancedMesh(
+          new THREE.BoxGeometry(1, 1, 1),
+          this.mats.concrete,
+          wallParts.length
+        );
+        const wallTransform = new THREE.Object3D();
+        wallParts.forEach(({ p, h }, i) => {
+          wallTransform.position.set(p.x, E + h / 2, p.z);
+          wallTransform.rotation.set(0, -ap.H * DEG, 0);
+          wallTransform.scale.set(2, h, 42);
+          wallTransform.updateMatrix();
+          wallMesh.setMatrixAt(i, wallTransform.matrix);
+        });
+        wallMesh.instanceMatrix.needsUpdate = true;
+        wallMesh.castShadow = true; wallMesh.receiveShadow = true;
+        g.add(wallMesh);
+      }
     }
 
     // taxiways from graph edges. Bridge-runway connectors and their parallel
