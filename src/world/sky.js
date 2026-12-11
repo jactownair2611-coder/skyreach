@@ -104,12 +104,20 @@ export class SkySystem {
     const elev = alt / DEG;
     const day = smoothstep(-6, 8, elev);
     const golden = smoothstep(18, 2, elev) * smoothstep(-6, 2, elev);
+    const horizonGlow = Math.exp(-Math.pow((elev - 0.5) / 7.5, 2));
+    const dawn = horizonGlow * (this.sunDir.x > 0 ? 1 : 0);
+    const dusk = horizonGlow * (this.sunDir.x <= 0 ? 1 : 0);
+    const blueHour = Math.exp(-Math.pow((elev + 4.2) / 5.5, 2));
     this.dayFactor = day;
     this.nightFactor = 1 - smoothstep(-12, -2, elev);
     const u = this.sky.material.uniforms;
     u.sunPosition.value.copy(this.sunDir);
-    u.turbidity.value = lerp(3.5, 10, cover);
-    u.rayleigh.value = lerp(1.4, 0.6, cover) + golden * 0.8;
+    // Aerosols and Mie scattering build a visible atmospheric veil near the horizon,
+    // while Rayleigh scattering intensifies the pink/orange transition at dawn and dusk.
+    u.turbidity.value = lerp(3.0, 11, cover) + precip * 1.3 + horizonGlow * 0.8;
+    u.rayleigh.value = lerp(1.7, 0.6, cover) + golden * 0.9 + horizonGlow * 1.1;
+    u.mieCoefficient.value = 0.0035 + horizonGlow * 0.0018 + precip * 0.001;
+    u.mieDirectionalG.value = 0.82 + horizonGlow * 0.07;
     this.sky.position.copy(camPos); this.dome.position.copy(camPos); this.stars.position.copy(camPos);
     this.stars.material.opacity = this.nightFactor * (1 - cover * 0.9);
     this.stars.rotation.y = hours * 15 * DEG * 0.2;
@@ -130,7 +138,11 @@ export class SkySystem {
     const sunVisible = elev > -3;
     const shade = 1 - cover * 0.78 - precip * 0.1 - inCloud * 0.3;
     if (sunVisible) {
-      const warm = new THREE.Color().setHSL(lerp(0.08, 0.12, smoothstep(0, 25, elev)), lerp(0.85, 0.25, smoothstep(0, 30, elev)), 0.6);
+      const warm = new THREE.Color().setHSL(
+        lerp(0.025, 0.12, smoothstep(0, 26, elev)),
+        lerp(0.95, 0.25, smoothstep(0, 30, elev)),
+        lerp(0.54, 0.62, smoothstep(0, 18, elev))
+      );
       this.sun.color.copy(warm);
       this.sun.intensity = 3.4 * smoothstep(-3, 10, elev) * Math.max(0.1, shade);
       this.sun.position.copy(focus).addScaledVector(this.sunDir, 1500);
@@ -151,13 +163,20 @@ export class SkySystem {
     // fog color: horizon tint
     const fc = this.fogColor;
     const dayFog = new THREE.Color(0xaec6dc).lerp(new THREE.Color(0xb4b9bf), cover);
-    const sunsetFog = new THREE.Color(0xd8a27a);
+    const dawnFog = new THREE.Color(0xe98b91);
+    const sunsetFog = new THREE.Color(0xf07855);
+    const twilightFog = new THREE.Color(0x4e527e);
     const nightFog = new THREE.Color(0x0b1220);
-    fc.copy(nightFog).lerp(dayFog, day).lerp(sunsetFog, golden * 0.55 * (1 - cover * 0.6));
+    fc.copy(nightFog).lerp(dayFog, day);
+    fc.lerp(twilightFog, blueHour * (1 - day) * 0.72);
+    fc.lerp(dawnFog, dawn * 0.66 * (1 - cover * 0.45));
+    fc.lerp(sunsetFog, dusk * 0.74 * (1 - cover * 0.45));
+    fc.lerp(new THREE.Color(0x9d627d), golden * 0.22);
     if (precip > 0) fc.lerp(new THREE.Color(0x6c7278).multiplyScalar(lerp(0.1, 1, day)), precip * 0.6);
     this.scene.fog.color.copy(fc);
-    this.scene.fog.density = 3.0 / Math.max(80, vis);
-    this.renderer.toneMappingExposure = lerp(0.55, 0.62, day) + this.nightFactor * 0.25;
+    const haze = 1 + horizonGlow * 0.55 + precip * 0.3 + inCloud * 1.2;
+    this.scene.fog.density = (3.0 * haze) / Math.max(80, vis);
+    this.renderer.toneMappingExposure = lerp(0.54, 0.66, day) + this.nightFactor * 0.25 + horizonGlow * 0.045;
 
     // environment map (reflections)
     const key = Math.round(elev * 2) + Math.round(cover * 10) * 1000;
@@ -175,7 +194,7 @@ export class SkySystem {
       this.scene.environment = this.envRT.texture;
     }
     this.scene.environmentIntensity = lerp(0.08, 1.0, day) * (1 - cover * 0.4);
-    this.state = { elev, day, night: this.nightFactor, golden };
+    this.state = { elev, day, night: this.nightFactor, golden, horizonGlow, dawn, dusk, blueHour };
     return this.state;
   }
 }
