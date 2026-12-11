@@ -57,13 +57,13 @@ export const CITIES = [
 // ---------------- Airports ----------------
 // hdg = runway heading (true), len = main runway length (m)
 export const AIRPORT_SPECS = [
-  { id: 'SPMI', name: 'Port Meridian Intl', city: 'Port Meridian', x: 44000, z: 40500, hdg: 85, len: 3700, size: 'hub', gates: 14, cargo: 4 },
+  { id: 'SPMI', name: 'Port Meridian Intl', city: 'Port Meridian', x: 44000, z: 40500, hdg: 85, len: 3700, size: 'hub', gates: 14, cargo: 4, runwayLayout: 'parallel', parallelOffset: -1550 },
   { id: 'SHBY', name: 'Halcyon Bay Intl', city: 'Halcyon Bay', x: 6500, z: 55000, hdg: 100, len: 3600, size: 'hub', gates: 14, cargo: 3 },
   { id: 'SNGT', name: 'Northgate Intl', city: 'Northgate', x: 10500, z: -62000, hdg: 140, len: 3500, size: 'hub', gates: 12, cargo: 3 },
   { id: 'SCDF', name: 'Cedar Falls Regional', city: 'Cedar Falls', x: -18500, z: -6500, hdg: 50, len: 2800, size: 'regional', gates: 8, cargo: 1 },
   { id: 'SIRR', name: 'Ironridge Mountain', city: 'Ironridge', x: -33000, z: -43500, hdg: 120, len: 2500, size: 'regional', gates: 6 },
-  { id: 'SLKS', name: 'Lakeside Municipal', city: 'Lakeside', x: -500, z: 32000, hdg: 160, len: 2400, size: 'regional', gates: 6 },
-  { id: 'SWHV', name: 'Westhaven Intl', city: 'Westhaven', x: -68000, z: 11000, hdg: 30, len: 3100, size: 'regional', gates: 8, cargo: 2 },
+  { id: 'SLKS', name: 'Lakeside Municipal', city: 'Lakeside', x: -500, z: 32000, hdg: 160, len: 2400, size: 'regional', gates: 6, runwayLayout: 'intersecting', crossAngle: 72 },
+  { id: 'SWHV', name: 'Westhaven Intl', city: 'Westhaven', x: -68000, z: 11000, hdg: 30, len: 3100, size: 'regional', gates: 8, cargo: 2, runwayLayout: 'parallel', parallelOffset: -1750, roadBridge: true },
   { id: 'SSPN', name: 'Silverpine Field', city: 'Silverpine', x: -25000, z: -84000, hdg: 70, len: 1900, size: 'small', gates: 4 },
   { id: 'SSRC', name: 'Sunreach Coastal', city: 'Sunreach', x: 49500, z: -50000, hdg: 10, len: 2900, size: 'regional', gates: 8 },
   { id: 'SCKY', name: 'Coral Key Island', city: 'Coral Key', x: 85500, z: 39500, hdg: 60, len: 2300, size: 'small', gates: 4 },
