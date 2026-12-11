@@ -131,7 +131,7 @@ export class ATC {
   aiEvent(f, ev, x) {
     const ap = f.ap; if (!ap) return;
     const cs = f.callsign;
-    const kind = { clearance: 'del', push: 'gnd', taxi: 'gnd', taxiIn: 'gnd', vacated: 'gnd', parked: 'gnd', ready: 'twr', lineup: 'twr', takeoff: 'twr', landingClear: 'twr', final: 'twr', touchdown: 'twr', goAround: 'twr', departure: 'dep', approach: 'app', hold: 'app', descent: 'ctr' }[ev];
+    const kind = { clearance: 'del', push: 'gnd', queue: 'gnd', taxi: 'gnd', taxiIn: 'gnd', crossing: 'gnd', crossingVacated: 'gnd', vacated: 'gnd', parked: 'gnd', ready: 'twr', lineup: 'twr', takeoff: 'twr', landingClear: 'twr', final: 'twr', touchdown: 'twr', goAround: 'twr', departure: 'dep', approach: 'app', hold: 'app', descent: 'ctr' }[ev];
     if (!kind) return;
     const fc = kind === 'ctr' ? this.center(f.x, f.z) : this.facFor(ap, kind);
     if (!this.heard(fc)) return; // only voice traffic on our frequency
@@ -141,8 +141,17 @@ export class ATC {
     switch (ev) {
       case 'clearance': ai(`${n}, ${cs}, request IFR clearance to ${short(f.dest)}.`); at(`${cs}, cleared to ${short(f.dest)} as filed, climb and maintain 5,000, squawk ${sqk()}.`); break;
       case 'push': ai(`${n}, ${cs}, gate ${f.gate ? f.gate.id : ''}, request pushback.`); at(`${cs}, pushback approved, tail ${f.pushDir === 'left' ? 'left' : 'right'}.`); break;
-      case 'taxi': ai(`${n}, ${cs}, request taxi.`); at(`${cs}, taxi to holding point ${rw} via ${rwyRoute(x.route || []).join(', ')}.`); break;
-      case 'ready': ai(`${n}, ${cs}, holding short ${rw}, ready for departure.`); at(`${cs}, hold short ${rw}.`); break;
+      case 'queue': ai(`${n}, ${cs}, number ${x.position || 2} in the departure sequence, holding at the stand.`); at(`${cs}, roger, number ${x.position || 2}, hold position for your sequence.`); break;
+      case 'taxi': {
+        const route = rwyRoute(x.route || []);
+        const routeText = route.length ? route.map((v, i) => `${i ? 'then ' : 'taxiway '}${v}`).join(', ') : 'the apron taxiway';
+        ai(`${n}, ${cs}, request taxi.`);
+        at(`${cs}, taxi to the holding point for runway ${x.rw} via ${routeText}; hold short of runway ${x.rw} and contact Tower when ready.`);
+        break;
+      }
+      case 'ready': ai(`${n}, ${cs}, holding short ${rw}, ready for departure.`); at(`${cs}, hold short ${rw}; expect line-up clearance.`); break;
+      case 'crossing': ai(`${n}, ${cs}, holding short, request to cross runway ${rw}.`); at(`${cs}, cross runway ${rw}, report vacated.`); break;
+      case 'crossingVacated': ai(`${n}, ${cs}, runway ${rw} vacated.`); at(`${cs}, roger, runway ${rw} vacated.`); break;
       case 'lineup': at(`${cs}, ${rw}, line up and wait.`); ai(`Line up and wait ${rw}, ${cs}.`); break;
       case 'takeoff': { const w = this.G.weather.sample(ap.x, ap.z); at(`${cs}, wind ${String(Math.round(w.windDir)).padStart(3, '0')} at ${Math.round(w.windSpd / KT)}, ${rw}, cleared for takeoff.`); ai(`Cleared for takeoff ${rw}, ${cs}.`); break; }
       case 'departure': ai(`${n}, ${cs}, passing ${fmtAlt(Math.round(f.y / FT / 100) * 100)} for 5,000.`); at(`${cs}, radar contact, climb and maintain ${fmtAlt(Math.round(f.cruiseAlt / FT / 1000) * 1000)}.`); break;
@@ -177,6 +186,11 @@ export class ATC {
       this.atcSay(cur, `${P.callsign}, ${msg ? msg + ', ' : ''}contact ${to.name} on ${fmtFreq(to.freq)}.`);
     };
     if (s.phase === 'taxi' && s.holdNode && Math.hypot(p.x - s.holdNode.x, p.z - s.holdNode.z) < 150 && cur && cur.kind === 'gnd') hand('twr', dep, `hold short runway ${s.depRw.end.name}`);
+    if (s.phase === 'takeoff' && s.holdNode && !s._holdBarRestored
+      && Math.hypot(p.x - s.holdNode.x, p.z - s.holdNode.z) > 95) {
+      this.G.airports?.setStopBar?.(dep, s.holdNode.id, true);
+      s._holdBarRestored = true;
+    }
     if (s.phase === 'takeoff' && !fm.onGround && agl > 250) { s.phase = 'departure'; this.releaseRunway(); hand('dep', dep); }
     if ((s.phase === 'departure') && (altFt > 10000 || dDep > 40000)) { s.phase = 'enroute'; hand('ctr', null, 'radar service continues'); }
     if ((s.phase === 'enroute' || s.phase === 'departure') && dDest < 55000 && dDep > 30000) { s.phase = 'arrival'; s.arrRw = this.arrRunway(dest); hand('app', dest, `expect ILS runway ${s.arrRw.end.name}`); }
@@ -192,7 +206,12 @@ export class ATC {
     if (s.phase === 'pushback' && this.G.ground) { const c = this.G.ground.playerClient(); if (!c || !c.push || c.push.phase === 'done' || c.pushFinished) s.phase = 'pushed'; }
     if (this.panelOpen && this._t > 0.5) { this._t = 0; this.renderPanel(); }
   }
-  releaseRunway() { const T = this.G.traffic; if (!T || !this.flight.rwLock) return; if (T.locks.get(this.flight.rwLock) === 'PLR') T.locks.delete(this.flight.rwLock); this.flight.rwLock = null; }
+  releaseRunway() {
+    const T = this.G.traffic;
+    if (T && this.flight.rwLock && T.locks.get(this.flight.rwLock) === 'PLR') T.locks.delete(this.flight.rwLock);
+    this.flight.rwLock = null;
+    if (this.flight.holdNode && this.P?.dep) this.G.airports?.setStopBar?.(this.P.dep, this.flight.holdNode.id, true);
+  }
   lockRunway(ap, rw) { const T = this.G.traffic; if (!T) return true; const k = T.rwKey(ap, rw); const cur = T.locks.get(k); if (cur && cur !== 'PLR') return false; T.locks.set(k, 'PLR'); this.flight.rwLock = k; return true; }
   // options for the panel based on the phase and the tuned facility
   options() {
@@ -343,9 +362,11 @@ export class ATC {
     if (!tp) { this.atcSay(fc, `${cs}, taxi to runway ${s.depRw.end.name} at your discretion.`); return; }
     const route = rwyRoute(tp.route);
     const hp = hold.conn || route[route.length - 1];
-    this.atcSay(fc, `${cs}, runway ${s.depRw.end.name}, taxi via ${route.join(', ')}, hold short runway ${s.depRw.end.name} at ${hp}.`);
-    this.pilotSay(fc, `Runway ${s.depRw.end.name} via ${route.join(', ')}, hold short at ${hp}, ${cs}.`);
-    s.phase = 'taxi'; s.taxiPath = tp; s.holdNode = hold;
+    const routeText = route.length ? route.map((v, i) => `${i ? 'then ' : 'taxiway '}${v}`).join(', ') : 'the apron taxiway';
+    this.atcSay(fc, `${cs}, runway ${s.depRw.end.name}, taxi to holding point via ${routeText}, hold short runway ${s.depRw.end.name} at ${hp}.`);
+    this.pilotSay(fc, `Runway ${s.depRw.end.name}, via ${routeText}, hold short at ${hp}, ${cs}.`);
+    s.phase = 'taxi'; s.taxiPath = tp; s.holdNode = hold; s._holdBarRestored = false;
+    this.G.airports?.setStopBar?.(ap, hold.id, true);
     const twr = this.facFor(ap, 'twr');
     this.queue[this.queue.length - 1].then = () => { if (twr.freq !== fc.freq) { s.pendingTwr = twr; } };
     this.G.player.taxiRoute = tp.path;
@@ -356,6 +377,11 @@ export class ATC {
     const r = s.depRw || this.G.traffic?.selectRunway(ap, P.t, 'departure')
       || bestRunwayEnd(ap, wx.windDir, wx.windSpd, P.t, { operation: 'departure' });
     s.depRw = r;
+    if (fm.onGround && s.phase === 'taxi' && s.holdNode
+      && Math.hypot(fm.pos.x - s.holdNode.x, fm.pos.z - s.holdNode.z) > 170) {
+      this.atcSay(fc, `${cs}, continue taxi to the holding point, hold short runway ${r.end.name}.`);
+      return;
+    }
     if (!silentReq) this.pilotSay(fc, `${fc.name}, ${cs}, holding short runway ${r.end.name}, ready for departure.`);
     const T = this.G.traffic;
     const arr = T && T.arrivalClose(ap, r.rw, 7);
@@ -368,6 +394,7 @@ export class ATC {
     }
     const w = this.G.weather.sample(ap.x, ap.z);
     const dep = this.facFor(ap, 'dep');
+    if (s.holdNode) { this.G.airports?.setStopBar?.(ap, s.holdNode.id, false); s._holdBarRestored = false; }
     this.atcSay(fc, `${cs}, wind ${String(Math.round(w.windDir)).padStart(3, '0')} at ${Math.round(w.windSpd / KT)}, runway ${r.end.name}, cleared for takeoff.`);
     this.pilotSay(fc, `Cleared for takeoff runway ${r.end.name}, ${cs}.`);
     s.phase = 'takeoff'; void dep;
