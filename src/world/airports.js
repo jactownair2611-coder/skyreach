@@ -387,6 +387,72 @@ export class Airports {
       }
     }
 
+    // Westhaven's dedicated road passes beneath the raised secondary runway
+    // and its parallel taxi lane, then curves around the end of the main runway.
+    if (bridgeRw) {
+      const roadControls = [
+        [0, -3600], [0, -2050], [0, -1450],
+        [-360, -1000], [-900, -570], [-1500, -300],
+        [-1810, 80], [-1900, 700], [-1900, 1750],
+      ].map(([u, v]) => {
+        const p = W(u, v);
+        return new THREE.Vector3(p.x, E + 0.18, p.z);
+      });
+      const roadCurve = new THREE.CatmullRomCurve3(roadControls, false, 'centripetal');
+      const roadPts = roadCurve.getPoints(320);
+      for (let i = 0; i < roadPts.length - 1; i++) {
+        const a = roadPts[i], b = roadPts[i + 1];
+        bridgeRoad.segment(a.x, a.z, b.x, b.z, E + 0.18, 18, 42);
+        const tangent = new THREE.Vector2(b.x - a.x, b.z - a.z).normalize();
+        const nx = -tangent.y, nz = tangent.x;
+        for (const side of [-1, 1]) {
+          white.segment(
+            a.x + nx * side * 8.35, a.z + nz * side * 8.35,
+            b.x + nx * side * 8.35, b.z + nz * side * 8.35,
+            E + 0.22, 0.32, 30
+          );
+        }
+      }
+      // Broken double-yellow centerline follows the curved road by arc length.
+      const roadLength = roadCurve.getLength();
+      for (let d = 10; d < roadLength - 8; d += 25) {
+        const p0 = roadCurve.getPointAt(d / roadLength);
+        const p1 = roadCurve.getPointAt(Math.min(1, (d + 9) / roadLength));
+        const tangent = new THREE.Vector2(p1.x - p0.x, p1.z - p0.z).normalize();
+        const nx = -tangent.y, nz = tangent.x;
+        for (const side of [-1, 1]) yellow.segment(
+          p0.x + nx * side * 0.45, p0.z + nz * side * 0.45,
+          p1.x + nx * side * 0.45, p1.z + nz * side * 0.45,
+          E + 0.23, 0.22, 18
+        );
+      }
+
+      // Short concrete spans carry the runway and parallel taxiway over the road.
+      // Piers sit outside the 18 m carriageway, preserving a clear vehicle lane.
+      const addRoadBridgeSpan = (vCenter, spanV) => {
+        const center = W(0, vCenter);
+        const beam = new THREE.Mesh(
+          new THREE.BoxGeometry(spanV, 1.3, 32),
+          this.mats.concrete
+        );
+        beam.position.set(center.x, E + bridgeRw.bridgeRise - 0.65, center.z);
+        beam.rotation.y = -ap.H * DEG;
+        beam.castShadow = true; beam.receiveShadow = true; g.add(beam);
+        const pierH = Math.max(1, bridgeRw.bridgeRise - 1.5);
+        for (const u of [-14, 14]) for (const vSide of [-1, 1]) {
+          const p = W(u, vCenter + vSide * (spanV / 2 + 4));
+          const pier = new THREE.Mesh(
+            new THREE.BoxGeometry(7, pierH, 7),
+            this.mats.concrete
+          );
+          pier.position.set(p.x, E + 0.15 + pierH / 2, p.z);
+          pier.castShadow = true; pier.receiveShadow = true; g.add(pier);
+        }
+      };
+      addRoadBridgeSpan(bridgeRw.v, bridgeRw.width + 16);
+      addRoadBridgeSpan(bridgeRw.v + bridgeRw.width / 2 + 165, twyW + 16);
+    }
+
     // taxiways from graph edges. Bridge-runway connectors and their parallel
     // taxi lane are draped over the same shallow profile as the runway.
     const twyW = hub ? 23 : 18;
@@ -528,8 +594,9 @@ export class Airports {
 
     const mats = this.mats;
     const mA = asphalt.mesh(mats.asphalt), mT = taxi.mesh(mats.taxi), mC = conc.mesh(mats.concrete), mW = white.mesh(mats.white), mY = yellow.mesh(mats.yellow), mR = rubber.mesh(mats.rubber);
+    const mBR = bridgeRoad.mesh(mats.asphalt);
     mR.renderOrder = 1;
-    g.add(mA, mT, mC, mW, mY, mR);
+    g.add(mA, mT, mC, mW, mY, mR, mBR);
 
     // terminal building
     const t = ap.terminal;
@@ -556,7 +623,7 @@ export class Airports {
     const poolMesh = pools.mesh(this.poolMat), lightPts = lights.points(this.lightMat);
     for (const bar of stopBarEntries) this.stopBars.set(`${ap.id}:${bar.nodeId}`, { points: lightPts, indices: bar.indices });
     // split into always-visible surfaces/lights and a detail group (buildings, hangars, props) that is distance culled
-    const core = new Set([mA, mT, mC, mW, mY, mR]);
+    const core = new Set([mA, mT, mC, mW, mY, mR, mBR]);
     const detail = new THREE.Group(); detail.name = 'detail';
     for (const ch of [...g.children]) if (!core.has(ch)) detail.add(ch);
     g.add(detail, poolMesh, lightPts);
