@@ -655,7 +655,7 @@ function simPlayer(dt) {
   autoStartTick(P, dt);
   sys.update(dt);
   ap.update(dt, inp);
-  for (const en of fm.eng) en.update(dt, fm.ctl.thr[en.idx], { ...fm.env }, sys.bleed, en._fuelAvail ?? true);
+  for (const en of fm.eng) en.update(dt, fm.ctl.thr[en.idx], { ...fm.env }, sys.bleed, en._fuelAvail ?? true, sys.starterPower);
   if (P.towed) { fm.out.agl = fm.gearH - 0.18; }
   else fm.step(dt, G.worldIf);
   if (fm.crashed && !P.crashed) {
