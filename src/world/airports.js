@@ -214,18 +214,19 @@ export class Airports {
 
     for (const rw of ap.runways) {
       const c = rw.center;
+      const P = rw.point || ((u, v) => P(u, rw.v + v));
       const L = rw.len, Wd = rw.width;
       asphalt.quad(c.x, c.z, E + 0.12, rw.hdg, L + 120, Wd + 10, 40);   // incl. blast pads
       // edge lines
       for (const s of [-1, 1]) {
-        const p = W(0, rw.v + s * (Wd / 2 - 1.2));
+        const p = P(0, s * (Wd / 2 - 1.2));
         white.quad(p.x, p.z, E + 0.16, rw.hdg, L, 0.9);
       }
       // per end markings
       rw.ends.forEach((end, ei) => {
         const dir = ei === 0 ? 1 : -1; // +u for end 0
         const uT = end.u; // threshold u
-        const at = (du, dv) => W(uT + dir * du, rw.v + dir * dv);
+        const at = (du, dv) => P(uT + dir * du, dir * dv);
         // threshold piano keys
         const nStripes = Wd >= 60 ? 16 : Wd >= 45 ? 12 : 8;
         const span = Wd - 6;
@@ -282,22 +283,22 @@ export class Airports {
         for (let b = -Wd / 2; b <= Wd / 2; b += 3) lights.add(end.far.x + dirU.x * 1 + dirV.x * b, E + 0.5, end.far.z + dirU.z * 1 + dirV.z * b, RED);
       });
       // soft wash along the runway so the surface and markings read at night
-      for (let du = -L / 2 + 40; du <= L / 2 - 40; du += 80) { const p = W(du, rw.v); pools.add(p.x, E + 0.22, p.z, Wd * 0.55, LED, 0.16, 1.6, rw.hdg); }
+      for (let du = -L / 2 + 40; du <= L / 2 - 40; du += 80) { const p = P(du, 0); pools.add(p.x, E + 0.22, p.z, Wd * 0.55, LED, 0.16, 1.6, rw.hdg); }
       // threshold / end bars glow
       for (const end of rw.ends) { pools.add(end.thr.x, E + 0.22, end.thr.z, Wd * 0.6, GRN, 0.35, 0.5, end.hdg); }
       // centerline dashes and lights
       for (let du = -L / 2 + 120; du < L / 2 - 120; du += 60) {
-        const p = W(du + 18, rw.v); white.quad(p.x, p.z, E + 0.16, rw.hdg, 36, 0.9);
+        const p = P(du + 18, 0); white.quad(p.x, p.z, E + 0.16, rw.hdg, 36, 0.9);
       }
       for (let du = -L / 2 + 8; du <= L / 2 - 8; du += hub ? 15 : 60) {
-        const p = W(du, rw.v);
+        const p = P(du, rw.v);
         // edge lights every 60m, last 600 yellow
         if (Math.abs(Math.round(du) % 60) < 15.1) {
           for (const s of [-1, 1]) {
-            const q = W(du, rw.v + s * (Wd / 2 + 2));
+            const q = P(du, s * (Wd / 2 + 2));
             const nearEnd = Math.min(du + L / 2, L / 2 - du) < 600;
             lights.add(q.x, E + 0.6, q.z, nearEnd ? YEL : WHITE);
-            const qp = W(du, rw.v + s * (Wd / 2 - 3));
+            const qp = P(du, s * (Wd / 2 - 3));
             pools.add(qp.x, E + 0.22, qp.z, 9, nearEnd ? YEL : WHITE, 0.55, 2.2, rw.hdg);
           }
         }
@@ -333,15 +334,15 @@ export class Airports {
       if (n.kind === 'hold') {
         // hold-short bars (2 solid + 2 dashed) and stop bar lights
         const rw = ap.runways.find((r) => r.id === n.rwy);
-        const toRw = Math.sign(rw.v - n.v);
+        const toRw = -1;
         for (let k = 0; k < 4; k++) {
-          const p = W(n.u, n.v + toRw * (k * 0.9 - 1.5));
+          const p = rw.point ? rw.point(n.u, n.v + toRw * (k * 0.9 - 1.5)) : W(n.u, n.v + toRw * (k * 0.9 - 1.5));
           if (k < 2) yellow.quad(p.x, p.z, E + 0.16, rw.hdg, twyW, 0.3);
-          else for (let s = -twyW / 2; s < twyW / 2; s += 2.6) { const q = W(n.u + s + 0.7, n.v + toRw * (k * 0.9 - 1.5)); yellow.quad(q.x, q.z, E + 0.16, rw.hdg, 1.4, 0.3); }
+          else for (let s = -twyW / 2; s < twyW / 2; s += 2.6) { const q = rw.point ? rw.point(n.u + s + 0.7, n.v + toRw * (k * 0.9 - 1.5)) : W(n.u + s + 0.7, n.v + toRw * (k * 0.9 - 1.5)); yellow.quad(q.x, q.z, E + 0.16, rw.hdg, 1.4, 0.3); }
         }
         const stopBarIndices = [];
         for (let s = -twyW / 2; s <= twyW / 2; s += 3) {
-          const q = W(n.u + s, n.v - toRw * 2.5);
+          const q = rw.point ? rw.point(n.u + s, n.v - toRw * 2.5) : W(n.u + s, n.v - toRw * 2.5);
           stopBarIndices.push(lights.add(q.x, E + 0.3, q.z, RED));
         }
         stopBarEntries.push({ nodeId: n.id, indices: stopBarIndices });
