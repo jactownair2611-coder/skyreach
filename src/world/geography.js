@@ -300,7 +300,7 @@ function airportBridgeRoadCut(ap, x, z) {
   // Cut the full embankment width along the lower road's path, not only
   // the runway/taxiway footprints. This keeps the road level through both
   // embankment shoulders while the paved aircraft surfaces stay elevated.
-  return Math.abs(along) < 24 &&
+  return Math.abs(along - rw.bridgeCrossU) < 24 &&
     Math.abs(across) <= rw.bridgeFadeWidth + 2;
 }
 
