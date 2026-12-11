@@ -54,10 +54,32 @@ export function buildLayout(spec) {
       twy: 'B',
       twyV: twyOff + 230,
     });
-  } else if (hub || spec.runwayLayout === 'parallel') {
-    const offset = spec.parallelOffset || -1350;
-    rwyDefs.push({ u: 0, v: offset, hdg: H, len: Math.round(L * 0.88), w: rwW - 10, twy: 'B', twyV: offset + twyOff });
+  } else if (hub || spec.runwayLayout === 'parallel' || spec.runwayLayout === 'triple-parallel') {
+    const offsets = Array.isArray(spec.parallelOffsets) && spec.parallelOffsets.length
+      ? spec.parallelOffsets
+      : spec.runwayLayout === 'triple-parallel'
+        ? [spec.parallelOffset ?? -1450, -2900]
+        : [spec.parallelOffset ?? -1350];
+    offsets.slice(0, 2).forEach((offset, index) => {
+      const runwayIndex = index + 1;
+      rwyDefs.push({
+        u: 0, v: offset, hdg: H,
+        len: Math.round(L * (runwayIndex === 1 ? 0.88 : 0.82)),
+        w: Math.max(24, rwW - runwayIndex * 6),
+        twy: String.fromCharCode(65 + runwayIndex),
+        twyV: offset + twyOff,
+      });
+    });
   }
+
+  const parallelSet = rwyDefs.length > 1 &&
+    rwyDefs.every((rd) => Math.abs(wrap360((rd.hdg ?? H) - H)) < 2);
+  const parallelOrder = parallelSet
+    ? rwyDefs.map((rd, index) => ({ index, v: rd.v || 0 })).sort((a, b) => a.v - b.v)
+    : [];
+  const parallelLabels = rwyDefs.length === 2 ? ['L', 'R'] : rwyDefs.length === 3 ? ['L', 'C', 'R'] : [];
+  const parallelSuffix = new Map();
+  if (parallelLabels.length) parallelOrder.forEach((entry, rank) => parallelSuffix.set(entry.index, parallelLabels[rank]));
 
   rwyDefs.forEach((rd, ri) => {
     const RH = rd.hdg ?? H;
@@ -65,9 +87,9 @@ export function buildLayout(spec) {
     const center = W(rd.u || 0, rd.v || 0);
     const point = (u, v) => ({ x: center.x + RU.x * u + RV.x * v, z: center.z + RU.z * u + RV.z * v });
     let sufA = '', sufB = '';
-    if (rwyDefs.length > 1 && Math.abs(wrap360(RH - H)) < 2) {
-      sufA = ri === 0 ? 'R' : 'L';
-      sufB = ri === 0 ? 'L' : 'R';
+    if (parallelSet && parallelLabels.length) {
+      sufA = parallelSuffix.get(ri) || '';
+      sufB = sufA === 'L' ? 'R' : sufA === 'R' ? 'L' : sufA;
     }
     const nA = rwyNumber(RH) + sufA, nB = rwyNumber(RH + 180) + sufB;
     const half = rd.len / 2;
@@ -205,11 +227,17 @@ export function buildLayout(spec) {
 
   twyA.sort((a, b) => a.u - b.u);
   for (let i = 0; i < twyA.length - 1; i++) link(twyA[i], twyA[i + 1], 'A');
-  if (runways[1]) {
-    const tb = runways[1].twyNodes;
-    for (let i = 0; i < tb.length - 1; i++) link(tb[i], tb[i + 1], 'B');
+  if (runways.length > 1) {
+    // Every secondary parallel runway gets its own continuous taxi lane.
+    for (let ri = 1; ri < runways.length; ri++) {
+      const secondaryNodes = runways[ri].twyNodes;
+      for (let i = 0; i < secondaryNodes.length - 1; i++) {
+        link(secondaryNodes[i], secondaryNodes[i + 1], runways[ri].twyName);
+      }
+    }
 
     if (spec.runwayLayout === 'intersecting') {
+      const tb = runways[1].twyNodes;
       // Join the taxiway systems where their actual centerline segments meet.
       // Runway-local U values cannot be compared across two different headings.
       const aEdges = edges.filter((e) => e.name === 'A' && e.kind === 'twy');
@@ -260,26 +288,37 @@ export function buildLayout(spec) {
         splitTaxiEdge(junctionHit.eb, 'B');
       }
     } else {
-      // Parallel runway fields need connector taxiways across the runway
-      // system. Keep these at the two longitudinal ends; use world-space
-      // distance so this also remains valid if their frames are offset.
-      [0, 4].forEach((si) => {
-        const rn = runways[0].nodes[si];
-        const holdCross = addNode(rn.u, -(runways[0].width / 2 + 45), 'hold', { rwy: runways[0].id });
-        holdCross.conn = `C${si + 1}`;
-        link(rn, holdCross, `C${si + 1}`, 'conn');
-        let best = tb[0], bestD = Infinity;
-        for (const n of tb) {
-          const d = Math.hypot(n.x - holdCross.x, n.z - holdCross.z);
-          if (d < bestD) { best = n; bestD = d; }
-        }
-        link(holdCross, best, `C${si + 1}`, 'conn');
-        // This connector transitions from the field-level taxiway to the
-        // elevated parallel-runway taxi lane. Its surface is graded in
-        // geography.js and the pavement mesh follows that same profile.
-        edges[edges.length - 1].bridgeTransition = true;
-        edges[edges.length - 1].bridgeRunway = runways[1].id;
-      });
+      // Connect adjacent parallel runway systems near both ends. Each connector
+      // leaves the previous runway on its outside hold side and meets the next
+      // runway's taxi lane without cutting across either runway pavement.
+      for (let ri = 1; ri < runways.length; ri++) {
+        const previous = runways[ri - 1];
+        const current = runways[ri];
+        [0, 4].forEach((si) => {
+          const runwayNode = previous.nodes[si];
+          const holdPoint = previous.point(runwayNode.u, -(previous.width / 2 + 45));
+          const dx = holdPoint.x - C.x, dz = holdPoint.z - C.z;
+          const holdCross = addNodeAt(
+            dx * U.x + dz * U.z,
+            dx * V.x + dz * V.z,
+            holdPoint,
+            'hold',
+            { rwy: previous.id, station: si, conn: `C${ri}${si + 1}` },
+          );
+          link(runwayNode, holdCross, `C${ri}${si + 1}`, 'conn');
+
+          let best = current.twyNodes[0], bestD = Infinity;
+          for (const node of current.twyNodes) {
+            const d = Math.hypot(node.x - holdCross.x, node.z - holdCross.z);
+            if (d < bestD) { best = node; bestD = d; }
+          }
+          link(holdCross, best, `C${ri}${si + 1}`, 'conn');
+          if (current.overRoad) {
+            edges[edges.length - 1].bridgeTransition = true;
+            edges[edges.length - 1].bridgeRunway = current.id;
+          }
+        });
+      }
     }
   }
 
