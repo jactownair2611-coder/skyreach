@@ -90,7 +90,6 @@ export function buildLayout(spec) {
   const spacing = hub ? 80 : regional ? 58 : 48;
   const termLen = nG * spacing + 40;
   const gates = [];
-  const twyA = runways[0].twyNodes.slice();
   const cargoN = spec.cargo || 0;
   const cargoStart = termLen / 2 + 140;
   const cargoSpacing = 95;
