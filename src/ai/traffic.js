@@ -85,11 +85,17 @@ function filletPath(pts, t, x0, z0) {
 function apDist(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
 function fitsGate(g, ap, typeId) {
   const t = TYPES[typeId];
-  if (isCargoType(typeId)) return g.cargo;
+  if (!t) return false;
+  const span = Number(t.span) || 0;
+  if (isCargoType(typeId)) {
+    return !!g.cargo && (!g.maxSpan || span + 4 <= g.maxSpan);
+  }
   if (g.cargo) return false;
   if (isHeavy(t) && ap.size !== 'hub') return false;
-  // the A380 needs room either side (80 m span on 80 m hub stands)
-  if (typeId === 'A388' && (g.idx % 3 !== 0 || !g.jetbridge)) return false;
+  // Keep a minimum wingtip margin; the A380 is limited to marked super-heavy stands.
+  const clearance = typeId === 'A388' ? 7 : isHeavy(t) ? 4 : 3;
+  if (g.maxSpan && span + clearance > g.maxSpan) return false;
+  if (typeId === 'A388' && (g.gateClass !== 'super' || !g.jetbridge)) return false;
   return true;
 }
 function typesFor(ap, cargo) {
