@@ -875,8 +875,9 @@ export class Traffic {
     const agl = Math.max(0, f.y - groundY(f.x, f.z));
     const turb = weather?.turbulenceAt ? weather.turbulenceAt(f, agl) : 0;
     const clock = this.G.t || f.timer || 0;
-    const gustBank = Math.sin(clock * 2.1 + f.id * 0.71) * turb * 0.85;
-    const gustVertical = Math.sin(clock * 3.4 + f.id * 0.37) * turb * 0.3;
+    const idSeed = Number.parseInt(String(f.id).replace(/\D/g, ''), 10) || 1;
+    const gustBank = Math.sin(clock * 2.1 + idSeed * 0.71) * turb * 0.85;
+    const gustVertical = Math.sin(clock * 3.4 + idSeed * 0.37) * turb * 0.3;
     const bankT = clamp(err * 1.4 + gustBank, -maxBank, maxBank);
     f.roll += clamp(bankT - f.roll, -5 * dt, 5 * dt);
     const turnRate = (9.81 * Math.tan(f.roll * DEG)) / Math.max(50, f.v) / DEG;
