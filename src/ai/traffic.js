@@ -309,6 +309,10 @@ export class Traffic {
     st.wheelRot[0] += (f.onGround ? f.v : 0) * dt / 0.6; st.wheelRot[1] += (f.onGround ? f.v : 0) * dt / 0.6;
     if (f.onGround) st.wheelRot[0] = st.wheelRot[0] % (Math.PI * 200);
     st.night = this.G.night || 0;
+    const bankRad = Math.min(Math.abs(f.roll || 0) * DEG, Math.PI * 0.48);
+    const loadFactor = f.onGround ? 0 : 1 / Math.max(0.55, Math.cos(bankRad));
+    const flexTarget = f.onGround ? 0 : f.t.span * 0.012 * Math.sqrt(clamp(loadFactor, 0.08, 3.2));
+    st.wingFlex = lerp(st.wingFlex || 0, flexTarget, 1 - Math.exp(-dt * 2.2));
     for (const k of Object.keys(st.lights)) st.lights[k] = !!f.lights[k];
     vis.update(dt, cam, this.G.t);
   }
