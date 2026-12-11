@@ -90,67 +90,93 @@ export function buildLayout(spec) {
   const spacing = hub ? 80 : regional ? 58 : 48;
   const termLen = nG * spacing + 40;
   const gates = [];
-  const laneNodes = [];
-  const apronU = [];
-  for (let i = 0; i < nG; i++) {
-    const u = -termLen / 2 + 20 + spacing * (i + 0.5);
-    apronU.push(u);
-  }
-  // cargo stands
+  const twyA = runways[0].twyNodes.slice();
   const cargoN = spec.cargo || 0;
   const cargoStart = termLen / 2 + 140;
-  const cargoSpacing = 85;
-  for (let i = 0; i < cargoN; i++) apronU.push(cargoStart + cargoSpacing * (i + 0.5));
-
+  const cargoSpacing = 95;
+  const remoteN = spec.remote ?? (hub ? 3 : regional ? 2 : 0);
+  const remoteSpacing = hub ? 88 : 68;
+  const remoteCenterU = -termLen / 2 - 200 - (remoteN - 1) * remoteSpacing / 2;
   const jbCount = hub ? nG - 2 : regional ? Math.ceil(nG / 2) : 0;
-  apronU.forEach((u, i) => {
-    const isCargo = i >= nG;
-    const ln = addNode(u, laneOff, 'lane');
-    laneNodes.push(ln);
-    const nose = W(u, noseOff);
-    const st = addNode(u, noseOff - 8, 'stand');
-    // Stand limits include wingtip clearance. Hubs reserve every fourth stand for super-heavy aircraft.
-    const maxSpan = isCargo
-      ? (hub ? 82 : regional ? 54 : 38)
-      : hub ? (i % 4 === 0 ? 88 : i % 2 === 0 ? 76 : 48)
-        : regional ? 44 : 36;
-    const gateClass = isCargo ? 'cargo' : maxSpan >= 88 ? 'super' : maxSpan >= 70 ? 'wide' : 'standard';
-    // pushback point: lane node itself
-    const g = {
-      id: isCargo ? `C${i - nG + 1}` : `${hub ? 'G' : 'G'}${i + 1}`,
-      idx: i, u, nose, hdg: wrap360(H + 90),
-      laneNode: ln.id, standNode: st.id,
-      jetbridge: !isCargo && i < jbCount,
-      cargo: isCargo,
-      heavy: hub || isCargo,
-      gateClass, maxSpan,
-      occupied: null,
-      faceOff, noseOff,
-    };
-    st.gate = g.id;
-    link(ln, st, g.id, 'stand');
-    gates.push(g);
-  });
-  laneNodes.sort((a, b) => a.u - b.u);
-  for (let i = 0; i < laneNodes.length - 1; i++) link(laneNodes[i], laneNodes[i + 1], 'P', 'lane');
 
-  // apron connectors from lane to taxiway A: at both lane ends + middle
-  const lu = laneNodes.map((n) => n.u);
-  const umin = Math.min(...lu), umax = Math.max(...lu);
-  const conU = [umin, (umin + umax) / 2, umax];
-  conU.forEach((u, ci) => {
-    const t = addNode(u, twyOff, 'twy');
-    twyA.push(t);
-    // nearest lane node
-    let best = laneNodes[0];
-    for (const n of laneNodes) if (Math.abs(n.u - u) < Math.abs(best.u - u)) best = n;
-    link(t, best, `K${ci + 1}`, 'conn');
+  // Each apron is an independent taxi-lane group with its own connectors to taxiway A.
+  // That keeps remote stands and freight parking out of the passenger concourse flow.
+  const addStandGroup = ({ kind, count, centerU, spacing: standSpacing, laneV, noseV, faceV, jetbridges = 0 }) => {
+    if (!count) return [];
+    const groupGates = [];
+    const laneNodes = [];
+    for (let i = 0; i < count; i++) {
+      const u = centerU - count * standSpacing / 2 + standSpacing * (i + 0.5);
+      const ln = addNode(u, laneV, 'lane', { apron: kind });
+      laneNodes.push(ln);
+      const nose = W(u, noseV);
+      const st = addNode(u, noseV - 8, 'stand', { apron: kind });
+      const maxSpan = kind === 'cargo'
+        ? (hub ? 82 : regional ? 54 : 38)
+        : kind === 'remote'
+          ? (hub ? 76 : regional ? 44 : 36)
+          : hub ? (i % 4 === 0 ? 88 : i % 2 === 0 ? 76 : 48)
+            : regional ? 44 : 36;
+      const gateClass = kind === 'cargo' ? 'cargo' : maxSpan >= 88 ? 'super' : maxSpan >= 70 ? 'wide' : 'standard';
+      const id = kind === 'cargo' ? `C${i + 1}` : kind === 'remote' ? `R${i + 1}` : `G${i + 1}`;
+      const gate = {
+        id, idx: gates.length, u, nose, hdg: wrap360(H + 90),
+        laneNode: ln.id, standNode: st.id,
+        jetbridge: kind === 'terminal' && i < jetbridges,
+        cargo: kind === 'cargo', remote: kind === 'remote',
+        heavy: hub || kind === 'cargo',
+        apron: kind, gateClass, maxSpan,
+        laneOff: laneV, noseOff: noseV, faceOff: faceV,
+        occupied: null,
+      };
+      st.gate = id;
+      link(ln, st, id, 'stand');
+      gates.push(gate);
+      groupGates.push(gate);
+    }
+    laneNodes.sort((a, b) => a.u - b.u);
+    const laneName = kind === 'terminal' ? 'P' : kind === 'remote' ? 'R' : 'F';
+    for (let i = 0; i < laneNodes.length - 1; i++) link(laneNodes[i], laneNodes[i + 1], laneName, 'lane');
+
+    const uValues = laneNodes.map((n) => n.u);
+    const minU = Math.min(...uValues), maxU = Math.max(...uValues);
+    const connectU = laneNodes.length >= 3
+      ? [minU, (minU + maxU) / 2, maxU]
+      : laneNodes.length === 2 ? [minU, maxU] : [uValues[0]];
+    const prefix = kind === 'terminal' ? 'K' : kind === 'remote' ? 'R' : 'F';
+    connectU.forEach((u, ci) => {
+      const taxiNode = addNode(u, twyOff, 'twy', { apron: kind });
+      twyA.push(taxiNode);
+      let nearest = laneNodes[0];
+      for (const node of laneNodes) if (Math.abs(node.u - u) < Math.abs(nearest.u - u)) nearest = node;
+      link(taxiNode, nearest, `${prefix}${ci + 1}`, 'conn');
+    });
+    return groupGates;
+  };
+
+  const terminalGates = addStandGroup({
+    kind: 'terminal', count: nG, centerU: 0, spacing,
+    laneV: laneOff, noseV: noseOff, faceV: faceOff, jetbridges: jbCount,
   });
+  const remoteGates = addStandGroup({
+    kind: 'remote', count: remoteN, centerU: remoteCenterU, spacing: remoteSpacing,
+    laneV: laneOff, noseV: noseOff, faceV: faceOff,
+  });
+  const cargoLaneOff = laneOff + 170;
+  const cargoNoseOff = cargoLaneOff + (hub ? 80 : 65);
+  const cargoFaceOff = cargoNoseOff + 20;
+  const cargoGates = addStandGroup({
+    kind: 'cargo', count: cargoN, centerU: cargoStart + cargoN * cargoSpacing / 2,
+    spacing: cargoSpacing, laneV: cargoLaneOff, noseV: cargoNoseOff, faceV: cargoFaceOff,
+  });
+  const apronZones = [
+    { kind: 'terminal', gates: terminalGates, laneOff, noseOff, faceOff },
+    { kind: 'remote', gates: remoteGates, laneOff, noseOff, faceOff },
+    { kind: 'cargo', gates: cargoGates, laneOff: cargoLaneOff, noseOff: cargoNoseOff, faceOff: cargoFaceOff },
+  ].filter((zone) => zone.gates.length);
+
   twyA.sort((a, b) => a.u - b.u);
-  for (let i = 0; i < twyA.length - 1; i++) {
-    if (Math.abs(twyA[i].u - twyA[i + 1].u) < 1) { link(twyA[i], twyA[i + 1], 'A'); continue; }
-    link(twyA[i], twyA[i + 1], 'A');
-  }
+  for (let i = 0; i < twyA.length - 1; i++) link(twyA[i], twyA[i + 1], 'A');
   if (runways[1]) {
     const tb = runways[1].twyNodes;
     for (let i = 0; i < tb.length - 1; i++) link(tb[i], tb[i + 1], 'B');
@@ -167,10 +193,12 @@ export function buildLayout(spec) {
     });
   }
 
+  const remoteMinU = remoteN ? remoteCenterU - remoteN * remoteSpacing / 2 : -Infinity;
   const bounds = {
-    umin: -L / 2 - 350, umax: Math.max(L / 2 + 350, cargoStart + cargoN * cargoSpacing + 120),
+    umin: Math.min(-L / 2 - 350, remoteMinU - 120),
+    umax: Math.max(L / 2 + 350, cargoStart + cargoN * cargoSpacing + 120),
     vmin: Math.min(...rwyDefs.map((r) => r.v)) - 300,
-    vmax: faceOff + 260,
+    vmax: Math.max(faceOff + 260, cargoFaceOff + (cargoN ? 180 : 0)),
   };
 
   const tower = W(-termLen / 2 - 70, faceOff + 90);
@@ -178,7 +206,10 @@ export function buildLayout(spec) {
     u0: -termLen / 2, u1: termLen / 2, v0: faceOff, v1: faceOff + (hub ? 70 : 45),
     height: hub ? 24 : regional ? 14 : 10, style: terminalStyle,
   };
-  const cargoBldg = cargoN ? { u0: cargoStart, u1: cargoStart + cargoN * cargoSpacing, v0: faceOff + 5, v1: faceOff + 60, height: 18 } : null;
+  const cargoBldg = cargoN ? {
+    u0: cargoStart - 45, u1: cargoStart + cargoN * cargoSpacing + 20,
+    v0: cargoFaceOff + 6, v1: cargoFaceOff + 70, height: 18,
+  } : null;
 
   // adjacency
   const adj = nodes.map(() => []);
@@ -186,7 +217,8 @@ export function buildLayout(spec) {
 
   return {
     ...spec, H, U, V, C, W, rwW, twyOff, laneOff, faceOff, noseOff, terminalStyle,
-    runways, gates, nodes, edges, adj, bounds, tower, terminal, cargoBldg, termLen,
+    runways, gates, apronZones, nodes, edges, adj, bounds, tower, terminal, cargoBldg, termLen,
+    cargoLaneOff, cargoNoseOff, cargoFaceOff,
   };
 }
 
