@@ -45,7 +45,15 @@ export function buildLayout(spec) {
   // terminal/apron coordinate system.
   const rwyDefs = [{ v: 0, u: 0, hdg: H, len: L, w: rwW, twy: 'A', twyV: twyOff }];
   if (spec.runwayLayout === 'intersecting') {
-    rwyDefs.push({ u: 0, v: 0, hdg: wrap360(H + (spec.crossAngle || 70)), len: Math.round(L * 0.72), w: Math.max(24, rwW - 8), twy: 'B', twyV: twyOff + 230 });
+    rwyDefs.push({
+      u: spec.crossOffsetU ?? 0,
+      v: spec.crossOffsetV ?? 0,
+      hdg: wrap360(H + (spec.crossAngle ?? 70)),
+      len: Math.round(L * 0.72),
+      w: Math.max(24, rwW - 8),
+      twy: 'B',
+      twyV: twyOff + 230,
+    });
   } else if (hub || spec.runwayLayout === 'parallel') {
     const offset = spec.parallelOffset || -1350;
     rwyDefs.push({ u: 0, v: offset, hdg: H, len: Math.round(L * 0.88), w: rwW - 10, twy: 'B', twyV: offset + twyOff });
