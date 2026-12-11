@@ -214,7 +214,7 @@ export class Airports {
 
     for (const rw of ap.runways) {
       const c = rw.center;
-      const P = rw.point || ((u, v) => P(u, rw.v + v));
+      const P = rw.point || ((u, v) => W(u, rw.v + v));
       const L = rw.len, Wd = rw.width;
       asphalt.quad(c.x, c.z, E + 0.12, rw.hdg, L + 120, Wd + 10, 40);   // incl. blast pads
       // edge lines
@@ -291,7 +291,7 @@ export class Airports {
         const p = P(du + 18, 0); white.quad(p.x, p.z, E + 0.16, rw.hdg, 36, 0.9);
       }
       for (let du = -L / 2 + 8; du <= L / 2 - 8; du += hub ? 15 : 60) {
-        const p = P(du, rw.v);
+        const p = P(du, 0);
         // edge lights every 60m, last 600 yellow
         if (Math.abs(Math.round(du) % 60) < 15.1) {
           for (const s of [-1, 1]) {
