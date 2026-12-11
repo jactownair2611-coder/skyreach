@@ -50,14 +50,66 @@ export const CENTER = [
 
 function wpAt(id, x, z, extra = {}) { return { id, x, z, alt: null, spd: null, ...extra }; }
 
-// Choose a departure runway end given wind direction (deg from) - land/take off into wind
-export function bestRunwayEnd(ap, windDir = 270) {
-  let best = null, bs = -Infinity;
-  for (const rw of ap.runways) rw.ends.forEach((e, ei) => {
-    const s = Math.cos((e.hdg - windDir) * DEG) + (rw === ap.runways[0] ? 0.05 : 0);
-    if (s > bs) { bs = s; best = { rw, end: e, endIdx: ei }; }
-  });
-  return best;
+// Shared runway scoring for departures and arrivals. Wind direction is degrees FROM;
+// wind speed is m/s. Aircraft can be either a type object or an AI flight with .t.
+export function bestRunwayEnd(ap, windDir = 270, windSpd = 0, aircraft = null, options = {}) {
+  const type = aircraft?.t || aircraft;
+  const category = type?.cat || '';
+  const operation = options.operation || 'departure';
+  let requiredLength = 0;
+
+  if (type) {
+    if (category === 'jumbo') requiredLength = 3300;
+    else if (category === 'wide') requiredLength = 2750;
+    else if (category === 'narrow') requiredLength = 2100;
+    else if (category === 'regional') requiredLength = 1550;
+    else if (category === 'turboprop') requiredLength = 1050;
+    else if (category === 'bizjet') requiredLength = 1250;
+    else requiredLength = 750;
+
+    const mtow = type.mass?.mtow || 0;
+    if (mtow >= 300000) requiredLength = Math.max(requiredLength, 3300);
+    else if (mtow >= 200000) requiredLength = Math.max(requiredLength, 2800);
+    if (operation === 'arrival') requiredLength *= 0.82;
+  }
+
+  const minWidth = category === 'jumbo' ? 55 : category === 'wide' ? 45 : 30;
+  const candidates = [];
+
+  for (const rw of ap.runways) {
+    const unavailable = !!options.unavailable?.(rw);
+    rw.ends.forEach((end, endIdx) => {
+      const angle = (end.hdg - windDir) * DEG;
+      const headwind = Math.cos(angle) * Math.max(0, windSpd || 0);
+      const crosswind = Math.abs(Math.sin(angle) * Math.max(0, windSpd || 0));
+      const shortfall = Math.max(0, requiredLength - rw.len);
+      const widthShortfall = Math.max(0, minWidth - rw.width);
+
+      // Headwind is beneficial; tailwind and crosswind progressively reduce the score.
+      const crosswindWeight = category === 'wide' || category === 'jumbo' ? 1.15 : 0.85;
+      let score = headwind * 2.1
+        - Math.max(0, -headwind) * 3.4
+        - crosswind * crosswindWeight
+        - (shortfall > 0 ? 12 + shortfall * 0.04 : 0)
+        - widthShortfall * 1.6;
+
+      // When wind is light, prefer extra runway margin and use the primary runway as a tie-breaker.
+      score += Math.min(2000, Math.max(0, rw.len - requiredLength)) * 0.0012;
+      if (rw === ap.runways[0]) score += 0.15;
+      if (unavailable) score -= 1000;
+
+      candidates.push({ rw, end, endIdx, score, unavailable });
+    });
+  }
+
+  if (!candidates.length) return null;
+  // Prefer a runway with no current conflict. If every runway is busy, retain the best
+  // weather/performance choice so the caller can hold or go around safely.
+  const open = candidates.filter((c) => !c.unavailable);
+  const pool = open.length ? open : candidates;
+  pool.sort((a, b) => b.score - a.score);
+  const best = pool[0];
+  return { rw: best.rw, end: best.end, endIdx: best.endIdx };
 }
 
 // Build a full route from origin runway end to destination runway end
