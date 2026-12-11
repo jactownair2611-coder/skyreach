@@ -391,8 +391,16 @@ export class Airports {
     // Westhaven's dedicated road passes beneath the raised secondary runway
     // and its parallel taxi lane, then curves around the end of the main runway.
     if (bridgeRw) {
+      const bridgeTaxiLocalV = bridgeRw.width / 2 + 165;
       const roadControls = [
-        [bridgeRw.bridgeCrossU, -3600], [bridgeRw.bridgeCrossU, -2050], [bridgeRw.bridgeCrossU, -1450],
+        [bridgeRw.bridgeCrossU, -3600],
+        [bridgeRw.bridgeCrossU, -2050],
+        [bridgeRw.bridgeCrossU, bridgeRw.v - 100],
+        [bridgeRw.bridgeCrossU, bridgeRw.v],
+        [bridgeRw.bridgeCrossU, bridgeRw.v + 80],
+        [bridgeRw.bridgeCrossU, bridgeRw.v + bridgeTaxiLocalV],
+        [bridgeRw.bridgeCrossU, -1450],
+        [bridgeRw.bridgeCrossU, -1380],
         [-360, -1000], [-900, -570], [-1500, -300],
         [-1810, 80], [-1900, 700], [-1900, 1750],
       ].map(([u, v]) => {
@@ -451,7 +459,6 @@ export class Airports {
           pier.castShadow = true; pier.receiveShadow = true; g.add(pier);
         }
       };
-      const bridgeTaxiLocalV = bridgeRw.width / 2 + 165;
       const bridgeTaxiMainV = bridgeRw.v + bridgeTaxiLocalV;
       addRoadBridgeSpan(0, bridgeRw.width + 16);
       addRoadBridgeSpan(bridgeTaxiLocalV, twyW + 16);
