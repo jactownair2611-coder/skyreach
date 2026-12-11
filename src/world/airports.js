@@ -337,20 +337,26 @@ export class Airports {
       }
     }
 
-    // aprons
-    const allU = ap.gates.map((gt) => gt.u);
-    const umin = Math.min(...allU) - 60, umax = Math.max(...allU) + 60;
-    {
-      const v0 = ap.twyOff + 14, v1 = ap.faceOff + 2;
+    // Separate concrete aprons for passenger gates, remote stands and the freight ramp.
+    const zones = ap.apronZones || [{ kind: 'terminal', gates: ap.gates, laneOff: ap.laneOff, noseOff: ap.noseOff, faceOff: ap.faceOff }];
+    for (const zone of zones) {
+      if (!zone.gates.length) continue;
+      const uValues = zone.gates.map((gt) => gt.u);
+      const umin = Math.min(...uValues) - (zone.kind === 'cargo' ? 70 : 55);
+      const umax = Math.max(...uValues) + (zone.kind === 'cargo' ? 70 : 55);
+      const v0 = ap.twyOff + 14;
+      const v1 = zone.faceOff + 2;
       const p = W((umin + umax) / 2, (v0 + v1) / 2);
       conc.quad(p.x, p.z, E + 0.09, ap.H, umax - umin, v1 - v0, 20);
-      // service road behind stands
-      const sr = W((umin + umax) / 2, ap.faceOff - 6);
-      for (let k = -1; k <= 1; k += 2) { const q = W((umin + umax) / 2, ap.faceOff - 6 + k * 4); white.quad(q.x, q.z, E + 0.15, ap.H, umax - umin, 0.25); }
-    }
-    // high-mast apron lighting along the taxilane
-    for (let u = umin + 40; u <= umax - 40; u += hub ? 120 : 100) {
-      const pm = W(u, (ap.twyOff + ap.laneOff) / 2 + 6); pools.add(pm.x, E + 0.2, pm.z, 62, SODIUM, 0.3, 1.0, ap.H);
+      // Service-road markings sit behind each stand row, not across the whole airport.
+      for (let k = -1; k <= 1; k += 2) {
+        const q = W((umin + umax) / 2, zone.faceOff - 6 + k * 4);
+        white.quad(q.x, q.z, E + 0.15, ap.H, umax - umin, 0.25);
+      }
+      for (let u = umin + 40; u <= umax - 40; u += zone.kind === 'terminal' && hub ? 120 : 100) {
+        const pm = W(u, (zone.laneOff + zone.faceOff) / 2);
+        pools.add(pm.x, E + 0.2, pm.z, 62, SODIUM, 0.3, 1.0, ap.H);
+      }
     }
     // terminal frontage glow
     { const tt = ap.terminal; const n = Math.max(2, Math.round((tt.u1 - tt.u0) / 60));
@@ -358,23 +364,25 @@ export class Airports {
     // stand markings
     for (const gt of ap.gates) {
       const ln = ap.nodes[gt.laneNode];
-      const stopV = ap.noseOff;
-      const lead = W(gt.u, (ap.laneOff + stopV) / 2);
-      yellow.quad(lead.x, lead.z, E + 0.16, gt.hdg, stopV - ap.laneOff, 0.35);
+      const laneV = gt.laneOff ?? ap.laneOff;
+      const stopV = gt.noseOff ?? ap.noseOff;
+      const faceV = gt.faceOff ?? ap.faceOff;
+      const lead = W(gt.u, (laneV + stopV) / 2);
+      yellow.quad(lead.x, lead.z, E + 0.16, gt.hdg, stopV - laneV, 0.35);
       // stop bars for several types
       for (const [dv, w] of [[0, 4], [-4, 3], [-8, 3]]) { const p = W(gt.u, stopV + dv); yellow.quad(p.x, p.z, E + 0.16, gt.hdg, 0.4, w); }
-      // stand safety lines (red, wingtip clearance) drawn as white
+      // stand safety lines follow the stand's own apron depth.
       const half = (gt.maxSpan || (hub || gt.cargo ? 76 : ap.size === 'regional' ? 56 : 46)) / 2;
-      for (const s of [-1, 1]) { const p = W(gt.u + s * half, (ap.laneOff + 30 + ap.faceOff) / 2); white.quad(p.x, p.z, E + 0.15, gt.hdg, ap.faceOff - ap.laneOff - 30, 0.25); }
+      for (const s of [-1, 1]) { const p = W(gt.u + s * half, (laneV + 30 + faceV) / 2); white.quad(p.x, p.z, E + 0.15, gt.hdg, faceV - laneV - 30, 0.25); }
       // stand flood lights (masts) between stands
-      const mast = W(gt.u + half, ap.faceOff - 3);
+      const mast = W(gt.u + half, faceV - 3);
       this.addMast(g, mast.x, E, mast.z, lights);
-      const pc = W(gt.u, (ap.laneOff + ap.faceOff) / 2);
+      const pc = W(gt.u, (laneV + faceV) / 2);
       pools.add(pc.x, E + 0.2, pc.z, half * 1.25, LED, 0.42, 1.0, gt.hdg);
-      const pl = W(gt.u + half * 0.5, ap.laneOff + 4);
+      const pl = W(gt.u + half * 0.5, laneV + 4);
       pools.add(pl.x, E + 0.2, pl.z, half * 1.1, SODIUM, 0.26, 1.0, gt.hdg);
       // stand number sign
-      const sp = W(gt.u, ap.faceOff + 0.2);
+      const sp = W(gt.u, faceV + 0.2);
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(4, 2), new THREE.MeshBasicMaterial({ map: numberTexSign(gt.id), toneMapped: false }));
       sign.position.set(sp.x, E + 9, sp.z); sign.rotation.y = -gt.hdg * DEG; g.add(sign);
     }
