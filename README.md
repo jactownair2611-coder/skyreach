@@ -10,7 +10,7 @@ python3 -m http.server 8123
 
 ## Features (first version)
 - Procedural terrain with mountains, beaches, rivers, lakes, oceans, grass, several tree species, cities with towers and suburban homes (chunked LOD)
-- Regional dynamic weather (rain/cloud/clear per region), volumetric-style clouds with turbulence and reduced visibility inside, day/night cycle with cloud-affected lighting, wing condensation
+- Regional dynamic weather (rain/cloud/clear per region), wind-driven rain streaks, visible lightning channels with scene flashes, volumetric-style clouds with turbulence and reduced visibility inside, richer blue-hour / sunrise / golden-hour / sunset colors, atmospheric haze, day/night lighting, humidity-sensitive wing condensation and load-responsive structural wing flex
 - 59 aircraft types with round fuselages, wingtip devices, spinning fans inside nacelles, opening doors and full lighting:
   - Airbus A319neo, A320ceo, A320neo, A321neo, A220-300, A330-200/-300, A330-900neo, A340-300/-600, A350-900/-1000, A380-800
   - Boeing 717-200, 737-600/-700/-800/-900ER, 737 MAX 8/9 (true-to-scale split scimitar winglets), 757-200/-300, 747-400, 747-8 Intercontinental, 747-8F, 767-300ER/-400ER, 767-300F, 777-200ER/-200LR, 777-300ER, 777F, 787-8/-9/-10
