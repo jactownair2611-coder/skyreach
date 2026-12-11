@@ -115,7 +115,11 @@ class QuadBatch {
 
 class LightBatch {
   constructor() { this.p = []; this.c = []; this.f = []; }
-  add(x, y, z, c, flash = 0) { this.p.push(x, y, z); this.c.push(...c); this.f.push(flash); }
+  add(x, y, z, c, flash = 0) {
+    const idx = this.p.length / 3;
+    this.p.push(x, y, z); this.c.push(...c); this.f.push(flash);
+    return idx;
+  }
   points(mat) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
@@ -193,6 +197,7 @@ export class Airports {
     this.windsocks = [];
     this.beacons = [];
     this.groups = new Map();
+    this.stopBars = new Map();
     for (const ap of AIRPORTS) this.build(ap);
   }
 
@@ -202,6 +207,7 @@ export class Airports {
     const E = ap.elev;
     const asphalt = new QuadBatch(), taxi = new QuadBatch(), conc = new QuadBatch(), white = new QuadBatch(), yellow = new QuadBatch(), rubber = new QuadBatch();
     const lights = new LightBatch();
+    const stopBarEntries = [];
     const pools = new PoolBatch(); this._pools = pools;
     const W = ap.W;
     const hub = ap.size === 'hub';
@@ -333,7 +339,12 @@ export class Airports {
           if (k < 2) yellow.quad(p.x, p.z, E + 0.16, rw.hdg, twyW, 0.3);
           else for (let s = -twyW / 2; s < twyW / 2; s += 2.6) { const q = W(n.u + s + 0.7, n.v + toRw * (k * 0.9 - 1.5)); yellow.quad(q.x, q.z, E + 0.16, rw.hdg, 1.4, 0.3); }
         }
-        for (let s = -twyW / 2; s <= twyW / 2; s += 3) { const q = W(n.u + s, n.v - toRw * 2.5); lights.add(q.x, E + 0.3, q.z, RED); }
+        const stopBarIndices = [];
+        for (let s = -twyW / 2; s <= twyW / 2; s += 3) {
+          const q = W(n.u + s, n.v - toRw * 2.5);
+          stopBarIndices.push(lights.add(q.x, E + 0.3, q.z, RED));
+        }
+        stopBarEntries.push({ nodeId: n.id, indices: stopBarIndices });
       }
     }
 
@@ -430,6 +441,7 @@ export class Airports {
       this.addWindsock(g, x, E, z);
     }
     const poolMesh = pools.mesh(this.poolMat), lightPts = lights.points(this.lightMat);
+    for (const bar of stopBarEntries) this.stopBars.set(`${ap.id}:${bar.nodeId}`, { points: lightPts, indices: bar.indices });
     // split into always-visible surfaces/lights and a detail group (buildings, hangars, props) that is distance culled
     const core = new Set([mA, mT, mC, mW, mY, mR]);
     const detail = new THREE.Group(); detail.name = 'detail';
@@ -615,7 +627,16 @@ export class Airports {
   }
 
   setQuality(q) { this.q = q; this._cullT = 99; }
-  update(t, camPos, night, lowVis, wind) {
+  setStopBar(ap, nodeId, active) {
+    const apId = typeof ap === 'string' ? ap : ap?.id;
+    if (!apId || nodeId == null) return;
+    const bar = this.stopBars.get(`${apId}:${nodeId}`);
+    if (!bar) return;
+    const color = bar.points.geometry.attributes.color;
+    for (const i of bar.indices) color.setXYZ(i, active ? 1 : 0.015, active ? 0.08 : 0.015, active ? 0.035 : 0.015);
+    color.needsUpdate = true;
+  }
+  update(t, camPos, night, lowVis, wind)
     this.lightMat.uniforms.uTime.value = t;
     // distance culling of airport detail (terminals, hangars, props); runway surfaces and lights stay
     this._cullT = (this._cullT || 0) + 1;
