@@ -87,13 +87,25 @@ export function bestRunwayEnd(ap, windDir = 270, windSpd = 0, aircraft = null, o
 
       // Headwind is beneficial; tailwind and crosswind progressively reduce the score.
       const crosswindWeight = category === 'wide' || category === 'jumbo' ? 1.15 : 0.85;
+      const crosswindLimit = category === 'jumbo' ? 13 : category === 'wide' ? 15
+        : category === 'narrow' ? 18 : category === 'regional' ? 19 : 22;
+      const excessCrosswind = Math.max(0, crosswind - crosswindLimit);
+      const tailwind = Math.max(0, -headwind);
       let score = headwind * 2.1
-        - Math.max(0, -headwind) * 3.4
+        - tailwind * 3.4
         - crosswind * crosswindWeight
+        - excessCrosswind * 2.2
+        - excessCrosswind * excessCrosswind * 0.12
+        - tailwind * tailwind * 0.08
         - (shortfall > 0 ? 12 + shortfall * 0.04 : 0)
         - widthShortfall * 1.6;
 
-      // When wind is light, prefer extra runway margin and use the primary runway as a tie-breaker.
+      // When wind is light, use airport-designated approach ends as a tie-breaker.
+      // The preference never overrules a meaningful headwind or runway-performance gain.
+      if (operation === 'arrival' && windSpd < 3.5 && endIdx === (ap.approachEnd ?? 0)
+          && ap.approachFeature) score += 1.1;
+
+      // Prefer extra runway margin and use the primary runway as a final tie-breaker.
       score += Math.min(2000, Math.max(0, rw.len - requiredLength)) * 0.0012;
       if (rw === ap.runways[0]) score += 0.15;
       if (unavailable) score -= 1000;
