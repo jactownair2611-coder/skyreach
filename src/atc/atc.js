@@ -479,6 +479,26 @@ export class ATC {
     s.phase = 'taxiIn';
     if (tp) this.G.player.taxiRoute = tp.path;
   }
+  applyTaxiHold(inp) {
+    const P = this.P, s = this.flight;
+    if (!P || !P.fm.onGround || !inp) return;
+    let hold = null;
+    if (s.phase === 'taxi') hold = s.holdNode;
+    else if (s.phase === 'taxiIn' && !s.playerCrossing) hold = s.taxiCrossings?.[0]?.holdNode || null;
+    if (!hold) return;
+
+    const h = headingVec(P.fm.heading);
+    const dx = hold.x - P.fm.pos.x, dz = hold.z - P.fm.pos.z;
+    const ahead = dx * h.x + dz * h.z;
+    const lateral = Math.abs(dx * -h.z + dz * h.x);
+    // Begin slowing on the taxiway well before the stop line; full brakes are
+    // applied inside the final 70m. The interlock is released by an ATC clearance.
+    if (ahead >= -8 && ahead < 155 && lateral < 70) {
+      const brake = clamp((155 - ahead) / 85, 0, 1);
+      inp.brakeL = Math.max(inp.brakeL || 0, brake);
+      inp.brakeR = Math.max(inp.brakeR || 0, brake);
+    }
+  }
   reqCrossing(fc) {
     const P = this.P, s = this.flight, cs = P.callsign, c = s.taxiCrossings?.[0];
     if (!c || s.playerCrossing) return;
