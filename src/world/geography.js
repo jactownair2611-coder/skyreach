@@ -290,6 +290,40 @@ export function airportLocal(ap, x, z) {
   return { u: dx * ap.U.x + dz * ap.U.z, v: dx * ap.V.x + dz * ap.V.z };
 }
 
+function airportBridgeRoadCut(ap, x, z) {
+  const rw = ap.runways.find((r) => r.overRoad);
+  if (!rw) return false;
+  const dx = x - rw.center.x, dz = z - rw.center.z;
+  const RU = headingVec(rw.hdg), RV = headingVec(rw.hdg + 90);
+  const along = dx * RU.x + dz * RU.z;
+  const across = dx * RV.x + dz * RV.z;
+  const taxiOffset = rw.width / 2 + 165;
+  // A 48 m clear portal lets the 18 m road pass beneath both the runway
+  // and its parallel taxi lane. The actual aircraft surfaces remain above it.
+  return Math.abs(along) < 24 &&
+    across >= -rw.width / 2 - 18 &&
+    across <= taxiOffset + 18;
+}
+
+function airportBridgePavementAt(ap, x, z) {
+  const rw = ap.runways.find((r) => r.overRoad);
+  if (!rw) return false;
+  const dx = x - rw.center.x, dz = z - rw.center.z;
+  const RU = headingVec(rw.hdg), RV = headingVec(rw.hdg + 90);
+  const along = dx * RU.x + dz * RU.z;
+  const across = dx * RV.x + dz * RV.z;
+  const taxiOffset = rw.width / 2 + 165;
+  if (Math.abs(across) <= rw.width / 2 + 6) return true;
+  if (Math.abs(across - taxiOffset) <= 16) return true;
+  // The five runway-to-hold-to-taxi links are also elevated, so AI and
+  // player aircraft never drop to road level while following a connector.
+  return rw.nodes.some((n) =>
+    Math.abs(along - n.u) <= 15 &&
+    across >= -rw.width / 2 - 10 &&
+    across <= taxiOffset + 10
+  );
+}
+
 // Final terrain height (meters). Also returns flags through `out` when provided.
 export function heightAt(x, z, out) {
   let h = rawHeight(x, z);
@@ -340,6 +374,17 @@ export function heightAt(x, z, out) {
       if (d < 1) { h = ap.elev; water = null; }
     }
   }
+
+  // The Westhaven runway/taxiway causeway is real terrain for aircraft and
+  // scenery, except where the road tunnel cuts beneath the two paved strips.
+  for (const ap of AIRPORTS) {
+    if (!ap.roadBridge) continue;
+    const deck = airportBridgeDeckHeight(ap, x, z);
+    if (deck != null && !airportBridgeRoadCut(ap, x, z)) {
+      h = deck;
+      water = null;
+    }
+  }
   if (out) {
     out.water = water;
     out.coast = coastDist(x, z);
@@ -375,14 +420,14 @@ export function surfaceAt(x, z) {
   if (h < 0 && _tmp.coast < 300) { s = 0; water = true; }
   if (_tmp.water && _tmp.water.level > h) { s = _tmp.water.level; water = true; }
 
-  // The airport terrain remains at field elevation below the overpass.
-  // Aircraft ground contact uses the upper runway/taxiway deck instead, so
-  // the same X/Z location can render a road below while aircraft roll above.
+  // In the tunnel opening the terrain is at road level. Aircraft on the
+  // runway, parallel taxi lane, or their connectors still contact the upper
+  // pavement deck; the unpaved gap between them remains below the bridge.
   for (const ap of AIRPORTS) {
-    if (!ap.roadBridge) continue;
-    const dx = x - ap.C.x, dz = z - ap.C.z;
-    if (dx * dx + dz * dz > 12e6) continue;
-    const deck = airportBridgeDeckHeight(ap, x, z);
+    if (!ap.roadBridge || !airportBridgeRoadCut(ap, x, z)) continue;
+    const deck = airportBridgePavementAt(ap, x, z)
+      ? airportBridgeDeckHeight(ap, x, z)
+      : null;
     if (deck != null && deck > s) { s = deck; water = false; }
   }
   return { h: s, ground: h, water };
