@@ -303,11 +303,22 @@ function airportBridgePavementAt(ap, x, z) {
   if (Math.abs(along) <= runwayLimit && Math.abs(across - taxiOffset) <= 18) return true;
   // Each runway-to-hold-to-taxi connector is a straight segment at one of
   // the five runway stations. Keep the raised collision strip beneath it.
-  return rw.nodes.some((n) =>
+  if (rw.nodes.some((n) =>
     Math.abs(along - n.u) <= 16 &&
     across >= -rw.width / 2 - 12 &&
     across <= taxiOffset + 12
-  );
+  )) return true;
+
+  // The long connector from the field-level taxiway system to the raised
+  // parallel taxi lane is also pavement. Including it here keeps aircraft
+  // wheel contact continuous from the ground network onto the bridge ramp.
+  for (const edge of ap.edges) {
+    if (!edge.bridgeTransition) continue;
+    const a = ap.nodes[edge.a], b = ap.nodes[edge.b];
+    const hit = distToSegment(x, z, a.x, a.z, b.x, b.z);
+    if (hit.d <= 18) return true;
+  }
+  return false;
 }
 
 // Final terrain height (meters). Also returns flags through `out` when provided.
@@ -374,19 +385,38 @@ const _tmp = {};
 function airportBridgeDeckHeight(ap, x, z) {
   const rw = ap.runways.find((r) => r.overRoad);
   if (!rw) return null;
-  const dx = x - rw.center.x, dz = z - rw.center.z;
-  const RU = headingVec(rw.hdg), RV = headingVec(rw.hdg + 90);
-  const along = Math.abs(dx * RU.x + dz * RU.z - rw.bridgeCrossU);
-  const across = Math.abs(dx * RV.x + dz * RV.z);
-  if (along >= rw.bridgeRampHalfLength || across >= rw.bridgeFadeWidth) return null;
-  const alongFactor = along <= rw.bridgeDeckHalfLength
-    ? 1
-    : 1 - smoothstep(rw.bridgeDeckHalfLength, rw.bridgeRampHalfLength, along);
-  const acrossFactor = across <= rw.bridgeFullWidth
-    ? 1
-    : 1 - smoothstep(rw.bridgeFullWidth, rw.bridgeFadeWidth, across);
-  const factor = alongFactor * acrossFactor;
-  return factor > 0.0001 ? ap.elev + rw.bridgeRise * factor : null;
+  const profileAt = (px, pz) => {
+    const dx = px - rw.center.x, dz = pz - rw.center.z;
+    const RU = headingVec(rw.hdg), RV = headingVec(rw.hdg + 90);
+    const along = Math.abs(dx * RU.x + dz * RU.z - rw.bridgeCrossU);
+    const across = Math.abs(dx * RV.x + dz * RV.z);
+    if (along >= rw.bridgeRampHalfLength || across >= rw.bridgeFadeWidth) return null;
+    const alongFactor = along <= rw.bridgeDeckHalfLength
+      ? 1
+      : 1 - smoothstep(rw.bridgeDeckHalfLength, rw.bridgeRampHalfLength, along);
+    const acrossFactor = across <= rw.bridgeFullWidth
+      ? 1
+      : 1 - smoothstep(rw.bridgeFullWidth, rw.bridgeFadeWidth, across);
+    const factor = alongFactor * acrossFactor;
+    return factor > 0.0001 ? ap.elev + rw.bridgeRise * factor : null;
+  };
+
+  // Transition edges run from the grounded taxi network up to the raised
+  // parallel taxiway. Use a smooth longitudinal grade and meet the bridge's
+  // exact deck height at the elevated endpoint.
+  let transition = null;
+  for (const edge of ap.edges) {
+    if (!edge.bridgeTransition) continue;
+    const a = ap.nodes[edge.a], b = ap.nodes[edge.b];
+    const hit = distToSegment(x, z, a.x, a.z, b.x, b.z);
+    if (hit.d > 18 || (transition && hit.d >= transition.distance)) continue;
+    const targetY = profileAt(b.x, b.z);
+    if (targetY == null) continue;
+    const t = smoothstep(0, 1, hit.t);
+    transition = { distance: hit.d, height: lerp(ap.elev, targetY, t) };
+  }
+  if (transition) return transition.height;
+  return profileAt(x, z);
 }
 
 export function surfaceAt(x, z) {
