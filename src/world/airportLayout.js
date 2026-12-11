@@ -29,56 +29,65 @@ export function buildLayout(spec) {
 
   const nodes = [];
   const edges = [];
-  const addNode = (u, v, kind, extra = {}) => {
-    const p = W(u, v);
+  const addNodeAt = (u, v, p, kind, extra = {}) => {
     const n = { id: nodes.length, u, v, x: p.x, z: p.z, kind, ...extra };
     nodes.push(n);
     return n;
   };
+  const addNode = (u, v, kind, extra = {}) => addNodeAt(u, v, W(u, v), kind, extra);
   const link = (a, b, name, kind = 'twy') => {
     edges.push({ a: a.id, b: b.id, name, kind, len: Math.hypot(a.x - b.x, a.z - b.z) });
   };
 
   const runways = [];
-  const rwyDefs = [{ v: 0, len: L, w: rwW, twy: 'A', twyV: twyOff }];
-  if (hub) rwyDefs.push({ v: -1350, len: Math.round(L * 0.88), w: rwW - 10, twy: 'B', twyV: -1350 + twyOff });
+  // Runway definitions are expressed in the airport's main-runway frame.
+  // Additional runways can be parallel or intersecting without changing the
+  // terminal/apron coordinate system.
+  const rwyDefs = [{ v: 0, u: 0, hdg: H, len: L, w: rwW, twy: 'A', twyV: twyOff }];
+  if (spec.runwayLayout === 'intersecting') {
+    rwyDefs.push({ u: 0, v: 0, hdg: wrap360(H + (spec.crossAngle || 70)), len: Math.round(L * 0.72), w: Math.max(24, rwW - 8), twy: 'B', twyV: twyOff + 230 });
+  } else if (hub || spec.runwayLayout === 'parallel') {
+    const offset = spec.parallelOffset || -1350;
+    rwyDefs.push({ u: 0, v: offset, hdg: H, len: Math.round(L * 0.88), w: rwW - 10, twy: 'B', twyV: offset + twyOff });
+  }
 
   rwyDefs.forEach((rd, ri) => {
+    const RH = rd.hdg ?? H;
+    const RU = headingVec(RH), RV = headingVec(RH + 90);
+    const center = W(rd.u || 0, rd.v || 0);
+    const point = (u, v) => ({ x: center.x + RU.x * u + RV.x * v, z: center.z + RU.z * u + RV.z * v });
     let sufA = '', sufB = '';
-    if (rwyDefs.length > 1) {
-      // facing H, larger v is on the right
+    if (rwyDefs.length > 1 && Math.abs(wrap360(RH - H)) < 2) {
       sufA = ri === 0 ? 'R' : 'L';
       sufB = ri === 0 ? 'L' : 'R';
     }
-    const nA = rwyNumber(H) + sufA, nB = rwyNumber(H + 180) + sufB;
+    const nA = rwyNumber(RH) + sufA, nB = rwyNumber(RH + 180) + sufB;
     const half = rd.len / 2;
     const rw = {
-      id: `${nA}/${nB}`, v: rd.v, len: rd.len, width: rd.w, hdg: H,
-      center: W(0, rd.v),
+      id: `${nA}/${nB}`, v: rd.v || 0, u: rd.u || 0, len: rd.len, width: rd.w, hdg: RH,
+      center, point,
       ends: [
-        { name: nA, hdg: wrap360(H), thr: W(-half, rd.v), far: W(half, rd.v), u: -half },
-        { name: nB, hdg: wrap360(H + 180), thr: W(half, rd.v), far: W(-half, rd.v), u: half },
+        { name: nA, hdg: wrap360(RH), thr: point(-half, 0), far: point(half, 0), u: -half },
+        { name: nB, hdg: wrap360(RH + 180), thr: point(half, 0), far: point(-half, 0), u: half },
       ],
       nodes: [],
     };
-    // connector stations
     const stations = [-half + 45, -half * 0.5, 0, half * 0.5, half - 45];
-    const sideSign = Math.sign(rd.twyV - rd.v); // direction from runway to its taxiway
+    const sideSign = 1;
     const twyNodes = [];
     stations.forEach((u, si) => {
-      const rn = addNode(u, rd.v, 'runway', { rwy: rw.id });
+      const rp = point(u, 0), hp = point(u, sideSign * (rd.w / 2 + 45)), tp = point(u, sideSign * (rd.w / 2 + 45 + 120));
+      const rn = addNodeAt(u, 0, rp, 'runway', { rwy: rw.id });
       rw.nodes.push(rn);
-      const hs = addNode(u, rd.v + sideSign * (rd.w / 2 + 45), 'hold', { rwy: rw.id });
-      const tn = addNode(u, rd.twyV, 'twy');
+      const hs = addNodeAt(u, sideSign * (rd.w / 2 + 45), hp, 'hold', { rwy: rw.id });
+      const tn = addNodeAt(u, sideSign * (rd.w / 2 + 165), tp, 'twy');
       const cname = `${rd.twy}${si + 1}`;
-      link(rn, hs, cname, 'conn');
-      link(hs, tn, cname, 'conn');
+      link(rn, hs, cname, 'conn'); link(hs, tn, cname, 'conn');
       twyNodes.push(tn);
       rn.station = si; hs.station = si; tn.station = si; hs.conn = cname;
     });
     for (let i = 0; i < rw.nodes.length - 1; i++) link(rw.nodes[i], rw.nodes[i + 1], rw.id, 'runway');
-    rw.twyNodes = twyNodes;
-    rw.twyName = rd.twy;
+    rw.twyNodes = twyNodes; rw.twyName = rd.twy;
     runways.push(rw);
   });
 
