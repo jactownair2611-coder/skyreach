@@ -364,7 +364,7 @@ export class Airports {
       // stop bars for several types
       for (const [dv, w] of [[0, 4], [-4, 3], [-8, 3]]) { const p = W(gt.u, stopV + dv); yellow.quad(p.x, p.z, E + 0.16, gt.hdg, 0.4, w); }
       // stand safety lines (red, wingtip clearance) drawn as white
-      const half = (hub || gt.cargo ? 76 : ap.size === 'regional' ? 56 : 46) / 2;
+      const half = (gt.maxSpan || (hub || gt.cargo ? 76 : ap.size === 'regional' ? 56 : 46)) / 2;
       for (const s of [-1, 1]) { const p = W(gt.u + s * half, (ap.laneOff + 30 + ap.faceOff) / 2); white.quad(p.x, p.z, E + 0.15, gt.hdg, ap.faceOff - ap.laneOff - 30, 0.25); }
       // stand flood lights (masts) between stands
       const mast = W(gt.u + half, ap.faceOff - 3);
@@ -435,9 +435,50 @@ export class Airports {
       const glass = new THREE.Mesh(new THREE.PlaneGeometry(len, h * 0.8), fac);
       glass.rotation.y = -Math.PI / 2; glass.position.set(-dep / 2 - 0.05, h * 0.45, 0); grp.add(glass);
       const glass2 = glass.clone(); glass2.rotation.y = Math.PI / 2; glass2.position.x = dep / 2 + 0.05; grp.add(glass2);
-      // curved roof canopy
-      const roof = new THREE.Mesh(new THREE.CylinderGeometry(dep * 1.2, dep * 1.2, len + 8, 40, 1, true, Math.PI - 0.42, 0.84).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xdfe3e6, metalness: 0.7, roughness: 0.3, side: THREE.DoubleSide }));
-      roof.position.y = h - dep * 1.2 * Math.cos(0.42) + 2.5; grp.add(roof);
+      // Airport-specific rooflines keep hubs, regional fields and island terminals distinct.
+      const style = ap.terminalStyle || t.style || 'regional';
+      if (style === 'hub') {
+        const roof = new THREE.Mesh(
+          new THREE.CylinderGeometry(dep * 1.2, dep * 1.2, len + 8, 40, 1, true, Math.PI - 0.42, 0.84).rotateX(Math.PI / 2),
+          new THREE.MeshStandardMaterial({ color: 0xdfe3e6, metalness: 0.7, roughness: 0.3, side: THREE.DoubleSide })
+        );
+        roof.position.y = h - dep * 1.2 * Math.cos(0.42) + 2.5;
+        grp.add(roof);
+        // Two raised concourse wings on the landside give major hubs a layered terminal silhouette.
+        for (const side of [-1, 1]) {
+          const wing = new THREE.Mesh(new THREE.BoxGeometry(dep * 0.62, h * 0.42, len * 0.18), this.mats.wall);
+          wing.position.set(dep * 0.43, h * 0.7, side * len * 0.26);
+          grp.add(wing);
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(dep * 0.68, 1.1, len * 0.19), this.mats.roof);
+          cap.position.set(dep * 0.43, h * 0.93, side * len * 0.26);
+          grp.add(cap);
+        }
+      } else {
+        const islandStyle = style === 'island' || style === 'tropical';
+        const roof = new THREE.Mesh(
+          new THREE.BoxGeometry(dep + (islandStyle ? 14 : 6), islandStyle ? 1.2 : 1.5, len + (islandStyle ? 16 : 8)),
+          this.mats.roof
+        );
+        roof.position.y = h + (islandStyle ? 1.2 : 1.5);
+        grp.add(roof);
+        if (islandStyle) {
+          // Deep shaded verandas and slender columns suit the island and tropical airports.
+          const postMat = this.mats.metal;
+          const postCount = Math.max(4, Math.floor(len / 30));
+          for (let k = 0; k <= postCount; k++) {
+            const z = -len / 2 + (k / postCount) * len;
+            for (const side of [-1, 1]) {
+              const post = new THREE.Mesh(new THREE.BoxGeometry(0.55, h * 0.72, 0.55), postMat);
+              post.position.set(side * (dep / 2 + 4.5), h * 0.36, z);
+              grp.add(post);
+            }
+          }
+        } else if (style === 'cargo') {
+          const loadingCanopy = new THREE.Mesh(new THREE.BoxGeometry(dep + 12, 0.8, len * 0.58), this.mats.dark);
+          loadingCanopy.position.set(dep / 2 + 2, h * 0.86, 0);
+          grp.add(loadingCanopy);
+        }
+      }
       // HVAC units on roof
       for (let k = 0; k < len / 50; k++) { const b = new THREE.Mesh(new THREE.BoxGeometry(6, 2.5, 8), this.mats.metal); b.position.set(dep * 0.25, h + 2.6, -len / 2 + 25 + k * 50); grp.add(b); }
       // landside canopy / road
