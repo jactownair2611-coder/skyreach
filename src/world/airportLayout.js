@@ -274,6 +274,11 @@ export function buildLayout(spec) {
           if (d < bestD) { best = n; bestD = d; }
         }
         link(holdCross, best, `C${si + 1}`, 'conn');
+        // This connector transitions from the field-level taxiway to the
+        // elevated parallel-runway taxi lane. Its surface is graded in
+        // geography.js and the pavement mesh follows that same profile.
+        edges[edges.length - 1].bridgeTransition = true;
+        edges[edges.length - 1].bridgeRunway = runways[1].id;
       });
     }
   }
