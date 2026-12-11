@@ -211,16 +211,36 @@ export class Airports {
     const pools = new PoolBatch(); this._pools = pools;
     const W = ap.W;
     const hub = ap.size === 'hub';
+    const onOtherRunway = (x, z, runway) => {
+      if (ap.runwayLayout !== 'intersecting') return false;
+      for (const other of ap.runways) {
+        if (other === runway) continue;
+        const dx = x - other.center.x, dz = z - other.center.z;
+        const OU = headingVec(other.hdg), OV = headingVec(other.hdg + 90);
+        const along = dx * OU.x + dz * OU.z;
+        const across = dx * OV.x + dz * OV.z;
+        if (Math.abs(along) <= other.len / 2 + 60 && Math.abs(across) <= other.width / 2 + 5) return true;
+      }
+      return false;
+    };
 
     for (const rw of ap.runways) {
       const c = rw.center;
       const P = rw.point || ((u, v) => W(u, rw.v + v));
       const L = rw.len, Wd = rw.width;
       asphalt.quad(c.x, c.z, E + 0.12, rw.hdg, L + 120, Wd + 10, 40);   // incl. blast pads
-      // edge lines
+      // Edge markings stop at an intersecting runway's paved area, so
+      // the crossing remains one clean, continuous pavement surface.
       for (const s of [-1, 1]) {
-        const p = P(0, s * (Wd / 2 - 1.2));
-        white.quad(p.x, p.z, E + 0.16, rw.hdg, L, 0.9);
+        if (ap.runwayLayout === 'intersecting') {
+          for (let du = -L / 2; du < L / 2; du += 20) {
+            const p = P(du + 10, s * (Wd / 2 - 1.2));
+            if (!onOtherRunway(p.x, p.z, rw)) white.quad(p.x, p.z, E + 0.16, rw.hdg, 20.2, 0.9);
+          }
+        } else {
+          const p = P(0, s * (Wd / 2 - 1.2));
+          white.quad(p.x, p.z, E + 0.16, rw.hdg, L, 0.9);
+        }
       }
       // per end markings
       rw.ends.forEach((end, ei) => {
@@ -282,13 +302,19 @@ export class Airports {
         const dirU = headingVec(end.hdg), dirV = headingVec(end.hdg + 90);
         for (let b = -Wd / 2; b <= Wd / 2; b += 3) lights.add(end.far.x + dirU.x * 1 + dirV.x * b, E + 0.5, end.far.z + dirU.z * 1 + dirV.z * b, RED);
       });
-      // soft wash along the runway so the surface and markings read at night
-      for (let du = -L / 2 + 40; du <= L / 2 - 40; du += 80) { const p = P(du, 0); pools.add(p.x, E + 0.22, p.z, Wd * 0.55, LED, 0.16, 1.6, rw.hdg); }
+      // Soft runway wash; do not place a second runway's light pools
+      // over the crossing runway pavement.
+      for (let du = -L / 2 + 40; du <= L / 2 - 40; du += 80) {
+        const p = P(du, 0);
+        if (!onOtherRunway(p.x, p.z, rw)) pools.add(p.x, E + 0.22, p.z, Wd * 0.55, LED, 0.16, 1.6, rw.hdg);
+      }
       // threshold / end bars glow
       for (const end of rw.ends) { pools.add(end.thr.x, E + 0.22, end.thr.z, Wd * 0.6, GRN, 0.35, 0.5, end.hdg); }
-      // centerline dashes and lights
+      // Centerline dashes are interrupted inside the crossing runway's
+      // paved footprint instead of drawing two sets of paint over each other.
       for (let du = -L / 2 + 120; du < L / 2 - 120; du += 60) {
-        const p = P(du + 18, 0); white.quad(p.x, p.z, E + 0.16, rw.hdg, 36, 0.9);
+        const p = P(du + 18, 0);
+        if (!onOtherRunway(p.x, p.z, rw)) white.quad(p.x, p.z, E + 0.16, rw.hdg, 36, 0.9);
       }
       for (let du = -L / 2 + 8; du <= L / 2 - 8; du += hub ? 15 : 60) {
         const p = P(du, 0);
@@ -297,9 +323,9 @@ export class Airports {
           for (const s of [-1, 1]) {
             const q = P(du, s * (Wd / 2 + 2));
             const nearEnd = Math.min(du + L / 2, L / 2 - du) < 600;
-            lights.add(q.x, E + 0.6, q.z, nearEnd ? YEL : WHITE);
+            if (!onOtherRunway(q.x, q.z, rw)) lights.add(q.x, E + 0.6, q.z, nearEnd ? YEL : WHITE);
             const qp = P(du, s * (Wd / 2 - 3));
-            pools.add(qp.x, E + 0.22, qp.z, 9, nearEnd ? YEL : WHITE, 0.55, 2.2, rw.hdg);
+            if (!onOtherRunway(qp.x, qp.z, rw)) pools.add(qp.x, E + 0.22, qp.z, 9, nearEnd ? YEL : WHITE, 0.55, 2.2, rw.hdg);
           }
         }
         if (hub) {
