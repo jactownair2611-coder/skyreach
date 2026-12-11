@@ -162,12 +162,13 @@ class AIFlight {
 
 export class Traffic {
   constructor(G) {
-    this.G = G; this.flights = []; this.level = 2; this.locks = new Map(); this.populated = new Set(); this._spawnT = 0;
+    this.G = G; this.flights = []; this.level = 2; this.locks = new Map(); this.crossingLocks = new Map();
+    this.departureQueues = new Map(); this.populated = new Set(); this._spawnT = 0;
     this._wind = new THREE.Vector3();
   }
   reset(level, P) {
     for (const f of this.flights) f.dispose();
-    this.flights = []; this.locks.clear(); this.populated.clear();
+    this.flights = []; this.locks.clear(); this.crossingLocks.clear(); this.departureQueues.clear(); this.populated.clear();
     this.level = level ?? 2;
     if (!this.level || !P) return;
     this.populate(P.dep, true);
@@ -239,13 +240,103 @@ export class Traffic {
     f.hdg = vecHeading(b.x - a.x, b.z - a.z); f.v = 300 * KT; f.onGround = false; f.gear = 0; f.engOn = true; f.n1 = 82;
     f.ap = b; f.state = 'cruise'; this.setLights(f, 'air');
   }
-  remove(f) { f.dispose(); this.flights = this.flights.filter((x) => x !== f); }
+  remove(f) { this.releaseDepartureQueue(f); this.releaseRunwayCrossing(f); f.dispose(); this.flights = this.flights.filter((x) => x !== f); }
 
   // ---- runway occupancy
   rwKey(ap, rw) { return ap.id + ':' + rw.id; }
-  lockRunway(f, ap, rw) { const k = this.rwKey(ap, rw); const cur = this.locks.get(k); if (cur && cur !== f.id) return false; if (this.playerOnRunway(ap, rw)) return false; this.locks.set(k, f.id); f.lock = k; return true; }
-  unlock(f) { if (f.lock && this.locks.get(f.lock) === f.id) this.locks.delete(f.lock); f.lock = null; }
-  runwayBusy(ap, rw, exceptId) { const cur = this.locks.get(this.rwKey(ap, rw)); return !!cur && cur !== exceptId; }
+  lockRunway(f, ap, rw) {
+    const k = this.rwKey(ap, rw), cur = this.locks.get(k), crossing = this.crossingLocks.get(k);
+    if ((cur && cur !== f.id) || (crossing && crossing !== f.id) || this.playerOnRunway(ap, rw)) return false;
+    this.locks.set(k, f.id); f.lock = k; return true;
+  }
+  unlock(f) {
+    if (f.lock && this.locks.get(f.lock) === f.id) this.locks.delete(f.lock);
+    f.lock = null;
+    this.releaseRunwayCrossing(f);
+  }
+  runwayBusy(ap, rw, exceptId) {
+    const k = this.rwKey(ap, rw), cur = this.locks.get(k), crossing = this.crossingLocks.get(k);
+    return (!!cur && cur !== exceptId) || (!!crossing && crossing !== exceptId);
+  }
+  setStopBar(ap, nodeId, active) {
+    if (nodeId == null) return;
+    this.G.airports?.setStopBar?.(ap, nodeId, active);
+  }
+  requestRunwayCrossing(f, rw, holdNodeId = null) {
+    const key = this.rwKey(f.ap, rw), owner = this.crossingLocks.get(key);
+    if (owner === f.id) return true;
+    if (owner || this.runwayBusy(f.ap, rw, f.id) || this.playerOnRunway(f.ap, rw) || this.arrivalClose(f.ap, rw, 6)) {
+      this.setStopBar(f.ap, holdNodeId, true);
+      f.waitRwy = true;
+      return false;
+    }
+    this.crossingLocks.set(key, f.id);
+    f.crossingLock = key; f.crossingRw = rw; f.crossingHoldId = holdNodeId;
+    this.setStopBar(f.ap, holdNodeId, false);
+    f.say('crossing', { rw: rw.id });
+    f.waitRwy = false;
+    return true;
+  }
+  releaseRunwayCrossing(f) {
+    if (!f.crossingLock) return;
+    if (this.crossingLocks.get(f.crossingLock) === f.id) this.crossingLocks.delete(f.crossingLock);
+    this.setStopBar(f.ap, f.crossingHoldId, true);
+    f.crossingLock = null; f.crossingRw = null; f.crossingHoldId = null;
+  }
+  updateRunwayCrossing(f) {
+    const rw = f.crossingRw;
+    if (!rw) return;
+    const axis = headingVec(rw.hdg);
+    const across = Math.abs((f.x - rw.center.x) * -axis.z + (f.z - rw.center.z) * axis.x);
+    if (across > rw.width / 2 + (f.t.span || 0) / 2 + 18) {
+      f.say('crossingVacated', { rw: rw.id });
+      this.releaseRunwayCrossing(f);
+    }
+  }
+  departureQueueKey(f) { return f.ap && f.depRw ? this.rwKey(f.ap, f.depRw.rw) : null; }
+  enqueueDeparture(f) {
+    const key = this.departureQueueKey(f);
+    if (!key) return 1;
+    if (f.departureQueueKey === key) {
+      const i = (this.departureQueues.get(key) || []).indexOf(f);
+      return i >= 0 ? i + 1 : 1;
+    }
+    this.releaseDepartureQueue(f);
+    const queue = this.departureQueues.get(key) || [];
+    queue.push(f); this.departureQueues.set(key, queue);
+    f.departureQueueKey = key;
+    return queue.length;
+  }
+  isDepartureQueueLead(f) {
+    const queue = f.departureQueueKey && this.departureQueues.get(f.departureQueueKey);
+    return !!queue && queue[0] === f;
+  }
+  releaseDepartureQueue(f) {
+    const key = f.departureQueueKey;
+    if (!key) return;
+    const queue = this.departureQueues.get(key);
+    if (queue) {
+      const i = queue.indexOf(f);
+      if (i >= 0) queue.splice(i, 1);
+      if (!queue.length) this.departureQueues.delete(key);
+    }
+    f.departureQueueKey = null;
+  }
+  beginDeparturePush(f) {
+    const G = this.G;
+    f.state = 'pushback'; f.say('push'); this.setLights(f, 'push');
+    const r = f.depRw || this.selectRunway(f.ap, f.t, 'departure', f); f.depRw = r;
+    const hold = holdNodeForEnd(f.ap, r.rw, r.endIdx) || f.ap.nodes.find((n) => n.kind === 'hold');
+    const g = f.gate; const toHold = g ? angDiff(g.hdg, vecHeading(hold.x - f.x, hold.z - f.z)) : 0;
+    f.pushDir = toHold > 0 ? 'left' : 'right';
+    if (f.client) {
+      G.ground.aiPush(f.id, f.pushDir, () => { f.pushDone = true; });
+    } else {
+      const ln = g ? f.ap.nodes[g.laneNode] : this.nearestNode(f.ap, f.x, f.z, ['lane']);
+      f.pushAnim = { x0: f.x, z0: f.z, h0: f.hdg, x1: ln.x, z1: ln.z, h1: wrap360((g ? g.hdg : f.hdg) + (f.pushDir === 'left' ? 90 : -90)), t: 0 };
+    }
+    f.timer = 0;
+  }
   playerOnRunway(ap, rw) {
     const P = this.G.player; if (!P) return false;
     const p = P.fm.pos; const e = rw.ends[0]; const u = { x: (e.far.x - e.thr.x) / rw.len, z: (e.far.z - e.thr.z) / rw.len };
@@ -336,10 +427,14 @@ export class Traffic {
     while (d < (f.pi === pts.length - 1 ? 0.6 : 6) && f.pi < pts.length - 1) { f.pi++; tgt = pts[f.pi]; d = Math.hypot(tgt.x - f.x, tgt.z - f.z); }
     const last = f.pi === pts.length - 1;
     if (last && f.noStop && d < 8) { f.noStop = false; return true; } // rolling handover to the next path
-    // hold-short rule: never enter a runway that's in use by someone else
-    if (tgt.rwyEnter && this.runwayBusy(f.ap, tgt.rwyEnter, f.id) && Math.hypot(tgt.x - f.x, tgt.z - f.z) < 70) { f.v = Math.max(0, f.v - 2 * dt); f.waitRwy = true; return false; }
-    if (tgt.rwyEnter && this.playerOnRunway(f.ap, tgt.rwyEnter) && d < 70) { f.v = Math.max(0, f.v - 2 * dt); return false; }
-    f.waitRwy = false;
+    // Stop at the hold bar until ATC grants an exclusive runway-crossing clearance.
+    if (tgt.rwyEnter && d < 85 && !this.requestRunwayCrossing(f, tgt.rwyEnter, tgt.holdNodeId)) {
+      f.v = Math.max(0, f.v - 2.4 * dt);
+      f.waitRwy = true;
+      return false;
+    }
+    this.updateRunwayCrossing(f);
+    if (!tgt.rwyEnter) f.waitRwy = false;
     // steer from the middle of the wheelbase: on an arc the nose swings out and the mains cut in by
     // about the same small amount, instead of the nose wheel running wide into the grass
     const wb0 = f.t.gear ? f.t.gear.wb : 15;
@@ -415,10 +510,18 @@ export class Traffic {
       const dx = x - f.x, dz = z - f.z; const fwd = dx * h.x + dz * h.z; const lat = Math.abs(dx * -h.z + dz * h.x);
       return fwd > 0 && fwd < f.t.L / 2 + len / 2 + 35 && lat < 22;
     };
-    for (const o of this.flights) if (o !== f && o.onGround && o.state !== 'parked' && o.state !== 'pushback' && check(o.x, o.z, o.t.L)) {
-      // avoid deadlock: the aircraft with lower id yields only if the other one isn't also facing it
-      const oh = headingVec(o.hdg); const facing = (oh.x * h.x + oh.z * h.z) < -0.5;
-      if (!facing || f.id > o.id) return true;
+    for (const o of this.flights) if (o !== f && o.onGround
+      && (o.state === 'taxiOut' || o.state === 'taxiIn' || o.state === 'exit' || o.state === 'lineup' || o.state === 'holdShort' || o.state === 'takeoffRoll' || (o.state === 'pushback' && (o.pushAnim || o.client)))
+      && check(o.x, o.z, o.t.L)) {
+      // Add a length-scaled nose-to-tail gap, not just a centre-point check.
+      const dx = o.x - f.x, dz = o.z - f.z;
+      const distance = Math.hypot(dx, dz);
+      const safeGap = Math.max(34, (f.t.L + o.t.L) * 0.25 + 16);
+      const oh = headingVec(o.hdg);
+      const dot = oh.x * h.x + oh.z * h.z;
+      if (distance < safeGap && dot > 0.35) return true;
+      // Head-on or crossing conflict: the lower sequence id keeps priority.
+      if (dot <= 0.35 && f.id > o.id) return true;
     }
     const P = this.G.player;
     if (P && P.fm.onGround && check(P.fm.pos.x, P.fm.pos.z, P.t.L)) return true;
@@ -429,7 +532,10 @@ export class Traffic {
     const pts = [];
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i]; const p = { x: n.x, z: n.z, id: n.id, kind: n.kind };
-      if (n.kind === 'runway' && i > 0 && nodes[i - 1].kind !== 'runway') p.rwyEnter = ap.runways.find((r) => r.id === n.rwy);
+      if (n.kind === 'runway' && i > 0 && nodes[i - 1].kind !== 'runway') {
+        p.rwyEnter = ap.runways.find((r) => r.id === n.rwy);
+        if (nodes[i - 1].kind === 'hold') p.holdNodeId = nodes[i - 1].id;
+      }
       pts.push(p);
     }
     return pts;
@@ -485,23 +591,19 @@ export class Traffic {
           if (f.client && !f._prepD) { f._prepD = true; G.ground.aiPrepare(f.id); f.timer = 30; break; }
           if (f.client && !G.ground.aiReady(f.id)) { f.timer = 5; break; }
           f._prepD = false;
-          f.state = 'pushback'; f.say('push'); this.setLights(f, 'push');
-          // tail toward the runway end in use
           const r = this.selectRunway(f.ap, f.t, 'departure', f); f.depRw = r;
-          const hold = holdNodeForEnd(f.ap, r.rw, r.endIdx) || f.ap.nodes.find((n) => n.kind === 'hold');
-          const g = f.gate; const toHold = g ? angDiff(g.hdg, vecHeading(hold.x - f.x, hold.z - f.z)) : 0;
-          // after a "tail left" push the nose points gate.hdg+90; we want to face the hold afterwards
-          f.pushDir = toHold > 0 ? 'left' : 'right';
-          if (f.client) {
-            G.ground.aiPush(f.id, f.pushDir, () => { f.pushDone = true; });
-          } else {
-            // unseen: simple kinematic push onto the lane
-            // no ground-service tug simulated here: animate a simple tail-first push onto the lane, then the turn
-            const ln = g ? f.ap.nodes[g.laneNode] : this.nearestNode(f.ap, f.x, f.z, ['lane']);
-            f.pushAnim = { x0: f.x, z0: f.z, h0: f.hdg, x1: ln.x, z1: ln.z, h1: wrap360((g ? g.hdg : f.hdg) + (f.pushDir === 'left' ? 90 : -90)), t: 0 };
-          }
-          f.timer = 0;
+          const position = this.enqueueDeparture(f);
+          if (position > 1) {
+            f.state = 'departureQueue'; f.timer = 0;
+            f.say('queue', { position });
+          } else this.beginDeparturePush(f);
         }
+        break;
+      }
+      case 'departureQueue': {
+        // Aircraft wait at their stand until first in sequence, avoiding a crowd at one hold point.
+        f.n1T = 21;
+        if (this.isDepartureQueueLead(f)) this.beginDeparturePush(f);
         break;
       }
       case 'pushback': {
@@ -532,7 +634,7 @@ export class Traffic {
           const hold = holdNodeForEnd(f.ap, r.rw, r.endIdx);
           const start = this.nearestNode(f.ap, f.x, f.z, ['lane', 'twy'], f.hdg);
           const tp = hold && start ? taxiPath(f.ap, start.id, hold.id) : null;
-          if (!tp) { f.dead = !f.client; f.state = 'parkedWait'; break; }
+          if (!tp) { this.releaseDepartureQueue(f); f.dead = !f.client; f.state = 'parkedWait'; break; }
           f.path = [{ x: f.x + headingVec(f.hdg).x * 10, z: f.z + headingVec(f.hdg).z * 10 }, ...this.nodesToPts(f.ap, tp.path)];
           f.pi = 0; f.taxiRoute = tp.route.filter((n) => n && !/^G\d+$/.test(n));
           f.holdNode = hold; f.state = 'taxiOut'; f.flaps = 0.3; this.setLights(f, 'taxi');
@@ -554,12 +656,18 @@ export class Traffic {
           const e = r.end; const u = { x: (e.far.x - e.thr.x) / r.rw.len, z: (e.far.z - e.thr.z) / r.rw.len };
           // join the centreline a little downstream so the turn is smooth, then align
           f.path = [{ x: rn.x + u.x * 25, z: rn.z + u.z * 25, slow: 4 }, { x: rn.x + u.x * 70, z: rn.z + u.z * 70, slow: 3 }];
-          f.pi = 0; f.rwU = u; f.state = 'lineup'; this.setLights(f, 'rwy'); f.say('lineup', { rw: r.end.name });
+          f.pi = 0; f.rwU = u; f.state = 'lineup'; this.setLights(f, 'rwy');
+          this.setStopBar(f.ap, f.holdNode?.id, false);
+          this.releaseDepartureQueue(f);
+          f.say('lineup', { rw: r.end.name });
         }
         break;
       }
       case 'lineup': {
-        if (this.follow(f, dt, 5)) { f.state = 'takeoffRoll'; f.timer = 0; f.say('takeoff', { rw: f.depRw.end.name }); f.hdg = f.depRw.end.hdg; }
+        if (this.follow(f, dt, 5)) {
+          f.state = 'takeoffRoll'; f.timer = 0; f.say('takeoff', { rw: f.depRw.end.name }); f.hdg = f.depRw.end.hdg;
+          this.setStopBar(f.ap, f.holdNode?.id, true);
+        }
         break;
       }
       case 'takeoffRoll': {
