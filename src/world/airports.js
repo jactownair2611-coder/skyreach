@@ -342,13 +342,61 @@ export class Airports {
         }
         // rubber deposits in touchdown zone
         for (let k = 0; k < 14; k++) { const p = at(260 + k * 32 + Math.random() * 20, (Math.random() - 0.5) * 10); runwayQuad(rubber, rw, p, end.hdg, 30 + Math.random() * 40, 3 + Math.random() * 6, 0.14); }
-        // approach lights
+        // Standard approach-light system.
         const appLen = hub ? 900 : ap.size === 'regional' ? 720 : 420;
         for (let d = 30; d <= appLen; d += 30) {
           const p = at(-d, 0);
           const bar = d % 300 === 0 ? 5 : 2;
           for (let b = -bar; b <= bar; b++) { const q = at(-d, b * 1.2); lights.add(q.x, runwayY(rw, q, 1.5 + d * 0.004), q.z, WHITE); }
           if (d > 300 && hub) lights.add(p.x, runwayY(rw, p, 2 + d * 0.004), p.z, WHITE, (appLen - d) / appLen * 0.95 + 0.02);
+        }
+
+        // Scenic approaches get an extended, terrain-following light gantry line.
+        // The small support legs keep the lights readable above beach, reef and lagoon
+        // surfaces without raising or flattening the underlying terrain.
+        const waterfrontApproaches = new Set(['beach', 'lagoon', 'harbor', 'reef', 'atoll', 'bay', 'coast', 'coastal']);
+        const scenicLength = ap.approachLength || 0;
+        if (ei === (ap.approachEnd ?? 0) && waterfrontApproaches.has(ap.approachFeature) && scenicLength > appLen + 120) {
+          const stationDs = [];
+          for (let d = appLen + 120; d <= scenicLength; d += 160) stationDs.push(d);
+          if (stationDs.length) {
+            const postGeo = new THREE.CylinderGeometry(0.2, 0.28, 4.6, 6);
+            const barGeo = new THREE.BoxGeometry(ap.approachFeature === 'harbor' ? 28 : 24, 0.35, 1.2);
+            const posts = new THREE.InstancedMesh(postGeo, this.mats.metal, stationDs.length * 2);
+            const bars = new THREE.InstancedMesh(barGeo, this.mats.concrete, stationDs.length);
+            const transform = new THREE.Object3D();
+            let postIndex = 0;
+            stationDs.forEach((d) => {
+              const p = at(-d, 0);
+              const baseY = Math.max(0, heightAt(p.x, p.z));
+              for (const side of [-1, 1]) {
+                const q = at(-d, side * 8);
+                const legBase = Math.max(0, heightAt(q.x, q.z));
+                transform.position.set(q.x, legBase + 2.3, q.z);
+                transform.rotation.set(0, 0, 0);
+                transform.scale.set(1, 1, 1);
+                transform.updateMatrix();
+                posts.setMatrixAt(postIndex++, transform.matrix);
+              }
+              transform.position.set(p.x, baseY + 4.35, p.z);
+              transform.rotation.set(0, -end.hdg * DEG, 0);
+              transform.scale.set(1, 1, 1);
+              transform.updateMatrix();
+              bars.setMatrixAt(stationDs.indexOf(d), transform.matrix);
+              for (const lateral of [-10, 0, 10]) {
+                const q = at(-d, lateral);
+                const color = ap.approachFeature === 'harbor' && lateral === 0 ? YEL : WHITE;
+                lights.add(q.x, baseY + 4.85, q.z, color);
+              }
+            });
+            posts.instanceMatrix.needsUpdate = true;
+            bars.instanceMatrix.needsUpdate = true;
+            posts.computeBoundingSphere();
+            bars.computeBoundingSphere();
+            posts.castShadow = true;
+            posts.receiveShadow = true;
+            g.add(posts, bars);
+          }
         }
         // crossbar at 300m
         for (let b = -14; b <= 14; b++) { const q = at(-300, b * 1.5); lights.add(q.x, runwayY(rw, q, 2.6), q.z, WHITE); }
@@ -548,48 +596,70 @@ export class Airports {
         g.add(wallMesh);
       }
 
-      // Give each raised runway-exit connector a visible concrete bent.
-      // The columns sit just outside the taxiway edges, leaving the aircraft
-      // centerline clear. Low-profile exits near the ramp ends need no piers.
+      // Give every raised runway-to-hold and hold-to-taxi connector a visible
+      // concrete support bent. Multiple bents under the longer taxi links prevent
+      // the exits from appearing to float between the runway and parallel taxiway.
+      const supportPoints = [];
+      const supportBeams = [];
       for (const edge of ap.edges) {
         if (edge.kind !== 'conn' || edge.bridgeTransition) continue;
         const a = ap.nodes[edge.a], b = ap.nodes[edge.b];
         if (a.rwy !== bridgeRw.id || b.rwy !== bridgeRw.id) continue;
-        if (!((a.kind === 'hold' && b.kind === 'twy') || (b.kind === 'hold' && a.kind === 'twy'))) continue;
-
-        const t = 0.5;
-        const x = a.x + (b.x - a.x) * t;
-        const z = a.z + (b.z - a.z) * t;
-        const deckTop = surfaceAt(x, z).h;
-        const pierH = deckTop - E - 1.5;
-        if (pierH < 1.4) continue;
+        if (!((a.kind === 'runway' && b.kind === 'hold') ||
+              (b.kind === 'runway' && a.kind === 'hold') ||
+              (a.kind === 'hold' && b.kind === 'twy') ||
+              (b.kind === 'hold' && a.kind === 'twy'))) continue;
 
         const length = Math.hypot(b.x - a.x, b.z - a.z) || 1;
         const tx = (b.x - a.x) / length, tz = (b.z - a.z) / length;
         const nx = -tz, nz = tx;
         const beamAngle = Math.atan2(-nz, nx);
-        const beam = new THREE.Mesh(
-          new THREE.BoxGeometry(34, 1.4, 8),
-          this.mats.concrete
-        );
-        beam.position.set(x, deckTop - 0.7, z);
-        beam.rotation.y = beamAngle;
-        beam.castShadow = true; beam.receiveShadow = true;
-        g.add(beam);
-
-        for (const side of [-1, 1]) {
-          const pier = new THREE.Mesh(
-            new THREE.BoxGeometry(5.5, pierH, 5.5),
-            this.mats.concrete
-          );
-          pier.position.set(
-            x + nx * side * 12,
-            E + 0.15 + pierH / 2,
-            z + nz * side * 12
-          );
-          pier.castShadow = true; pier.receiveShadow = true;
-          g.add(pier);
+        for (let d = 24; d < length - 8; d += 42) {
+          const t = d / length;
+          const x = a.x + (b.x - a.x) * t;
+          const z = a.z + (b.z - a.z) * t;
+          const deckTop = surfaceAt(x, z).h;
+          const pierH = deckTop - E - 1.5;
+          if (pierH < 1.4) continue;
+          supportBeams.push({ x, z, y: deckTop - 0.7, angle: beamAngle });
+          for (const side of [-1, 1]) supportPoints.push({
+            x: x + nx * side * 12,
+            z: z + nz * side * 12,
+            h: pierH,
+          });
         }
+      }
+      if (supportBeams.length) {
+        const beamMesh = new THREE.InstancedMesh(
+          new THREE.BoxGeometry(34, 1.4, 8), this.mats.concrete, supportBeams.length
+        );
+        const transform = new THREE.Object3D();
+        supportBeams.forEach((item, i) => {
+          transform.position.set(item.x, item.y, item.z);
+          transform.rotation.set(0, item.angle, 0);
+          transform.scale.set(1, 1, 1);
+          transform.updateMatrix();
+          beamMesh.setMatrixAt(i, transform.matrix);
+        });
+        beamMesh.instanceMatrix.needsUpdate = true;
+        beamMesh.computeBoundingSphere();
+        beamMesh.castShadow = true; beamMesh.receiveShadow = true;
+        g.add(beamMesh);
+
+        const pierMesh = new THREE.InstancedMesh(
+          new THREE.BoxGeometry(5.5, 1, 5.5), this.mats.concrete, supportPoints.length
+        );
+        supportPoints.forEach((item, i) => {
+          transform.position.set(item.x, E + 0.15 + item.h / 2, item.z);
+          transform.rotation.set(0, 0, 0);
+          transform.scale.set(1, item.h, 1);
+          transform.updateMatrix();
+          pierMesh.setMatrixAt(i, transform.matrix);
+        });
+        pierMesh.instanceMatrix.needsUpdate = true;
+        pierMesh.computeBoundingSphere();
+        pierMesh.castShadow = true; pierMesh.receiveShadow = true;
+        g.add(pierMesh);
       }
     }
 
