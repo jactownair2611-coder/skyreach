@@ -76,9 +76,9 @@ export function buildLayout(spec) {
       center, point,
       overRoad: !!spec.roadBridge && ri === 1,
       bridgeCrossU: spec.roadBridgeCrossU ?? 200,
-      bridgeRise: spec.roadBridgeRise ?? 6.2,
-      bridgeDeckHalfLength: spec.roadBridgeDeckHalfLength ?? 65,
-      bridgeRampHalfLength: spec.roadBridgeRampHalfLength ?? 1300,
+      bridgeRise: spec.roadBridgeRise ?? 10.5,
+      bridgeDeckHalfLength: spec.roadBridgeDeckHalfLength ?? 85,
+      bridgeRampHalfLength: spec.roadBridgeRampHalfLength ?? 2100,
       bridgeFullWidth: spec.roadBridgeFullWidth ?? 205,
       bridgeFadeWidth: spec.roadBridgeFadeWidth ?? 360,
       ends: [
