@@ -30,7 +30,7 @@ export class Engine {
     this.tMax = type.thrust; // per engine (N)
   }
   setRunning() { this.running = true; this.fuel = true; this.n2 = 62; this.n1 = 21; this.egt = 420; this.oilP = 45; }
-  update(dt, thr, env, bleed, fuelAvail) {
+  update(dt, thr, env, bleed, fuelAvail, starterPower = bleed) {
     const idleN1 = env.onGround ? 20.5 : 24 + 6 * clamp(env.alt / 10000, 0, 1);
     const canRun = this.fuel && fuelAvail && !this.failed && !this.fire;
     if (this.running && !canRun) this.running = false;
@@ -38,7 +38,7 @@ export class Engine {
       // starting / windmilling
       const wind = clamp(env.ias / 300, 0, 1) * 18;
       let targetN2 = wind;
-      if (this.starter && bleed) targetN2 = Math.max(targetN2, 26);
+      if (this.starter && starterPower) targetN2 = Math.max(targetN2, 26);
       this.n2 += (targetN2 - this.n2) * dt * (targetN2 > this.n2 ? 0.12 : 0.05);
       this.n1 += (this.n2 * 0.3 - this.n1) * dt * 0.3;
       if (canRun && this.n2 > 18 && (this.starter || this.n2 > 15)) { this.lightOff = (this.lightOff || 0) + dt; if (this.lightOff > 2) { this.running = true; this.lightOff = 0; } }
