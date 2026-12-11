@@ -351,12 +351,15 @@ export class Airports {
           if (d > 300 && hub) lights.add(p.x, runwayY(rw, p, 2 + d * 0.004), p.z, WHITE, (appLen - d) / appLen * 0.95 + 0.02);
         }
 
-        // Scenic approaches get an extended, terrain-following light gantry line.
-        // The small support legs keep the lights readable above beach, reef and lagoon
-        // surfaces without raising or flattening the underlying terrain.
-        const waterfrontApproaches = new Set(['beach', 'lagoon', 'harbor', 'reef', 'atoll', 'bay', 'coast', 'coastal']);
+        // Airport-specific approach environments get an extended, terrain-following
+        // light gantry line: offshore structures for coasts/islands, and low approach
+        // gantries for urban, valley, forest and mountain corridors. Terrain stays untouched.
+        const specialApproaches = new Set([
+          'beach', 'lagoon', 'harbor', 'reef', 'atoll', 'bay', 'coast', 'coastal',
+          'lake', 'cliff', 'mountain', 'mesa', 'valley', 'forest', 'jungle', 'urban',
+        ]);
         const scenicLength = ap.approachLength || 0;
-        if (ei === (ap.approachEnd ?? 0) && waterfrontApproaches.has(ap.approachFeature) && scenicLength > appLen + 120) {
+        if (ei === (ap.approachEnd ?? 0) && specialApproaches.has(ap.approachFeature) && scenicLength > appLen + 120) {
           const stationDs = [];
           for (let d = appLen + 120; d <= scenicLength; d += 160) stationDs.push(d);
           if (stationDs.length) {
