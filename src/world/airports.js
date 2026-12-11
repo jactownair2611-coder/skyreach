@@ -385,6 +385,21 @@ export class Airports {
       const sp = W(gt.u, faceV + 0.2);
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(4, 2), new THREE.MeshBasicMaterial({ map: numberTexSign(gt.id), toneMapped: false }));
       sign.position.set(sp.x, E + 9, sp.z); sign.rotation.y = -gt.hdg * DEG; g.add(sign);
+
+      // A remote-stand pad is placed directly beneath the AI parking origin and full aircraft
+      // footprint. The main apron slab remains, but this dedicated pad guarantees coverage even
+      // at the outermost bus stands where the taxi-lane apron is far from the aircraft CG.
+      if (gt.remote) {
+        const padCenter = W(gt.u, stopV - 48);
+        const padGeo = new THREE.PlaneGeometry(136, (gt.maxSpan || 76) + 32);
+        padGeo.rotateX(-Math.PI / 2);
+        const pad = new THREE.Mesh(padGeo, this.mats.concrete);
+        pad.position.set(padCenter.x, E + 0.12, padCenter.z);
+        pad.rotation.y = -ap.H * DEG;
+        pad.receiveShadow = true;
+        pad.renderOrder = 1;
+        g.add(pad);
+      }
     }
 
     const mats = this.mats;
