@@ -96,6 +96,10 @@ export function buildLayout(spec) {
   const remoteN = spec.remote ?? (hub ? 3 : regional ? 2 : 0);
   const remoteSpacing = hub ? 88 : 68;
   const remoteCenterU = -termLen / 2 - 200 - (remoteN - 1) * remoteSpacing / 2;
+  // Remote parking sits on its own outer apron, away from the terminal frontage.
+  const remoteLaneOff = laneOff + (hub ? 155 : 125);
+  const remoteNoseOff = remoteLaneOff + (hub ? 82 : 65);
+  const remoteFaceOff = remoteNoseOff + 22;
   const jbCount = hub ? nG - 2 : regional ? Math.ceil(nG / 2) : 0;
 
   // Each apron is an independent taxi-lane group with its own connectors to taxiway A.
@@ -159,11 +163,12 @@ export function buildLayout(spec) {
   });
   const remoteGates = addStandGroup({
     kind: 'remote', count: remoteN, centerU: remoteCenterU, spacing: remoteSpacing,
-    laneV: laneOff, noseV: noseOff, faceV: faceOff,
+    laneV: remoteLaneOff, noseV: remoteNoseOff, faceV: remoteFaceOff,
   });
-  const cargoLaneOff = laneOff + 170;
-  const cargoNoseOff = cargoLaneOff + (hub ? 80 : 65);
-  const cargoFaceOff = cargoNoseOff + 20;
+  // Freight operations are pushed farther out again to create a separate cargo ramp.
+  const cargoLaneOff = laneOff + (hub ? 360 : 300);
+  const cargoNoseOff = cargoLaneOff + (hub ? 88 : 68);
+  const cargoFaceOff = cargoNoseOff + 24;
   const cargoGates = addStandGroup({
     kind: 'cargo', count: cargoN, centerU: cargoStart + cargoN * cargoSpacing / 2,
     spacing: cargoSpacing, laneV: cargoLaneOff, noseV: cargoNoseOff, faceV: cargoFaceOff,
@@ -205,6 +210,10 @@ export function buildLayout(spec) {
     u0: -termLen / 2, u1: termLen / 2, v0: faceOff, v1: faceOff + (hub ? 70 : 45),
     height: hub ? 24 : regional ? 14 : 10, style: terminalStyle,
   };
+  const remoteBldg = remoteN ? {
+    u0: remoteCenterU - 42, u1: remoteCenterU + 42,
+    v0: remoteFaceOff + 12, v1: remoteFaceOff + 42, height: 9,
+  } : null;
   const cargoBldg = cargoN ? {
     u0: cargoStart - 45, u1: cargoStart + cargoN * cargoSpacing + 20,
     v0: cargoFaceOff + 6, v1: cargoFaceOff + 70, height: 18,
@@ -216,8 +225,8 @@ export function buildLayout(spec) {
 
   return {
     ...spec, H, U, V, C, W, rwW, twyOff, laneOff, faceOff, noseOff, terminalStyle,
-    runways, gates, apronZones, nodes, edges, adj, bounds, tower, terminal, cargoBldg, termLen,
-    cargoLaneOff, cargoNoseOff, cargoFaceOff,
+    runways, gates, apronZones, nodes, edges, adj, bounds, tower, terminal, remoteBldg, cargoBldg, termLen,
+    remoteLaneOff, remoteNoseOff, remoteFaceOff, cargoLaneOff, cargoNoseOff, cargoFaceOff,
   };
 }
 
