@@ -28,6 +28,7 @@ python3 -m http.server 8123
 - Interactive cockpit: PFD/ND/ECAM, FCU with HDG/ALT/SPD/VS, LNAV/VNAV, LOC/GS approach and autoland, fuel pumps, battery, lights
 - Jetbridges with wheels and telescoping tunnels, catering/fuel/baggage/belt loader/GPU/stairs, animated ground crew, pushback tugs
 - AI traffic using the same models and ground services, full gate-to-gate cycle: pushback, taxi, takeoff, climb, cruise, descent, pattern / ILS approach, flare, rollout, taxi to the gate, turnaround with ground services, and off again
+- Aircraft- and weather-aware runway selection: headwind / crosswind scoring, runway length and width suitability, traffic conflict checks, parallel-runway arrival distribution, and coordinated runway-in-use reporting through ATIS / ATC
 - Tropical island chain off the east and south coasts: Coral Key (SCKY), Palmera Cay (SPLC), Isla Azul Intl (SAZL), Mango Cay (SMGO) and Hibiscus Harbour (SHBS)
 - Mid-ocean islands for hopping across: Brisa Cay (SBRZ), Orchid Atoll (SORC), Seashell Cay (SSHL), Tortuga Key Intl (STRT), Coconut Island (SCOC), Laguna Azul (SLGA), Pina Islet (SPNA) and Kailani (SKAI)
 - Solaria, a tropical continent with mountains and rainforest: Solmara Intl hub (SOLM), Puerto Brisa (SPBR), Verdemar (SVRD), Playa Dorada Intl (SPLY), Cascada Field (SCAS) and Selva Verde (SSVA)
