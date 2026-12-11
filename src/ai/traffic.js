@@ -439,13 +439,20 @@ export class Traffic {
     return best;
   }
   wind(ap) { const s = this.G.weather.sample(ap.x, ap.z); return s.windDir; }
+  runwayApproachBusy(ap, rw, ignoreFlight = null) {
+    const phases = new Set(['descent', 'arrive', 'final', 'flare', 'hold', 'goAround']);
+    return this.flights.some((f) => f !== ignoreFlight
+      && f.ap === ap && f.rw === rw && phases.has(f.state)
+      && Math.hypot(f.x - rw.center.x, f.z - rw.center.z) < 36000);
+  }
   selectRunway(ap, aircraft, operation = 'arrival', ignoreFlight = null) {
     const wx = this.G.weather.sample(ap.x, ap.z);
     return bestRunwayEnd(ap, wx.windDir, wx.windSpd, aircraft, {
       operation,
       unavailable: (rw) => this.runwayBusy(ap, rw, ignoreFlight?.id)
         || this.playerOnRunway(ap, rw)
-        || this.arrivalClose(ap, rw, 8),
+        || this.arrivalClose(ap, rw, 8)
+        || this.runwayApproachBusy(ap, rw, ignoreFlight),
     });
   }
 
