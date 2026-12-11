@@ -283,6 +283,9 @@ export class ATC {
     }
     if ((k === 'dep' || k === 'ctr' || k === 'app') && !fm.onGround) {
       o.push({ label: 'Check in (report altitude)', fn: () => this.initialCall(cur) });
+      o.push({ label: 'Request radar vectors', fn: () => this.radarVector(cur) });
+      o.push({ label: 'Request speed guidance', fn: () => this.reqRadarSpeed(cur) });
+      o.push({ label: 'Request altitude assignment', fn: () => this.reqRadarAltitude(cur) });
       o.push({ label: `Request climb to ${fmtAlt(s.cruise)}`, fn: () => { this.pilotSay(cur, `${cur.name}, ${cs}, request climb ${fmtAlt(s.cruise)}.`); this.atcSay(cur, `${cs}, climb and maintain ${fmtAlt(s.cruise)}.`); } });
       o.push({ label: `Request direct ${short(P.dest)}`, fn: () => { this.pilotSay(cur, `${cur.name}, ${cs}, request direct ${short(P.dest)}.`); this.atcSay(cur, `${cs}, proceed direct ${short(P.dest)}, ${this.trafficNote()}`); } });
       o.push({ label: 'Request descent', fn: () => { const alt = Math.max(3000, Math.round((P.dest.elev / FT + 6000) / 1000) * 1000); this.pilotSay(cur, `${cur.name}, ${cs}, request descent.`); this.atcSay(cur, `${cs}, descend and maintain ${fmtAlt(alt)}, altimeter 1013.`); } });
@@ -310,6 +313,69 @@ export class ATC {
     if (!near.length) return 'no reported traffic.';
     const t = near[0]; const brg = vecHeading(t.x - P.fm.pos.x, t.z - P.fm.pos.z); const clock = Math.round(wrap360(brg - P.fm.heading) / 30) || 12;
     return `traffic ${clock} o'clock, ${Math.round(Math.hypot(t.x - P.fm.pos.x, t.z - P.fm.pos.z) / NM)} miles, ${t.callsign}.`;
+  }
+  // Radar controller: issue practical vectors using live traffic and runway geometry.
+  radarVector(fc) {
+    const P = this.P, s = this.flight, p = P.fm.pos;
+    const traffic = this.G.traffic?.tcas(P) || [];
+    const conflict = traffic
+      .map((t) => ({ ...t, d: Math.hypot(t.x - p.x, t.z - p.z), dy: Math.abs(t.y - p.y) }))
+      .filter((t) => t.d < 8 * NM && t.dy < 1800)
+      .sort((a, b) => a.d - b.d)[0];
+    let heading;
+    if (conflict) {
+      const bearing = vecHeading(conflict.x - p.x, conflict.z - p.z);
+      const relative = wrap360(bearing - P.fm.heading);
+      heading = wrap360(bearing + (relative < 180 ? -35 : 35));
+    } else if (P.dest && s.arrRw && (s.phase === 'arrival' || s.phase === 'final')) {
+      const e = s.arrRw.end, u = headingVec(e.hdg);
+      const ix = e.thr.x - u.x * 18000, iz = e.thr.z - u.z * 18000;
+      heading = vecHeading(ix - p.x, iz - p.z);
+    } else if (s.phase === 'departure' && s.depRw) {
+      heading = wrap360(s.depRw.end.hdg + 10);
+    } else if (P.dest) {
+      heading = vecHeading(P.dest.x - p.x, P.dest.z - p.z);
+    } else {
+      heading = P.fm.heading;
+    }
+    heading = (Math.round(heading / 5) * 5) % 360 || 360;
+    const altitude = Math.round((s.phase === 'departure'
+      ? Math.min(s.cruise, 15000)
+      : s.phase === 'arrival' || s.phase === 'final'
+        ? Math.max(3000, Math.round((P.dest.elev / FT + 4000) / 100) * 100)
+        : s.cruise) / 100) * 100;
+    const reason = conflict ? ', traffic ' + conflict.callsign + ' ' + Math.round(conflict.d / NM) + ' miles, turn away from traffic' : '';
+    this.pilotSay(fc, fc.name + ', ' + P.callsign + ', request radar vectors.');
+    this.atcSay(fc, P.callsign + ', fly heading ' + String(heading).padStart(3, '0') + ', maintain ' + fmtAlt(altitude) + reason + '.');
+    this.pilotSay(fc, 'Heading ' + String(heading).padStart(3, '0') + ', maintain ' + fmtAlt(altitude) + ', ' + P.callsign + '.');
+  }
+  // Radar speed control progressively reduces speed toward the terminal area.
+  reqRadarSpeed(fc) {
+    const P = this.P, p = P.fm.pos;
+    const d = Math.hypot(p.x - P.dest.x, p.z - P.dest.z);
+    const traffic = (this.G.traffic?.tcas(P) || [])
+      .map((t) => ({ ...t, d: Math.hypot(t.x - p.x, t.z - p.z) }))
+      .filter((t) => t.d < 5 * NM && Math.abs(t.y - p.y) < 1500)
+      .sort((a, b) => a.d - b.d)[0];
+    const speed = traffic ? 170 : d < 12000 ? 180 : d < 35000 ? 210 : p.y < 10000 * FT ? 250 : 280;
+    this.pilotSay(fc, fc.name + ', ' + P.callsign + ', request speed guidance.');
+    const note = traffic ? ', traffic ' + traffic.callsign + ' nearby' : d < 12000 ? ', within 12 kilometres of the airport' : '';
+    this.atcSay(fc, P.callsign + ', reduce speed to ' + speed + ' knots' + note + '.');
+    this.pilotSay(fc, 'Reduce speed ' + speed + ' knots, ' + P.callsign + '.');
+  }
+  // Radar altitude assignments keep departures climbing and arrivals descending in manageable steps.
+  reqRadarAltitude(fc) {
+    const P = this.P, s = this.flight, p = P.fm.pos;
+    const alt = s.phase === 'departure'
+      ? Math.min(s.cruise, 15000)
+      : s.phase === 'arrival' || s.phase === 'final'
+        ? Math.max(3000, Math.round((P.dest.elev / FT + 4000) / 100) * 100)
+        : s.cruise;
+    const target = Math.round(alt / 100) * 100;
+    const verb = target * FT > p.y + 250 ? 'climb and maintain' : target * FT < p.y - 250 ? 'descend and maintain' : 'maintain';
+    this.pilotSay(fc, fc.name + ', ' + P.callsign + ', request altitude.');
+    this.atcSay(fc, P.callsign + ', ' + verb + ' ' + fmtAlt(target) + '.');
+    this.pilotSay(fc, verb + ' ' + fmtAlt(target) + ', ' + P.callsign + '.');
   }
   initialCall(fc) {
     const P = this.P; const cs = P.callsign; const fm = P.fm; const altFt = Math.round(fm.pos.y / FT / 100) * 100;
