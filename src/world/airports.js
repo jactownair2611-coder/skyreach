@@ -636,7 +636,7 @@ export class Airports {
     for (const i of bar.indices) color.setXYZ(i, active ? 1 : 0.015, active ? 0.08 : 0.015, active ? 0.035 : 0.015);
     color.needsUpdate = true;
   }
-  update(t, camPos, night, lowVis, wind)
+  update(t, camPos, night, lowVis, wind) {
     this.lightMat.uniforms.uTime.value = t;
     // distance culling of airport detail (terminals, hangars, props); runway surfaces and lights stay
     this._cullT = (this._cullT || 0) + 1;
