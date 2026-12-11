@@ -2,7 +2,7 @@
 // hangars, lighting systems (edge, centerline, approach w/ sequenced flashers, PAPI), windsocks.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AIRPORTS } from './geography.js';
+import { AIRPORTS, surfaceAt } from './geography.js';
 import { headingVec, DEG, rng, clamp, wrap360 } from '../core/math.js';
 import { makeGlowPointsMaterial } from './cities.js';
 
@@ -76,7 +76,7 @@ function numberTex(txt) {
 
 // Quad builder in heading frame
 class QuadBatch {
-  constructor() { this.pos = []; this.uv = []; this.idx = []; }
+  constructor() { this.pos = []; this.uv = []; this.idx = []; this.hasDraped = false; }
   quad(cx, cz, y, hdg, along, across, uvScale = null) {
     const U = headingVec(hdg), V = headingVec(hdg + 90);
     const a2 = along / 2, c2 = across / 2;
@@ -86,6 +86,34 @@ class QuadBatch {
     if (uvScale) this.uv.push(0, 0, across / uvScale, 0, 0, along / uvScale, across / uvScale, along / uvScale);
     else this.uv.push(0, 0, 1, 0, 0, 1, 1, 1);
     this.idx.push(b, b + 1, b + 2, b + 2, b + 1, b + 3);
+  }
+  drapedQuad(cx, cz, hdg, along, across, yAt, step = 35, uvScale = 40) {
+    const U = headingVec(hdg), V = headingVec(hdg + 90);
+    const na = Math.max(1, Math.ceil(along / step));
+    const nc = Math.max(1, Math.ceil(across / Math.max(step, 12)));
+    const a2 = along / 2, c2 = across / 2;
+    const base = this.pos.length / 3, cols = nc + 1;
+    for (let i = 0; i <= na; i++) {
+      const sa = -a2 + along * i / na;
+      for (let j = 0; j <= nc; j++) {
+        const sc = -c2 + across * j / nc;
+        const x = cx + U.x * sa + V.x * sc;
+        const z = cz + U.z * sa + V.z * sc;
+        this.pos.push(x, yAt(x, z), z);
+        this.uv.push((sc + c2) / uvScale, (sa + a2) / uvScale);
+      }
+    }
+    for (let i = 0; i < na; i++) for (let j = 0; j < nc; j++) {
+      const a = base + i * cols + j, b = a + cols;
+      this.idx.push(a, a + 1, b, b, a + 1, b + 1);
+    }
+    this.hasDraped = true;
+  }
+  drapedSegment(ax, az, bx, bz, yAt, w, step = 35, uvScale = 40) {
+    const L = Math.hypot(bx - ax, bz - az);
+    if (L < 0.01) return;
+    const hdg = wrap360(Math.atan2(bx - ax, -(bz - az)) / DEG);
+    this.drapedQuad((ax + bx) / 2, (az + bz) / 2, hdg, L, w, yAt, step, uvScale);
   }
   disc(cx, cz, y, r, uvScale = 30, seg = 20) {
     const b = this.pos.length / 3;
@@ -104,8 +132,12 @@ class QuadBatch {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setIndex(this.idx);
-    const n = new Float32Array(this.pos.length); for (let i = 1; i < n.length; i += 3) n[i] = 1;
-    g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
+    if (this.hasDraped) g.computeVertexNormals();
+    else {
+      const n = new Float32Array(this.pos.length);
+      for (let i = 1; i < n.length; i += 3) n[i] = 1;
+      g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
+    }
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat);
     m.receiveShadow = true;
