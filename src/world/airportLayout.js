@@ -19,6 +19,7 @@ export function buildLayout(spec) {
 
   const hub = spec.size === 'hub';
   const regional = spec.size === 'regional';
+  const terminalStyle = spec.terminalStyle || (spec.island ? 'island' : spec.solaria ? 'tropical' : hub ? 'hub' : (spec.cargo || 0) >= 4 ? 'cargo' : regional ? 'regional' : 'field');
   const L = spec.len;
   const rwW = hub ? 60 : regional ? 45 : 30;
   const twyOff = hub ? 190 : regional ? 160 : 120;
@@ -108,6 +109,12 @@ export function buildLayout(spec) {
     laneNodes.push(ln);
     const nose = W(u, noseOff);
     const st = addNode(u, noseOff - 8, 'stand');
+    // Stand limits include wingtip clearance. Hubs reserve every fourth stand for super-heavy aircraft.
+    const maxSpan = isCargo
+      ? (hub ? 82 : regional ? 54 : 38)
+      : hub ? (i % 4 === 0 ? 88 : i % 2 === 0 ? 76 : 48)
+        : regional ? 44 : 36;
+    const gateClass = isCargo ? 'cargo' : maxSpan >= 88 ? 'super' : maxSpan >= 70 ? 'wide' : 'standard';
     // pushback point: lane node itself
     const g = {
       id: isCargo ? `C${i - nG + 1}` : `${hub ? 'G' : 'G'}${i + 1}`,
@@ -116,6 +123,7 @@ export function buildLayout(spec) {
       jetbridge: !isCargo && i < jbCount,
       cargo: isCargo,
       heavy: hub || isCargo,
+      gateClass, maxSpan,
       occupied: null,
       faceOff, noseOff,
     };
@@ -166,7 +174,10 @@ export function buildLayout(spec) {
   };
 
   const tower = W(-termLen / 2 - 70, faceOff + 90);
-  const terminal = { u0: -termLen / 2, u1: termLen / 2, v0: faceOff, v1: faceOff + (hub ? 70 : 45), height: hub ? 24 : 14 };
+  const terminal = {
+    u0: -termLen / 2, u1: termLen / 2, v0: faceOff, v1: faceOff + (hub ? 70 : 45),
+    height: hub ? 24 : regional ? 14 : 10, style: terminalStyle,
+  };
   const cargoBldg = cargoN ? { u0: cargoStart, u1: cargoStart + cargoN * cargoSpacing, v0: faceOff + 5, v1: faceOff + 60, height: 18 } : null;
 
   // adjacency
@@ -174,7 +185,7 @@ export function buildLayout(spec) {
   edges.forEach((e, i) => { adj[e.a].push({ to: e.b, e: i }); adj[e.b].push({ to: e.a, e: i }); });
 
   return {
-    ...spec, H, U, V, C, W, rwW, twyOff, laneOff, faceOff, noseOff,
+    ...spec, H, U, V, C, W, rwW, twyOff, laneOff, faceOff, noseOff, terminalStyle,
     runways, gates, nodes, edges, adj, bounds, tower, terminal, cargoBldg, termLen,
   };
 }
