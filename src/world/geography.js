@@ -2,7 +2,7 @@
 // the island chains between them: cities, airports, coastlines, mountains,
 // rivers, lakes, beaches. Provides the authoritative height function used by terrain,
 // vegetation, buildings, aircraft ground contact and the AI.
-import { makeNoise, smoothstep, clamp, lerp, distToSegment, rng } from '../core/math.js';
+import { makeNoise, smoothstep, clamp, lerp, distToSegment, rng, headingVec } from '../core/math.js';
 import { buildLayout } from './airportLayout.js';
 
 export const MAP_HALF = 100000; // Aerisia spans -100km..100km
@@ -350,12 +350,41 @@ export function heightAt(x, z, out) {
 
 // Ground/water surface height for collisions
 const _tmp = {};
+function airportBridgeDeckHeight(ap, x, z) {
+  const rw = ap.runways.find((r) => r.overRoad);
+  if (!rw) return null;
+  const dx = x - rw.center.x, dz = z - rw.center.z;
+  const RU = headingVec(rw.hdg), RV = headingVec(rw.hdg + 90);
+  const along = Math.abs(dx * RU.x + dz * RU.z);
+  const across = Math.abs(dx * RV.x + dz * RV.z);
+  if (along >= rw.bridgeRampHalfLength || across >= rw.bridgeFadeWidth) return null;
+  const alongFactor = along <= rw.bridgeDeckHalfLength
+    ? 1
+    : 1 - smoothstep(rw.bridgeDeckHalfLength, rw.bridgeRampHalfLength, along);
+  const acrossFactor = across <= rw.bridgeFullWidth
+    ? 1
+    : 1 - smoothstep(rw.bridgeFullWidth, rw.bridgeFadeWidth, across);
+  const factor = alongFactor * acrossFactor;
+  return factor > 0.0001 ? ap.elev + rw.bridgeRise * factor : null;
+}
+
 export function surfaceAt(x, z) {
   const h = heightAt(x, z, _tmp);
   let s = h;
   let water = false;
   if (h < 0 && _tmp.coast < 300) { s = 0; water = true; }
   if (_tmp.water && _tmp.water.level > h) { s = _tmp.water.level; water = true; }
+
+  // The airport terrain remains at field elevation below the overpass.
+  // Aircraft ground contact uses the upper runway/taxiway deck instead, so
+  // the same X/Z location can render a road below while aircraft roll above.
+  for (const ap of AIRPORTS) {
+    if (!ap.roadBridge) continue;
+    const dx = x - ap.C.x, dz = z - ap.C.z;
+    if (dx * dx + dz * dz > 12e6) continue;
+    const deck = airportBridgeDeckHeight(ap, x, z);
+    if (deck != null && deck > s) { s = deck; water = false; }
+  }
   return { h: s, ground: h, water };
 }
 
