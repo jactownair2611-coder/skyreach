@@ -435,15 +435,44 @@ export class ATC {
     this.pilotSay(fc, `Heading ${String(vec).padStart(3, '0')}, ${fmtAlt(alt)}, cleared ${kind === 'ils' ? 'ILS' : 'visual'} runway ${e.name}, ${cs}.`);
     if (s.phase !== 'final') s.phase = 'arrival';
   }
+  // Report nearby same-runway arrivals so tower can sequence the player safely.
+  arrivalSequence(ap, rw) {
+    const T = this.G.traffic;
+    if (!T) return [];
+    return T.flights
+      .filter((f) => f.ap === ap && f.rw === rw
+        && (f.state === 'final' || f.state === 'flare' || f.state === 'rollout')
+        && (f.distThr == null || f.distThr < 14000))
+      .sort((a, b) => (a.distThr ?? 0) - (b.distThr ?? 0));
+  }
   reqLanding(fc, silentReq) {
     const P = this.P, cs = P.callsign, s = this.flight; const ap = fc.ap;
     s.arrRw = s.arrRw || this.arrRunway(ap); const e = s.arrRw.end;
     if (!silentReq) this.pilotSay(fc, `${fc.name}, ${cs}, established ILS runway ${e.name}.`);
     const T = this.G.traffic;
-    if (T && T.runwayBusy(ap, s.arrRw.rw, 'PLR')) { this.atcSay(fc, `${cs}, continue approach, runway occupied, expect late landing clearance.`); clearTimeout(this._ldT); this._ldT = setTimeout(() => { if (this.heard(fc) && !P.fm.onGround) this.reqLanding(fc, true); }, 15000); return; }
-    this.lockRunway(ap, s.arrRw.rw);
+    const sequence = this.arrivalSequence(ap, s.arrRw.rw);
+    const occupied = T && T.runwayBusy(ap, s.arrRw.rw, 'PLR');
+    if (occupied || sequence.length) {
+      const lead = sequence[0];
+      const detail = lead?.state === 'rollout' ? 'aircraft still on the runway'
+        : lead ? `traffic ${lead.callsign} ahead on final` : 'runway occupied';
+      this.atcSay(fc, `${cs}, continue approach runway ${e.name}, number two, ${detail}; expect landing clearance.`);
+      clearTimeout(this._ldT);
+      this._ldT = setTimeout(() => {
+        if (this.heard(fc) && !P.fm.onGround && (s.phase === 'final' || s.phase === 'arrival' || s.phase === 'landing')) this.reqLanding(fc, true);
+      }, 12000);
+      return;
+    }
+    if (!this.lockRunway(ap, s.arrRw.rw)) {
+      this.atcSay(fc, `${cs}, continue approach runway ${e.name}, runway not yet available.`);
+      clearTimeout(this._ldT);
+      this._ldT = setTimeout(() => {
+        if (this.heard(fc) && !P.fm.onGround && (s.phase === 'final' || s.phase === 'arrival' || s.phase === 'landing')) this.reqLanding(fc, true);
+      }, 12000);
+      return;
+    }
     const w = this.G.weather.sample(ap.x, ap.z);
-    this.atcSay(fc, `${cs}, wind ${String(Math.round(w.windDir)).padStart(3, '0')} at ${Math.round(w.windSpd / KT)}, runway ${e.name}, cleared to land.`);
+    this.atcSay(fc, `${cs}, number one, wind ${String(Math.round(w.windDir)).padStart(3, '0')} at ${Math.round(w.windSpd / KT)}, runway ${e.name}, cleared to land.`);
     this.pilotSay(fc, `Cleared to land runway ${e.name}, ${cs}.`);
     s.phase = 'landing';
   }
