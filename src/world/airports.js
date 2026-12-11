@@ -454,6 +454,37 @@ export class Airports {
       addRoadBridgeSpan(bridgeRw.v, bridgeRw.width + 16);
       addRoadBridgeSpan(bridgeTaxiV, twyW + 16);
 
+      // Concrete portal walls contain the raised embankment on either side
+      // of the lower road. They run parallel to the road and leave its full
+      // 18 m carriageway unobstructed.
+      const portalParts = [];
+      for (const side of [-1, 1]) {
+        for (let across = -bridgeRw.bridgeFadeWidth + 20; across <= bridgeRw.bridgeFadeWidth - 20; across += 40) {
+          const p = bridgeRw.point(side * 24, across);
+          const top = surfaceAt(p.x, p.z).h;
+          const h = top - E;
+          if (h > 0.65) portalParts.push({ p, h });
+        }
+      }
+      if (portalParts.length) {
+        const portalMesh = new THREE.InstancedMesh(
+          new THREE.BoxGeometry(42, 1, 1),
+          this.mats.concrete,
+          portalParts.length
+        );
+        const portalTransform = new THREE.Object3D();
+        portalParts.forEach(({ p, h }, i) => {
+          portalTransform.position.set(p.x, E + h / 2, p.z);
+          portalTransform.rotation.set(0, -bridgeRw.hdg * DEG, 0);
+          portalTransform.scale.set(1, h, 1);
+          portalTransform.updateMatrix();
+          portalMesh.setMatrixAt(i, portalTransform.matrix);
+        });
+        portalMesh.instanceMatrix.needsUpdate = true;
+        portalMesh.castShadow = true; portalMesh.receiveShadow = true;
+        g.add(portalMesh);
+      }
+
       // Retaining walls follow the same height profile along the raised
       // runway and taxiway. A wide opening at u=0 leaves the road portal clear.
       const wallParts = [];
