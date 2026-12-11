@@ -352,7 +352,7 @@ function buildWing(t, M, xN, side, hi) {
     const hA = hp(sts[0]), hB = hp(sts[1]);
     const hinge = hA.clone().lerp(hB, 0.5);
     const piv = pivotFor(geo, M.wing, hinge); g.add(piv);
-    surfaces.spoilers.push({ piv, axis: new THREE.Vector3().subVectors(hB, hA).normalize(), side, eta: (ea + eb) / 2 });
+    surfaces.spoilers.push({ piv, axis: new THREE.Vector3().subVectors(hB, hA).normalize(), side, eta: (ea + eb) / 2, base: hinge.clone() });
   }
   // wingtip device
   const tip = pf.st(1);
@@ -1026,6 +1026,28 @@ const glowMat = makeGlowPointsMaterial(1.0);
 const _q = new THREE.Quaternion();
 const approachN = (c, t, s) => c + clamp(t - c, -s, s);
 
+// The same span-wise deformation is applied to the fixed wing and every movable
+// control surface, so their hinges remain connected while the wing bends.
+function wingFlexWeight(z, halfSpan) {
+  const span = clamp(Math.abs(z) / halfSpan, 0, 1);
+  const w = smoothstep(0.12, 0.98, span);
+  return w * w;
+}
+function wingFlexWeightSlope(z, halfSpan) {
+  const span = Math.abs(z) / halfSpan;
+  if (span <= 0.12 || span >= 0.98) return 0;
+  const t = (span - 0.12) / (0.98 - 0.12);
+  const w = t * t * (3 - 2 * t);
+  const dw = 6 * t * (1 - t) / (0.98 - 0.12);
+  return (z < 0 ? -1 : 1) * 2 * w * dw / halfSpan;
+}
+function flexedHingeAxis(surface, flex, halfSpan) {
+  const axis = surface.flexAxis;
+  axis.copy(surface.axis);
+  axis.y += flex * wingFlexWeightSlope(surface.base.z, halfSpan) * axis.z;
+  return axis.normalize();
+}
+
 function cloneWithMap(src) {
   const map = new Map();
   const dst = src.clone(true);
@@ -1076,7 +1098,9 @@ export class AircraftVisual {
     this.tailMat = null;
     dst.traverse((o) => { if (o.isMesh && o.userData.tailMat) { if (!this.tailMat) this.tailMat = o.material.clone(); o.material = this.tailMat; } });
     this.wingFlexMeshes = [];
+    this.wingFlexSurfaceMeshes = [];
     const halfSpan = Math.max(1, this.type.span * 0.5);
+    this.wingFlexHalfSpan = halfSpan;
     dst.traverse((o) => {
       if (!o.isMesh || o.name !== 'wingFixed' || !o.geometry.attributes.position) return;
       // Each aircraft gets its own deformable wing skin; AI aircraft never mutate the shared template.
@@ -1105,6 +1129,30 @@ export class AircraftVisual {
       doors: Object.fromEntries(Object.entries(info.doors).map(([k, d]) => [k, { ...d, piv: d.piv && r(d.piv), hole: d.hole && r(d.hole) }])),
       vapor: (info.vapor || []).map(r),
     };
+    // Give each movable wing surface its own geometry buffer. These meshes are
+    // normally pivoted for flap/aileron/spoiler animation; deforming their vertices
+    // alongside the fixed wing prevents the controls from separating from the skin.
+    const wingControls = [
+      ...this.parts.flaps, ...this.parts.slats,
+      ...this.parts.ailerons, ...this.parts.spoilers,
+    ];
+    for (const surface of wingControls) {
+      if (!surface.base || !surface.axis) continue;
+      const mesh = surface.piv.children.find((o) => o.isMesh && o.geometry?.attributes?.position);
+      if (!mesh) continue;
+      mesh.geometry = mesh.geometry.clone();
+      const position = mesh.geometry.attributes.position;
+      const original = new Float32Array(position.array);
+      const base = surface.base.clone();
+      const baseWeight = wingFlexWeight(base.z, halfSpan);
+      const deltas = new Float32Array(position.count);
+      for (let i = 0; i < position.count; i++) {
+        const localZ = original[i * 3 + 2];
+        deltas[i] = wingFlexWeight(base.z + localZ, halfSpan) - baseWeight;
+      }
+      surface.flexAxis = surface.axis.clone();
+      this.wingFlexSurfaceMeshes.push({ geometry: mesh.geometry, original, deltas });
+    }
     // per-instance blur materials
     for (const e of this.parts.engines) if (e.blur) e.blur.material = e.blur.material.clone();
     if (this.parts.vapor.length) { const vm = this.parts.vapor[0].material.clone(); for (const v of this.parts.vapor) v.material = vm; this.vaporMat = vm; }
@@ -1153,13 +1201,16 @@ export class AircraftVisual {
     this._lights(dt, time, dist);
     if (!useHi) return;
 
-    // Load-responsive aerodynamic wing bend (one smooth structural deflection, not oscillating waves).
+    // Load-responsive aerodynamic wing bend. Fixed wing skins and movable controls
+    // share one flex amount so flaps, slats, spoilers and ailerons stay attached.
+    let flexNow = this.wingFlexCurrent || 0;
     if (this.wingFlexMeshes && this.wingFlexMeshes.length) {
       const targetFlex = clamp(st.wingFlex || 0, -0.25, 2.2);
-      const previousFlex = this.wingFlexCurrent || 0;
+      const previousFlex = flexNow;
       const nextFlex = approachN(previousFlex, targetFlex, Math.max(0.15, this.type.span * 0.035) * dt);
       this.wingFlexCurrent = nextFlex;
-      // Avoid touching the vertex buffers once the wing has settled at its current load.
+      flexNow = nextFlex;
+      // Avoid touching vertex buffers once the wing has settled at its current load.
       if (Math.abs(nextFlex - previousFlex) > 0.0005) {
         for (const wing of this.wingFlexMeshes) {
           const pos = wing.geometry.attributes.position;
@@ -1170,6 +1221,15 @@ export class AircraftVisual {
           pos.needsUpdate = true;
           wing.geometry.computeVertexNormals();
         }
+        for (const patch of this.wingFlexSurfaceMeshes || []) {
+          const pos = patch.geometry.attributes.position;
+          for (let i = 0; i < pos.count; i++) {
+            const k = i * 3;
+            pos.setY(i, patch.original[k + 1] + nextFlex * patch.deltas[i]);
+          }
+          pos.needsUpdate = true;
+          patch.geometry.computeVertexNormals();
+        }
       }
     }
 
@@ -1177,19 +1237,23 @@ export class AircraftVisual {
     // flight controls
     for (const f of P.flaps) {
       const ang = st.flaps * (f.eta < this.type.kink ? 35 : 32) * DEG;
-      _q.setFromAxisAngle(f.axis, ang * f.side);
+      _q.setFromAxisAngle(flexedHingeAxis(f, flexNow, this.wingFlexHalfSpan), ang * f.side);
       f.piv.quaternion.copy(_q);
-      f.piv.position.copy(f.base).add(V(-f.chord * 0.16 * st.flaps, -f.chord * 0.03 * st.flaps, 0));
+      f.piv.position.copy(f.base)
+        .add(V(-f.chord * 0.16 * st.flaps, -f.chord * 0.03 * st.flaps + flexNow * wingFlexWeight(f.base.z, this.wingFlexHalfSpan), 0));
     }
     for (const s of P.slats) {
-      _q.setFromAxisAngle(s.axis, -s.side * st.slats * 22 * DEG);
+      _q.setFromAxisAngle(flexedHingeAxis(s, flexNow, this.wingFlexHalfSpan), -s.side * st.slats * 22 * DEG);
       s.piv.quaternion.copy(_q);
       s.piv.position.copy(s.base).addScaledVector(s.move, st.slats);
+      s.piv.position.y += flexNow * wingFlexWeight(s.base.z, this.wingFlexHalfSpan);
     }
     for (const a of P.ailerons) {
       const v = a.side > 0 ? st.ailR : st.ailL;
-      _q.setFromAxisAngle(a.axis, v * 22 * DEG * a.side + st.flaps * 5 * DEG * a.side);
+      _q.setFromAxisAngle(flexedHingeAxis(a, flexNow, this.wingFlexHalfSpan), v * 22 * DEG * a.side + st.flaps * 5 * DEG * a.side);
       a.piv.quaternion.copy(_q);
+      a.piv.position.copy(a.base);
+      a.piv.position.y += flexNow * wingFlexWeight(a.base.z, this.wingFlexHalfSpan);
     }
     for (const s of P.spoilers) {
       let up = st.speedbrake * (s.eta < 0.2 ? 1 : 0.8);
@@ -1197,8 +1261,10 @@ export class AircraftVisual {
       const rollUp = s.side > 0 ? Math.max(0, -st.ailR) : Math.max(0, -st.ailL);
       if (s.eta > 0.3) up = Math.max(up, rollUp * 0.8);
       const cur = s.cur || 0; s.cur = cur + clamp(up - cur, -dt * 1.5, dt * 1.5);
-      _q.setFromAxisAngle(s.axis, -s.side * s.cur * 50 * DEG);
+      _q.setFromAxisAngle(flexedHingeAxis(s, flexNow, this.wingFlexHalfSpan), -s.side * s.cur * 50 * DEG);
       s.piv.quaternion.copy(_q);
+      s.piv.position.copy(s.base);
+      s.piv.position.y += flexNow * wingFlexWeight(s.base.z, this.wingFlexHalfSpan);
     }
     for (const e of P.elevators) { _q.setFromAxisAngle(e.axis, e.side * st.elev * 25 * DEG); e.piv.quaternion.copy(_q); }
     _q.setFromAxisAngle(P.rudder.axis, st.rudder * 27 * DEG); P.rudder.piv.quaternion.copy(_q);
@@ -1274,8 +1340,9 @@ export class AircraftVisual {
   dispose() {
     this.root.removeFromParent();
     this.glow.geometry.dispose();
-    // Dynamic wing skins are unique to this aircraft instance.
+    // Dynamic wing skins and control-surface buffers are unique to this aircraft instance.
     for (const wing of this.wingFlexMeshes || []) wing.geometry.dispose();
+    for (const patch of this.wingFlexSurfaceMeshes || []) patch.geometry.dispose();
   }
 }
 
