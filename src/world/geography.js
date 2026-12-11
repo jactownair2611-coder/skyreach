@@ -399,7 +399,7 @@ function airportBridgeDeckHeight(ap, x, z) {
   if (!rw) return null;
   const dx = x - rw.center.x, dz = z - rw.center.z;
   const RU = headingVec(rw.hdg), RV = headingVec(rw.hdg + 90);
-  const along = Math.abs(dx * RU.x + dz * RU.z);
+  const along = Math.abs(dx * RU.x + dz * RU.z - rw.bridgeCrossU);
   const across = Math.abs(dx * RV.x + dz * RV.z);
   if (along >= rw.bridgeRampHalfLength || across >= rw.bridgeFadeWidth) return null;
   const alongFactor = along <= rw.bridgeDeckHalfLength
