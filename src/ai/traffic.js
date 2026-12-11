@@ -653,9 +653,12 @@ export class Traffic {
   chooseGate(f) {
     const free = this.freeGates(f.ap, f.typeId);
     if (!free.length) return null;
-    // prefer jetbridge gates for passengers
-    free.sort((a, b) => (b.jetbridge - a.jetbridge) || (Math.abs(a.u) - Math.abs(b.u)));
-    return free[Math.floor(R() * Math.min(3, free.length))];
+    const remote = free.filter((g) => g.remote);
+    const terminal = free.filter((g) => !g.remote);
+    // Give some arrivals a bus gate so the remote apron is part of normal operations.
+    const pool = remote.length && terminal.length && R() < 0.28 ? remote : terminal.length ? terminal : remote;
+    pool.sort((a, b) => (b.jetbridge - a.jetbridge) || (Math.abs(a.u) - Math.abs(b.u)));
+    return pool[Math.floor(R() * Math.min(3, pool.length))];
   }
   // path from the apron lane into a nose-in stand: smooth quarter-turn off the lane, then straight to the stop line.
   // `ref` is the taxi node we arrive from (decides which way along the lane we travel)
