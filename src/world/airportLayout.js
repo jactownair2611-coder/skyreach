@@ -193,17 +193,58 @@ export function buildLayout(spec) {
   if (runways[1]) {
     const tb = runways[1].twyNodes;
     for (let i = 0; i < tb.length - 1; i++) link(tb[i], tb[i + 1], 'B');
-    // crossings: from runway 1 end-runway-nodes to taxiway B nodes (C crossing taxiways)
-    [0, 4].forEach((si) => {
-      const rn = runways[0].nodes[si];
-      const holdCross = addNode(rn.u, -(runways[0].width / 2 + 45), 'hold', { rwy: runways[0].id });
-      holdCross.conn = `C${si + 1}`;
-      link(rn, holdCross, `C${si + 1}`, 'conn');
-      // nearest B node
-      let best = tb[0];
-      for (const n of tb) if (Math.abs(n.u - rn.u) < Math.abs(best.u - rn.u)) best = n;
-      link(holdCross, best, `C${si + 1}`, 'conn');
-    });
+
+    // Join the two taxiway systems where their actual centerline segments meet.
+    // The old connector compared runway-local U values from different headings
+    // and routed through the main runway centerline, producing long/incorrect
+    // links and disconnected-looking taxiways at intersecting-runway airports.
+    const aEdges = edges.filter((e) => e.name === 'A' && e.kind === 'twy');
+    const bEdges = edges.filter((e) => e.name === 'B' && e.kind === 'twy');
+    const cross2 = (ax, az, bx, bz) => ax * bz - az * bx;
+    let junctionHit = null;
+
+    for (const ea of aEdges) {
+      const a0 = nodes[ea.a], a1 = nodes[ea.b];
+      const rx = a1.x - a0.x, rz = a1.z - a0.z;
+      for (const eb of bEdges) {
+        const b0 = nodes[eb.a], b1 = nodes[eb.b];
+        const sx = b1.x - b0.x, sz = b1.z - b0.z;
+        const denom = cross2(rx, rz, sx, sz);
+        if (Math.abs(denom) < 1e-6) continue;
+        const qx = b0.x - a0.x, qz = b0.z - a0.z;
+        const ta = cross2(qx, qz, sx, sz) / denom;
+        const tbp = cross2(qx, qz, rx, rz) / denom;
+        if (ta < -1e-5 || ta > 1.00001 || tbp < -1e-5 || tbp > 1.00001) continue;
+        const x = a0.x + rx * ta, z = a0.z + rz * ta;
+        const distanceToFieldCenter = Math.hypot(x - C.x, z - C.z);
+        if (!junctionHit || distanceToFieldCenter < junctionHit.distanceToFieldCenter) {
+          junctionHit = { ea, eb, x, z, distanceToFieldCenter };
+        }
+      }
+    }
+
+    if (junctionHit) {
+      const dx = junctionHit.x - C.x, dz = junctionHit.z - C.z;
+      const junction = addNodeAt(
+        dx * U.x + dz * U.z,
+        dx * V.x + dz * V.z,
+        { x: junctionHit.x, z: junctionHit.z },
+        'twy',
+        { taxiwayJunction: true, taxiways: ['A', 'B'] },
+      );
+      const splitTaxiEdge = (edge, name) => {
+        const index = edges.findIndex((e) =>
+          e.name === name && e.kind === 'twy' &&
+          ((e.a === edge.a && e.b === edge.b) || (e.a === edge.b && e.b === edge.a))
+        );
+        if (index < 0) return;
+        const [original] = edges.splice(index, 1);
+        link(nodes[original.a], junction, name, 'twy');
+        link(junction, nodes[original.b], name, 'twy');
+      };
+      splitTaxiEdge(junctionHit.ea, 'A');
+      splitTaxiEdge(junctionHit.eb, 'B');
+    }
   }
 
   const remoteMinU = remoteN ? remoteCenterU - remoteN * remoteSpacing / 2 : -Infinity;
@@ -228,6 +269,17 @@ export function buildLayout(spec) {
         bounds.vmax = Math.max(bounds.vmax, v);
       }
     }
+  }
+
+  // Cover every generated taxiway, hold point and apron connector in the
+  // flattened airport footprint, including nodes belonging to rotated runways.
+  for (const n of nodes) {
+    const dx = n.x - C.x, dz = n.z - C.z;
+    const u = dx * U.x + dz * U.z, v = dx * V.x + dz * V.z;
+    bounds.umin = Math.min(bounds.umin, u - 28);
+    bounds.umax = Math.max(bounds.umax, u + 28);
+    bounds.vmin = Math.min(bounds.vmin, v - 28);
+    bounds.vmax = Math.max(bounds.vmax, v + 28);
   }
 
   const tower = W(-termLen / 2 - 70, faceOff + 90);
