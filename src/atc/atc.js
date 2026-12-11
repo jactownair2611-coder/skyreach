@@ -285,7 +285,6 @@ export class ATC {
       o.push({ label: 'Check in (report altitude)', fn: () => this.initialCall(cur) });
       o.push({ label: 'Request radar vectors', fn: () => this.radarVector(cur) });
       o.push({ label: 'Request speed guidance', fn: () => this.reqRadarSpeed(cur) });
-      o.push({ label: 'Request altitude assignment', fn: () => this.reqRadarAltitude(cur) });
       o.push({ label: `Request climb to ${fmtAlt(s.cruise)}`, fn: () => { this.pilotSay(cur, `${cur.name}, ${cs}, request climb ${fmtAlt(s.cruise)}.`); this.atcSay(cur, `${cs}, climb and maintain ${fmtAlt(s.cruise)}.`); } });
       o.push({ label: `Request direct ${short(P.dest)}`, fn: () => { this.pilotSay(cur, `${cur.name}, ${cs}, request direct ${short(P.dest)}.`); this.atcSay(cur, `${cs}, proceed direct ${short(P.dest)}, ${this.trafficNote()}`); } });
       o.push({ label: 'Request descent', fn: () => { const alt = Math.max(3000, Math.round((P.dest.elev / FT + 6000) / 1000) * 1000); this.pilotSay(cur, `${cur.name}, ${cs}, request descent.`); this.atcSay(cur, `${cs}, descend and maintain ${fmtAlt(alt)}, altimeter 1013.`); } });
