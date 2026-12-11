@@ -547,6 +547,50 @@ export class Airports {
         wallMesh.castShadow = true; wallMesh.receiveShadow = true;
         g.add(wallMesh);
       }
+
+      // Give each raised runway-exit connector a visible concrete bent.
+      // The columns sit just outside the taxiway edges, leaving the aircraft
+      // centerline clear. Low-profile exits near the ramp ends need no piers.
+      for (const edge of ap.edges) {
+        if (edge.kind !== 'conn' || edge.bridgeTransition) continue;
+        const a = ap.nodes[edge.a], b = ap.nodes[edge.b];
+        if (a.rwy !== bridgeRw.id || b.rwy !== bridgeRw.id) continue;
+        if (!((a.kind === 'hold' && b.kind === 'twy') || (b.kind === 'hold' && a.kind === 'twy'))) continue;
+
+        const t = 0.5;
+        const x = a.x + (b.x - a.x) * t;
+        const z = a.z + (b.z - a.z) * t;
+        const deckTop = surfaceAt(x, z).h;
+        const pierH = deckTop - E - 1.5;
+        if (pierH < 1.4) continue;
+
+        const length = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        const tx = (b.x - a.x) / length, tz = (b.z - a.z) / length;
+        const nx = -tz, nz = tx;
+        const beamAngle = Math.atan2(-nz, nx);
+        const beam = new THREE.Mesh(
+          new THREE.BoxGeometry(34, 1.4, 8),
+          this.mats.concrete
+        );
+        beam.position.set(x, deckTop - 0.7, z);
+        beam.rotation.y = beamAngle;
+        beam.castShadow = true; beam.receiveShadow = true;
+        g.add(beam);
+
+        for (const side of [-1, 1]) {
+          const pier = new THREE.Mesh(
+            new THREE.BoxGeometry(5.5, pierH, 5.5),
+            this.mats.concrete
+          );
+          pier.position.set(
+            x + nx * side * 12,
+            E + 0.15 + pierH / 2,
+            z + nz * side * 12
+          );
+          pier.castShadow = true; pier.receiveShadow = true;
+          g.add(pier);
+        }
+      }
     }
 
     // taxiways from graph edges. Bridge-runway connectors and their parallel
@@ -555,7 +599,9 @@ export class Airports {
       if (e.kind === 'runway') continue;
       const a = ap.nodes[e.a], b = ap.nodes[e.b];
       const w = e.kind === 'stand' ? 0 : twyW;
-      const bridgeEdge = !!bridgeRw && a.rwy === bridgeRw.id && b.rwy === bridgeRw.id;
+      const bridgeEdge = !!bridgeRw && (
+        (a.rwy === bridgeRw.id && b.rwy === bridgeRw.id) || e.bridgeTransition
+      );
       const edgeY = (x, z) => bridgeEdge ? surfaceAt(x, z).h : E;
       if (w > 0) {
         if (bridgeEdge) taxi.drapedSegment(a.x, a.z, b.x, b.z, (x, z) => edgeY(x, z) + 0.1, w, 28, 40);
