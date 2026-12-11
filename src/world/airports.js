@@ -500,7 +500,7 @@ export class Airports {
       const collectRampWalls = (vCenter, halfWidth) => {
         for (const side of [-1, 1]) {
           const v = vCenter + side * (halfWidth + 3);
-          for (let u = -bridgeRw.bridgeRampHalfLength + 40; u <= bridgeRw.bridgeRampHalfLength - 40; u += 40) {
+          for (let u = bridgeRw.bridgeCrossU - bridgeRw.bridgeRampHalfLength + 40; u <= bridgeRw.bridgeCrossU + bridgeRw.bridgeRampHalfLength - 40; u += 40) {
             if (Math.abs(u - bridgeRw.bridgeCrossU) < 40) continue;
             const p = W(u, v);
             const h = surfaceAt(p.x, p.z).h - E;
