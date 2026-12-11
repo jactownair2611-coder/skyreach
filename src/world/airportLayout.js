@@ -213,6 +213,22 @@ export function buildLayout(spec) {
     vmin: Math.min(...rwyDefs.map((r) => r.v)) - 300,
     vmax: Math.max(faceOff + 260, cargoFaceOff + (cargoN ? 180 : 0)),
   };
+  // Include rotated runway footprints in the main airport frame so terrain
+  // flattening and airport bounds cover intersecting-runway fields as well.
+  for (const rw of runways) {
+    const RU = headingVec(rw.hdg), RV = headingVec(rw.hdg + 90);
+    for (const along of [-rw.len / 2 - 60, rw.len / 2 + 60]) {
+      for (const across of [-rw.width / 2 - 20, rw.width / 2 + 20]) {
+        const x = rw.center.x + RU.x * along + RV.x * across - C.x;
+        const z = rw.center.z + RU.z * along + RV.z * across - C.z;
+        const u = x * U.x + z * U.z, v = x * V.x + z * V.z;
+        bounds.umin = Math.min(bounds.umin, u);
+        bounds.umax = Math.max(bounds.umax, u);
+        bounds.vmin = Math.min(bounds.vmin, v);
+        bounds.vmax = Math.max(bounds.vmax, v);
+      }
+    }
+  }
 
   const tower = W(-termLen / 2 - 70, faceOff + 90);
   const terminal = {
