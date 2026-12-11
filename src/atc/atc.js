@@ -79,7 +79,7 @@ export class ATC {
   attachRadio(P) {
     const sim = P.sim; if (!sim) return;
     sim.comActive = () => this.active; sim.comStby = () => this.stby;
-    sim.comSwap = () => { const a = this.active; this.active = this.stby; this.stby = a; this.renderPanel(true); };
+    sim.comSwap = () => { const target = this.stby; if (this.flight.handoff && target === this.flight.handoff.freq) this.acceptHandoff(); else { const a = this.active; this.active = this.stby; this.stby = a; this.renderPanel(true); } };
     sim.comTune = (d) => { let v = +this.stby + d; if (v < 118) v = 136.975; if (v > 136.99) v = 118; this.stby = (Math.round(v * 200) / 200).toFixed(3); };
     sim.comStbyNum = () => +this.stby;
   }
@@ -101,6 +101,31 @@ export class ATC {
   }
   // ------------------------------------------------------------------ radio
   current() { return this.fac.get(this.active) || null; }
+  // Select the next logical controller so COM standby is prepared for the next phase.
+  nextFacility() {
+    const P = this.P, s = this.flight;
+    if (!P || !s) return null;
+    if (s.phase === 'gate' || s.phase === 'pushback' || s.phase === 'pushed' || s.phase === 'taxiIn' || s.phase === 'landed') return this.facFor(s.phase === 'gate' || s.phase === 'pushback' || s.phase === 'pushed' ? P.dep : P.dest, 'gnd');
+    if (s.phase === 'taxi' || s.phase === 'holding' || s.phase === 'lineup' || s.phase === 'takeoff') return this.facFor(P.dep, 'twr');
+    if (s.phase === 'departure') return this.facFor(P.dep, 'dep');
+    if (s.phase === 'enroute') return this.center(P.fm.pos.x, P.fm.pos.z);
+    if (s.phase === 'arrival' || s.phase === 'approach') return this.facFor(P.dest, 'app');
+    if (s.phase === 'final' || s.phase === 'landing') return this.facFor(P.dest, 'twr');
+    return null;
+  }
+  acceptHandoff() {
+    const s = this.flight, target = s && s.handoff;
+    if (!target) return false;
+    const old = this.current(), cs = this.P.callsign;
+    this.pilotSay(old, `Contacting ${target.name} ${fmtFreq(target.freq)}, ${cs}.`);
+    this.active = target.freq;
+    s.handoff = null;
+    const next = this.nextFacility();
+    this.stby = next && next.freq !== this.active ? next.freq : (old ? old.freq : this.stby);
+    this.initialCall(target);
+    this.renderPanel(true);
+    return true;
+  }
   heard(fc) { return fc && fc.freq === this.active; }
   // queue a transmission; who: 'atc' | 'pilot' | 'ai'
   tx(who, fc, text, { cs = '', voiceKey = '' } = {}) {
@@ -183,7 +208,8 @@ export class ATC {
       const to = kind === 'ctr' ? this.center(p.x, p.z) : this.facFor(ap, kind);
       if (!to || (s.handoff && s.handoff.freq === to.freq) || this.active === to.freq) return;
       s.handoff = to;
-      this.atcSay(cur, `${P.callsign}, ${msg ? msg + ', ' : ''}contact ${to.name} on ${fmtFreq(to.freq)}.`);
+      this.stby = to.freq;
+      this.atcSay(cur, `${P.callsign}, ${msg ? msg + ', ' : ''}contact ${to.name} on ${fmtFreq(to.freq)}, good day.`);
     };
     if (s.phase === 'taxi' && s.holdNode && Math.hypot(p.x - s.holdNode.x, p.z - s.holdNode.z) < 150 && cur && cur.kind === 'gnd') hand('twr', dep, `hold short runway ${s.depRw.end.name}`);
     if (s.playerCrossing) {
@@ -238,7 +264,7 @@ export class ATC {
     const cs = P.callsign;
     if (s.handoff && this.active !== s.handoff.freq) {
       const h = s.handoff;
-      o.push({ label: `Switch to ${h.name} ${fmtFreq(h.freq)}`, fn: () => { this.pilotSay(this.current(), `${h.name.split(' ').slice(-1)[0] === 'Center' ? h.name : 'Over to ' + h.name.split(' ').slice(-1)[0].toLowerCase()} ${fmtFreq(h.freq)}, ${cs}.`); this.stby = this.active; this.active = h.freq; s.handoff = null; this.initialCall(h); } });
+      o.push({ label: `Switch to ${h.name} ${fmtFreq(h.freq)}`, fn: () => this.acceptHandoff() });
     }
     if (!cur) {
       o.push({ label: `No station on ${this.active} - tune:`, fn: null });
