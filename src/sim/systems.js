@@ -5,6 +5,11 @@ import { clamp, FT, KT } from '../core/math.js';
 export class Systems {
   constructor(type, fm) {
     this.t = type; this.fm = fm;
+    // The 787 uses an electrically driven start/air-conditioning architecture;
+    // A320 and 737 families retain bleed-air engine starting in this simulator.
+    this.family = (/^B78/.test(type.icao || '') || (type.name || '').includes('787')) ? '787' : (type.cockpit === 'airbus' ? 'airbus' : 'boeing');
+    this.starterPower = false;
+    this.elecBuses = { ac1: false, ac2: false, dc1: false, dc2: false, hot: false };
     const nE = fm.eng.length;
     this.sw = {
       bat: false, extPwr: false, apuMaster: false, apuStart: false, apuBleed: false,
@@ -65,8 +70,10 @@ export class Systems {
     const s = this.sw, fm = this.fm;
     // ---- engine start logic (Airbus mode selector IGN/START or Boeing GRD switch)
     fm.eng.forEach((e, i) => {
-      if (s.ignSel === 'START' && s.engMaster[i] && !e.running && e.n2 < 50 && this.bleed) s.engStart[i] = true;
-      if (s.ignSel === 'START' && !s.engMaster[i] && !e.running && this.t.cockpit === 'airbus') s.engStart[i] = false;
+      const startAvailable = this.family === '787' ? this.starterPower : (this.bleed && this.dc);
+      if (this.family === 'airbus' && s.ignSel === 'START' && s.engMaster[i] && !e.running && e.n2 < 50 && startAvailable) s.engStart[i] = true;
+      if (this.family === 'airbus' && s.ignSel === 'START' && !s.engMaster[i] && !e.running) s.engStart[i] = false;
+      // Boeing start selectors and the 787 start command are momentary in normal operation.
       if (e.running && e.n2 > 55) s.engStart[i] = false;
     });
     // ---- APU
@@ -84,12 +91,24 @@ export class Systems {
     // ---- electrics
     const engGen = fm.eng.some((e, i) => e.running && e.n2 > 55 && s.gen[i]);
     const ext = s.extPwr && this.gpuAvail;
+    const apuGen = this.apuAvail && s.apuMaster;
     this.dc = s.bat || engGen || ext || this.apuAvail;
-    this.ac = engGen || ext || (this.apuAvail && s.apuMaster);
+    this.ac = engGen || ext || apuGen;
+    // Expose separate bus states for aircraft-specific indications and future failures.
+    this.elecBuses.hot = !!s.bat;
+    this.elecBuses.ac1 = !!(engGen || ext || apuGen);
+    this.elecBuses.ac2 = !!(engGen || ext || apuGen);
+    this.elecBuses.dc1 = !!this.dc;
+    this.elecBuses.dc2 = !!(s.bat || engGen || ext || this.apuAvail);
     if (s.bat && !this.ac) this.batV = Math.max(21, this.batV - dt * 0.002); else this.batV = Math.min(28, this.batV + dt * 0.01);
-    // ---- bleed
+    // ---- bleed / starter supply
     const engBleed = fm.eng.some((e) => e.running && e.n2 > 55);
-    this.bleed = (this.apuAvail && s.apuBleed) || engBleed || (this.gpuAvail && this.gpuAir);
+    this.bleed = this.family === '787' ? false : ((this.apuAvail && s.apuBleed) || engBleed || (this.gpuAvail && this.gpuAir));
+    // 787 engine start is electrically powered by the APU / external / engine generators.
+    // A320 and 737 engine start uses available pneumatic pressure and DC control power.
+    this.starterPower = this.family === '787'
+      ? !!(this.dc && (this.apuAvail || ext || engGen))
+      : !!(this.bleed && this.dc);
     // ---- fuel feed
     const pumpsL = this.ac && (s.pumpL[0] || s.pumpL[1]);
     const pumpsR = this.ac && (s.pumpR[0] || s.pumpR[1]);
@@ -118,7 +137,9 @@ export class Systems {
     fm.hyd = this.hydP[0] > 1500 || this.hydP[1] > 1500 || this.hydP[2] > 1500;
     // ---- pressurization
     const alt = fm.pos.y / FT;
-    const packs = this.bleed && (s.packs[0] || s.packs[1]);
+    const packs = this.family === '787'
+      ? (this.ac && (s.packs[0] || s.packs[1]))
+      : (this.bleed && (s.packs[0] || s.packs[1]));
     const targetCab = packs ? Math.min(8000, Math.max(0, alt * 0.2)) : alt;
     this.cabinVs = clamp((targetCab - this.cabinAlt) * 0.05, -750, packs ? 600 : 3000);
     this.cabinAlt += this.cabinVs * dt / 60 * 60 / 60;
