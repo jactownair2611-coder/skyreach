@@ -103,14 +103,17 @@ export class ATC {
   current() { return this.fac.get(this.active) || null; }
   // Select the next logical controller so COM standby is prepared for the next phase.
   nextFacility() {
-    const P = this.P, s = this.flight;
+    const P = this.P, s = this.flight, active = this.current()?.kind;
     if (!P || !s) return null;
-    if (s.phase === 'gate' || s.phase === 'pushback' || s.phase === 'pushed' || s.phase === 'taxiIn' || s.phase === 'landed') return this.facFor(s.phase === 'gate' || s.phase === 'pushback' || s.phase === 'pushed' ? P.dep : P.dest, 'gnd');
-    if (s.phase === 'taxi' || s.phase === 'holding' || s.phase === 'lineup' || s.phase === 'takeoff') return this.facFor(P.dep, 'twr');
-    if (s.phase === 'departure') return this.facFor(P.dep, 'dep');
-    if (s.phase === 'enroute') return this.center(P.fm.pos.x, P.fm.pos.z);
-    if (s.phase === 'arrival' || s.phase === 'approach') return this.facFor(P.dest, 'app');
-    if (s.phase === 'final' || s.phase === 'landing') return this.facFor(P.dest, 'twr');
+    if (active === 'del') return this.facFor(P.dep, 'gnd');
+    if (active === 'gnd' && s.phase === 'taxi') return this.facFor(P.dep, 'twr');
+    if (active === 'gnd' && (s.phase === 'landed' || s.phase === 'taxiIn')) return null;
+    if (active === 'twr' && s.phase === 'departure') return this.facFor(P.dep, 'dep');
+    if (active === 'twr' && (s.phase === 'landed' || s.phase === 'taxiIn')) return this.facFor(P.dest, 'gnd');
+    if (active === 'dep') return this.center(P.fm.pos.x, P.fm.pos.z);
+    if (active === 'ctr') return s.phase === 'arrival' || s.phase === 'approach' ? this.facFor(P.dest, 'app') : this.center(P.fm.pos.x, P.fm.pos.z);
+    if (active === 'app') return this.facFor(P.dest, 'twr');
+    if (active === 'twr' && s.phase === 'final') return this.facFor(P.dest, 'gnd');
     return null;
   }
   acceptHandoff() {
