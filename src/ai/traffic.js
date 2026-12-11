@@ -157,6 +157,7 @@ class AIFlight {
 export class Traffic {
   constructor(G) {
     this.G = G; this.flights = []; this.level = 2; this.locks = new Map(); this.populated = new Set(); this._spawnT = 0;
+    this._wind = new THREE.Vector3();
   }
   reset(level, P) {
     for (const f of this.flights) f.dispose();
@@ -825,9 +826,19 @@ export class Traffic {
         f.pitch = lerp(f.pitch, Math.min(f.flarePitch + 3.2, 7.5), 1 - Math.exp(-dt * 1.2));
         f.roll = lerp(f.roll, 0, 1 - Math.exp(-dt * 2));
         f.v = Math.max(f.v - 0.7 * dt, vapp - 12 * KT);
-        f.hdg = wrap360(f.hdg + clamp(angDiff(f.hdg, wrap360(e.hdg - clamp(cross * 0.08, -2, 2))), -2, 2) * dt);
+        const flareCourse = wrap360(e.hdg - clamp(cross * 0.08, -2, 2));
+        const flareWind = this.G.weather?.windAt
+          ? this.G.weather.windAt(f.x, f.y, f.z, this._wind)
+          : this._wind.set(0, 0, 0);
+        const flareTrack = headingVec(flareCourse);
+        const flareCrosswind = flareWind.x * -flareTrack.z + flareWind.z * flareTrack.x;
+        const flareCrab = Math.asin(clamp(-flareCrosswind / Math.max(30, f.v), -0.45, 0.45)) * RAD;
+        const flareHeading = wrap360(flareCourse + flareCrab);
+        f.hdg = wrap360(f.hdg + clamp(angDiff(f.hdg, flareHeading), -2, 2) * dt);
         f.y += f.vs * dt;
-        const h = headingVec(f.hdg); f.x += h.x * f.v * dt; f.z += h.z * f.v * dt;
+        const h = headingVec(f.hdg);
+        f.x += (h.x * f.v + flareWind.x) * dt;
+        f.z += (h.z * f.v + flareWind.z) * dt;
         // gently snap the last metres of centreline error
         f.x -= -u.z * cross * Math.min(1, dt * 0.4); f.z -= u.x * cross * Math.min(1, dt * 0.4);
         const gy2 = groundY(f.x, f.z) + f.gearH - 0.18;
@@ -849,13 +860,30 @@ export class Traffic {
       for (const d of [0, 2500, 5000]) ter = Math.max(ter, groundY(f.x + h.x * d, f.z + h.z * d));
       tgtAlt = Math.max(tgtAlt, ter + 300);
     }
-    const err = angDiff(f.hdg, tgtHdg);
-    const bankT = clamp(err * 1.4, -maxBank, maxBank);
+    // Use an air-relative heading that cancels the local crosswind while holding the requested ground track.
+    const wind = this.G.weather?.windAt
+      ? this.G.weather.windAt(f.x, f.y, f.z, this._wind)
+      : this._wind.set(0, 0, 0);
+    const track = headingVec(tgtHdg);
+    const crossWind = wind.x * -track.z + wind.z * track.x;
+    const crabAngle = Math.asin(clamp(-crossWind / Math.max(60, f.v), -0.45, 0.45)) * RAD;
+    const correctedHeading = wrap360(tgtHdg + crabAngle);
+    const err = angDiff(f.hdg, correctedHeading);
+
+    // Low-amplitude gust inputs make AI aircraft ride through the same cloud turbulence as the player.
+    const weather = this.G.weather;
+    const agl = Math.max(0, f.y - groundY(f.x, f.z));
+    const turb = weather?.turbulenceAt ? weather.turbulenceAt(f, agl) : 0;
+    const clock = this.G.t || f.timer || 0;
+    const gustBank = Math.sin(clock * 2.1 + f.id * 0.71) * turb * 0.85;
+    const gustVertical = Math.sin(clock * 3.4 + f.id * 0.37) * turb * 0.3;
+    const bankT = clamp(err * 1.4 + gustBank, -maxBank, maxBank);
     f.roll += clamp(bankT - f.roll, -5 * dt, 5 * dt);
     const turnRate = (9.81 * Math.tan(f.roll * DEG)) / Math.max(50, f.v) / DEG;
     f.hdg = wrap360(f.hdg + turnRate * dt);
     f.v += clamp(tgtSpd - f.v, -0.9 * dt, 1.4 * dt);
-    const vsT = f.vsCmd != null && f.state === 'final' ? f.vsCmd : clamp((tgtAlt - f.y) * 0.09, -vsDn, vsUp);
+    const vsBase = f.vsCmd != null && f.state === 'final' ? f.vsCmd : clamp((tgtAlt - f.y) * 0.09, -vsDn, vsUp);
+    const vsT = clamp(vsBase + gustVertical, -vsDn, vsUp);
     f.vs += clamp(vsT - f.vs, -1.3 * dt, 1.3 * dt);
     f.y += f.vs * dt;
     const gamma = Math.atan2(f.vs, Math.max(40, f.v)) / DEG;
@@ -863,7 +891,8 @@ export class Traffic {
     const aoa = clamp(1.5 + 5 * (vref / Math.max(40, f.v)) ** 2 - f.flaps * 0.8, 1, 9.5);
     f.pitch = lerp(f.pitch, gamma + aoa, 1 - Math.exp(-dt * 1.5));
     const h = headingVec(f.hdg); const hs = f.v * Math.cos(gamma * DEG);
-    f.x += h.x * hs * dt; f.z += h.z * hs * dt;
+    f.x += (h.x * hs + wind.x) * dt;
+    f.z += (h.z * hs + wind.z) * dt;
     const climbing = f.state === 'climb' || f.state === 'goAround';
     f.n1T = climbing && f.vs > 2 ? 90 : clamp(52 + (tgtSpd - f.v) * 2.5 + f.vs * 3 + f.flaps * 8 + (f.gear ? 5 : 0), 24, 96);
     if (Math.abs(f.x) > 140000 || Math.abs(f.z) > 140000) f.dead = true;
