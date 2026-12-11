@@ -70,8 +70,12 @@ export class Weather {
     this.lockGlobal = null;
     this.time = 0;
     this.lightning = 0;
+    this.lightningLife = 0;
+    this.lightningDuration = 0.42;
+    this.rainWind = new THREE.Vector3();
     this.buildClouds();
     this.buildRain();
+    this.buildLightning();
   }
   setAll(type) {
     for (const c of this.cells) { c.type = c.target = type; c.cur = { ...WX_TYPES[type] }; c.timer = 3600; }
@@ -124,8 +128,17 @@ export class Weather {
       const k = 1 - Math.exp(-sdt / 400);
       for (const p in tgt) c.cur[p] = lerp(c.cur[p], tgt[p], k);
     }
-    // lightning
-    this.lightning = Math.max(0, this.lightning - dt * 6);
+    // A short, uneven flash lights the cloud shader and the surrounding scene.
+    this.lightningLife = Math.max(0, this.lightningLife - dt);
+    const flashFade = this.lightningLife > 0
+      ? clamp(this.lightningLife / this.lightningDuration, 0, 1)
+      : 0;
+    const flicker = flashFade > 0.55 ? 1 : (0.35 + 0.65 * Math.max(0, Math.sin(this.time * 58)));
+    this.lightning = flashFade * flicker;
+    if (this.lightningBoltMaterial) this.lightningBoltMaterial.opacity = flashFade;
+    if (this.lightningAmbient) this.lightningAmbient.intensity = this.lightning * 1.35;
+    if (this.lightningPoint) this.lightningPoint.intensity = this.lightning * 180000;
+    if (this.lightningBoltGroup) this.lightningBoltGroup.visible = flashFade > 0;
   }
 
   // ------------- Clouds -------------
@@ -326,29 +339,115 @@ export class Weather {
     this.rainT = 0;
   }
   updateRain(camPos, camVel, precip, dt, belowBase) {
-    const on = precip > 0.15 && belowBase;
-    this.rain.material.opacity = on ? clamp(precip, 0, 1) * 0.45 : 0;
+    const intensity = clamp(precip, 0, 1);
+    const on = intensity > 0.1 && belowBase;
+    this.rain.material.opacity = on ? 0.08 + intensity * 0.42 : 0;
     if (!on) return;
+
     this.rainT += dt;
     const N = this.rainSeeds.length / 3;
-    const box = 70, fall = 9;
+    const box = 110;
+    const fall = lerp(7.5, 11.5, intensity);
     const p = this.rain.geometry.attributes.position.array;
-    const cnt = Math.floor(N * clamp(precip, 0, 1));
-    const vx = -(camVel?.x || 0) * 0.04, vy = -fall * 0.06 - (camVel?.y || 0) * 0.04, vz = -(camVel?.z || 0) * 0.04;
+    const cnt = Math.floor(N * clamp((intensity - 0.06) / 0.94, 0, 1));
+    const wind = this.windAt(camPos.x, camPos.y, camPos.z, this.rainWind);
+    // Wind and camera motion both affect the streak direction when viewed from the aircraft.
+    const vx = -((camVel?.x || 0) * 0.025 + wind.x * 0.14);
+    const vy = -fall * 0.06 - (camVel?.y || 0) * 0.04;
+    const vz = -((camVel?.z || 0) * 0.025 + wind.z * 0.14);
+
     for (let i = 0; i < N; i++) {
       const k = i * 6;
-      if (i >= cnt) { p[k] = p[k + 3] = camPos.x; p[k + 1] = p[k + 4] = -1e5; p[k + 2] = p[k + 5] = camPos.z; continue; }
+      if (i >= cnt) {
+        p[k] = p[k + 3] = camPos.x;
+        p[k + 1] = p[k + 4] = -1e5;
+        p[k + 2] = p[k + 5] = camPos.z;
+        continue;
+      }
       const sx = this.rainSeeds[i * 3], sy = this.rainSeeds[i * 3 + 1], sz = this.rainSeeds[i * 3 + 2];
       const y = ((sy * box - this.rainT * fall * (0.8 + sx * 0.4)) % box + box) % box - box / 2;
-      const x = camPos.x + (sx - 0.5) * box, z = camPos.z + (sz - 0.5) * box;
+      const x = camPos.x + (sx - 0.5) * box;
+      const z = camPos.z + (sz - 0.5) * box;
       p[k] = x; p[k + 1] = camPos.y + y; p[k + 2] = z;
-      p[k + 3] = x + vx * 2; p[k + 4] = camPos.y + y + vy * 8 - 0.9; p[k + 5] = z + vz * 2;
+      p[k + 3] = x + vx * 2;
+      p[k + 4] = camPos.y + y + vy * 8 - 0.9;
+      p[k + 5] = z + vz * 2;
     }
     this.rain.geometry.attributes.position.needsUpdate = true;
   }
+  buildLightning() {
+    this.lightningBoltGroup = new THREE.Group();
+    this.lightningBoltGroup.name = 'Weather Lightning';
+    this.lightningBoltGroup.visible = false;
+    this.scene.add(this.lightningBoltGroup);
+
+    this.lightningBoltMaterial = new THREE.LineBasicMaterial({
+      color: 0xdcecff,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    this.lightningAmbient = new THREE.AmbientLight(0xaacbff, 0);
+    this.lightningPoint = new THREE.PointLight(0xc5dcff, 0, 16000, 1.4);
+    this.scene.add(this.lightningAmbient, this.lightningPoint);
+  }
+  createLightning(camPos) {
+    // Dispose the previous strike's geometry before replacing it.
+    for (const child of [...this.lightningBoltGroup.children]) {
+      if (child.geometry) child.geometry.dispose();
+      this.lightningBoltGroup.remove(child);
+    }
+
+    const x0 = camPos.x + (this.r() - 0.5) * 5200;
+    const z0 = camPos.z + (this.r() - 0.5) * 5200;
+    const ground = heightAt(x0, z0);
+    const wx = this.sample(x0, z0);
+    const cloudBase = ground + Math.max(650, wx.base);
+    const top = Math.max(cloudBase + Math.max(1000, wx.thick), camPos.y + 1400);
+    const bottom = ground + 8 + this.r() * 24;
+    const points = [new THREE.Vector3(x0, top, z0)];
+    let x = x0, z = z0;
+    const steps = 18;
+
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      x += (this.r() - 0.5) * 180;
+      z += (this.r() - 0.5) * 150;
+      const y = lerp(top, bottom, t);
+      points.push(new THREE.Vector3(x, y, z));
+    }
+
+    this.lightningBoltGroup.add(new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(points),
+      this.lightningBoltMaterial
+    ));
+
+    // Short, irregular branches break up the main channel silhouette.
+    for (let i = 3; i < points.length - 2; i += 3) {
+      if (this.r() < 0.35) continue;
+      const end = points[i].clone().add(new THREE.Vector3(
+        (this.r() - 0.5) * 520,
+        -100 - this.r() * 260,
+        (this.r() - 0.5) * 420
+      ));
+      this.lightningBoltGroup.add(new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([points[i], end]),
+        this.lightningBoltMaterial
+      ));
+    }
+
+    this.lightningBoltGroup.visible = true;
+    this.lightningPoint.position.set(x, (top + bottom) * 0.48, z);
+    this.lightningLife = this.lightningDuration;
+    this.lightning = 1;
+  }
   maybeLightning(camPos, dt) {
     const s = this.sample(camPos.x, camPos.z);
-    if (s.type === 'STORM' && Math.random() < dt * 0.15) { this.lightning = 1; return true; }
+    if (s.type === 'STORM' && Math.random() < dt * 0.13) {
+      this.createLightning(camPos);
+      return true;
+    }
     return false;
   }
 }
