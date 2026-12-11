@@ -387,6 +387,7 @@ export class Airports {
       }
     }
 
+    const twyW = hub ? 23 : 18;
     // Westhaven's dedicated road passes beneath the raised secondary runway
     // and its parallel taxi lane, then curves around the end of the main runway.
     if (bridgeRw) {
@@ -455,7 +456,6 @@ export class Airports {
 
     // taxiways from graph edges. Bridge-runway connectors and their parallel
     // taxi lane are draped over the same shallow profile as the runway.
-    const twyW = hub ? 23 : 18;
     for (const e of ap.edges) {
       if (e.kind === 'runway') continue;
       const a = ap.nodes[e.a], b = ap.nodes[e.b];
