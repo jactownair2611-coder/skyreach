@@ -297,12 +297,11 @@ function airportBridgeRoadCut(ap, x, z) {
   const RU = headingVec(rw.hdg), RV = headingVec(rw.hdg + 90);
   const along = dx * RU.x + dz * RU.z;
   const across = dx * RV.x + dz * RV.z;
-  const taxiOffset = rw.width / 2 + 165;
-  // A 48 m clear portal lets the 18 m road pass beneath both the runway
-  // and its parallel taxi lane. The actual aircraft surfaces remain above it.
+  // Cut the full embankment width along the lower road's path, not only
+  // the runway/taxiway footprints. This keeps the road level through both
+  // embankment shoulders while the paved aircraft surfaces stay elevated.
   return Math.abs(along) < 24 &&
-    across >= -rw.width / 2 - 18 &&
-    across <= taxiOffset + 18;
+    Math.abs(across) <= rw.bridgeFadeWidth + 2;
 }
 
 function airportBridgePavementAt(ap, x, z) {
