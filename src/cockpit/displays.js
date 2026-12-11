@@ -382,6 +382,39 @@ export function drawSD(g, S, d) {
     fm.eng.slice(0, 4).forEach((e, i) => gb(S * (0.05 + i * (fm.eng.length > 2 ? 0.235 : 0.7)), S * 0.5, `GEN ${i + 1}`, e.running && sys.sw.gen[i], e.running ? '115V 400HZ' : 'OFF'));
     txt(g, `AC BUS ${sys.ac ? 'NORM' : 'OFF'}`, S / 2, S * 0.75, sys.ac ? C.green : C.amber, 22, 'center');
     txt(g, `DC BUS ${sys.dc ? 'NORM' : 'OFF'}`, S / 2, S * 0.83, sys.dc ? C.green : C.amber, 22, 'center');
+  } else if (page === 'BLEED') {
+    const engBleed = fm.eng.some((e) => e.running && e.n2 > 55);
+    const rows = [
+      ['APU BLEED', sys.apuAvail && sys.sw.apuBleed, sys.apuAvail ? 'AVAILABLE' : 'NOT AVAILABLE'],
+      ['ENGINE BLEED', engBleed, engBleed ? 'AVAILABLE' : 'OFF'],
+      ['BLEED MANIFOLD', sys.bleed, sys.bleed ? 'PRESSURIZED' : 'NO PRESSURE'],
+      ['PACK 1', sys.sw.packs[0], sys.sw.packs[0] && (sys.electricPacks ? sys.ac : sys.bleed) ? 'FLOW' : 'OFF'],
+      ['PACK 2', sys.sw.packs[1], sys.sw.packs[1] && (sys.electricPacks ? sys.ac : sys.bleed) ? 'FLOW' : 'OFF'],
+      ['CABIN PRESS', sys.pressurized, sys.pressurized ? `${Math.round(sys.cabinAlt)} FT` : 'NOT FITTED'],
+    ];
+    rows.forEach(([label, active, value], i) => {
+      const y = S * (0.2 + i * 0.105);
+      txt(g, label, S * 0.08, y, C.white, 17);
+      txt(g, value, S * 0.92, y, active ? C.green : C.amber, 17, 'right', 'middle', true);
+      line(g, S * 0.08, y + 22, S * 0.92, y + 22, C.grey, 1);
+    });
+    txt(g, sys.family === '787' ? 'ELECTRIC START / ELECTRIC PACKS' : (sys.engineArchitecture || 'ENGINE SYSTEM'), S / 2, S * 0.88, C.cyan, 15, 'center');
+  } else if (page === 'OVERVIEW') {
+    const rows = [
+      ['ELECTRICAL', sys.ac && sys.dc, sys.ac && sys.dc ? 'NORMAL' : 'CHECK'],
+      ['HYDRAULICS', fm.hyd, fm.hyd ? 'PRESSURIZED' : 'LOW PRESSURE'],
+      ['FUEL', sys.fuelTotal() > 0, `${Math.round(sys.fuelTotal())} KG`],
+      ['BLEED / AIR', sys.bleed || sys.electricPacks, sys.bleed || sys.electricPacks ? 'AVAILABLE' : 'OFF'],
+      ['ENGINES', fm.eng.every((e) => e.running), `${fm.eng.filter((e) => e.running).length}/${fm.eng.length} RUNNING`],
+      ['CABIN', sys.pressurized, sys.pressurized ? `${Math.round(sys.cabinAlt)} FT` : 'UNPRESSURIZED'],
+    ];
+    rows.forEach(([label, active, value], i) => {
+      const y = S * (0.2 + i * 0.105);
+      txt(g, label, S * 0.08, y, C.white, 17);
+      txt(g, value, S * 0.92, y, active ? C.green : C.amber, 17, 'right', 'middle', true);
+      line(g, S * 0.08, y + 22, S * 0.92, y + 22, C.grey, 1);
+    });
+    txt(g, `${sys.family.toUpperCase()}  /  ${sys.engineArchitecture.toUpperCase()}`, S / 2, S * 0.88, C.cyan, 15, 'center');
   } else if (page === 'HYD') {
     const names = d.fam === 'airbus' ? ['GREEN', 'YELLOW', 'BLUE'] : ['LEFT', 'RIGHT', 'CENTER'];
     sys.hydP.forEach((p, i) => { const x = S * (0.18 + i * 0.32); txt(g, names[i], x, S * 0.25, C.white, 20, 'center'); txt(g, String(Math.round(p / 50) * 50), x, S * 0.35, p > 1500 ? C.green : C.amber, 26, 'center', 'middle', true); line(g, x, S * 0.4, x, S * 0.7, p > 1500 ? C.green : C.amber, 4); });
