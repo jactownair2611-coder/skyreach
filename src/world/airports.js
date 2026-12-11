@@ -246,6 +246,25 @@ export class Airports {
     const hub = ap.size === 'hub';
     const bridgeRw = ap.runways.find((rw) => rw.overRoad) || null;
     const bridgeSurfaceY = (x, z) => surfaceAt(x, z).h;
+    const bridgeDeckAt = (x, z) => {
+      if (!bridgeRw) return E;
+      const dx = x - bridgeRw.center.x, dz = z - bridgeRw.center.z;
+      const RU = headingVec(bridgeRw.hdg), RV = headingVec(bridgeRw.hdg + 90);
+      const along = Math.abs(dx * RU.x + dz * RU.z - bridgeRw.bridgeCrossU);
+      const across = Math.abs(dx * RV.x + dz * RV.z);
+      if (along >= bridgeRw.bridgeRampHalfLength || across >= bridgeRw.bridgeFadeWidth) return E;
+      const smooth = (a, b, v) => {
+        const t = clamp((v - a) / (b - a), 0, 1);
+        return t * t * (3 - 2 * t);
+      };
+      const alongK = along <= bridgeRw.bridgeDeckHalfLength
+        ? 1
+        : 1 - smooth(bridgeRw.bridgeDeckHalfLength, bridgeRw.bridgeRampHalfLength, along);
+      const acrossK = across <= bridgeRw.bridgeFullWidth
+        ? 1
+        : 1 - smooth(bridgeRw.bridgeFullWidth, bridgeRw.bridgeFadeWidth, across);
+      return E + bridgeRw.bridgeRise * alongK * acrossK;
+    };
     const runwayQuad = (batch, rw, p, hdg, along, across, offset = 0.16, uvScale = 40) => {
       if (rw.overRoad) {
         batch.drapedQuad(p.x, p.z, hdg, along, across,
@@ -470,7 +489,7 @@ export class Airports {
       for (const side of [-1, 1]) {
         for (let across = -bridgeRw.bridgeFadeWidth + 20; across <= bridgeRw.bridgeFadeWidth - 20; across += 40) {
           const p = bridgeRw.point(bridgeRw.bridgeCrossU + side * 24, across);
-          const top = surfaceAt(p.x, p.z).h;
+          const top = bridgeDeckAt(p.x, p.z);
           const h = top - E;
           if (h > 0.65) portalParts.push({ p, h });
         }
@@ -503,7 +522,7 @@ export class Airports {
           for (let u = bridgeRw.bridgeCrossU - bridgeRw.bridgeRampHalfLength + 40; u <= bridgeRw.bridgeCrossU + bridgeRw.bridgeRampHalfLength - 40; u += 40) {
             if (Math.abs(u - bridgeRw.bridgeCrossU) < 40) continue;
             const p = W(u, v);
-            const h = surfaceAt(p.x, p.z).h - E;
+            const h = bridgeDeckAt(p.x, p.z) - E;
             if (h > 0.65) wallParts.push({ p, h });
           }
         }
