@@ -966,7 +966,6 @@ export class Traffic {
           // Continue a controlled localizer intercept rather than declaring final
           // while still significantly displaced from the runway course.
           tgtHdg = wrap360(f.arrRw.end.hdg - clamp(Math.atan2(cross, Math.max(2500, along)) * RAD * 1.35, -28, 28));
-          f.wpi = f.wps.length - 1;
         } else {
           f.state = 'final'; f.gsCap = false; f.timer = 0; f.say('final', { rw: f.arrRw.end.name });
         }
@@ -987,7 +986,11 @@ export class Traffic {
       vsUp = 10; maxBank = apAgl < 400 * FT ? 3 : 25; f.spoilers = 0; f.rev = 0;
       if (apAgl > 200 * FT) f.gear = 0;
       if (apAgl > 800 * FT) f.flaps = Math.max(0.4, f.flaps - 0.1 * dt);
-      if (f.y > ap.elev + 2700 * FT) { f.state = 'arrive'; f.patAlt = ap.elev + 3000 * FT; this.planPattern(f); f.patAlt = ap.elev + 2500 * FT; }
+      if (f.y > ap.elev + 2700 * FT) {
+        f.state = 'arrive';
+        f.patAlt = Math.max(f.patAlt || ap.elev, ap.elev + 3000 * FT);
+        this.planPattern(f);
+      }
       this.setLights(f, 'air');
     } else if (f.state === 'final' || f.state === 'flare') {
       const e = f.arrRw.end; const u = f.rwU;
@@ -1004,7 +1007,13 @@ export class Traffic {
       const gsAlt = ap.elev + Math.max(0, along) * Math.tan(3 * DEG) + 15;
       if (!f.gsCap && f.y >= gsAlt - 15) { f.gsCap = true; f.gear = 1; }
       const vapp = this.t2vapp(f) * KT;
-      tgtSpd = along > 12000 ? 180 * KT : along > 7000 ? lerp(vapp + 10 * KT, 180 * KT, (along - 7000) / 5000) : vapp;
+      const finalAddKt = f.t.cat === 'ga' ? 18
+        : f.t.cat === 'turboprop' ? 30
+          : isHeavy(f.t) ? 48 : f.t.cat === 'bizjet' ? 38 : 42;
+      const finalFast = Math.max(vapp + 8 * KT, Math.min(vapp + finalAddKt * KT, 215 * KT));
+      tgtSpd = along > 12000 ? finalFast
+        : along > 7000 ? lerp(vapp + 8 * KT, finalFast, (along - 7000) / 5000)
+          : vapp;
       if (along < 13000) f.gear = 1;
       f.flaps = Math.max(f.flaps, along < 7000 ? 1 : f.gsCap ? 0.65 : 0.4);
       f.spoilers = 0;
@@ -1023,7 +1032,14 @@ export class Traffic {
           tgtAlt = gsAlt; f.vsCmd = -f.v * Math.tan(3 * DEG) + clamp((gsAlt - f.y) * 0.25, -3, 3);
         } else { tgtAlt = Math.min(f.patAlt, gsAlt); f.vsCmd = null; }
         // unstable: too high or not aligned close in -> go around (smoothly, no jumps)
-        if ((along < 3000 && (Math.abs(cross) > 60 || f.y - gsAlt > 60)) || along < -300 || (along < 400 && !f.lock)) { this.goAround(f); return; }
+        const stableCrossTrack = Math.max(35, f.arrRw.rw.width * 0.7);
+        const unstableFinal = along < 3000 && (
+          Math.abs(cross) > stableCrossTrack ||
+          f.y - gsAlt > 60 ||
+          f.vs < -10.5 ||
+          f.v > vapp + 35 * KT
+        );
+        if (unstableFinal || along < -300 || (along < 400 && !f.lock)) { this.goAround(f); return; }
         if (hRw < (isHeavy(f.t) ? 9.5 : 7.5)) { f.state = 'flare'; f.timer = 0; f.flareVs0 = f.vs; f.flarePitch = f.pitch; f.say('flare'); }
       }
       if (f.state === 'flare') {
