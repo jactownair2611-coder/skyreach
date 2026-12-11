@@ -74,6 +74,12 @@ export function buildLayout(spec) {
     const rw = {
       id: `${nA}/${nB}`, v: rd.v || 0, u: rd.u || 0, len: rd.len, width: rd.w, hdg: RH,
       center, point,
+      overRoad: !!spec.roadBridge && ri === 1,
+      bridgeRise: spec.roadBridgeRise ?? 5.8,
+      bridgeDeckHalfLength: spec.roadBridgeDeckHalfLength ?? 65,
+      bridgeRampHalfLength: spec.roadBridgeRampHalfLength ?? 1300,
+      bridgeFullWidth: spec.roadBridgeFullWidth ?? 205,
+      bridgeFadeWidth: spec.roadBridgeFadeWidth ?? 360,
       ends: [
         { name: nA, hdg: wrap360(RH), thr: point(-half, 0), far: point(half, 0), u: -half },
         { name: nB, hdg: wrap360(RH + 180), thr: point(half, 0), far: point(-half, 0), u: half },
@@ -88,7 +94,7 @@ export function buildLayout(spec) {
       const rn = addNodeAt(u, 0, rp, 'runway', { rwy: rw.id });
       rw.nodes.push(rn);
       const hs = addNodeAt(u, sideSign * (rd.w / 2 + 45), hp, 'hold', { rwy: rw.id });
-      const tn = addNodeAt(u, sideSign * (rd.w / 2 + 165), tp, 'twy');
+      const tn = addNodeAt(u, sideSign * (rd.w / 2 + 165), tp, 'twy', { rwy: rw.id });
       const cname = `${rd.twy}${si + 1}`;
       link(rn, hs, cname, 'conn'); link(hs, tn, cname, 'conn');
       twyNodes.push(tn);
