@@ -30,7 +30,17 @@ export function syncVisual(ac, fm, sys, { night = 0, humidity = 0.5, dt = 0.016 
   // wing condensation: high alpha / g in humid air, low altitude
   const a = fm.out.alpha || 0, ias = fm.out.ias || 0;
   const g = fm.out.nz ?? 1;
-  const vap = smoothstep(7, 13, a) * smoothstep(60, 85, ias) + smoothstep(1.25, 1.8, g) * 0.6;
+  const tempC = fm.out.oat ?? 15;
+  const coldMoisture = smoothstep(10, -12, tempC);
+  const highAoA = smoothstep(6.5, 13, a) * smoothstep(55, 85, ias);
+  const highLoad = smoothstep(1.15, 1.8, g) * 0.7;
+  const vap = (highAoA + highLoad) * humidity * (0.48 + coldMoisture * 0.52);
   const alt = fm.pos.y;
-  st.vapor += (clamp(vap * humidity * (alt < 4000 ? 1 : 0.4), 0, 0.6) - st.vapor) * Math.min(1, dt * 4);
+  st.vapor += (clamp(vap * (alt < 6000 ? 0.68 : 0.5), 0, 0.62) - st.vapor) * Math.min(1, dt * 3.5);
+
+  // Approximate elastic wingtip deflection from the aircraft's current load factor.
+  // Deflection is shared by player and nearby AI aircraft through the common visual pipeline.
+  const load = fm.onGround ? 0 : Math.sqrt(clamp(g, 0.08, 3.2));
+  const flexTarget = fm.onGround ? 0 : fm.t.span * 0.012 * load;
+  st.wingFlex += (flexTarget - (st.wingFlex || 0)) * Math.min(1, dt * 2.2);
 }
