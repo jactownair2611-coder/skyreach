@@ -425,7 +425,7 @@ export class Cockpit {
     const cS = Math.min(S, (zc - S * 1.12) * 2 - 0.02);
     const cs = Math.max(0.15, cS);
     this.screen(p, 0, vMid + (fam === 'airbus' ? 0.04 : 0.03), cs, cs, (g, s) => drawEWD(g, s, d()), { rate: 8, name: 'EWD' });
-    if (fam === 'airbus') this.screen(p, 0, vMid - cs - 0.03 + 0.04, cs, cs * 0.9, (g, s) => drawSD(g, s, { ...d(), sdPage: this.sdPage }), { rate: 5, name: 'SD' });
+    this.screen(p, 0, vMid - cs - 0.03 + 0.04, cs, cs * 0.9, (g, s) => drawSD(g, s, { ...d(), sdPage: this.sdPage }), { rate: 5, name: fam === 'airbus' ? 'ECAM SD' : 'SYSTEMS' });
     this.nd = [{ mode: 'ARC', range: 20, wx: false }, { mode: 'ARC', range: 40, wx: true }];
     this.sdPage = 'FUEL';
     // standby instrument
@@ -738,10 +738,13 @@ export class Cockpit {
     const pbk = new THREE.Group(); pbk.position.copy(this.rel(-0.33 - 0.0 + 0.0, yTop + 0.02, fam === 'airbus' ? 0.07 : -0.12)); this.group.add(pbk);
     const pbH = new THREE.Mesh(fam === 'airbus' ? new THREE.CylinderGeometry(0.018, 0.018, 0.02, 20) : new THREE.BoxGeometry(0.06, 0.02, 0.03), this.mat.red); pbH.position.y = 0.015; pbk.add(pbH);
     this._reg({ id: 'parkBrake', kind: 'lever', tip: 'Parking brake', ang: 0, act: () => { fm.ctl.park = !fm.ctl.park; }, sync(dt) { const tg = fm.ctl.park ? 1 : 0; this.ang += (tg - this.ang) * Math.min(1, dt * 8); pbk.rotation.y = this.ang * (Math.PI / 2); pbH.position.y = 0.015 + this.ang * 0.006; } }, [pbH]);
-    // SD page buttons (Airbus ECAM control panel)
-    if (fam === 'airbus') {
-      ['ELEC', 'HYD', 'FUEL', 'DOOR', 'WHEEL'].forEach((pg, i) => this.pb(aft, -0.12 + i * 0.055, 0.1, { id: 'sd' + pg, label: '', top: '', bot: pg, botCol: WHITE, get: () => ({ bot: this.sdPage === pg, bt: pg }), click: () => { this.sdPage = pg; }, w: 0.04, h: 0.016 }));
-      aft.label('ECAM CONTROL', 0, 0.125, { px: 0.0065 });
+    // Family-specific systems page selector: ECAM on Airbus, systems synoptic pages on other fleets.
+    {
+      const pages = fam === 'airbus' ? ['ELEC', 'HYD', 'FUEL', 'BLEED', 'DOOR', 'WHEEL'] : ['OVERVIEW', 'ELEC', 'HYD', 'FUEL', 'BLEED', 'WHEEL'];
+      const short = { OVERVIEW: 'STAT', ELEC: 'ELEC', HYD: 'HYD', FUEL: 'FUEL', BLEED: 'AIR', DOOR: 'DOOR', WHEEL: 'WHEEL' };
+      const step = Math.min(0.047, (pw - 0.06) / Math.max(1, pages.length - 1));
+      pages.forEach((pg, i) => this.pb(aft, -((pages.length - 1) * step) / 2 + i * step, 0.1, { id: 'sd' + pg, label: '', top: '', bot: short[pg], botCol: WHITE, get: () => ({ bot: this.sdPage === pg, bt: short[pg] }), click: () => { this.sdPage = pg; }, w: 0.038, h: 0.016 }));
+      aft.label(fam === 'airbus' ? 'ECAM CONTROL' : 'SYSTEMS', 0, 0.125, { px: 0.0065 });
     }
     // RMP / radio panel
     aft.rect(0, -0.02, pw - 0.04, 0.08, { col: '#bbb' }); aft.label('RADIO', -pw / 2 + 0.05, 0.012, { px: 0.0065 });
