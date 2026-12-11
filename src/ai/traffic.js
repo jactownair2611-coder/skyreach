@@ -516,7 +516,7 @@ export class Traffic {
       // Add a length-scaled nose-to-tail gap, not just a centre-point check.
       const dx = o.x - f.x, dz = o.z - f.z;
       const distance = Math.hypot(dx, dz);
-      const safeGap = Math.max(34, (f.t.L + o.t.L) * 0.25 + 16);
+      const safeGap = Math.max(42, (f.t.L + o.t.L) * 0.5 + 18);
       const oh = headingVec(o.hdg);
       const dot = oh.x * h.x + oh.z * h.z;
       if (distance < safeGap && dot > 0.35) return true;
@@ -1065,7 +1065,16 @@ export class Traffic {
     const P = this.G.player;
     const list = this.flights.map((f) => ({ cs: f.callsign, type: f.typeId, st: f.state, ap: f.ap && f.ap.id, d: P ? Math.round(Math.hypot(f.x - P.fm.pos.x, f.z - P.fm.pos.z)) : null, alt: Math.round(f.y / FT), hdg: Math.round(f.hdg), kt: Math.round(f.v / KT) }));
     list.sort((a, b) => a.d - b.d);
-    return { n: this.flights.length, locks: [...this.locks.entries()], near: list.slice(0, 8) };
+    const queues = [...this.departureQueues.entries()].map(([runway, queue]) => ({
+      runway, aircraft: queue.map((f) => f.callsign), count: queue.length,
+    }));
+    return {
+      n: this.flights.length,
+      locks: [...this.locks.entries()],
+      crossings: [...this.crossingLocks.entries()],
+      queues,
+      near: list.slice(0, 8),
+    };
   }
 }
 void THREE;
