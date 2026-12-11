@@ -387,40 +387,75 @@ export class Airports {
       }
     }
 
-    // taxiways from graph edges
+    // taxiways from graph edges. Bridge-runway connectors and their parallel
+    // taxi lane are draped over the same shallow profile as the runway.
     const twyW = hub ? 23 : 18;
     for (const e of ap.edges) {
       if (e.kind === 'runway') continue;
       const a = ap.nodes[e.a], b = ap.nodes[e.b];
       const w = e.kind === 'stand' ? 0 : twyW;
-      if (w > 0) taxi.segment(a.x, a.z, b.x, b.z, E + 0.1, w, 40);
+      const bridgeEdge = !!bridgeRw && a.rwy === bridgeRw.id && b.rwy === bridgeRw.id;
+      const edgeY = (x, z) => bridgeEdge ? surfaceAt(x, z).h : E;
+      if (w > 0) {
+        if (bridgeEdge) taxi.drapedSegment(a.x, a.z, b.x, b.z, (x, z) => edgeY(x, z) + 0.1, w, 28, 40);
+        else taxi.segment(a.x, a.z, b.x, b.z, E + 0.1, w, 40);
+      }
       // yellow centerline
-      yellow.segment(a.x, a.z, b.x, b.z, E + 0.15, 0.35);
+      if (bridgeEdge) yellow.drapedSegment(a.x, a.z, b.x, b.z, (x, z) => edgeY(x, z) + 0.15, 0.35, 24);
+      else yellow.segment(a.x, a.z, b.x, b.z, E + 0.15, 0.35);
       // centerline lights green
       const L = Math.hypot(b.x - a.x, b.z - a.z);
-      if (e.kind !== 'stand') for (let d = 15; d < L - 10; d += 30) { const t = d / L; lights.add(a.x + (b.x - a.x) * t, E + 0.25, a.z + (b.z - a.z) * t, TGRN); pools.add(a.x + (b.x - a.x) * t, E + 0.21, a.z + (b.z - a.z) * t, 5, TGRN, 0.4); }
-      if (w > 0) { const hd = wrap360(Math.atan2(b.x - a.x, -(b.z - a.z)) / DEG); for (let d = 0; d < L; d += 40) { const t = (d + 20) / L; if (t > 1) break; pools.add(a.x + (b.x - a.x) * t, E + 0.2, a.z + (b.z - a.z) * t, w * 0.62, SODIUM, 0.2, 1.3, hd); } }
+      if (e.kind !== 'stand') for (let d = 15; d < L - 10; d += 30) {
+        const t = d / L, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
+        lights.add(x, edgeY(x, z) + 0.25, z, TGRN);
+        pools.add(x, edgeY(x, z) + 0.21, z, 5, TGRN, 0.4);
+      }
+      if (w > 0) {
+        const hd = wrap360(Math.atan2(b.x - a.x, -(b.z - a.z)) / DEG);
+        for (let d = 0; d < L; d += 40) {
+          const t = (d + 20) / L; if (t > 1) break;
+          const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
+          pools.add(x, edgeY(x, z) + 0.2, z, w * 0.62, SODIUM, 0.2, 1.3, hd);
+        }
+      }
       // edge lights blue
       if (w > 0) {
         const tx = (b.x - a.x) / L, tz = (b.z - a.z) / L;
-        for (let d = 20; d < L - 15; d += 50) for (const s of [-1, 1]) { const t = d / L; lights.add(a.x + (b.x - a.x) * t - tz * s * (w / 2 + 1), E + 0.4, a.z + (b.z - a.z) * t + tx * s * (w / 2 + 1), BLU); pools.add(a.x + (b.x - a.x) * t - tz * s * (w / 2 - 0.5), E + 0.21, a.z + (b.z - a.z) * t + tx * s * (w / 2 - 0.5), 4.5, BLU, 0.5); }
+        for (let d = 20; d < L - 15; d += 50) for (const s of [-1, 1]) {
+          const t = d / L;
+          const lx = a.x + (b.x - a.x) * t - tz * s * (w / 2 + 1);
+          const lz = a.z + (b.z - a.z) * t + tx * s * (w / 2 + 1);
+          lights.add(lx, edgeY(lx, lz) + 0.4, lz, BLU);
+          const px = a.x + (b.x - a.x) * t - tz * s * (w / 2 - 0.5);
+          const pz = a.z + (b.z - a.z) * t + tx * s * (w / 2 - 0.5);
+          pools.add(px, edgeY(px, pz) + 0.21, pz, 4.5, BLU, 0.5);
+        }
       }
     }
     for (const n of ap.nodes) {
-      if (n.kind === 'twy' || n.kind === 'hold' || n.kind === 'lane') taxi.disc(n.x, n.z, E + 0.1, twyW / 2 + (n.kind === 'lane' ? 1.5 : 7), 40);
+      const nodeOnBridge = !!bridgeRw && n.rwy === bridgeRw.id;
+      const nodeY = nodeOnBridge ? surfaceAt(n.x, n.z).h : E;
+      if (n.kind === 'twy' || n.kind === 'hold' || n.kind === 'lane')
+        taxi.disc(n.x, n.z, nodeY + 0.1, twyW / 2 + (n.kind === 'lane' ? 1.5 : 7), 40);
       if (n.kind === 'hold') {
         // hold-short bars (2 solid + 2 dashed) and stop bar lights
         const rw = ap.runways.find((r) => r.id === n.rwy);
         const toRw = -1;
         for (let k = 0; k < 4; k++) {
           const p = rw.point ? rw.point(n.u, n.v + toRw * (k * 0.9 - 1.5)) : W(n.u, n.v + toRw * (k * 0.9 - 1.5));
-          if (k < 2) yellow.quad(p.x, p.z, E + 0.16, rw.hdg, twyW, 0.3);
-          else for (let s = -twyW / 2; s < twyW / 2; s += 2.6) { const q = rw.point ? rw.point(n.u + s + 0.7, n.v + toRw * (k * 0.9 - 1.5)) : W(n.u + s + 0.7, n.v + toRw * (k * 0.9 - 1.5)); yellow.quad(q.x, q.z, E + 0.16, rw.hdg, 1.4, 0.3); }
+          if (k < 2) {
+            if (rw.overRoad) yellow.drapedQuad(p.x, p.z, rw.hdg, twyW, 0.3, (x, z) => surfaceAt(x, z).h + 0.16, 8, 40);
+            else yellow.quad(p.x, p.z, E + 0.16, rw.hdg, twyW, 0.3);
+          } else for (let s = -twyW / 2; s < twyW / 2; s += 2.6) {
+            const q = rw.point ? rw.point(n.u + s + 0.7, n.v + toRw * (k * 0.9 - 1.5)) : W(n.u + s + 0.7, n.v + toRw * (k * 0.9 - 1.5));
+            if (rw.overRoad) yellow.drapedQuad(q.x, q.z, rw.hdg, 1.4, 0.3, (x, z) => surfaceAt(x, z).h + 0.16, 8, 40);
+            else yellow.quad(q.x, q.z, E + 0.16, rw.hdg, 1.4, 0.3);
+          }
         }
         const stopBarIndices = [];
         for (let s = -twyW / 2; s <= twyW / 2; s += 3) {
           const q = rw.point ? rw.point(n.u + s, n.v - toRw * 2.5) : W(n.u + s, n.v - toRw * 2.5);
-          stopBarIndices.push(lights.add(q.x, E + 0.3, q.z, RED));
+          stopBarIndices.push(lights.add(q.x, (rw.overRoad ? surfaceAt(q.x, q.z).h : E) + 0.3, q.z, RED));
         }
         stopBarEntries.push({ nodeId: n.id, indices: stopBarIndices });
       }
