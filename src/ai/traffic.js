@@ -439,6 +439,15 @@ export class Traffic {
     return best;
   }
   wind(ap) { const s = this.G.weather.sample(ap.x, ap.z); return s.windDir; }
+  selectRunway(ap, aircraft, operation = 'arrival', ignoreFlight = null) {
+    const wx = this.G.weather.sample(ap.x, ap.z);
+    return bestRunwayEnd(ap, wx.windDir, wx.windSpd, aircraft, {
+      operation,
+      unavailable: (rw) => this.runwayBusy(ap, rw, ignoreFlight?.id)
+        || this.playerOnRunway(ap, rw)
+        || this.arrivalClose(ap, rw, 8),
+    });
+  }
 
   // ---------------------------------------------------------------- state machine
   step(f, dt) {
@@ -465,7 +474,7 @@ export class Traffic {
           f._prepD = false;
           f.state = 'pushback'; f.say('push'); this.setLights(f, 'push');
           // tail toward the runway end in use
-          const r = bestRunwayEnd(f.ap, this.wind(f.ap)); f.depRw = r;
+          const r = this.selectRunway(f.ap, f.t, 'departure', f); f.depRw = r;
           const hold = holdNodeForEnd(f.ap, r.rw, r.endIdx) || f.ap.nodes.find((n) => n.kind === 'hold');
           const g = f.gate; const toHold = g ? angDiff(g.hdg, vecHeading(hold.x - f.x, hold.z - f.z)) : 0;
           // after a "tail left" push the nose points gate.hdg+90; we want to face the hold afterwards
@@ -506,7 +515,7 @@ export class Traffic {
       case 'startup': {
         f.timer -= dt; f.n1T = 21;
         if (f.timer <= 0) {
-          const r = f.depRw || bestRunwayEnd(f.ap, this.wind(f.ap)); f.depRw = r;
+          const r = f.depRw || this.selectRunway(f.ap, f.t, 'departure', f); f.depRw = r;
           const hold = holdNodeForEnd(f.ap, r.rw, r.endIdx);
           const start = this.nearestNode(f.ap, f.x, f.z, ['lane', 'twy'], f.hdg);
           const tp = hold && start ? taxiPath(f.ap, start.id, hold.id) : null;
@@ -675,10 +684,8 @@ export class Traffic {
   // pick the arrival runway (wind) and build a pattern that always joins the localizer from below the glideslope
   arrivalSetup(f) {
     const ap = f.ap;
-    const r = bestRunwayEnd(ap, this.wind(ap));
-    // parallel operations at hubs: arrivals use the second runway in the same direction when available
-    let rw = r.rw, endIdx = r.endIdx;
-    if (ap.runways.length > 1) { rw = ap.runways[1]; endIdx = rw.ends.reduce((bi, e, i) => (Math.abs(angDiff(e.hdg, r.end.hdg)) < Math.abs(angDiff(rw.ends[bi].hdg, r.end.hdg)) ? i : bi), 0); }
+    const r = this.selectRunway(ap, f.t, 'arrival', f);
+    const rw = r.rw, endIdx = r.endIdx;
     const end = rw.ends[endIdx];
     f.arrRw = { rw, end, endIdx }; f.rw = rw;
     f.rwU = { x: (end.far.x - end.thr.x) / rw.len, z: (end.far.z - end.thr.z) / rw.len };
