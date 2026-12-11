@@ -1075,6 +1075,23 @@ export class AircraftVisual {
     // per instance tail material (logo light)
     this.tailMat = null;
     dst.traverse((o) => { if (o.isMesh && o.userData.tailMat) { if (!this.tailMat) this.tailMat = o.material.clone(); o.material = this.tailMat; } });
+    this.wingFlexMeshes = [];
+    const halfSpan = Math.max(1, this.type.span * 0.5);
+    dst.traverse((o) => {
+      if (!o.isMesh || o.name !== 'wingFixed' || !o.geometry.attributes.position) return;
+      // Each aircraft gets its own deformable wing skin; AI aircraft never mutate the shared template.
+      o.geometry = o.geometry.clone();
+      const position = o.geometry.attributes.position;
+      const original = new Float32Array(position.array);
+      const weights = new Float32Array(position.count);
+      for (let i = 0; i < position.count; i++) {
+        const span = clamp(Math.abs(position.getZ(i)) / halfSpan, 0, 1);
+        const w = smoothstep(0.12, 0.98, span);
+        weights[i] = w * w;
+      }
+      this.wingFlexMeshes.push({ geometry: o.geometry, original, weights });
+    });
+    this.wingFlexCurrent = 0;
     this.parts = {
       flaps: info.surfaces.flaps.map((s) => ({ ...s, piv: r(s.piv) })),
       slats: info.surfaces.slats.map((s) => ({ ...s, piv: r(s.piv) })),
@@ -1135,6 +1152,22 @@ export class AircraftVisual {
     }
     this._lights(dt, time, dist);
     if (!useHi) return;
+
+    // Load-responsive aerodynamic wing bend (one smooth structural deflection, not oscillating waves).
+    if (this.wingFlexMeshes && this.wingFlexMeshes.length) {
+      const targetFlex = clamp(st.wingFlex || 0, -0.25, 2.2);
+      this.wingFlexCurrent = approachN(this.wingFlexCurrent || 0, targetFlex, Math.max(0.15, this.type.span * 0.035) * dt);
+      for (const wing of this.wingFlexMeshes) {
+        const pos = wing.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const k = i * 3;
+          pos.setY(i, wing.original[k + 1] + this.wingFlexCurrent * wing.weights[i]);
+        }
+        pos.needsUpdate = true;
+        wing.geometry.computeVertexNormals();
+      }
+    }
+
     const P = this.parts;
     // flight controls
     for (const f of P.flaps) {
@@ -1242,7 +1275,7 @@ export function defaultVisualState(t) {
     flaps: 0, slats: 0, ailL: 0, ailR: 0, elev: 0, rudder: 0, speedbrake: 0, groundSpoilers: false,
     gear: 1, n1: new Array(n).fill(0), rev: new Array(n).fill(0), steer: 0, wheelRot: [0, 0], compress: [0, 0, 0, 0, 0],
     lights: { nav: false, beacon: false, strobe: false, landing: false, taxi: false, turnoff: false, logo: false, wing: false },
-    doors: {}, doorPos: {}, vapor: 0, night: 0,
+    doors: {}, doorPos: {}, vapor: 0, wingFlex: 0, night: 0,
   };
 }
 
