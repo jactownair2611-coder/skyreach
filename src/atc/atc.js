@@ -68,7 +68,8 @@ export class ATC {
     s.phase = state === 'final' ? 'final' : state === 'runway' ? 'lineup' : 'gate';
     const dep = P.dep, dest = P.dest;
     const w = this.G.weather.sample(dep.x, dep.z);
-    s.depRw = bestRunwayEnd(dep, w.windDir);
+    s.depRw = this.G.traffic?.selectRunway(dep, P.t, 'departure')
+      || bestRunwayEnd(dep, w.windDir, w.windSpd, P.t, { operation: 'departure' });
     if (s.phase === 'gate') { this.tune(this.facFor(dep, 'del')); this.stby = this.facFor(dep, 'gnd').freq; }
     else if (s.phase === 'lineup') { this.tune(this.facFor(dep, 'twr')); s.cleared = true; this.stby = this.facFor(dep, 'dep').freq; }
     else { this.tune(this.facFor(dest, 'twr')); s.cleared = true; s.arrRw = this.arrRunway(dest); this.stby = this.facFor(dest, 'gnd').freq; }
@@ -94,12 +95,9 @@ export class ATC {
     return fl * 1000;
   }
   arrRunway(ap) {
-    const w = this.G.weather.sample(ap.x, ap.z); const r = bestRunwayEnd(ap, w.windDir);
-    if (ap.runways.length > 1) {
-      const rw = ap.runways[1]; const endIdx = rw.ends.reduce((bi, e, i) => (Math.abs(angDiff(e.hdg, r.end.hdg)) < Math.abs(angDiff(rw.ends[bi].hdg, r.end.hdg)) ? i : bi), 0);
-      return { rw, end: rw.ends[endIdx], endIdx };
-    }
-    return r;
+    const w = this.G.weather.sample(ap.x, ap.z);
+    return this.G.traffic?.selectRunway(ap, this.P?.t, 'arrival')
+      || bestRunwayEnd(ap, w.windDir, w.windSpd, this.P?.t, { operation: 'arrival' });
   }
   // ------------------------------------------------------------------ radio
   current() { return this.fac.get(this.active) || null; }
@@ -286,7 +284,9 @@ export class ATC {
     else this.atcSay(fc, `${cs}, ${fc.name}, radar contact${this.flight.phase === 'departure' ? ', climb and maintain ' + fmtAlt(Math.min(this.flight.cruise, 15000)) : ''}.`);
   }
   atis(ap) {
-    const w = this.G.weather.sample(ap.x, ap.z); const r = bestRunwayEnd(ap, w.windDir);
+    const w = this.G.weather.sample(ap.x, ap.z);
+    const r = this.G.traffic?.selectRunway(ap, this.P?.t, 'arrival')
+      || bestRunwayEnd(ap, w.windDir, w.windSpd, this.P?.t, { operation: 'arrival' });
     const fc = this.facFor(ap, 'atis'); const L = LETTERS[this.atisLetter];
     const vis = w.vis != null ? Math.round(Math.min(10, w.vis / 1609)) : 10;
     const sky = w.cover > 0.85 ? 'overcast' : w.cover > 0.55 ? 'broken' : w.cover > 0.25 ? 'scattered' : 'few';
@@ -296,7 +296,9 @@ export class ATC {
     const P = this.P, s = this.flight, cs = P.callsign;
     this.pilotSay(fc, vfr ? `${fc.name}, ${cs}, at gate ${P.gate ? P.gate.id : ''}, request VFR departure to ${short(P.dest)}.` : `${fc.name}, ${cs}, at gate ${P.gate ? P.gate.id : ''}, information ${LETTERS[this.atisLetter]}, request IFR clearance to ${short(P.dest)}.`);
     const dep = this.facFor(P.dep, 'dep'); s.vfr = vfr; s.cleared = true;
-    const w = this.G.weather.sample(P.dep.x, P.dep.z); s.depRw = bestRunwayEnd(P.dep, w.windDir);
+    const w = this.G.weather.sample(P.dep.x, P.dep.z);
+    s.depRw = this.G.traffic?.selectRunway(P.dep, P.t, 'departure')
+      || bestRunwayEnd(P.dep, w.windDir, w.windSpd, P.t, { operation: 'departure' });
     if (vfr) this.atcSay(fc, `${cs}, VFR to ${short(P.dest)} approved, depart runway ${s.depRw.end.name}, maintain VFR at or below 5,500, departure frequency ${fmtFreq(dep.freq)}, squawk ${s.sq}.`);
     else this.atcSay(fc, `${cs}, cleared to ${short(P.dest)} airport via the RNAV departure then as filed, runway ${s.depRw.end.name}. Climb and maintain 5,000, expect ${fmtAlt(s.cruise)} ten minutes after departure. Departure frequency ${fmtFreq(dep.freq)}, squawk ${s.sq}.`);
     this.pilotSay(fc, `Cleared to ${short(P.dest)}, runway ${s.depRw.end.name}, climb 5,000, squawk ${s.sq}, ${cs}.`);
@@ -331,7 +333,9 @@ export class ATC {
   }
   reqTaxi(fc) {
     const P = this.P, cs = P.callsign, s = this.flight, ap = P.dep;
-    const w = this.G.weather.sample(ap.x, ap.z); s.depRw = s.depRw || bestRunwayEnd(ap, w.windDir);
+    const w = this.G.weather.sample(ap.x, ap.z);
+    s.depRw = s.depRw || this.G.traffic?.selectRunway(ap, P.t, 'departure')
+      || bestRunwayEnd(ap, w.windDir, w.windSpd, P.t, { operation: 'departure' });
     const hold = holdNodeForEnd(ap, s.depRw.rw, s.depRw.endIdx);
     const from = this.playerNode(ap, ['lane', 'twy', 'hold']);
     const tp = hold && from ? taxiPath(ap, from.id, hold.id) : null;
@@ -348,7 +352,10 @@ export class ATC {
   }
   reqTakeoff(fc, silentReq) {
     const P = this.P, cs = P.callsign, s = this.flight, ap = fc.ap;
-    const r = s.depRw || bestRunwayEnd(ap, this.G.weather.sample(ap.x, ap.z).windDir); s.depRw = r;
+    const wx = this.G.weather.sample(ap.x, ap.z);
+    const r = s.depRw || this.G.traffic?.selectRunway(ap, P.t, 'departure')
+      || bestRunwayEnd(ap, wx.windDir, wx.windSpd, P.t, { operation: 'departure' });
+    s.depRw = r;
     if (!silentReq) this.pilotSay(fc, `${fc.name}, ${cs}, holding short runway ${r.end.name}, ready for departure.`);
     const T = this.G.traffic;
     const arr = T && T.arrivalClose(ap, r.rw, 7);
