@@ -395,7 +395,8 @@ export class Airports {
     // terminal building
     const t = ap.terminal;
     this.addBuilding(g, ap, t.u0, t.u1, t.v0, t.v1, t.height, 'terminal');
-    if (ap.cargoBldg) this.addBuilding(g, ap, ap.cargoBldg.u0, ap.cargoBldg.u1, ap.cargoBldg.v0, ap.cargoBldg.v1, ap.cargoBldg.height, 'hangar');
+    if (ap.remoteBldg) this.addRemoteShelter(g, ap, ap.remoteBldg);
+    if (ap.cargoBldg) this.addBuilding(g, ap, ap.cargoBldg.u0, ap.cargoBldg.u1, ap.cargoBldg.v0, ap.cargoBldg.v1, ap.cargoBldg.height, 'cargo');
     // maintenance hangars near runway end
     const hgU = ap.bounds.umin + 260;
     for (let k = 0; k < (hub ? 3 : 1); k++) this.addHangar(g, ap, hgU + k * 95, ap.faceOff + 30, hub ? 85 : 55);
@@ -422,6 +423,40 @@ export class Airports {
     g.userData = { ap, detail, lights: lightPts };
     this.scene.add(g);
     this.groups.set(ap.id, g);
+  }
+
+  addRemoteShelter(g, ap, b) {
+    const E = ap.elev;
+    const len = b.u1 - b.u0, dep = b.v1 - b.v0, h = b.height;
+    const c = ap.W((b.u0 + b.u1) / 2, (b.v0 + b.v1) / 2);
+    const grp = new THREE.Group();
+    grp.position.set(c.x, E, c.z);
+    grp.rotation.y = -ap.H * DEG;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(dep + 5, 0.8, len + 5), this.mats.concrete);
+    base.position.y = 0.4; grp.add(base);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(dep, h - 1.5, len), this.mats.glass);
+    glass.position.y = (h - 1.5) / 2 + 0.8; grp.add(glass);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(dep + 10, 1.2, len + 10), this.mats.dark);
+    roof.position.y = h; grp.add(roof);
+    for (const x of [-dep / 2 - 1, dep / 2 + 1]) {
+      for (const z of [-len / 2 + 4, len / 2 - 4]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.8, h, 0.8), this.mats.metal);
+        post.position.set(x, h / 2, z); grp.add(post);
+      }
+    }
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(Math.min(len * 0.8, 70), 5),
+      new THREE.MeshBasicMaterial({ map: signTex('REMOTE GATES'), transparent: true, toneMapped: false })
+    );
+    sign.position.set(-dep / 2 - 0.4, h + 3.5, 0);
+    sign.rotation.y = -Math.PI / 2; grp.add(sign);
+    const benchMat = this.mats.dark;
+    for (const z of [-len * 0.22, len * 0.22]) {
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(3, 1, 14), benchMat);
+      bench.position.set(dep * 0.12, 1.4, z); grp.add(bench);
+    }
+    grp.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    g.add(grp);
   }
 
   addBuilding(g, ap, u0, u1, v0, v1, h, kind) {
@@ -496,13 +531,28 @@ export class Airports {
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(len * 0.6, 120), 7), new THREE.MeshBasicMaterial({ map: signTex(ap.name), transparent: true, toneMapped: false }));
       sign.position.set(-dep / 2 - 0.3, h + 4.5, 0); sign.rotation.y = -Math.PI / 2; grp.add(sign);
       const sign2 = sign.clone(); sign2.position.x = dep / 2 + 0.3; sign2.rotation.y = Math.PI / 2; grp.add(sign2);
+    } else if (kind === 'cargo') {
+      const mat = this.mats.hangar.clone();
+      mat.map = this.mats.hangar.map.clone(); mat.map.needsUpdate = true; mat.map.repeat.set(len / 24, h / 18);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(dep, h, len), mat);
+      body.position.y = h / 2; grp.add(body);
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(18, 1.2, len * 0.82), this.mats.dark);
+      canopy.position.set(-dep / 2 - 8, h * 0.72, 0); grp.add(canopy);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(len * 0.55, 150), 8), new THREE.MeshBasicMaterial({ map: signTex(ap.id + ' CARGO TERMINAL'), transparent: true, toneMapped: false }));
+      sign.position.set(-dep / 2 - 0.35, h + 3, 0); sign.rotation.y = -Math.PI / 2; grp.add(sign);
+      // Repeated freight-bay doors and dock bumpers make the separate cargo facility readable.
+      for (let k = 0; k < Math.floor(len / 48); k++) {
+        const z = -len / 2 + 24 + k * 48;
+        const door = new THREE.Mesh(new THREE.BoxGeometry(0.45, h * 0.58, 18), this.mats.dark);
+        door.position.set(-dep / 2 - 0.25, h * 0.38, z); grp.add(door);
+        const bumper = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 20), this.mats.orange);
+        bumper.position.set(-dep / 2 - 1.2, 1.2, z); grp.add(bumper);
+      }
     } else {
       const mat = this.mats.hangar.clone(); mat.map = this.mats.hangar.map.clone(); mat.map.needsUpdate = true; mat.map.repeat.set(len / 20, h / 20);
       const body = new THREE.Mesh(new THREE.BoxGeometry(dep, h, len), mat); body.position.y = h / 2; grp.add(body);
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(50, 6), new THREE.MeshBasicMaterial({ map: signTex(ap.id + ' CARGO'), transparent: true, toneMapped: false }));
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(50, 6), new THREE.MeshBasicMaterial({ map: signTex(ap.id + ' HANGAR'), transparent: true, toneMapped: false }));
       sign.position.set(-dep / 2 - 0.3, h - 4, 0); sign.rotation.y = -Math.PI / 2; grp.add(sign);
-      // loading docks
-      for (let k = 0; k < len / 25; k++) { const d = new THREE.Mesh(new THREE.BoxGeometry(0.3, 6, 8), this.mats.dark); d.position.set(-dep / 2 - 0.2, 3, -len / 2 + 12 + k * 25); grp.add(d); }
     }
     grp.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     g.add(grp);
