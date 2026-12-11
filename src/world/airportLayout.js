@@ -75,6 +75,7 @@ export function buildLayout(spec) {
       id: `${nA}/${nB}`, v: rd.v || 0, u: rd.u || 0, len: rd.len, width: rd.w, hdg: RH,
       center, point,
       overRoad: !!spec.roadBridge && ri === 1,
+      bridgeCrossU: spec.roadBridgeCrossU ?? 200,
       bridgeRise: spec.roadBridgeRise ?? 5.8,
       bridgeDeckHalfLength: spec.roadBridgeDeckHalfLength ?? 65,
       bridgeRampHalfLength: spec.roadBridgeRampHalfLength ?? 1300,
