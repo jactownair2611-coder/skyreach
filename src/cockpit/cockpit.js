@@ -427,7 +427,7 @@ export class Cockpit {
     this.screen(p, 0, vMid + (fam === 'airbus' ? 0.04 : 0.03), cs, cs, (g, s) => drawEWD(g, s, d()), { rate: 8, name: 'EWD' });
     this.screen(p, 0, vMid - cs - 0.03 + 0.04, cs, cs * 0.9, (g, s) => drawSD(g, s, { ...d(), sdPage: this.sdPage }), { rate: 5, name: fam === 'airbus' ? 'ECAM SD' : 'SYSTEMS' });
     this.nd = [{ mode: 'ARC', range: 20, wx: false }, { mode: 'ARC', range: 40, wx: true }];
-    this.sdPage = 'FUEL';
+    this.sdPage = fam === 'airbus' ? 'FUEL' : 'OVERVIEW';
     // standby instrument
     this.screen(p, -cs / 2 - 0.05, vMid - S * 0.75, 0.07, 0.07, (g, s) => drawStandby(g, s, d()), { res: 192, rate: 10, name: 'ISIS' });
     p.label(fam === 'airbus' ? 'ISIS' : 'STBY', -cs / 2 - 0.05, vMid - S * 0.75 + 0.045, { px: 0.0065 });
