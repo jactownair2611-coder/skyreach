@@ -392,7 +392,7 @@ export class Airports {
     // and its parallel taxi lane, then curves around the end of the main runway.
     if (bridgeRw) {
       const roadControls = [
-        [0, -3600], [0, -2050], [0, -1450],
+        [bridgeRw.bridgeCrossU, -3600], [bridgeRw.bridgeCrossU, -2050], [bridgeRw.bridgeCrossU, -1450],
         [-360, -1000], [-900, -570], [-1500, -300],
         [-1810, 80], [-1900, 700], [-1900, 1750],
       ].map(([u, v]) => {
@@ -431,17 +431,18 @@ export class Airports {
       // Short concrete spans carry the runway and parallel taxiway over the road.
       // Piers sit outside the 18 m carriageway, preserving a clear vehicle lane.
       const addRoadBridgeSpan = (vCenter, spanV) => {
-        const center = W(0, vCenter);
+        const center = bridgeRw.point(bridgeRw.bridgeCrossU, vCenter);
         const beam = new THREE.Mesh(
           new THREE.BoxGeometry(spanV, 1.3, 32),
           this.mats.concrete
         );
-        beam.position.set(center.x, E + bridgeRw.bridgeRise - 0.65, center.z);
+        const deckTop = surfaceAt(center.x, center.z).h;
+        beam.position.set(center.x, deckTop - 0.65, center.z);
         beam.rotation.y = -ap.H * DEG;
         beam.castShadow = true; beam.receiveShadow = true; g.add(beam);
-        const pierH = Math.max(1, bridgeRw.bridgeRise - 1.5);
+        const pierH = Math.max(1, deckTop - E - 1.45);
         for (const u of [-14, 14]) for (const vSide of [-1, 1]) {
-          const p = W(u, vCenter + vSide * (spanV / 2 + 4));
+          const p = bridgeRw.point(bridgeRw.bridgeCrossU + u, vCenter + vSide * (spanV / 2 + 4));
           const pier = new THREE.Mesh(
             new THREE.BoxGeometry(7, pierH, 7),
             this.mats.concrete
@@ -460,7 +461,7 @@ export class Airports {
       const portalParts = [];
       for (const side of [-1, 1]) {
         for (let across = -bridgeRw.bridgeFadeWidth + 20; across <= bridgeRw.bridgeFadeWidth - 20; across += 40) {
-          const p = bridgeRw.point(side * 24, across);
+          const p = bridgeRw.point(bridgeRw.bridgeCrossU + side * 24, across);
           const top = surfaceAt(p.x, p.z).h;
           const h = top - E;
           if (h > 0.65) portalParts.push({ p, h });
@@ -486,13 +487,13 @@ export class Airports {
       }
 
       // Retaining walls follow the same height profile along the raised
-      // runway and taxiway. A wide opening at u=0 leaves the road portal clear.
+      // runway and taxiway. An opening around the road crossing leaves the portal clear.
       const wallParts = [];
       const collectRampWalls = (vCenter, halfWidth) => {
         for (const side of [-1, 1]) {
           const v = vCenter + side * (halfWidth + 3);
           for (let u = -bridgeRw.bridgeRampHalfLength + 40; u <= bridgeRw.bridgeRampHalfLength - 40; u += 40) {
-            if (Math.abs(u) < 40) continue;
+            if (Math.abs(u - bridgeRw.bridgeCrossU) < 40) continue;
             const p = W(u, v);
             const h = surfaceAt(p.x, p.z).h - E;
             if (h > 0.65) wallParts.push({ p, h });
