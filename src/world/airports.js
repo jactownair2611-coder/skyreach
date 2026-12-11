@@ -2,7 +2,7 @@
 // hangars, lighting systems (edge, centerline, approach w/ sequenced flashers, PAPI), windsocks.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AIRPORTS, surfaceAt } from './geography.js';
+import { AIRPORTS, surfaceAt, heightAt } from './geography.js';
 import { headingVec, DEG, rng, clamp, wrap360 } from '../core/math.js';
 import { makeGlowPointsMaterial } from './cities.js';
 
@@ -397,20 +397,20 @@ export class Airports {
         [-1810, 80], [-1900, 700], [-1900, 1750],
       ].map(([u, v]) => {
         const p = W(u, v);
-        return new THREE.Vector3(p.x, E + 0.18, p.z);
+        return new THREE.Vector3(p.x, heightAt(p.x, p.z) + 0.18, p.z);
       });
       const roadCurve = new THREE.CatmullRomCurve3(roadControls, false, 'centripetal');
       const roadPts = roadCurve.getPoints(320);
       for (let i = 0; i < roadPts.length - 1; i++) {
         const a = roadPts[i], b = roadPts[i + 1];
-        bridgeRoad.segment(a.x, a.z, b.x, b.z, E + 0.18, 18, 42);
+        bridgeRoad.drapedSegment(a.x, a.z, b.x, b.z, (x, z) => heightAt(x, z) + 0.18, 18, 28, 42);
         const tangent = new THREE.Vector2(b.x - a.x, b.z - a.z).normalize();
         const nx = -tangent.y, nz = tangent.x;
         for (const side of [-1, 1]) {
-          white.segment(
+          white.drapedSegment(
             a.x + nx * side * 8.35, a.z + nz * side * 8.35,
             b.x + nx * side * 8.35, b.z + nz * side * 8.35,
-            E + 0.22, 0.32, 30
+            (x, z) => heightAt(x, z) + 0.22, 0.32, 22, 30
           );
         }
       }
@@ -421,10 +421,10 @@ export class Airports {
         const p1 = roadCurve.getPointAt(Math.min(1, (d + 9) / roadLength));
         const tangent = new THREE.Vector2(p1.x - p0.x, p1.z - p0.z).normalize();
         const nx = -tangent.y, nz = tangent.x;
-        for (const side of [-1, 1]) yellow.segment(
+        for (const side of [-1, 1]) yellow.drapedSegment(
           p0.x + nx * side * 0.45, p0.z + nz * side * 0.45,
           p1.x + nx * side * 0.45, p1.z + nz * side * 0.45,
-          E + 0.23, 0.22, 18
+          (x, z) => heightAt(x, z) + 0.23, 0.22, 8, 18
         );
       }
 
