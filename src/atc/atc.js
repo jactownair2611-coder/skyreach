@@ -186,6 +186,18 @@ export class ATC {
       this.atcSay(cur, `${P.callsign}, ${msg ? msg + ', ' : ''}contact ${to.name} on ${fmtFreq(to.freq)}.`);
     };
     if (s.phase === 'taxi' && s.holdNode && Math.hypot(p.x - s.holdNode.x, p.z - s.holdNode.z) < 150 && cur && cur.kind === 'gnd') hand('twr', dep, `hold short runway ${s.depRw.end.name}`);
+    if (s.playerCrossing) {
+      const c = s.playerCrossing, axis = headingVec(c.rw.hdg);
+      const across = Math.abs((p.x - c.rw.center.x) * -axis.z + (p.z - c.rw.center.z) * axis.x);
+      if (across > c.rw.width / 2 + (P.t.span || 0) / 2 + 18) {
+        const T = this.G.traffic;
+        if (T && T.crossingLocks.get(c.key) === 'PLR') T.crossingLocks.delete(c.key);
+        this.G.airports?.setStopBar?.(c.ap, c.holdNode.id, true);
+        s.playerCrossing = null;
+        if (s.taxiCrossings?.[0]?.holdNode.id === c.holdNode.id) s.taxiCrossings.shift();
+        this.atcSay(this.facFor(c.ap, 'gnd'), `${P.callsign}, runway ${c.rw.id} vacated.`);
+      }
+    }
     if (s.phase === 'takeoff' && s.holdNode && !s._holdBarRestored
       && Math.hypot(p.x - s.holdNode.x, p.z - s.holdNode.z) > 95) {
       this.G.airports?.setStopBar?.(dep, s.holdNode.id, true);
@@ -212,7 +224,12 @@ export class ATC {
     this.flight.rwLock = null;
     if (this.flight.holdNode && this.P?.dep) this.G.airports?.setStopBar?.(this.P.dep, this.flight.holdNode.id, true);
   }
-  lockRunway(ap, rw) { const T = this.G.traffic; if (!T) return true; const k = T.rwKey(ap, rw); const cur = T.locks.get(k); if (cur && cur !== 'PLR') return false; T.locks.set(k, 'PLR'); this.flight.rwLock = k; return true; }
+  lockRunway(ap, rw) {
+    const T = this.G.traffic; if (!T) return true;
+    const k = T.rwKey(ap, rw), cur = T.locks.get(k), crossing = T.crossingLocks.get(k);
+    if ((cur && cur !== 'PLR') || crossing) return false;
+    T.locks.set(k, 'PLR'); this.flight.rwLock = k; return true;
+  }
   // options for the panel based on the phase and the tuned facility
   options() {
     const P = this.P; if (!P) return [];
@@ -250,6 +267,11 @@ export class ATC {
       }
       if (atDep && s.phase !== 'taxi' && s.phase !== 'landed' && s.phase !== 'taxiIn') o.push({ label: 'Request taxi for departure', fn: () => this.reqTaxi(cur) });
       if (s.phase === 'landed' || (atDest && s.phase !== 'taxiIn')) o.push({ label: 'Request taxi to gate', fn: () => this.reqTaxiIn(cur) });
+      const crossing = s.taxiCrossings?.[0];
+      if (s.phase === 'taxiIn' && crossing && !s.playerCrossing
+        && Math.hypot(p.x - crossing.holdNode.x, p.z - crossing.holdNode.z) < 180) {
+        o.push({ label: `Request crossing runway ${crossing.rw.id}`, fn: () => this.reqCrossing(cur) });
+      }
     }
     if (k === 'twr') {
       if (fm.onGround && (s.phase === 'taxi' || s.phase === 'pushed' || s.phase === 'gate' || s.phase === 'lineup' || s.phase === 'holding' || s.phase === 'luaw')) o.push({ label: `Ready for departure${s.depRw ? ', runway ' + s.depRw.end.name : ''}`, fn: () => this.reqTakeoff(cur) });
@@ -377,8 +399,8 @@ export class ATC {
     const r = s.depRw || this.G.traffic?.selectRunway(ap, P.t, 'departure')
       || bestRunwayEnd(ap, wx.windDir, wx.windSpd, P.t, { operation: 'departure' });
     s.depRw = r;
-    if (fm.onGround && s.phase === 'taxi' && s.holdNode
-      && Math.hypot(fm.pos.x - s.holdNode.x, fm.pos.z - s.holdNode.z) > 170) {
+    if (P.fm.onGround && s.phase === 'taxi' && s.holdNode
+      && Math.hypot(P.fm.pos.x - s.holdNode.x, P.fm.pos.z - s.holdNode.z) > 170) {
       this.atcSay(fc, `${cs}, continue taxi to the holding point, hold short runway ${r.end.name}.`);
       return;
     }
@@ -441,11 +463,42 @@ export class ATC {
     const from = this.playerNode(ap, ['hold', 'twy', 'lane']);
     const tp = taxiPath(ap, from.id, ap.nodes[g.laneNode].id);
     const route = tp ? rwyRoute(tp.route) : [];
-    g.occupied = 'PLR'; s.arrGate = g;
-    this.atcSay(fc, `${cs}, taxi to gate ${g.id} via ${route.join(', ') || 'the apron'}.`);
-    this.pilotSay(fc, `Gate ${g.id} via ${route.join(', ') || 'the apron'}, ${cs}.`);
+    const crossings = [];
+    if (tp) for (let i = 1; i < tp.path.length; i++) {
+      const n = tp.path[i], prev = tp.path[i - 1];
+      if (n.kind === 'runway' && prev.kind === 'hold') {
+        const rw = ap.runways.find((candidate) => candidate.id === n.rwy);
+        if (rw) crossings.push({ ap, rw, holdNode: prev });
+      }
+    }
+    g.occupied = 'PLR'; s.arrGate = g; s.taxiCrossings = crossings; s.playerCrossing = null;
+    const routeText = route.length ? route.map((v, i) => `${i ? 'then ' : 'taxiway '}${v}`).join(', ') : 'the apron';
+    const holdText = crossings.length ? ` Hold short of runway ${crossings[0].rw.id} and request crossing clearance.` : '';
+    this.atcSay(fc, `${cs}, taxi to gate ${g.id} via ${routeText}.${holdText}`);
+    this.pilotSay(fc, `Gate ${g.id} via ${routeText}.${holdText} ${cs}.`);
     s.phase = 'taxiIn';
     if (tp) this.G.player.taxiRoute = tp.path;
+  }
+  reqCrossing(fc) {
+    const P = this.P, s = this.flight, cs = P.callsign, c = s.taxiCrossings?.[0];
+    if (!c || s.playerCrossing) return;
+    const d = Math.hypot(P.fm.pos.x - c.holdNode.x, P.fm.pos.z - c.holdNode.z);
+    if (d > 180) {
+      this.atcSay(fc, `${cs}, continue taxi to the holding point, hold short runway ${c.rw.id}.`);
+      return;
+    }
+    const T = this.G.traffic, key = T ? T.rwKey(c.ap, c.rw) : null;
+    const busy = T && (T.runwayBusy(c.ap, c.rw, 'PLR') || T.arrivalClose(c.ap, c.rw, 6) || T.playerOnRunway(c.ap, c.rw));
+    this.pilotSay(fc, `${fc.name}, ${cs}, holding short runway ${c.rw.id}, request crossing.`);
+    if (busy) {
+      this.atcSay(fc, `${cs}, hold short runway ${c.rw.id}, traffic or runway activity.`);
+      return;
+    }
+    if (T) T.crossingLocks.set(key, 'PLR');
+    s.playerCrossing = { ...c, key };
+    this.G.airports?.setStopBar?.(c.ap, c.holdNode.id, false);
+    this.atcSay(fc, `${cs}, cross runway ${c.rw.id}, report vacated.`);
+    this.pilotSay(fc, `Cross runway ${c.rw.id}, ${cs}.`);
   }
   // ------------------------------------------------------------------ panel
   togglePanel() { this.panelOpen = !this.panelOpen; $('atcPanel').classList.toggle('hidden', !this.panelOpen); this.renderPanel(true); }
