@@ -5,9 +5,25 @@ import { clamp, FT, KT } from '../core/math.js';
 export class Systems {
   constructor(type, fm) {
     this.t = type; this.fm = fm;
-    // The 787 uses an electrically driven start/air-conditioning architecture;
-    // A320 and 737 families retain bleed-air engine starting in this simulator.
-    this.family = (/^B78/.test(type.icao || '') || (type.name || '').includes('787')) ? '787' : (type.cockpit === 'airbus' ? 'airbus' : 'boeing');
+    // Fleet-wide systems profile: every aircraft is assigned an architecture
+    // from its actual engine, cockpit and airframe data rather than defaulting
+    // every non-Airbus aircraft to the same Boeing configuration.
+    const icao = type.icao || '';
+    const name = type.name || '';
+    const engineModel = type.engines?.model || '';
+    this.family = (/^B78/.test(icao) || /787/.test(name)) ? '787'
+      : (type.cockpit === 'airbus' ? 'airbus'
+      : (type.cockpit === 'embraer' ? 'embraer'
+      : (type.cockpit === 'dash8' ? 'regional-turboprop'
+      : (type.cat === 'bizjet' ? 'business-jet'
+      : (type.cat === 'ga' ? 'general-aviation' : 'boeing')))));
+    this.engineArchitecture = /Lycoming|Continental|IO-|O-360|IO-550/i.test(engineModel)
+      ? 'piston'
+      : (type.engines?.type === 'turboprop' ? 'turboprop' : 'turbofan');
+    this.pressurized = ['narrow', 'wide', 'jumbo', 'regional', 'bizjet'].includes(type.cat)
+      || ['DH8D', 'AT76', 'PC12'].includes(icao);
+    this.electricalStart = this.family === '787' || this.engineArchitecture !== 'turbofan';
+    this.electricPacks = this.family === '787';
     this.starterPower = false;
     this.elecBuses = { ac1: false, ac2: false, dc1: false, dc2: false, hot: false };
     const nE = fm.eng.length;
@@ -103,12 +119,18 @@ export class Systems {
     if (s.bat && !this.ac) this.batV = Math.max(21, this.batV - dt * 0.002); else this.batV = Math.min(28, this.batV + dt * 0.01);
     // ---- bleed / starter supply
     const engBleed = fm.eng.some((e) => e.running && e.n2 > 55);
-    this.bleed = this.family === '787' ? false : ((this.apuAvail && s.apuBleed) || engBleed || (this.gpuAvail && this.gpuAir));
-    // 787 engine start is electrically powered by the APU / external / engine generators.
-    // A320 and 737 engine start uses available pneumatic pressure and DC control power.
+    // Piston engines do not provide pneumatic bleed. Turbofans and turboprops
+    // retain the simplified pneumatic supply used for packs and aircraft services.
+    this.bleed = (this.family === '787' || this.engineArchitecture === 'piston')
+      ? false
+      : ((this.apuAvail && s.apuBleed) || engBleed || (this.gpuAvail && this.gpuAir));
+    // Starter architecture is selected fleet-wide:
+    // - 787: electrically powered starter system.
+    // - piston / propeller aircraft: DC starter or starter-generator.
+    // - conventional turbofan aircraft: pneumatic start with DC controls.
     this.starterPower = this.family === '787'
       ? !!(this.dc && (this.apuAvail || ext || engGen))
-      : !!(this.bleed && this.dc);
+      : (this.electricalStart ? !!this.dc : !!(this.bleed && this.dc));
     // ---- fuel feed
     const pumpsL = this.ac && (s.pumpL[0] || s.pumpL[1]);
     const pumpsR = this.ac && (s.pumpR[0] || s.pumpR[1]);
@@ -130,16 +152,16 @@ export class Systems {
     });
     if (this.apuN > 50) { const f = 0.035 * dt; this.tanks.L = Math.max(0, this.tanks.L - f); used += f; }
     fm.fuel = this.fuelTotal();
-    // engine start & update called by main with bleed
+    // Engine start & update are called by main with the profile-selected starter supply.
     // ---- hydraulics
     fm.eng.forEach((e, i) => { for (const k of (fm.eng.length === 1 ? [0, 1] : [i < fm.eng.length / 2 ? 0 : 1])) this.hydP[k] = e.running ? 3000 : (s.hydElec[k] && this.ac ? 2950 : Math.max(0, this.hydP[k] - dt * 300)); });
     this.hydP[2] = Math.max(this.hydP[0], this.hydP[1]) > 2000 ? 3000 : (this.ac ? 2900 : 0);
     fm.hyd = this.hydP[0] > 1500 || this.hydP[1] > 1500 || this.hydP[2] > 1500;
     // ---- pressurization
     const alt = fm.pos.y / FT;
-    const packs = this.family === '787'
+    const packs = this.pressurized && (this.electricPacks
       ? (this.ac && (s.packs[0] || s.packs[1]))
-      : (this.bleed && (s.packs[0] || s.packs[1]));
+      : (this.bleed && (s.packs[0] || s.packs[1])));
     const targetCab = packs ? Math.min(8000, Math.max(0, alt * 0.2)) : alt;
     this.cabinVs = clamp((targetCab - this.cabinAlt) * 0.05, -750, packs ? 600 : 3000);
     this.cabinAlt += this.cabinVs * dt / 60 * 60 / 60;
@@ -148,7 +170,7 @@ export class Systems {
     const W = [], C = [], Mm = [];
     if (fm.stall > 0.1 && !fm.onGround && fm.out.ias > 25) W.push('STALL');
     if (fm.eng.some((e) => e.fire)) W.push('ENG FIRE');
-    if (this.cabinAlt > 10000) W.push('CABIN ALTITUDE');
+    if (this.pressurized && this.cabinAlt > 10000) W.push('CABIN ALTITUDE');
     if (fm.out.ias / KT > this.t.vmo + 6 || fm.out.mach > this.t.mmo + 0.01) W.push('OVERSPEED');
     const agl = fm.out.agl / FT;
     if (!fm.onGround && agl < 750 && fm.surf.gear < 0.9 && fm.ctl.thr.every((v) => v < 0.3) && fm.vel.y < 0) W.push('TOO LOW GEAR');
