@@ -635,6 +635,8 @@ function simPlayer(dt) {
   const brk = input.down('Period', 'NumpadDecimal', 'Space') ? 1 : 0;
   const jb = JH.brakes ? 1 : 0;
   inp.brakeL = Math.max(brk, jb, input.down('Comma') ? 1 : 0, J.brakeL || 0); inp.brakeR = Math.max(brk, jb, J.brakeR || 0);
+  // ATC hold-short instructions add a ground-only braking demand near runway crossings.
+  G.atc?.applyTaxiHold?.(inp);
   if (JH.trimUp) fm.ctl.trim = clamp(fm.ctl.trim + dt * 0.4, -2.5, 2.5);
   if (JH.trimDn) fm.ctl.trim = clamp(fm.ctl.trim - dt * 0.4, -2.5, 2.5);
   inp.toga = false;
