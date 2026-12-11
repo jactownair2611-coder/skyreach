@@ -288,36 +288,46 @@ export function buildLayout(spec) {
         splitTaxiEdge(junctionHit.eb, 'B');
       }
     } else {
-      // Connect adjacent parallel runway systems near both ends. Each connector
-      // leaves the previous runway on its outside hold side and meets the next
-      // runway's taxi lane without cutting across either runway pavement.
-      for (let ri = 1; ri < runways.length; ri++) {
-        const previous = runways[ri - 1];
-        const current = runways[ri];
-        [0, 4].forEach((si) => {
-          const runwayNode = previous.nodes[si];
-          const holdPoint = previous.point(runwayNode.u, -(previous.width / 2 + 45));
-          const dx = holdPoint.x - C.x, dz = holdPoint.z - C.z;
-          const holdCross = addNodeAt(
+      // Parallel runways use end-around taxiway connectors. Each runway has
+      // its own parallel taxi lane; the connecting taxiways join those lanes
+      // beyond the runway thresholds so no long diagonal connector cuts across
+      // a runway, apron or the gap between runway pavement.
+      const outerHalf = Math.max(...runways.map((rw) => rw.len / 2));
+      const endLinks = [-1, 1].map((side) => {
+        const u = side * (outerHalf + 110);
+        return runways.map((rw) => {
+          const across = rw.width / 2 + 165;
+          const p = rw.point(u, across);
+          const dx = p.x - C.x, dz = p.z - C.z;
+          const ext = addNodeAt(
             dx * U.x + dz * U.z,
             dx * V.x + dz * V.z,
-            holdPoint,
-            'hold',
-            { rwy: previous.id, station: si, conn: `C${ri}${si + 1}` },
+            p,
+            'twy',
+            { rwy: rw.id, parallelConnector: true },
           );
-          link(runwayNode, holdCross, `C${ri}${si + 1}`, 'conn');
-
-          let best = current.twyNodes[0], bestD = Infinity;
-          for (const node of current.twyNodes) {
-            const d = Math.hypot(node.x - holdCross.x, node.z - holdCross.z);
-            if (d < bestD) { best = node; bestD = d; }
-          }
-          link(holdCross, best, `C${ri}${si + 1}`, 'conn');
-          if (current.overRoad) {
-            edges[edges.length - 1].bridgeTransition = true;
-            edges[edges.length - 1].bridgeRunway = current.id;
-          }
+          const laneEnd = side < 0 ? rw.twyNodes[0] : rw.twyNodes[rw.twyNodes.length - 1];
+          link(laneEnd, ext, `${rw.twyName}${side < 0 ? 'W' : 'E'}`, 'twy');
+          return ext;
         });
+      });
+
+      // Join adjacent lanes at both ends. For the bridge airport, flag the
+      // ground-to-deck link so its pavement and aircraft wheel contact follow
+      // the same gradual transition profile used by the elevated taxi lane.
+      for (let ri = 1; ri < runways.length; ri++) {
+        for (let end = 0; end < endLinks.length; end++) {
+          const groundSide = endLinks[end][ri - 1];
+          const nextSide = endLinks[end][ri];
+          link(groundSide, nextSide, `X${ri}${end === 0 ? 'W' : 'E'}`, 'conn');
+          if (runways[ri].overRoad) {
+            edges[edges.length - 1].bridgeTransition = true;
+            edges[edges.length - 1].bridgeRunway = runways[ri].id;
+          } else if (runways[ri - 1].overRoad) {
+            edges[edges.length - 1].bridgeTransition = true;
+            edges[edges.length - 1].bridgeRunway = runways[ri - 1].id;
+          }
+        }
       }
     }
   }
