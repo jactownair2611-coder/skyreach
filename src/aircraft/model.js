@@ -1156,15 +1156,20 @@ export class AircraftVisual {
     // Load-responsive aerodynamic wing bend (one smooth structural deflection, not oscillating waves).
     if (this.wingFlexMeshes && this.wingFlexMeshes.length) {
       const targetFlex = clamp(st.wingFlex || 0, -0.25, 2.2);
-      this.wingFlexCurrent = approachN(this.wingFlexCurrent || 0, targetFlex, Math.max(0.15, this.type.span * 0.035) * dt);
-      for (const wing of this.wingFlexMeshes) {
-        const pos = wing.geometry.attributes.position;
-        for (let i = 0; i < pos.count; i++) {
-          const k = i * 3;
-          pos.setY(i, wing.original[k + 1] + this.wingFlexCurrent * wing.weights[i]);
+      const previousFlex = this.wingFlexCurrent || 0;
+      const nextFlex = approachN(previousFlex, targetFlex, Math.max(0.15, this.type.span * 0.035) * dt);
+      this.wingFlexCurrent = nextFlex;
+      // Avoid touching the vertex buffers once the wing has settled at its current load.
+      if (Math.abs(nextFlex - previousFlex) > 0.0005) {
+        for (const wing of this.wingFlexMeshes) {
+          const pos = wing.geometry.attributes.position;
+          for (let i = 0; i < pos.count; i++) {
+            const k = i * 3;
+            pos.setY(i, wing.original[k + 1] + nextFlex * wing.weights[i]);
+          }
+          pos.needsUpdate = true;
+          wing.geometry.computeVertexNormals();
         }
-        pos.needsUpdate = true;
-        wing.geometry.computeVertexNormals();
       }
     }
 
@@ -1266,7 +1271,12 @@ export class AircraftVisual {
       s.s.intensity = on && st.gear > 0.9 ? (s.kind === 'taxi' ? 60 : 400) * (0.3 + st.night) : 0;
     }
   }
-  dispose() { this.root.removeFromParent(); this.glow.geometry.dispose(); }
+  dispose() {
+    this.root.removeFromParent();
+    this.glow.geometry.dispose();
+    // Dynamic wing skins are unique to this aircraft instance.
+    for (const wing of this.wingFlexMeshes || []) wing.geometry.dispose();
+  }
 }
 
 export function defaultVisualState(t) {
