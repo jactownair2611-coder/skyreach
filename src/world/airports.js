@@ -238,11 +238,25 @@ export class Airports {
     g.name = 'airport-' + ap.id;
     const E = ap.elev;
     const asphalt = new QuadBatch(), taxi = new QuadBatch(), conc = new QuadBatch(), white = new QuadBatch(), yellow = new QuadBatch(), rubber = new QuadBatch();
+    const bridgeRoad = new QuadBatch();
     const lights = new LightBatch();
     const stopBarEntries = [];
     const pools = new PoolBatch(); this._pools = pools;
     const W = ap.W;
     const hub = ap.size === 'hub';
+    const bridgeRw = ap.runways.find((rw) => rw.overRoad) || null;
+    const bridgeSurfaceY = (x, z) => surfaceAt(x, z).h;
+    const runwayQuad = (batch, rw, p, hdg, along, across, offset = 0.16, uvScale = 40) => {
+      if (rw.overRoad) {
+        batch.drapedQuad(p.x, p.z, hdg, along, across,
+          (x, z) => bridgeSurfaceY(x, z) + offset,
+          Math.min(32, Math.max(8, along / 3)), uvScale);
+      } else {
+        batch.quad(p.x, p.z, E + offset, hdg, along, across, uvScale);
+      }
+    };
+    const runwayY = (rw, p, offset = 0.5) =>
+      (rw.overRoad ? bridgeSurfaceY(p.x, p.z) : E) + offset;
     const onOtherRunway = (x, z, runway) => {
       if (ap.runwayLayout !== 'intersecting') return false;
       for (const other of ap.runways) {
@@ -260,18 +274,23 @@ export class Airports {
       const c = rw.center;
       const P = rw.point || ((u, v) => W(u, rw.v + v));
       const L = rw.len, Wd = rw.width;
-      asphalt.quad(c.x, c.z, E + 0.12, rw.hdg, L + 120, Wd + 10, 40);   // incl. blast pads
+      if (rw.overRoad) {
+        asphalt.drapedQuad(c.x, c.z, rw.hdg, L + 120, Wd + 10,
+          (x, z) => bridgeSurfaceY(x, z) + 0.12, 32, 40);
+      } else {
+        asphalt.quad(c.x, c.z, E + 0.12, rw.hdg, L + 120, Wd + 10, 40);
+      }
       // Edge markings stop at an intersecting runway's paved area, so
       // the crossing remains one clean, continuous pavement surface.
       for (const s of [-1, 1]) {
         if (ap.runwayLayout === 'intersecting') {
           for (let du = -L / 2; du < L / 2; du += 20) {
             const p = P(du + 10, s * (Wd / 2 - 1.2));
-            if (!onOtherRunway(p.x, p.z, rw)) white.quad(p.x, p.z, E + 0.16, rw.hdg, 20.2, 0.9);
+            if (!onOtherRunway(p.x, p.z, rw)) runwayQuad(white, rw, p, rw.hdg, 20.2, 0.9);
           }
         } else {
           const p = P(0, s * (Wd / 2 - 1.2));
-          white.quad(p.x, p.z, E + 0.16, rw.hdg, L, 0.9);
+          runwayQuad(white, rw, p, rw.hdg, L, 0.9);
         }
       }
       // per end markings
@@ -285,68 +304,68 @@ export class Airports {
         for (let i = 0; i < nStripes; i++) {
           const dv = -span / 2 + (i + 0.5) * (span / nStripes) + (i >= nStripes / 2 ? 1.5 : -1.5);
           const p = at(6 + 15, dv * 0.92);
-          white.quad(p.x, p.z, E + 0.16, end.hdg, 30, 1.8);
+          runwayQuad(white, rw, p, end.hdg, 30, 1.8);
         }
         // threshold bar
-        { const p = at(2, 0); white.quad(p.x, p.z, E + 0.16, end.hdg, 1.8, Wd - 2); }
+        { const p = at(2, 0); runwayQuad(white, rw, p, end.hdg, 1.8, Wd - 2); }
         // designation
-        { const p = at(62, 0); const m = new THREE.Mesh(new THREE.PlaneGeometry(9, 18).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: numberTex(end.name), transparent: true, roughness: 0.7, depthWrite: false })); m.rotation.y = -end.hdg * DEG; m.position.set(p.x, E + 0.17, p.z); m.receiveShadow = true; g.add(m); }
+        { const p = at(62, 0); const m = new THREE.Mesh(new THREE.PlaneGeometry(9, 18).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: numberTex(end.name), transparent: true, roughness: 0.7, depthWrite: false })); m.rotation.y = -end.hdg * DEG; m.position.set(p.x, runwayY(rw, p, 0.17), p.z); m.receiveShadow = true; g.add(m); }
         // aiming point
-        for (const s of [-1, 1]) { const p = at(400, s * (Wd >= 45 ? 10 : 7)); white.quad(p.x, p.z, E + 0.16, end.hdg, 50, Wd >= 45 ? 9 : 6); }
+        for (const s of [-1, 1]) { const p = at(400, s * (Wd >= 45 ? 10 : 7)); runwayQuad(white, rw, p, end.hdg, 50, Wd >= 45 ? 9 : 6); }
         // touchdown zone bars
         const tdz = [[150, 3], [300, 2], [450, 2], [600, 1], [750, 1], [900, 1]];
         for (const [du, n] of tdz) {
           if (du === 450 && L < 2400) continue;
           for (const s of [-1, 1]) for (let k = 0; k < n; k++) {
             const p = at(du, s * (Wd >= 45 ? 9 + k * 3 : 6 + k * 2.4));
-            white.quad(p.x, p.z, E + 0.16, end.hdg, 22, 1.8);
+            runwayQuad(white, rw, p, end.hdg, 22, 1.8);
           }
         }
         // rubber deposits in touchdown zone
-        for (let k = 0; k < 14; k++) { const p = at(260 + k * 32 + Math.random() * 20, (Math.random() - 0.5) * 10); rubber.quad(p.x, p.z, E + 0.14, end.hdg, 30 + Math.random() * 40, 3 + Math.random() * 6); }
+        for (let k = 0; k < 14; k++) { const p = at(260 + k * 32 + Math.random() * 20, (Math.random() - 0.5) * 10); runwayQuad(rubber, rw, p, end.hdg, 30 + Math.random() * 40, 3 + Math.random() * 6, 0.14); }
         // approach lights
         const appLen = hub ? 900 : ap.size === 'regional' ? 720 : 420;
         for (let d = 30; d <= appLen; d += 30) {
           const p = at(-d, 0);
           const bar = d % 300 === 0 ? 5 : 2;
-          for (let b = -bar; b <= bar; b++) { const q = at(-d, b * 1.2); lights.add(q.x, E + 1.5 + d * 0.004, q.z, WHITE); }
-          if (d > 300 && hub) lights.add(p.x, E + 2 + d * 0.004, p.z, WHITE, (appLen - d) / appLen * 0.95 + 0.02);
+          for (let b = -bar; b <= bar; b++) { const q = at(-d, b * 1.2); lights.add(q.x, runwayY(rw, q, 1.5 + d * 0.004), q.z, WHITE); }
+          if (d > 300 && hub) lights.add(p.x, runwayY(rw, p, 2 + d * 0.004), p.z, WHITE, (appLen - d) / appLen * 0.95 + 0.02);
         }
         // crossbar at 300m
-        for (let b = -14; b <= 14; b++) { const q = at(-300, b * 1.5); lights.add(q.x, E + 2.6, q.z, WHITE); }
+        for (let b = -14; b <= 14; b++) { const q = at(-300, b * 1.5); lights.add(q.x, runwayY(rw, q, 2.6), q.z, WHITE); }
         // threshold lights green, end red
         for (let b = -Wd / 2; b <= Wd / 2; b += 3) {
-          const q = at(-1, b); lights.add(q.x, E + 0.5, q.z, GRN);
+          const q = at(-1, b); lights.add(q.x, runwayY(rw, q, 0.5), q.z, GRN);
         }
         // PAPI on left side, 300m from threshold
         const papi = [];
         for (let k = 0; k < 4; k++) {
           const p = at(320, -(Wd / 2 + 15 + k * 9));
           const box = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.9, 1.6), this.mats.dark);
-          box.position.set(p.x, E + 0.45, p.z); box.rotation.y = -end.hdg * DEG; g.add(box);
-          papi.push({ x: p.x, y: E + 1.1, z: p.z, idx: lights.p.length / 3 });
-          lights.add(p.x, E + 1.1, p.z, WHITE);
+          box.position.set(p.x, runwayY(rw, p, 0.45), p.z); box.rotation.y = -end.hdg * DEG; g.add(box);
+          papi.push({ x: p.x, y: runwayY(rw, p, 1.1), z: p.z, idx: lights.p.length / 3 });
+          lights.add(p.x, runwayY(rw, p, 1.1), p.z, WHITE);
         }
         this.papis.push({ ap, end, lights: papi, angles: [3.5, 3.17, 2.83, 2.5], thr: end.thr, elev: E });
       });
       // runway end red lights (opposite thresholds)
       rw.ends.forEach((end) => {
         const dirU = headingVec(end.hdg), dirV = headingVec(end.hdg + 90);
-        for (let b = -Wd / 2; b <= Wd / 2; b += 3) lights.add(end.far.x + dirU.x * 1 + dirV.x * b, E + 0.5, end.far.z + dirU.z * 1 + dirV.z * b, RED);
+        for (let b = -Wd / 2; b <= Wd / 2; b += 3) lights.add(end.far.x + dirU.x * 1 + dirV.x * b, runwayY(rw, end.far, 0.5), end.far.z + dirU.z * 1 + dirV.z * b, RED);
       });
       // Soft runway wash; do not place a second runway's light pools
       // over the crossing runway pavement.
       for (let du = -L / 2 + 40; du <= L / 2 - 40; du += 80) {
         const p = P(du, 0);
-        if (!onOtherRunway(p.x, p.z, rw)) pools.add(p.x, E + 0.22, p.z, Wd * 0.55, LED, 0.16, 1.6, rw.hdg);
+        if (!onOtherRunway(p.x, p.z, rw)) pools.add(p.x, runwayY(rw, p, 0.22), p.z, Wd * 0.55, LED, 0.16, 1.6, rw.hdg);
       }
       // threshold / end bars glow
-      for (const end of rw.ends) { pools.add(end.thr.x, E + 0.22, end.thr.z, Wd * 0.6, GRN, 0.35, 0.5, end.hdg); }
+      for (const end of rw.ends) { pools.add(end.thr.x, runwayY(rw, end.thr, 0.22), end.thr.z, Wd * 0.6, GRN, 0.35, 0.5, end.hdg); }
       // Centerline dashes are interrupted inside the crossing runway's
       // paved footprint instead of drawing two sets of paint over each other.
       for (let du = -L / 2 + 120; du < L / 2 - 120; du += 60) {
         const p = P(du + 18, 0);
-        if (!onOtherRunway(p.x, p.z, rw)) white.quad(p.x, p.z, E + 0.16, rw.hdg, 36, 0.9);
+        if (!onOtherRunway(p.x, p.z, rw)) runwayQuad(white, rw, p, rw.hdg, 36, 0.9);
       }
       for (let du = -L / 2 + 8; du <= L / 2 - 8; du += hub ? 15 : 60) {
         const p = P(du, 0);
@@ -355,15 +374,15 @@ export class Airports {
           for (const s of [-1, 1]) {
             const q = P(du, s * (Wd / 2 + 2));
             const nearEnd = Math.min(du + L / 2, L / 2 - du) < 600;
-            if (!onOtherRunway(q.x, q.z, rw)) lights.add(q.x, E + 0.6, q.z, nearEnd ? YEL : WHITE);
+            if (!onOtherRunway(q.x, q.z, rw)) lights.add(q.x, runwayY(rw, q, 0.6), q.z, nearEnd ? YEL : WHITE);
             const qp = P(du, s * (Wd / 2 - 3));
-            if (!onOtherRunway(qp.x, qp.z, rw)) pools.add(qp.x, E + 0.22, qp.z, 9, nearEnd ? YEL : WHITE, 0.55, 2.2, rw.hdg);
+            if (!onOtherRunway(qp.x, qp.z, rw)) pools.add(qp.x, runwayY(rw, qp, 0.22), qp.z, 9, nearEnd ? YEL : WHITE, 0.55, 2.2, rw.hdg);
           }
         }
         if (hub) {
           const toEnd = Math.min(du + L / 2, L / 2 - du);
           const col = toEnd < 300 ? RED : toEnd < 900 ? ((Math.round(du / 15) % 2) ? RED : WHITE) : WHITE;
-          lights.add(p.x, E + 0.25, p.z, col);
+          lights.add(p.x, runwayY(rw, p, 0.25), p.z, col);
         }
       }
     }
