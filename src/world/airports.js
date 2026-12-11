@@ -663,9 +663,10 @@ export class Airports {
 
     const mats = this.mats;
     const mA = asphalt.mesh(mats.asphalt), mT = taxi.mesh(mats.taxi), mC = conc.mesh(mats.concrete), mW = white.mesh(mats.white), mY = yellow.mesh(mats.yellow), mR = rubber.mesh(mats.rubber);
-    const mBR = bridgeRoad.mesh(mats.asphalt);
+    const mBR = bridgeRw ? bridgeRoad.mesh(mats.asphalt) : null;
     mR.renderOrder = 1;
-    g.add(mA, mT, mC, mW, mY, mR, mBR);
+    g.add(mA, mT, mC, mW, mY, mR);
+    if (mBR) g.add(mBR);
 
     // terminal building
     const t = ap.terminal;
@@ -692,7 +693,7 @@ export class Airports {
     const poolMesh = pools.mesh(this.poolMat), lightPts = lights.points(this.lightMat);
     for (const bar of stopBarEntries) this.stopBars.set(`${ap.id}:${bar.nodeId}`, { points: lightPts, indices: bar.indices });
     // split into always-visible surfaces/lights and a detail group (buildings, hangars, props) that is distance culled
-    const core = new Set([mA, mT, mC, mW, mY, mR, mBR]);
+    const core = new Set([mA, mT, mC, mW, mY, mR, mBR].filter(Boolean));
     const detail = new THREE.Group(); detail.name = 'detail';
     for (const ch of [...g.children]) if (!core.has(ch)) detail.add(ch);
     g.add(detail, poolMesh, lightPts);
