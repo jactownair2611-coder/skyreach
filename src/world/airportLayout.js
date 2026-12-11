@@ -175,7 +175,7 @@ export function buildLayout(spec) {
   });
   const apronZones = [
     { kind: 'terminal', gates: terminalGates, laneOff, noseOff, faceOff },
-    { kind: 'remote', gates: remoteGates, laneOff, noseOff, faceOff },
+    { kind: 'remote', gates: remoteGates, laneOff: remoteLaneOff, noseOff: remoteNoseOff, faceOff: remoteFaceOff },
     { kind: 'cargo', gates: cargoGates, laneOff: cargoLaneOff, noseOff: cargoNoseOff, faceOff: cargoFaceOff },
   ].filter((zone) => zone.gates.length);
 
