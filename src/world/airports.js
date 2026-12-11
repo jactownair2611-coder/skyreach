@@ -451,9 +451,10 @@ export class Airports {
           pier.castShadow = true; pier.receiveShadow = true; g.add(pier);
         }
       };
-      const bridgeTaxiV = bridgeRw.v + bridgeRw.width / 2 + 165;
-      addRoadBridgeSpan(bridgeRw.v, bridgeRw.width + 16);
-      addRoadBridgeSpan(bridgeTaxiV, twyW + 16);
+      const bridgeTaxiLocalV = bridgeRw.width / 2 + 165;
+      const bridgeTaxiMainV = bridgeRw.v + bridgeTaxiLocalV;
+      addRoadBridgeSpan(0, bridgeRw.width + 16);
+      addRoadBridgeSpan(bridgeTaxiLocalV, twyW + 16);
 
       // Concrete portal walls contain the raised embankment on either side
       // of the lower road. They run parallel to the road and leave its full
@@ -501,7 +502,7 @@ export class Airports {
         }
       };
       collectRampWalls(bridgeRw.v, bridgeRw.width / 2 + 5);
-      collectRampWalls(bridgeTaxiV, twyW / 2 + 5);
+      collectRampWalls(bridgeTaxiMainV, twyW / 2 + 5);
       if (wallParts.length) {
         const wallMesh = new THREE.InstancedMesh(
           new THREE.BoxGeometry(1, 1, 1),
