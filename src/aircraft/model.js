@@ -436,48 +436,58 @@ function cantedWingletStations(tip, side, spec) {
 // Dedicated 737 MAX AT upper feather: a long swept-back blade with a
 // broad, smoothly blended root and a fine rounded tip.
 function maxATUpperStations(tip, side, spec) {
-  // 737 MAX upper AT blade. Its silhouette is deliberately sculpted separately
-  // from the lower feather: a curved swept leading edge, a gentler trailing
-  // edge, broad root shoulder and finite, softly blunted tip chord.
+  // MAX AT upper blade rebuilt to match Boeing's actual slim, swept feather:
+  // a broad aerodynamic shoulder that narrows steadily into a finite,
+  // softened tip. Leading-edge sweep and chord taper are separate curves.
   const out = [], n = 192;
   const h = spec.height || 2.15;
   const reach = spec.reach || 0.78;
-  const targetRoll = 72 * DEG;
   const rootChord = tip.chord;
+
+  // u, rise, span, leading-edge aft sweep, chord ratio, roll, twist,
+  // thickness multiplier, camber. The last stations retain a real tip chord
+  // rather than collapsing to a needle or staying the same width as a slab.
+  const upperShape = [
+    [0.00, 0.000, 0.000, 0.000, 1.000, 0.000, 0.00, 1.00, 0.020],
+    [0.06, 0.012, 0.018, 0.010, 0.995, 0.018, 0.08, 1.00, 0.022],
+    [0.16, 0.052, 0.065, 0.065, 0.935, 0.105, 0.18, 1.01, 0.025],
+    [0.30, 0.155, 0.145, 0.205, 0.825, 0.305, 0.35, 1.00, 0.029],
+    [0.47, 0.345, 0.245, 0.405, 0.665, 0.565, 0.62, 0.97, 0.032],
+    [0.64, 0.585, 0.340, 0.635, 0.485, 0.805, 1.00, 0.91, 0.031],
+    [0.80, 0.825, 0.420, 0.855, 0.345, 0.950, 1.42, 0.84, 0.027],
+    [0.93, 0.965, 0.475, 1.010, 0.285, 0.992, 1.82, 0.78, 0.023],
+    [1.00, 1.000, 0.500, 1.055, 0.265, 1.000, 2.05, 0.74, 0.021]
+  ];
+
   for (let i = 1; i <= n; i++) {
-    const u = i / n;
-    const eased = smoothstep(0, 1, u);
-
-    // Compound centerline: the upper feather rises smoothly while sweeping
-    // slightly outboard; neither edge is a straight, constant-angle extrusion.
-    const rise = h * (0.018 * u + 0.982 * Math.pow(eased, 0.94));
-    const span = reach * (0.045 * u + 0.955 * Math.pow(eased, 1.08));
-
-    // The leading edge carries the stronger aft sweep. The trailing edge
-    // follows a softer curve, preserving a real chord instead of collapsing
-    // both edges into a sharp sword-like point.
-    const leadingSweep = h * (0.012 * u + 0.62 * Math.pow(eased, 1.28));
-    const trailingSweep = h * (0.006 * u + 0.38 * Math.pow(eased, 1.16));
-    const chord = clamp(rootChord + trailingSweep - leadingSweep,
-      rootChord * 0.54, rootChord * 1.015);
+    // Cosine distribution concentrates loft sections at the root shoulder
+    // and at the gently rounded end of the blade.
+    const u = 0.5 - 0.5 * Math.cos(Math.PI * i / n);
+    const rise = sampleWingletControl(upperShape, u, 1) * h;
+    const span = sampleWingletControl(upperShape, u, 2) * reach;
+    const leadingEdgeSweep = sampleWingletControl(upperShape, u, 3) * h;
+    const chordRatio = sampleWingletControl(upperShape, u, 4);
+    const rollProgress = sampleWingletControl(upperShape, u, 5);
+    const twistDeg = sampleWingletControl(upperShape, u, 6);
+    const thicknessScale = sampleWingletControl(upperShape, u, 7);
+    const camber = sampleWingletControl(upperShape, u, 8);
 
     const le = tip.le.clone();
-    le.x -= leadingSweep;
+    le.x -= leadingEdgeSweep;
     le.y += rise;
     le.z += span * side;
 
-    // Curvature is introduced progressively through the root half of the
-    // blade, avoiding a hard kink where the wing rolls into the vertical fin.
-    const rollProgress = smoothstep(0.025, 0.60, u);
-    const thickness = lerp(tip.tc * 0.99, spec.tc || 0.086, eased);
-    const camber = 0.019 + 0.012 * Math.sin(Math.PI * eased);
+    // This independent, curved chord schedule pulls the trailing edge inward
+    // through the upper half, creating the characteristic feather silhouette.
+    // The finite tip chord keeps the end softly rounded instead of needle-like.
+    const chord = rootChord * clamp(chordRatio, 0.24, 1.0);
 
     out.push({
       le, chord,
-      tc: thickness,
+      tc: Math.max(0.045, tip.tc * (0.98 + 0.02 * thicknessScale)),
       camber,
-      roll: side * (tip.roll * side + targetRoll * rollProgress),
-      twist: lerp(tip.twist || 0, -0.45 * DEG, eased),
+      roll: side * (tip.roll * side + 72 * DEG * rollProgress),
+      twist: (tip.twist || 0) + twistDeg * DEG,
       v: 1
     });
   }
