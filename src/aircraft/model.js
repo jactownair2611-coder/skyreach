@@ -191,6 +191,7 @@ function pivotFor(geom, mat, hinge) {
 function wingtipHeightFor(typeId, variant, baseType) {
   if (variant === 'none' || variant === 'raked' || variant === 'raked787') return 0;
   const heights = {
+    B738: { blended: 2.44, scimitar: 2.44 },
     B38M: { maxAT: 2.52 },
     A20N: { sharklet: 2.43, a320fence: 1.82 },
     A21N: { sharklet: 2.43, a320fence: 1.82 },
@@ -222,44 +223,22 @@ function rakedWingtipLength(t) {
 }
 function wingtipSpec(t, type = t.wingtip) {
   const h = t.wingtipH || wingtipHeightFor(t.id, type, t);
-  // Preserve approved custom geometry on the MAX, A350, A330/A340 and A330neo.
-  if (type === 'maxAT') {
+  // Keep only the specifically approved custom profiles; all other aircraft use the pre-overhaul baseline.
+  if (type === 'maxAT' && t.id === 'B38M') {
     return { type, profile: 'maxATUpper', height: 2.15, reach: 0.78, rollDeg: 73,
       tipChord: 0.48, tc: 0.086,
       lower: { profile: 'maxATLower', direction: 'down', height: 0.82, reach: 0.92,
         rollDeg: -18, tipChord: 0.40, tc: 0.070 } };
   }
-
-  if (type === 'a330' && t.id !== 'A388') {
-    if (t.id === 'A388') {
-      // A380: compact upper/lower wingtip fences, not an A330-sized fin.
-      return { type, profile: 'a380Fence', height: 1.34, reach: 0.22, cant: 4,
-        sweep: 24, rootChord: 0.72, tipChord: 0.31, tc: 0.080, rootBlend: 0.30,
-        trailingEdgeBias: 0.035,
-        lower: { profile: 'a380FenceLower', direction: 'down', height: 0.56, reach: 0.26,
-          cant: 7, sweep: 20, rootChord: 0.48, tipChord: 0.29, tc: 0.066, rootBlend: 0.24,
-          trailingEdgeBias: 0.02 } };
-    }
-    // A330ceo/A340: a compact, strongly swept single canted winglet.
-    // It is not the dual-fence configuration used by the A380.
+  if (type === 'a330' && ['A333', 'A332', 'A343', 'A346'].includes(t.id)) {
     return { type, profile: 'a330ClassicWinglet', height: h || 1.2, reach: 0.38,
       rollDeg: 60, tipChord: 0.43, tc: 0.086, rootThickness: 1.02 };
   }
-
-  if (type === 'a350') {
-    // A350-900/-1000 use the same integrated swept, upturned wingtip.
-    // The -1000 receives only a slight scale adjustment; the shape family
-    // and broad rounded tip remain common to both variants.
-    const is1000 = t.id === 'A35K';
-    return { type, profile: 'a350HybridRaked',
-      // Airbus's A350 tip adds about 2.9 m of span per side and rises
-      // roughly 2.3 m. Keep both variants on the same wing geometry.
-      height: h || 2.30,
-      reach: 2.875,
+  if (type === 'a350' && ['A359', 'A35K'].includes(t.id)) {
+    return { type, profile: 'a350HybridRaked', height: h || 2.30, reach: 2.875,
       rollDeg: 72, tipChord: 0.42, tc: 0.082, rootThickness: 1.0,
       rootBlend: 0.42, risePower: 0.92, reachPower: 1.12 };
   }
-
   if (type === 'sharklet' && t.id === 'A339') {
     return { type, profile: 'a330neoSharklet', height: 1.85, reach: 0.72,
       cant: 13, sweep: 41, rootChord: 0.98, tipChord: 0.29, tc: 0.086,
@@ -312,7 +291,7 @@ function wingtipSpec(t, type = t.wingtip) {
   if (type === 'blended') {
     // Boeing blended tips differ by wing family: 737 tips are compact, while
     // 757/767 tips are taller and broader at the root.
-    const narrow = ['B737', 'B739'].includes(t.id);
+    const narrow = ['B738', 'B737', 'B739'].includes(t.id);
     const cfg = narrow
       ? [2.44, 12, 0.38, 42, 0.98, 0.14]
       : ['B752', 'B753', 'B763', 'B763F'].includes(t.id)
@@ -1093,13 +1072,13 @@ function buildWing(t, M, xN, side, hi) {
   if (wl.length) {
     fixed.push(loftBand([tip, ...wl], 0, 1, approvedProfileWinglet
       ? { N: hi ? 72 : 48, m: (st) => st.camber ?? 0.018, capStart: false }
-      : { N: hi ? 26 : 10, capStart: false }));
+      : { N, capStart: false }));
     const last = wl[wl.length - 1]; tipLE = last.le.clone(); tipChord = last.chord;
   }
   const lowerTip = wingtipLowerStations(t, tip, side);
   if (lowerTip.length) fixed.push(loftBand([tip, ...lowerTip], 0, 1, approvedProfileWinglet
     ? { N: hi ? 64 : 42, m: (st) => st.camber ?? 0.016, capStart: true }
-    : { N: hi ? 26 : 10, capStart: true }));
+    : { N, capStart: true }));
   const wingGeo = mergeGeometries(fixed.map((x) => x.index ? x : x), false);
   const wm = new THREE.Mesh(wingGeo, M.wing); wm.name = 'wingFixed';
   g.add(wm);
