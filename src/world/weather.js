@@ -536,10 +536,14 @@ export class Weather {
   turbulenceAt(p, agl) {
     const s = this.sample(p.x, p.z);
     const inCloud = this.cloudDensityAt(p);
-    // Even clear air has small-scale bumps and thermal movement.
+    const insideWeatherLayer = p.y >= s.base && p.y <= s.base + s.thick;
+    // Clear air retains gentle thermal bumps; windier low levels add a little chop.
     let t = 0.12 + s.turb * (agl < 900 ? 0.6 + s.windSpd / 25 : 0.4);
-    t += inCloud * (0.4 + s.turb);
-    if (s.type === 'STORM' && p.y < s.base + s.thick) t += 0.6;
+    // Cloud interiors add irregular vertical movement, strongest in broken convective layers.
+    t += inCloud * (0.48 + s.turb * 0.85);
+    // Rain bands are bumpier than smooth overcast; thunderstorms remain the strongest region.
+    if (insideWeatherLayer && s.precip > 0.2) t += s.precip * 0.16;
+    if (s.type === 'STORM' && insideWeatherLayer) t += 0.72;
     // Shared scale feeds player flight dynamics, autopilot sensing and AI traffic.
     return clamp(t * (clamp(this.turbulenceIntensity || 35, 1, 100) / 35), 0, 3.0);
   }
