@@ -115,6 +115,11 @@ export class Weather {
     out.set(Math.sin(toDir) * spd + gustX, 0, -Math.cos(toDir) * spd + gustZ);
     return out;
   }
+  windShearAt(x, y, z) {
+    const low = this.windAt(x, y, z, new THREE.Vector3());
+    const high = this.windAt(x, y + 300, z, new THREE.Vector3());
+    return Math.hypot(high.x - low.x, high.z - low.z);
+  }
   update(dt, timeScale = 1) {
     this.time += dt;
     const sdt = dt * timeScale;
