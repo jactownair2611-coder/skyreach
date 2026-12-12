@@ -846,7 +846,7 @@ function updateWorld(dt) {
   const st = G.sky.update(G.hours, cp, focus, { cover: wx.cover, vis, precip: wx.precip, inCloud: G.inCloud });
   G.night = st.night; G.day = st.day;
   G.weather.update(dt, G.timeScale);
-  G.weather.updateClouds(cp, G.sky, dt);
+  G.weather.updateClouds(cp, G.sky, dt, P ? P.fm.pos : null);
   G.weather.updateRain(cp, cam.vel, wx.precip, dt, cp.y < wx.base);
   if (G.weather.maybeLightning(cp, dt)) setTimeout(() => audio.beep(40, 1.2, 'sawtooth', 0.15), 600 + Math.random() * 2500);
   G.terrain.update(cp, G.quality.terrainBudget);
