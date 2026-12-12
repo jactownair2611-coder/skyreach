@@ -64,6 +64,7 @@ class Veh {
     this.ops = ops; this.m = model; this.g = model.group; this.gy = gy;
     this.x = 0; this.z = 0; this.hdg = 0; this.v = 0; this.steer = 0;
     this.path = []; this.vmax = 5; this.done = true; this.reverse = false;
+    this.segmentStart = null; this.bestTargetDistance = Infinity; this.noProgress = 0;
     this.trailers = [];
     ops.group.add(this.g);
     if (model.seat) {
@@ -74,48 +75,109 @@ class Veh {
     }
     this.blink = Math.random();
   }
-  place(x, z, hdg) { this.x = x; this.z = z; this.hdg = hdg; this.sync(0); let lead = this; for (const t of this.trailers) { t.snap(lead); lead = t; } }
+  place(x, z, hdg) { this.x = x; this.z = z; this.hdg = hdg; this.segmentStart = { x, z }; this.bestTargetDistance = Infinity; this.noProgress = 0; this.sync(0); let lead = this; for (const t of this.trailers) { t.snap(lead); lead = t; } }
   // drive through world waypoints; last waypoint reached with heading finalHdg (pre-alignment points added)
   driveTo(pts, finalHdg, { vmax = 5, align = 9 } = {}) {
-    const path = pts.map((p) => ({ x: p.x, z: p.z }));
+    // Collapse duplicate/near-duplicate waypoints. Very short segments can make
+    // a non-holonomic vehicle steer back and forth around the same location.
+    const path = [];
+    for (const p of pts) {
+      const q = { x: p.x, z: p.z };
+      const prev = path[path.length - 1] || { x: this.x, z: this.z };
+      if (Math.hypot(q.x - prev.x, q.z - prev.z) > 0.35) path.push(q);
+    }
     if (finalHdg != null && path.length) {
       const last = path[path.length - 1], f = headingVec(finalHdg);
       path.splice(path.length - 1, 0, { x: last.x - f.x * align, z: last.z - f.z * align }, { x: last.x - f.x * align * 0.45, z: last.z - f.z * align * 0.45 });
     }
-    this.path = path; this.finalHdg = finalHdg; this.vmax = vmax; this.done = false; this.reverse = false;
+    this.path = path; this.finalHdg = finalHdg; this.vmax = vmax; this.done = !path.length; this.reverse = false;
+    this.segmentStart = { x: this.x, z: this.z }; this.bestTargetDistance = Infinity; this.noProgress = 0;
   }
   backUp(dist, vmax = 1.6) {
     const f = headingVec(this.hdg);
     this.path = [{ x: this.x - f.x * dist, z: this.z - f.z * dist }]; this.finalHdg = null; this.vmax = vmax; this.done = false; this.reverse = true;
+    this.segmentStart = { x: this.x, z: this.z }; this.bestTargetDistance = Infinity; this.noProgress = 0;
   }
   update(dt) {
     let moved = 0;
-    if (!this.done && this.path.length) {
+    // Integrate steering in small steps. This keeps turning and waypoint
+    // capture stable when the simulation runs at an accelerated rate.
+    let remaining = Math.max(0, dt);
+    while (remaining > 1e-6 && !this.done && this.path.length) {
+      const h = Math.min(remaining, 1 / 30);
+      remaining -= h;
       const tgt = this.path[0];
-      const dx = tgt.x - this.x, dz = tgt.z - this.z; const d = Math.hypot(dx, dz);
+      const dx = tgt.x - this.x, dz = tgt.z - this.z;
+      const d = Math.hypot(dx, dz);
       const last = this.path.length === 1;
+
       if (this.reverse) {
         const vt = Math.min(this.vmax, d * 0.8 + 0.2);
-        this.v = lerp(this.v, -vt, 1 - Math.exp(-dt * 2));
-        if (d < 0.15) { this.path.shift(); this.v = 0; if (!this.path.length) this.done = true; }
+        this.v = lerp(this.v, -vt, 1 - Math.exp(-h * 2));
+        if (d < 0.18) {
+          this.path.shift(); this.v = 0;
+          if (!this.path.length) this.done = true;
+        }
       } else {
+        // Capture a waypoint either by reaching it or by crossing its
+        // segment end inside a small corridor. Without this, a truck that
+        // turns a little wide can orbit a point forever.
+        const sx = this.segmentStart ? this.segmentStart.x : this.x;
+        const sz = this.segmentStart ? this.segmentStart.z : this.z;
+        const segX = tgt.x - sx, segZ = tgt.z - sz;
+        const segLen = Math.hypot(segX, segZ);
+        const segLen2 = segLen * segLen;
+        const relX = this.x - sx, relZ = this.z - sz;
+        const along = segLen2 > 0.25 ? (relX * segX + relZ * segZ) / segLen2 : 0;
+        const crossTrack = segLen > 0.5 ? Math.abs(relX * segZ - relZ * segX) / segLen : Infinity;
+        const captureRadius = last ? 0.7 : clamp(1.8 + Math.abs(this.v) * 0.22, 2.0, 3.1);
+        const passed = segLen > 1.0 && along >= 1.0 &&
+          crossTrack <= clamp(2.8 + Math.abs(this.v) * 0.42, 3.5, 5.5);
+
+        if (d <= captureRadius || passed) {
+          this.segmentStart = { x: tgt.x, z: tgt.z };
+          this.path.shift(); this.bestTargetDistance = Infinity; this.noProgress = 0;
+          if (!this.path.length) {
+            this.done = true; this.v = 0;
+            if (this.finalHdg != null) this.hdg = wrap360(this.hdg + clamp(angDiff(this.hdg, this.finalHdg), -6, 6));
+          }
+          continue;
+        }
+
+        // If the distance to an intermediate waypoint stops improving, move
+        // on rather than allowing the vehicle to circle that waypoint forever.
+        if (d < this.bestTargetDistance - 0.2) {
+          this.bestTargetDistance = d; this.noProgress = 0;
+        } else {
+          this.noProgress += h;
+        }
+        if (this.noProgress > 9 && this.path.length > 1) {
+          this.segmentStart = { x: tgt.x, z: tgt.z };
+          this.path.shift(); this.bestTargetDistance = Infinity; this.noProgress = 0;
+          continue;
+        }
+
         const want = vecHeading(dx, dz);
         const err = angDiff(this.hdg, want);
-        const vt = last ? Math.min(this.vmax, d * 0.6 + 0.3) : Math.min(this.vmax, 1.2 + Math.max(0, 1 - Math.abs(err) / 60) * this.vmax);
-        this.v = lerp(this.v, vt, 1 - Math.exp(-dt * 1.5));
-        const maxRate = (Math.abs(this.v) / (this.m.wb / Math.tan(38 * DEG))) / DEG; // deg/s
+        const absErr = Math.abs(err);
+        const turnScale = clamp(1 - Math.max(0, absErr - 25) / 115, 0.28, 1);
+        const baseV = last
+          ? Math.min(this.vmax, Math.sqrt(Math.max(0, d - 0.45) * 1.25))
+          : Math.min(this.vmax, 1.2 + Math.max(0, 1 - absErr / 60) * this.vmax);
+        const vt = Math.min(baseV, Math.max(0.75, this.vmax * turnScale));
+        this.v = lerp(this.v, vt, 1 - Math.exp(-h * 1.5));
+        const minRadius = this.m.wb / Math.tan(38 * DEG);
+        const maxRate = (Math.abs(this.v) / Math.max(0.5, minRadius)) / DEG;
         const rate = clamp(err * 2.0, -maxRate, maxRate);
         this.steer = Math.atan((rate * DEG) * this.m.wb / Math.max(0.3, this.v)) / DEG;
-        this.hdg = wrap360(this.hdg + rate * dt);
-        if (d < (last ? 0.12 : 2.2)) {
-          this.path.shift();
-          if (!this.path.length) { this.done = true; this.v = 0; if (this.finalHdg != null) this.hdg = wrap360(this.hdg + clamp(angDiff(this.hdg, this.finalHdg), -6, 6)); }
-        }
+        this.hdg = wrap360(this.hdg + rate * h);
       }
+
       const f = headingVec(this.hdg);
-      this.x += f.x * this.v * dt; this.z += f.z * this.v * dt;
-      moved = this.v * dt;
-    } else { this.v = 0; this.steer *= 0.9; }
+      this.x += f.x * this.v * h; this.z += f.z * this.v * h;
+      moved += this.v * h;
+    }
+    if (this.done || !this.path.length) { this.v = 0; this.steer *= 0.9; }
     this.sync(moved, dt);
     for (let i = 0; i < this.trailers.length; i++) this.trailers[i].follow(i === 0 ? this : this.trailers[i - 1], dt);
   }
