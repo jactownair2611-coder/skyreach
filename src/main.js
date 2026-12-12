@@ -561,8 +561,8 @@ function handleKeys(P) {
       case 'KeyX': if (G.view === 'cockpit') { cam.headOff.set(0, 0, 0); cam.yaw = 0; cam.pitch = -8 * DEG; } break;
       case 'KeyC': setView(VIEWS[(VIEWS.indexOf(G.view) + 1) % VIEWS.length]); break;
       case 'KeyG': fm.ctl.gearDown = !fm.ctl.gearDown; audio.clunk(); break;
-      case 'BracketRight': case 'F7': fm.ctl.flapIdx = Math.min(fm.detents.length - 1, fm.ctl.flapIdx + 1); audio.clunk(); break;
-      case 'BracketLeft': case 'F6': fm.ctl.flapIdx = Math.max(0, fm.ctl.flapIdx - 1); audio.clunk(); break;
+      case 'BracketRight': if (G.view === 'wing') { cam.cabinRow = Math.min(cam.cabinRows, cam.cabinRow + 1); markViewBar(); } else { fm.ctl.flapIdx = Math.min(fm.detents.length - 1, fm.ctl.flapIdx + 1); audio.clunk(); } break;
+      case 'BracketLeft': if (G.view === 'wing') { cam.cabinRow = Math.max(1, cam.cabinRow - 1); markViewBar(); } else { fm.ctl.flapIdx = Math.max(0, fm.ctl.flapIdx - 1); audio.clunk(); } break;
       case 'Slash': if (k.shift) fm.ctl.spoilersArmed = !fm.ctl.spoilersArmed; else fm.ctl.speedbrake = fm.ctl.speedbrake > 0 ? 0 : 1; break;
       case 'KeyP': fm.ctl.park = !fm.ctl.park; break;
       case 'KeyZ': if (k.shift) { ap.mcp.at ? ap.disconnectAT() : ap.engageAT(); } else { ap.mcp.ap ? ap.disconnectAP() : ap.engageAP(); } audio.click(); break;
@@ -576,8 +576,6 @@ function handleKeys(P) {
       case 'KeyI': { const L = sys.sw.lights; L.taxi = !L.taxi; } break;
       case 'KeyE': if (k.shift) quickStart(P); break;
       case 'KeyV': if (G.view === 'wing') { cam.wingSide = -(cam.wingSide || 1); cam.yaw = wingYaw(cam.wingSide); } else cam.seat = 1 - cam.seat; break;
-      case 'BracketRight': if (G.view === 'wing') { cam.cabinRow = Math.min(cam.cabinRows, cam.cabinRow + 1); markViewBar(); } else fm.ctl.flapIdx = Math.min(fm.detents.length - 1, fm.ctl.flapIdx + 1); break;
-      case 'BracketLeft': if (G.view === 'wing') { cam.cabinRow = Math.max(1, cam.cabinRow - 1); markViewBar(); } else fm.ctl.flapIdx = Math.max(0, fm.ctl.flapIdx - 1); break;
       case 'KeyK': G.ground?.toggleDoors(P); break;
       case 'KeyB': {
         // Cycle through the complete active AI fleet. Do not limit this to the
