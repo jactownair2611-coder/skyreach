@@ -829,7 +829,6 @@ function buildTemplate(typeId, airlineId, hi) {
   // --- wings
   const wR = buildWing(t, M, xN, 1, hi), wL = buildWing(t, M, xN, -1, hi);
   root.add(wR.group, wL.group);
-  addB738Exterior(root, t, M, xN, prof, [wL, wR], hi);
   info.surfaces = { flaps: [...wR.surfaces.flaps, ...wL.surfaces.flaps], slats: [...wR.surfaces.slats, ...wL.surfaces.slats], ailerons: [...wR.surfaces.ailerons, ...wL.surfaces.ailerons], spoilers: [...wR.surfaces.spoilers, ...wL.surfaces.spoilers] };
   // wing struts (Twin Otter)
   if (t.struts) for (const w of [wL, wR]) {
@@ -896,6 +895,7 @@ function buildTemplate(typeId, airlineId, hi) {
     }
   }
 
+  addB738Exterior(root, t, M, xN, prof, [wL, wR], hi);
   // --- landing gear
   info.gear = { legs: [] };
   const rwM = gr.wheelD / 2, wwM = gr.wheelD * 0.36;
