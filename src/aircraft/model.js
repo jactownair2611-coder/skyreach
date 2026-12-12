@@ -354,7 +354,7 @@ function cantedWingletStations(tip, side, spec) {
   const psiMax = (90 - cant) * DEG;
   const arcY = radius * (1 - Math.cos(psiMax));
   const arcZ = radius * Math.sin(psiMax);
-  const n = 24;
+  const n = 96;
   for (let i = 1; i <= n; i++) {
     const u = i / n;
     // A cubic easing transition gives the root a continuous, sculpted
@@ -391,7 +391,7 @@ function cantedWingletStations(tip, side, spec) {
 // Dedicated 737 MAX AT upper feather: a long swept-back blade with a
 // broad, smoothly blended root and a fine rounded tip.
 function maxATUpperStations(tip, side, spec) {
-  const out = [], n = 20;
+  const out = [], n = 160;
   for (let i = 1; i <= n; i++) {
     const u = i / n;
     const rise = spec.height * (0.035 * u + 0.965 * Math.pow(u, 0.94));
@@ -417,7 +417,7 @@ function maxATUpperStations(tip, side, spec) {
 // The lower MAX feather has its own shallower, outward-and-downward sweep.
 // Its path is intentionally not a scaled copy of the upper blade.
 function maxATLowerStations(tip, side, spec) {
-  const out = [], n = 16;
+  const out = [], n = 120;
   for (let i = 1; i <= n; i++) {
     const u = i / n;
     const down = spec.height * (0.06 * u + 0.94 * Math.pow(u, 1.12));
@@ -443,7 +443,7 @@ function wingtipStations(t, tip, side) {
   if (!spec || spec.type === 'none') return [];
   if (spec.type === 'maxAT') return maxATUpperStations(tip, side, spec);
   if (spec.rake) {
-    const out = [], length = spec.rake, n = 9;
+    const out = [], length = spec.rake, n = 48;
     for (let i = 1; i <= n; i++) {
       const u = i / n;
       const dz = length * u;
@@ -458,7 +458,7 @@ function wingtipStations(t, tip, side) {
     return out;
   }
   if (spec.curved) {
-    const out = [], n = 14;
+    const out = [], n = 96;
     for (let i = 1; i <= n; i++) {
       const u = i / n;
       const rise = spec.height * u;
@@ -482,7 +482,7 @@ function wingtipLowerStations(t, tip, side) {
   const psiMax = (90 - lower.cant) * DEG;
   const arcY = radius * (1 - Math.cos(psiMax));
   const arcZ = radius * Math.sin(psiMax);
-  const n = 8;
+  const n = 64;
   for (let i = 1; i <= n; i++) {
     const u = i / n;
     let down, z, psi;
