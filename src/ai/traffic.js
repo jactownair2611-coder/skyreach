@@ -1105,7 +1105,7 @@ export class Traffic {
           const turn = relative < 180 ? -22 : 22;
           f._trafficAvoidUntil = now + 75;
           f._trafficAvoidHeading = wrap360(f.hdg + turn);
-          f._trafficAvoidAlt = f.y + (verticalNow >= 0 ? -1000 : 1000) * FT;
+          f._trafficAvoidAlt = f.y + (verticalCpa >= 0 ? -1000 : 1000) * FT;
           break;
         }
       }
