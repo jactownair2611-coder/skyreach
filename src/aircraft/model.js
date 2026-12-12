@@ -805,8 +805,9 @@ function addB738Exterior(root, t, M, xN, prof, wings, hi) {
 // ---------------------------------------------------------------- template
 const templates = new Map();
 
-function buildTemplate(typeId, airlineId, hi) {
-  const t = TYPES[typeId];
+function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
+  const baseType = TYPES[typeId];
+  const t = wingtipOverride ? { ...baseType, wingtip: wingtipOverride, wingtipH: wingtipOverride === 'none' || wingtipOverride === 'raked' || wingtipOverride === 'raked787' ? 0 : (baseType.wingtipH || 1.5) } : baseType;
   const al = AIRLINES.find((a) => a.id === airlineId) || AIRLINES[0];
   const M = materials(t, al);
   const root = new THREE.Group(); root.name = typeId;
@@ -1088,18 +1089,18 @@ function vaporTexture() {
   vaporTex = new THREE.CanvasTexture(c); return vaporTex;
 }
 
-function getTemplate(typeId, airlineId, hi) {
-  const key = typeId + '|' + airlineId + '|' + (hi ? 'h' : 'l');
+function getTemplate(typeId, airlineId, hi, wingtipOverride = null) {
+  const key = typeId + '|' + airlineId + '|' + (hi ? 'h' : 'l') + '|' + (wingtipOverride || 'default');
   if (!templates.has(key)) {
-    if (hi) templates.set(key, buildTemplate(typeId, airlineId, true));
-    else templates.set(key, buildLoTemplate(typeId, airlineId));
+    if (hi) templates.set(key, buildTemplate(typeId, airlineId, true, wingtipOverride));
+    else templates.set(key, buildLoTemplate(typeId, airlineId, wingtipOverride));
   }
   return templates.get(key);
 }
 
 // Low LOD: merge the low-detail template into a handful of meshes (gear separate)
-function buildLoTemplate(typeId, airlineId) {
-  const { root, info } = buildTemplate(typeId, airlineId, false);
+function buildLoTemplate(typeId, airlineId, wingtipOverride = null) {
+  const { root, info } = buildTemplate(typeId, airlineId, false, wingtipOverride);
   root.updateMatrixWorld(true);
   const body = new Map(), gear = new Map();
   root.traverse((o) => {
@@ -1162,11 +1163,12 @@ function cloneWithMap(src) {
 }
 
 export class AircraftVisual {
-  constructor(typeId, airlineId, { player = false, lodDist = 1100 } = {}) {
+  constructor(typeId, airlineId, { player = false, lodDist = 1100, wingtip = null } = {}) {
     this.type = TYPES[typeId]; this.typeId = typeId; this.airlineId = airlineId;
     this.player = player; this.lodDist = lodDist;
     this.root = new THREE.Group(); this.root.name = 'aircraft-' + typeId;
-    this.hiT = getTemplate(typeId, airlineId, true);
+    this.wingtip = wingtip;
+    this.hiT = getTemplate(typeId, airlineId, true, wingtip);
     const info = this.hiT.info;
     this.info = info;
     this.gearH = info.gearH;
