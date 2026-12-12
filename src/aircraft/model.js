@@ -814,11 +814,11 @@ function addB738Exterior(root, t, M, xN, prof, wings, hi) {
   for (const side of [-1, 1]) {
     const w = wings.find((q) => Math.sign(q.tipLE.z) === side);
     const st = w.pf.st(0.12);
-    const glove = new THREE.SphereGeometry(1, 28, 14);
+    const glove = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 14), M.belly);
     glove.scale.set(4.15, 0.31, 0.78);
     glove.position.set(st.le.x - 1.15, st.le.y - 0.23, side * (t.D * 0.42));
     glove.rotation.z = -0.055;
-    const gm = new THREE.Mesh(glove, M.belly); gm.name = 'b738WingRootGlove'; root.add(gm);
+    glove.name = 'b738WingRootGlove'; root.add(glove);
   }
   // Separate flap-track canoe fairings leave all animated control surfaces clear.
   for (const side of [-1, 1]) {
