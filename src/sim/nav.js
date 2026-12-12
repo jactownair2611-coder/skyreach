@@ -77,7 +77,8 @@ export function bestRunwayEnd(ap, windDir = 270, windSpd = 0, aircraft = null, o
   const candidates = [];
 
   for (const rw of ap.runways) {
-    const unavailable = !!options.unavailable?.(rw);
+    const inactive = Array.isArray(ap.activeRunwayIds) && !ap.activeRunwayIds.includes(rw.id);
+    const unavailable = inactive || !!options.unavailable?.(rw);
     rw.ends.forEach((end, endIdx) => {
       const angle = (end.hdg - windDir) * DEG;
       const headwind = Math.cos(angle) * Math.max(0, windSpd || 0);
