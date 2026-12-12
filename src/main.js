@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, smoothstep, wrap360, angDiff, headingVec, pad } from './core/math.js';
 import { Input } from './core/input.js';
-import { Audio } from './core/audio.js';
+import { Audio } from './core/audio.js?v=ai-focused-engine-audio-01';
 import { AIRPORTS, CITIES, airportById, surfaceAt, heightAt, nearestAirport, MAP_HALF } from './world/geography.js';
 import { Terrain } from './world/terrain.js';
 import { Water } from './world/water.js';
@@ -11,17 +11,17 @@ import { Vegetation } from './world/vegetation.js';
 import { Cities } from './world/cities.js';
 import { Airports } from './world/airports.js';
 import { Weather } from './world/weather.js?v=atmospheric-turbulence-02';
-import { AircraftVisual } from './aircraft/model.js?v=reference-commit-6a236389-winglets-02';
+import { AircraftVisual } from './aircraft/model.js?v=stable-flex-response-01';
 import { TYPES, AIRLINES, liveriesFor } from './aircraft/types.js?v=restore-reference-winglets-02';
 import { FlightModel, flapDetents } from './sim/flight.js';
 import { Systems } from './sim/systems.js';
 import { Autopilot } from './sim/autopilot.js';
-import { bestRunwayEnd, ilsFor, freqsFor, FIXES } from './sim/nav.js';
-import { syncVisual } from './sim/visualSync.js?v=aircraft-controls-1a8b4533';
+import { bestRunwayEnd, ilsFor, freqsFor, FIXES } from './sim/nav.js?v=all-runways-available-01';
+import { syncVisual } from './sim/visualSync.js?v=turbulence-and-ground-flex-01';
 import { CDU } from './cockpit/cdu.js';
 import { Cockpit } from './cockpit/cockpit.js';
 import { GroundOps } from './ground/ground.js';
-import { Traffic } from './ai/traffic.js';
+import { Traffic } from './ai/traffic.js?v=stable-ai-flex-and-engine-focus-01';
 import { ATC } from './atc/atc.js';
 import { JoystickPanel } from './ui/joystickPanel.js';
 import { QUALITY, detectTier, gpuName, DynamicResolution } from './core/quality.js';
@@ -97,17 +97,9 @@ async function boot() {
     G.airports = new Airports(scene);
     await loadStep(78, 'Spinning up regional weather');
     G.weather = new Weather(scene, Math.floor(Math.random() * 0x7fffffff)); // new regional weather layout each session
-    // Randomly designate one or two runways as active at each airport per session.
-    // Either direction remains available; wind determines the preferred runway end.
-    for (const ap of AIRPORTS) {
-      const ids = ap.runways.map((rw) => rw.id);
-      for (let i = ids.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [ids[i], ids[j]] = [ids[j], ids[i]];
-      }
-      const activeCount = ids.length > 1 && Math.random() < 0.42 ? 2 : 1;
-      ap.activeRunwayIds = ids.slice(0, activeCount);
-    }
+    // Keep every built runway available. Wind, aircraft performance and occupancy
+    // determine the preferred runway; the airport no longer randomly closes runways.
+    for (const ap of AIRPORTS) ap.activeRunwayIds = ap.runways.map((rw) => rw.id);
     await loadStep(84, 'Ground services and jetbridges');
     G.ground = new GroundOps(G);
     await loadStep(90, 'Air traffic control');
@@ -741,13 +733,28 @@ function handleKeys(P) {
       case 'KeyV': if (G.view === 'wing') { cam.wingSide = -(cam.wingSide || 1); cam.yaw = wingYaw(cam.wingSide); } else cam.seat = 1 - cam.seat; break;
       case 'KeyK': G.ground?.toggleDoors(P); break;
       case 'KeyB': {
-        // Cycle through the complete active AI fleet. Do not limit this to the
-        // nearest 12: an aircraft must remain selectable after it climbs away.
-        const list = (G.traffic?.flights || []).slice().sort((a, b) =>
+        // B cycles through the complete AI fleet, then returns to the player.
+        // Shift+B always returns immediately, even when there are many AI aircraft.
+        const list = (G.traffic?.flights || []).filter((f) => !f.dead).slice().sort((a, b) =>
           Math.hypot(a.x - P.fm.pos.x, a.z - P.fm.pos.z) - Math.hypot(b.x - P.fm.pos.x, b.z - P.fm.pos.z));
         const i = G.camFocus ? list.indexOf(G.camFocus) : -1;
-        G.camFocus = list.length ? list[(i + 1 + list.length) % list.length] : null;
-        if (G.camFocus && G.view === 'cockpit') setView('orbit');
+        const returnToPlayer = () => {
+          G.camFocus = null;
+          const view = G._focusReturnView || 'cockpit';
+          G._focusReturnView = null;
+          if (G.view !== view) setView(view);
+        };
+        if (k.shift && G.camFocus) {
+          returnToPlayer();
+        } else if (G.camFocus && (i < 0 || i >= list.length - 1)) {
+          returnToPlayer();
+        } else if (list.length) {
+          if (!G.camFocus) G._focusReturnView = G.view;
+          G.camFocus = list[i + 1];
+          if (G.camFocus && G.view === 'cockpit') setView('orbit');
+        } else {
+          returnToPlayer();
+        }
         say(G.camFocus ? `Watching ${G.camFocus.callsign} (${G.camFocus.t.name}) - ${G.camFocus.state}` : 'Camera back on your aircraft', 'pilot');
         break;
       }
@@ -923,7 +930,7 @@ document.querySelectorAll('#hudBtns button').forEach((b) => b.onclick = () => {
 const HELP = [
   ['Flight controls', [['W / S', 'Pitch: nose down / nose up'], ['A / D', 'Roll left / right (also steers on the ground)'], ['Q / E  or  Left / Right arrows', 'Rudder and nose-wheel steering'], ['Up / Down arrows  (or PageUp / PageDown)', 'Thrust levers'], ['End', 'Thrust idle'], ['R (hold, levers idle)', 'Reverse thrust'], ['Home', 'TOGA'], ['Period / Space (hold)', 'Brakes'], ['P', 'Parking brake'], ['[ / ]', 'Flaps up / down'], ['G', 'Landing gear'], ['/  (Shift+/ arm)', 'Speedbrake / arm ground spoilers'], ['Joystick / HOTAS', 'Fully supported: Menu (Esc) or main menu > Joystick setup to assign axes and buttons (each axis activates once you move it)']]],
   ['Autoflight', [['Z', 'Autopilot on/off'], ['Shift+Z', 'Autothrottle on/off'], ['Cockpit FCU / MCP', 'Click buttons, mouse wheel on knobs; push (left click) / pull (right click)'], ['CDU / MCDU', 'Click keys. INIT: FROM/TO (e.g. SPMI/SBWT) builds the LNAV/VNAV route']]],
-  ['Views', [['1-6 or camera bar', 'Jump straight to cockpit, chase, orbit, tower, flyby or wing view (C cycles)'], ['Shift + arrows', 'Cockpit: move your head forward / back / left / right'], ['Shift + PageUp / PageDown', 'Cockpit: move your head up / down'], ['Right mouse drag', 'Cockpit: slide your head around the flight deck'], ['X', 'Cockpit: reset to the normal seat position'], ['Mouse drag', 'Look around / orbit'], ['Mouse wheel', 'Zoom (or turn a knob under the cursor)'], ['V', 'Swap captain / first officer seat (wing view: swap left / right window)'], ['[ / ]', 'Choose passenger window row in wing view'], ['Mouse wheel', 'Zoom passenger window view in / out'], ['B', 'Watch nearby AI traffic (cycle)'], ['Click switches', 'Every cockpit switch is interactive; hover for a tooltip']]],
+  ['Views', [['1-6 or camera bar', 'Jump straight to cockpit, chase, orbit, tower, flyby or wing view (C cycles)'], ['Shift + arrows', 'Cockpit: move your head forward / back / left / right'], ['Shift + PageUp / PageDown', 'Cockpit: move your head up / down'], ['Right mouse drag', 'Cockpit: slide your head around the flight deck'], ['X', 'Cockpit: reset to the normal seat position'], ['Mouse drag', 'Look around / orbit'], ['Mouse wheel', 'Zoom (or turn a knob under the cursor)'], ['V', 'Swap captain / first officer seat (wing view: swap left / right window)'], ['[ / ]', 'Choose passenger window row in wing view'], ['Mouse wheel', 'Zoom passenger window view in / out'], ['B', 'Cycle through AI aircraft, then return to yours; Shift+B returns immediately'], ['Click switches', 'Every cockpit switch is interactive; hover for a tooltip']]],
   ['Lights and systems', [['L', 'Landing + runway turnoff lights'], ['O', 'Strobes'], ['N', 'Nav + logo'], ['J', 'Beacon'], ['I', 'Taxi light'], ['Shift+E', 'Automatic engine start']]],
   ['ATC and ground', [['T', 'ATC menu (digits pick options)'], ['Y', 'Ground services: jetbridge, stairs, catering, fuel, baggage, pushback'], ['K', 'Open / close passenger doors']]],
   ['Sim', [['Esc', 'Pause menu: time of day, time speed, sim rate, weather'], ['H', 'This help']]],
@@ -982,7 +989,12 @@ function frame(dt) {
     G.hours = +$('mTime').value || G.hours;
   }
   if (P) {
-    syncVisual(P.vis, P.fm, P.sys, { night: G.night || 0, humidity: G.wx ? 0.4 + G.wx.cover * 0.5 + G.wx.precip * 0.3 : 0.5, dt });
+    syncVisual(P.vis, P.fm, P.sys, {
+      night: G.night || 0,
+      humidity: G.wx ? 0.4 + G.wx.cover * 0.5 + G.wx.precip * 0.3 : 0.5,
+      turbulenceY: G.worldIf?.turb?.y || 0,
+      dt,
+    });
     P.vis.update(dt, camera.position, G.t);
   }
   updateCamera(dt);
@@ -994,8 +1006,21 @@ function frame(dt) {
       fm: P.fm, ap: P.ap, sys: P.sys, t: P.t, fam: P.cockpit.fam, wind: { dir: wx.windDir, spd: wx.windSpd / KT }, time: G.hours, hours: G.hours,
       airports: AIRPORTS, fixes: FIXES, traffic: G.traffic ? G.traffic.tcas(P) : [], weather: G.weather, cdu: P.cdu, flapLabel, doors: P.vis.state.doors, baro: 1013,
     });
+    const focus = G.camFocus && !G.camFocus.dead && G.traffic?.flights.includes(G.camFocus) ? G.camFocus : null;
     const e0 = P.fm.eng[0];
-    audio.update({ n1: e0 ? e0.n1 : 0, n2: e0 ? e0.n2 : 0, prop: P.t.engines.type === 'turboprop', ias: (P.fm.out.ias || 0) / KT, onGround: P.fm.onGround, gs: P.fm.out.gs || 0, inside: G.view === 'cockpit' || G.view === 'wing', rain: G.wx ? G.wx.precip : 0, dist: camera.position.distanceTo(P.fm.pos), apu: P.sys.apuN / 100 });
+    const soundWx = focus ? G.weather.sample(focus.x, focus.z) : wx;
+    audio.update({
+      n1: focus ? focus.n1 : (e0 ? e0.n1 : 0),
+      n2: focus ? focus.n1 * 0.94 : (e0 ? e0.n2 : 0),
+      prop: focus ? focus.t.engines.type === 'turboprop' : P.t.engines.type === 'turboprop',
+      ias: focus ? focus.v / KT : (P.fm.out.ias || 0) / KT,
+      onGround: focus ? focus.onGround : P.fm.onGround,
+      gs: focus ? focus.v : (P.fm.out.gs || 0),
+      inside: !focus && (G.view === 'cockpit' || G.view === 'wing'),
+      rain: soundWx?.precip || 0,
+      dist: focus ? camera.position.distanceTo(focus.vis.root.position) : camera.position.distanceTo(P.fm.pos),
+      apu: focus ? 0 : P.sys.apuN / 100,
+    });
     if (P.ap.apDiscAlert && !P._cav) { audio.cavalry(); P._cav = true; } if (!P.ap.apDiscAlert) P._cav = false;
   }
   updateHud(dt);
