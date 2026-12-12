@@ -1058,68 +1058,115 @@ function buildWing(t, M, xN, side, hi) {
   const g = new THREE.Group(); g.name = side > 0 ? 'wingR' : 'wingL';
   const surfaces = { flaps: [], slats: [], ailerons: [], spoilers: [] };
   const isProp = t.engines.type === 'turboprop';
-  const N = hi ? 26 : 10;
-  const kink = t.kink;
-  const slatSpans = isProp ? [] : [[0.13, 0.28], [0.36, 0.55], [0.55, 0.75], [0.75, 0.96]];
-  const flapSpans = [[0.04, kink], [kink + 0.01, 0.74]];
-  const ailSpan = [0.76, 0.96];
-  const spoilerSpans = isProp ? [[0.42, 0.56], [0.56, 0.7]] : [[0.08, 0.18], [0.18, kink - 0.02], [kink + 0.04, kink + 0.14], [kink + 0.14, kink + 0.24], [kink + 0.24, 0.66], [0.66, 0.74]];
-  const bps = new Set([0, 1, kink]);
-  for (const a of [...slatSpans, ...flapSpans, ailSpan]) { bps.add(a[0]); bps.add(a[1]); }
-  const etas = [...bps].sort((a, b) => a - b);
+  const layout = wingSurfaceProfile(t);
+  const N = hi ? 32 : 12;
+  const bps = new Set([0, 1, t.kink]);
+  for (const span of [...layout.slatSpans, ...layout.leadingEdgeFlapSpans, ...layout.flapSpans]) {
+    bps.add(span[0]); bps.add(span[1]);
+  }
+  for (const span of layout.ailSpans) { bps.add(span.a); bps.add(span.b); }
+  const etas = [...bps].sort((x, y) => x - y);
   const fixed = [];
-  const xs = { slat: 0.13, flap: 0.72 };
+  const hingeAt = (st, x) => {
+    const p = st.le.clone();
+    p.x -= st.chord * x;
+    p.y += camberLine(x, 0.015) * st.chord - naca(x, st.tc) * st.chord * 0.6;
+    return p;
+  };
+
   for (let i = 0; i < etas.length - 1; i++) {
-    const ea = etas[i], eb = etas[i + 1], em = (ea + eb) / 2;
+    const ea = etas[i], eb = etas[i + 1], em = (ea + eb) * 0.5;
     const sts = [pf.st(ea), pf.st(eb)];
-    const inSlat = slatSpans.find((s) => em > s[0] && em < s[1]);
-    const inFlap = flapSpans.findIndex((s) => em > s[0] && em < s[1]);
-    const inAil = em > ailSpan[0] && em < ailSpan[1];
-    // front band
-    if (inSlat) {
-      const geo = loftBand(sts, 0, xs.slat, { N });
+    const isSlat = layout.slatSpans.some((span) => em > span[0] && em < span[1]);
+    const isKrueger = !isSlat && layout.leadingEdgeFlapSpans.some((span) => em > span[0] && em < span[1]);
+    const inFlap = layout.flapSpans.some((span) => em > span[0] && em < span[1]);
+    const inAil = layout.ailSpans.some((span) => em > span.a && em < span.b);
+    const elements = layout.flapElementsInboard && em < (layout.flapSplitEta ?? 0.5)
+      ? layout.flapElementsInboard
+      : (layout.flapElementsOutboard || layout.flapElements);
+    const trailingStart = inFlap ? elements[0].x0 : (inAil ? layout.aileronStart : 1);
+
+    if (isSlat || isKrueger) {
+      const geo = loftBand(sts, 0, layout.slatChord, { N, m: 0.012 });
       const hinge = sts[0].le.clone().lerp(sts[1].le, 0.5);
-      const piv = pivotFor(geo, M.wing, hinge);
-      g.add(piv);
+      const piv = pivotFor(geo, M.wing, hinge); g.add(piv);
       const axis = new THREE.Vector3().subVectors(sts[1].le, sts[0].le).normalize();
-      const cm = (sts[0].chord + sts[1].chord) / 2;
-      surfaces.slats.push({ piv, axis, side, base: hinge.clone(), move: V(cm * 0.07, -cm * 0.045, 0) });
-      fixed.push(loftBand(sts, xs.slat, inFlap >= 0 || inAil ? xs.flap : 1, { N }));
-    } else {
-      fixed.push(loftBand(sts, 0, inFlap >= 0 || inAil ? xs.flap : 1, { N }));
+      const cm = (sts[0].chord + sts[1].chord) * 0.5;
+      const move = isKrueger
+        ? V(cm * 0.035, -cm * 0.075, side * cm * 0.006)
+        : V(cm * layout.slatTravel, -cm * layout.slatDrop, side * cm * 0.002);
+      surfaces.slats.push({
+        piv, axis, side, base: hinge.clone(), move,
+        angleDeg: isKrueger ? 31 : layout.slatAngleDeg,
+        role: isKrueger ? 'leading-edge-flap' : 'slat'
+      });
     }
-    if (inFlap >= 0 || inAil) {
-      const x0 = xs.flap + 0.005;
-      const geo = loftBand(sts, x0, 1, { N });
-      const hp = (st) => { const p = st.le.clone(); p.x -= st.chord * x0; p.y += camberLine(x0, 0.015) * st.chord - naca(x0, st.tc) * st.chord * 0.6; return p; };
-      const hA = hp(sts[0]), hB = hp(sts[1]);
+    fixed.push(loftBand(sts, (isSlat || isKrueger) ? layout.slatChord : 0, trailingStart, { N }));
+  }
+
+  // Independent trailing-edge elements retain visible slot gaps.
+  for (const [ea, eb] of layout.flapSpans) {
+    const sts = [pf.st(ea), pf.st(eb)], eta = (ea + eb) * 0.5;
+    const elements = layout.flapElementsInboard && eta < (layout.flapSplitEta ?? 0.5)
+      ? layout.flapElementsInboard
+      : (layout.flapElementsOutboard || layout.flapElements);
+    for (let j = 0; j < elements.length; j++) {
+      const element = elements[j];
+      const geo = loftBand(sts, element.x0, element.x1, { N, m: 0.018 });
+      const hA = hingeAt(sts[0], element.x0), hB = hingeAt(sts[1], element.x0);
       const hinge = hA.clone().lerp(hB, 0.5);
-      const piv = pivotFor(geo, M.wing, hinge);
-      g.add(piv);
+      const piv = pivotFor(geo, M.wing, hinge); g.add(piv);
       const axis = new THREE.Vector3().subVectors(hB, hA).normalize();
-      const cm = (sts[0].chord + sts[1].chord) / 2;
-      const rec = { piv, axis, side, base: hinge.clone(), chord: cm, eta: em };
-      if (inAil) surfaces.ailerons.push(rec); else surfaces.flaps.push(rec);
-      // flap track fairing (canoe) under each flap segment boundary
-      if (!inAil && hi && !isProp) {
-        const st = sts[1]; if (eb < 0.74) {
-          const c = st.chord;
-          const fg = new THREE.SphereGeometry(1, 14, 8); fg.scale(c * 0.42, c * 0.06, c * 0.035);
-          fg.translate(st.le.x - c * 0.78, st.le.y - st.tc * c * 0.55, st.le.z);
-          fixed.push(fg);
-        }
+      surfaces.flaps.push({
+        piv, axis, side, base: hinge.clone(),
+        chord: (sts[0].chord + sts[1].chord) * 0.5, eta,
+        angleDeg: element.angleDeg, travel: element.travel, drop: element.drop,
+        elementIndex: j
+      });
+    }
+
+    // Track fairings are placed under each flap assembly; quantity and scale
+    // vary by aircraft family instead of using the same generic canoe everywhere.
+    if (hi && !isProp) {
+      const count = layout.flapTrackCount || 2;
+      for (let j = 0; j < count; j++) {
+        const u = (j + 0.5) / count;
+        const st = pf.st(lerp(ea, eb, u)), c = st.chord;
+        const fg = new THREE.SphereGeometry(1, 18, 12);
+        fg.scale(c * (layout.trackLength ?? 0.34), c * 0.052, c * 0.032);
+        fg.translate(st.le.x - c * 0.84, st.le.y - st.tc * c * 0.66, st.le.z);
+        fixed.push(fg);
       }
     }
   }
-  // spoilers
-  for (const [ea, eb] of spoilerSpans) {
-    const sts = [pf.st(ea), pf.st(eb)];
-    const geo = loftBand(sts, 0.56, 0.715, { N: hi ? 14 : 6, thinTop: [0.0015, 0.0055] });
-    const hp = (st) => { const p = st.le.clone(); const f = st._f; p.addScaledVector(f.cd, 0.56 * st.chord).addScaledVector(f.up, (camberLine(0.56, 0.015) + naca(0.56, st.tc)) * st.chord); return p; };
-    const hA = hp(sts[0]), hB = hp(sts[1]);
+
+  for (const ail of layout.ailSpans) {
+    const sts = [pf.st(ail.a), pf.st(ail.b)], x0 = layout.aileronStart;
+    const geo = loftBand(sts, x0, 1, { N, m: 0.016 });
+    const hA = hingeAt(sts[0], x0), hB = hingeAt(sts[1], x0);
     const hinge = hA.clone().lerp(hB, 0.5);
     const piv = pivotFor(geo, M.wing, hinge); g.add(piv);
-    surfaces.spoilers.push({ piv, axis: new THREE.Vector3().subVectors(hB, hA).normalize(), side, eta: (ea + eb) / 2, base: hinge.clone() });
+    const axis = new THREE.Vector3().subVectors(hB, hA).normalize();
+    surfaces.ailerons.push({
+      piv, axis, side, base: hinge.clone(),
+      chord: (sts[0].chord + sts[1].chord) * 0.5,
+      eta: (ail.a + ail.b) * 0.5, droopDeg: ail.droopDeg || 0
+    });
+  }
+
+  // Each spoiler's operating roles and travel limits live on the panel itself.
+  for (const panel of layout.spoilerPanels) {
+    const sts = [pf.st(panel.a), pf.st(panel.b)];
+    const geo = loftBand(sts, panel.x0, panel.x1, {
+      N: hi ? 20 : 8, m: 0.018, thinTop: [0.0015, 0.0055]
+    });
+    const hA = hingeAt(sts[0], panel.x0), hB = hingeAt(sts[1], panel.x0);
+    const hinge = hA.clone().lerp(hB, 0.5);
+    const piv = pivotFor(geo, M.wing, hinge); g.add(piv);
+    surfaces.spoilers.push({
+      ...panel, piv, axis: new THREE.Vector3().subVectors(hB, hA).normalize(),
+      side, eta: (panel.a + panel.b) * 0.5, base: hinge.clone(), curAngle: 0
+    });
   }
   // wingtip device
   const tip = pf.st(1);
