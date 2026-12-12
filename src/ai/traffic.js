@@ -1088,6 +1088,20 @@ export class Traffic {
       const gsAlt = ap.elev + Math.max(0, along) * Math.tan(3 * DEG) + 15;
       if (!f.gsCap && f.y >= gsAlt - 15) { f.gsCap = true; f.gear = 1; }
       const vapp = this.t2vapp(f) * KT;
+      const wx = this.G.weather?.sample(f.x, f.z);
+      const windNow = this.G.weather?.windAt ? this.G.weather.windAt(f.x, f.y, f.z, this._wind) : this._wind.set(0, 0, 0);
+      const runwayTrack = headingVec(e.hdg);
+      const crosswindKt = Math.abs(windNow.x * -runwayTrack.z + windNow.z * runwayTrack.x) / KT;
+      const crosswindLimit = f.t.cat === 'ga' ? 12 : f.t.cat === 'turboprop' ? 20 : f.t.cat === 'regional' ? 25 : isHeavy(f.t) ? 35 : f.t.cat === 'wide' ? 32 : 30;
+      const shear = this.G.weather?.windShearAt ? this.G.weather.windShearAt(f.x, f.y, f.z) : 0;
+      const visMinimum = f.arrRw.end.ils ? 550 : 1500;
+      const lowVisAtMinimums = wx && wx.vis < visMinimum && hRw < 1000 * FT;
+      const excessiveCrosswind = crosswindKt > crosswindLimit;
+      const severeShear = shear > (f.t.cat === 'ga' ? 9 : 13);
+      if (f.state === 'final' && (lowVisAtMinimums || excessiveCrosswind || (severeShear && hRw < 1500 * FT))) {
+        f.goAroundReason = lowVisAtMinimums ? 'visibility below approach minimums' : excessiveCrosswind ? 'crosswind exceeds aircraft limit' : 'wind shear';
+        this.goAround(f); return;
+      }
       const finalAddKt = f.t.cat === 'ga' ? 18
         : f.t.cat === 'turboprop' ? 30
           : isHeavy(f.t) ? 48 : f.t.cat === 'bizjet' ? 38 : 42;
@@ -1142,11 +1156,15 @@ export class Traffic {
         const flareWind = this.G.weather?.windAt
           ? this.G.weather.windAt(f.x, f.y, f.z, this._wind)
           : this._wind.set(0, 0, 0);
-        const flareTrack = headingVec(flareCourse);
+        const flareTrack = headingVec(e.hdg);
         const flareCrosswind = flareWind.x * -flareTrack.z + flareWind.z * flareTrack.x;
-        const flareCrab = Math.asin(clamp(-flareCrosswind / Math.max(30, f.v), -0.45, 0.45)) * RAD;
-        const flareHeading = wrap360(flareCourse + flareCrab);
-        f.hdg = wrap360(f.hdg + clamp(angDiff(f.hdg, flareHeading), -2, 2) * dt);
+        const crab = Math.asin(clamp(-flareCrosswind / Math.max(30, f.v), -0.45, 0.45)) * RAD;
+        // De-crab smoothly during the flare; keep a small into-wind bank to arrest drift.
+        const decrab = 1 - Math.exp(-Math.max(0, f.timer) / 1.8);
+        const flareHeading = wrap360(flareCourse + crab * (1 - decrab));
+        f.hdg = wrap360(f.hdg + clamp(angDiff(f.hdg, flareHeading), -2.8, 2.8) * dt);
+        const driftBank = clamp(-flareCrosswind / Math.max(35, f.v) * 7, -5, 5) * decrab;
+        f.roll = lerp(f.roll, driftBank, 1 - Math.exp(-dt * 1.4));
         f.y += f.vs * dt;
         const h = headingVec(f.hdg);
         f.x += (h.x * f.v + flareWind.x) * dt;
@@ -1265,7 +1283,10 @@ export class Traffic {
     // Low-amplitude gust inputs make AI aircraft ride through the same cloud turbulence as the player.
     const weather = this.G.weather;
     const agl = Math.max(0, f.y - groundY(f.x, f.z));
-    const turb = weather?.turbulenceAt ? weather.turbulenceAt(f, agl) : 0;
+    const baseTurb = weather?.turbulenceAt ? weather.turbulenceAt(f, agl) : 0;
+    const response = f.t.cat === 'ga' ? 1.75 : f.t.cat === 'turboprop' ? 1.35 : f.t.cat === 'regional' ? 1.15 : isHeavy(f.t) ? 0.68 : f.t.cat === 'wide' ? 0.78 : 0.95;
+    const massDamping = clamp(Math.sqrt(78000 / Math.max(900, f.t.mass?.mtow || 78000)), 0.55, 1.8);
+    const turb = baseTurb * response * massDamping;
     const clock = this.G.t || f.timer || 0;
     const idSeed = Number.parseInt(String(f.id).replace(/\D/g, ''), 10) || 1;
     const gustBank = Math.sin(clock * 2.1 + idSeed * 0.71) * turb * 1.55;
