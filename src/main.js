@@ -10,8 +10,8 @@ import { SkySystem } from './world/sky.js';
 import { Vegetation } from './world/vegetation.js';
 import { Cities } from './world/cities.js';
 import { Airports } from './world/airports.js';
-import { Weather } from './world/weather.js?v=logdepth-fix-04c6d5f9';
-import { AircraftVisual } from './aircraft/model.js?v=family-surfaces-3437b4a0';
+import { Weather } from './world/weather.js?v=laptop-performance-pass-01';
+import { AircraftVisual } from './aircraft/model.js?v=engine-performance-pass-01';
 import { TYPES, AIRLINES, liveriesFor } from './aircraft/types.js';
 import { FlightModel, flapDetents } from './sim/flight.js';
 import { Systems } from './sim/systems.js';
@@ -46,8 +46,8 @@ dynRes.configure(G.quality);
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = G.quality.shadows;
+renderer.shadowMap.type = G.quality.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
 $('app').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.05, 600000);
@@ -261,7 +261,7 @@ function applyQuality(tier) {
   if (sun) {
     const type = Q.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     const changed = renderer.shadowMap.type !== type || sun.castShadow !== Q.shadows;
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = Q.shadows;
     renderer.shadowMap.type = type;
     sun.castShadow = Q.shadows;
     if (sun.shadow.mapSize.x !== Q.shadowMap) {
@@ -275,7 +275,7 @@ function applyQuality(tier) {
   G.veg?.setQuality(Q);
   G.cities?.setQuality(Q);
   G.airports?.setQuality(Q);
-  if (G.weather) G.weather.puffLimit = Q.clouds;
+  G.weather?.setQuality(Q);
   if (G.terrain) { G.terrain.detailK = Q.terrainK; G.terrain.range = Q.terrainRange; }
   if (G.traffic) for (const f of G.traffic.flights || []) if (f.vis) f.vis.lodDist = Q.aiLod;
 }
