@@ -1128,7 +1128,12 @@ export class Traffic {
         // flare: idle thrust, raise the nose ~3 degrees and arrest the sink to a gentle touchdown on the mains
         f.n1T = 22;
         const k = 1 - Math.exp(-dt * 0.95);
-        f.vs = lerp(f.vs, -(f.touchdownSink || 0.85), k);
+        const flareTurb = this.G.weather?.turbulenceAt ? this.G.weather.turbulenceAt(f, Math.max(0, f.y - groundY(f.x, f.z))) : 0;
+        const flareClock = this.G.t || f.timer || 0;
+        const flareSeed = Number.parseInt(String(f.id).replace(/\\D/g, ''), 10) || 1;
+        const flareGust = Math.sin(flareClock * 3.7 + flareSeed * 0.41) * flareTurb * 0.55;
+        f.vs = lerp(f.vs, -(f.touchdownSink || 0.85) + flareGust, k);
+        f.roll = clamp(f.roll + Math.sin(flareClock * 2.6 + flareSeed) * flareTurb * 0.35 * dt, -7, 7);
         if (f.timer > 6) f.vs = Math.min(f.vs, -1.0);
         f.pitch = lerp(f.pitch, Math.min(f.flarePitch + 3.2, 7.5), 1 - Math.exp(-dt * 1.2));
         f.roll = lerp(f.roll, 0, 1 - Math.exp(-dt * 2));
