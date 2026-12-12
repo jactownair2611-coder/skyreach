@@ -1075,10 +1075,27 @@ export class Traffic {
       }
       this.setLights(f, 'air');
     } else if (f.state === 'hold') {
-      // orbit: a steady rate-one turn while losing height / waiting for spacing, then re-plan the pattern
-      f.holdT -= dt; tgtHdg = wrap360(f.hdg + f.holdDir * 40); tgtSpd = 200 * KT;
-      tgtAlt = Math.max(f.patAlt, f.y - 600 * dt); vsDn = 15; f.spoilers = f.y - f.patAlt > 200 ? 0.6 : 0;
-      if (f.holdT <= 0 && f.y - f.patAlt < 150) { f.state = 'arrive'; this.planPattern(f); f.spoilers = 0; }
+      // Hold only for a bounded interval. Once the delay expires, rebuild the
+      // arrival from the aircraft's present position instead of orbiting forever
+      // while waiting to reach the original pattern altitude.
+      f.holdT -= dt;
+      tgtHdg = wrap360(f.hdg + f.holdDir * 40);
+      tgtSpd = Math.max(this.t2vapp(f) * 1.55 * KT, 160 * KT);
+      tgtAlt = Math.max(f.patAlt, f.y - 600 * dt);
+      vsDn = 15;
+      f.spoilers = f.y - f.patAlt > 200 ? 0.6 : 0;
+      if (f.holdT <= 0) {
+        const trafficStillClose = this.arrivalClose(ap, f.rw, 8);
+        if (!trafficStillClose || f.holdT < -45) {
+          // Step the pattern altitude down in manageable increments if the
+          // aircraft entered the hold high, preventing repeated high-orbit loops.
+          f.patAlt = Math.min(f.patAlt, Math.max(ap.elev + 1800 * FT, f.y - 1800 * FT));
+          f.state = 'arrive';
+          this.planPattern(f);
+          f.spoilers = 0;
+          f.holdT = 0;
+        }
+      }
     } else if (f.state === 'goAround') {
       const e = f.arrRw.end;
       const missedSide = f.approachSide || 1;
@@ -1244,7 +1261,7 @@ export class Traffic {
     // Predictive obstacle clearance: sample the terrain well ahead, compare
     // both sides of a ridge, and climb/route around it instead of only reacting
     // when the aircraft is already close to the slope.
-    if (f.state !== 'final' && f.state !== 'flare' && f.state !== 'goAround' && !(f.state === 'climb' && f.y - (f.depAp ? f.depAp.elev : 0) < 1500 * FT)) {
+    if (!['final', 'flare', 'goAround', 'descent', 'arrive', 'hold'].includes(f.state) && !(f.state === 'climb' && f.y - (f.depAp ? f.depAp.elev : 0) < 1500 * FT)) {
       const h = headingVec(tgtHdg), right = { x: -h.z, z: h.x };
       let ter = groundY(f.x, f.z), ridge = 0, ridgeAt = 0;
       for (const d of [1800, 3600, 5400, 7200, 9000, 12000, 15000]) {
@@ -1270,7 +1287,7 @@ export class Traffic {
     }
     // Weather-aware routing: detour around nearby convective cells instead of
     // threading directly through heavy precipitation and strong turbulence.
-    if (!['final', 'flare', 'goAround'].includes(f.state) && this.G.weather?.sample) {
+    if (!['final', 'flare', 'goAround', 'descent', 'arrive', 'hold'].includes(f.state) && this.G.weather?.sample) {
       const h = headingVec(tgtHdg), sideVec = { x: -h.z, z: h.x };
       let stormAhead = false;
       for (const d of [4500, 9000, 14000]) {
