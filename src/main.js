@@ -11,7 +11,7 @@ import { Vegetation } from './world/vegetation.js';
 import { Cities } from './world/cities.js';
 import { Airports } from './world/airports.js';
 import { Weather } from './world/weather.js?v=atmospheric-turbulence-02';
-import { AircraftVisual } from './aircraft/model.js?v=smooth-spanwise-wing-flex-01';
+import { AircraftVisual } from './aircraft/model.js?v=commit-6a236389-winglets-01';
 import { TYPES, AIRLINES, liveriesFor } from './aircraft/types.js?v=restore-original-winglets-01';
 import { FlightModel, flapDetents } from './sim/flight.js';
 import { Systems } from './sim/systems.js';
