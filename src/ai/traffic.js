@@ -53,11 +53,33 @@ const maxRange = (t) => t.id === 'DHC6' ? 160000 : GA_RANGE[t.id] || (t.cat === 
 const GA_CRUISE = { C172: 6500, PA28: 6500, SR22: 9500, BE58: 9500, C208: 10500, PC12: 25000 };
 const SMALL_OK = ['regional', 'turboprop', 'bizjet', 'ga'];
 const tropical = (ap) => !!(ap.island || ap.solaria || ap.x > 85000);
+// Fictional airline hub network. Multiple airlines intentionally share major hubs.
+const AIRLINE_HUBS = {
+  AER:['SPMI','SBWT'], MRD:['SPMI','SBWT','SCDF'], CST:['SHBY','SWHV','SSRC'], HJT:['SHBY','SHBE'],
+  SBR:['SNGT','SHLD','SCDF'], NGT:['SNGT','SNGA'], AFR:['SPMI','SPMC','SWHV'], GLC:['SPMI','SPMC','SOLM'],
+  ISA:['SAZL','SCKY','SPLC'], PLM:['SAZL','SPLC','SMGO'], HBS:['SHBS','SAZL'], CRL:['SAZL','SCKY','SBRZ'],
+  SUN:['SMGO','SHBS','SCOC'], LAG:['SLGA','SCOC','STRT'], MNG:['SSRC','SGLD','SPLC'], TRT:['STRT','SCKY'],
+  REF:['SBRZ','SORC','SSHL'], KAI:['SKAI','SAZL','SHBS'], SOL:['SOLM','SPLY','SPBR'], VRD:['SOLM','SVRD','SSVA'],
+  BRS:['SPBR','SBRZ','SSHL'], CAS:['SCAS','SVRD','SOLM'], OCN:['SOLM','SPLY','STRT'], HRZ:['SPLY','SOLM','SPBR'],
+  AUR:['SPMI','SHBY','SOLM'], RYL:['SPMI','SNGT'], TRN:['SHBY','SPMI','SOLM'], ZPH:['SNGT','SBWT','SOLM'],
+  BLT:['SWHV','SHBY','SGLD'], RDR:['SBWT','SWHV','SNGT'], SMT:['SIRR','SNGT','SHLD'], EMR:['SBWT','SEMR','SOLM'],
+  VAL:['SBWT','SSRC','SPLY'], PRP:['SIRR','SHLD','SNGT'], ORN:['SWHV','SSRC','SPBR'], STL:['SNGT','SSRC','SPMI'],
+  ISF:['SAZL','SHBS','SPMC'], SWC:['SPMC','SPMI','SOLM']
+};
 function airlineFor(t, ap, cargo) {
-  if (cargo) return pick(CARGO_AIRLINES.length ? CARGO_AIRLINES : AIRLINES);
+  if (cargo) {
+    const local = CARGO_AIRLINES.filter((a) => (AIRLINE_HUBS[a.id] || []).includes(ap.id));
+    const pool = local.length && Math.random() < 0.82 ? local : CARGO_AIRLINES;
+    return pick(pool.length ? pool : AIRLINES);
+  }
   if (t.cat === 'bizjet' || t.cat === 'ga') return pick(liveriesFor(t));
-  if (tropical(ap) && R() < 0.7) return pick(TROPIC_AIRLINES);
-  return pick(PAX_AIRLINES);
+  const local = PAX_AIRLINES.filter((a) => (AIRLINE_HUBS[a.id] || []).includes(ap.id));
+  const regional = PAX_AIRLINES.filter((a) => (AIRLINE_HUBS[a.id] || []).some((id) => {
+    const hub = AIRPORTS.find((x) => x.id === id);
+    return hub && apDist(hub, ap) < (tropical(ap) ? 175000 : 115000);
+  }));
+  const pool = local.length && Math.random() < 0.78 ? local : regional.length ? regional : (tropical(ap) ? TROPIC_AIRLINES : PAX_AIRLINES);
+  return pick(pool.length ? pool : PAX_AIRLINES);
 }
 const isCargoType = (id) => CARGO_TYPES.includes(id);
 
@@ -183,12 +205,12 @@ class AIFlight {
 export class Traffic {
   constructor(G) {
     this.G = G; this.flights = []; this.level = 2; this.locks = new Map(); this.crossingLocks = new Map();
-    this.departureQueues = new Map(); this.populated = new Set(); this._spawnT = 0;
+    this.departureQueues = new Map(); this.populated = new Set(); this.routeHistory = new Map(); this._spawnT = 0;
     this._wind = new THREE.Vector3();
   }
   reset(level, P) {
     for (const f of this.flights) f.dispose();
-    this.flights = []; this.locks.clear(); this.crossingLocks.clear(); this.departureQueues.clear(); this.populated.clear();
+    this.flights = []; this.locks.clear(); this.crossingLocks.clear(); this.departureQueues.clear(); this.populated.clear(); this.routeHistory.clear();
     this.level = level ?? 2;
     if (!this.level || !P) return;
     this.populate(P.dep, true);
@@ -204,15 +226,27 @@ export class Traffic {
     const types = typesFor(ap, cargo).filter((id) => TYPES[id]);
     const typeId = pick(types);
     const airline = airlineFor(TYPES[typeId], ap, isCargoType(typeId));
-    if (!dest) dest = this.pickDest(ap, typeId);
+    if (!dest) dest = this.pickDest(ap, typeId, airline);
     const f = new AIFlight(this, { typeId, airline, ap, dest });
     this.flights.push(f);
     return f;
   }
-  pickDest(ap, typeId) {
+  pickDest(ap, typeId, airline = null) {
     const t = TYPES[typeId];
-    const ok = AIRPORTS.filter((a) => a !== ap && apDist(a, ap) > 25000 && (!isHeavy(t) || a.size === 'hub') && (a.size !== 'small' || SMALL_OK.includes(t.cat)) && apDist(a, ap) < maxRange(t) && (!isCargoType(typeId) || a.gates.some((g) => g.cargo)));
-    return ok.length ? pick(ok) : AIRPORTS.find((a) => a !== ap);
+    const ok = AIRPORTS.filter((a) => a !== ap && apDist(a, ap) > 25000
+      && (!isHeavy(t) || a.size === 'hub') && (a.size !== 'small' || SMALL_OK.includes(t.cat))
+      && apDist(a, ap) < maxRange(t) && (!isCargoType(typeId) || a.gates.some((g) => g.cargo)));
+    if (!ok.length) return AIRPORTS.find((a) => a !== ap);
+    const key = (airline?.id || 'GEN') + ':' + ap.id;
+    const recent = this.routeHistory.get(key) || [];
+    const fresh = ok.filter((a) => !recent.includes(a.id));
+    const candidates = fresh.length ? fresh : ok;
+    const hubs = AIRLINE_HUBS[airline?.id] || [];
+    const hubOptions = candidates.filter((a) => hubs.includes(a.id));
+    const pool = hubOptions.length && Math.random() < 0.68 ? hubOptions : candidates;
+    const dest = pool[Math.floor(Math.random() * pool.length)];
+    this.routeHistory.set(key, [...recent.filter((id) => id !== dest.id), dest.id].slice(-4));
+    return dest;
   }
   freeGates(ap, typeId) { return ap.gates.filter((g) => !g.occupied && fitsGate(g, ap, typeId)); }
   populate(ap, initial = false) {
@@ -228,7 +262,7 @@ export class Traffic {
       if (!types.length) continue;
       const typeId = pick(types);
       const airline = airlineFor(TYPES[typeId], ap, cargo);
-      const f = new AIFlight(this, { typeId, airline, ap, dest: this.pickDest(ap, typeId) });
+      const f = new AIFlight(this, { typeId, airline, ap, dest: this.pickDest(ap, typeId, airline) });
       this.flights.push(f);
       // staggered departures: the first couple leave soon so the airport comes alive immediately
       const busy = R() < 0.45;
@@ -254,10 +288,10 @@ export class Traffic {
   spawnEnroute() {
     if (this.flights.length >= this.maxFlights()) return;
     const a = pick(AIRPORTS); const f = this.newFlight(a, null);
-    const b = f.dest; const s = 0.25 + R() * 0.5;
+    const b = f.dest; const s = 0.18 + Math.random() * 0.64;
     f.x = lerp(a.x, b.x, s); f.z = lerp(a.z, b.z, s);
-    f.y = (18000 + Math.floor(R() * 12) * 1000) * FT; f.cruiseAlt = f.y;
-    f.hdg = vecHeading(b.x - a.x, b.z - a.z); f.v = 300 * KT; f.onGround = false; f.gear = 0; f.engOn = true; f.n1 = 82;
+    f.y = (17000 + Math.floor(Math.random() * 15) * 1000) * FT; f.cruiseAlt = f.y;
+    f.hdg = wrap360(vecHeading(b.x - a.x, b.z - a.z) + (Math.random() - 0.5) * 9); f.v = 300 * KT; f.onGround = false; f.gear = 0; f.engOn = true; f.n1 = 82;
     f.ap = b; f.state = 'cruise'; this.setLights(f, 'air');
   }
   remove(f) { this.releaseDepartureQueue(f); this.releaseRunwayCrossing(f); f.dispose(); this.flights = this.flights.filter((x) => x !== f); }
@@ -637,7 +671,7 @@ export class Traffic {
         if (f.client && f.timer > 60 && f.timer < 75 && !f._prep) { f._prep = true; G.ground.aiPrepare(f.id); }
         if (f.timer <= 0) {
           if (f.client && !G.ground.aiReady(f.id)) { f.timer = 10; break; }
-          if (!f.dest || f.dest === f.ap) f.dest = this.pickDest(f.ap, f.typeId);
+          if (!f.dest || f.dest === f.ap) f.dest = this.pickDest(f.ap, f.typeId, f.al);
           f.state = 'clearance'; f.timer = 6 + R() * 6; f._prep = false;
           f.say('clearance');
         }
@@ -938,7 +972,8 @@ export class Traffic {
     const side = this.chooseApproachSide(f, cross);
     f.approachSide = side;
     const mountainProfile = ['mountain', 'cliff', 'mesa', 'valley'].includes(f.approachProfile);
-    const offset = mountainProfile ? (isHeavy(f.t) ? 10500 : 8200) : f.ap.size === 'small' ? 4800 : isHeavy(f.t) ? 8200 : 6800;
+    const routeSpread = f.routeSpread || (f.routeSpread = 0.88 + Math.random() * 0.24);
+    const offset = (mountainProfile ? (isHeavy(f.t) ? 10500 : 8200) : f.ap.size === 'small' ? 4800 : isHeavy(f.t) ? 8200 : 6800) * routeSpread;
     const wps = [];
     if (mountainProfile) {
       // Terrain-aware arrival: stay high and wide around the ridge, then make
@@ -953,14 +988,14 @@ export class Traffic {
 
     // Long, well-aligned arrivals use an extended centreline transition.
     if (along > 30000 && Math.abs(cross) < Math.max(9000, along * 0.34)) {
-      const iafAlong = clamp(along - 9000, 22000, 42000);
+      const iafAlong = clamp(along - (7600 + Math.random() * 4200), 20000, 44000);
       wps.push({ ...this.rwPoint(f, iafAlong, clamp(cross * 0.25, -3000, 3000)), name: 'IAF' });
       wps.push({ ...this.rwPoint(f, 16000, 0), name: 'IF' });
       wps.push({ ...this.rwPoint(f, 8500, 0), name: 'FAF' });
     } else {
       // Build a predictable arrival-side sequence. The first fix is moved ahead
       // of the aircraft if it is already near the field (e.g. after a go-around).
-      const iafAlong = clamp(Math.max(along + 3500, 25000), 20000, 38000);
+      const iafAlong = clamp(Math.max(along + 2600 + Math.random() * 2200, 23000 + Math.random() * 5000), 20000, 40000);
       wps.push({ ...this.rwPoint(f, iafAlong, side * offset), name: 'IAF' });
       wps.push({ ...this.rwPoint(f, 22000, side * offset), name: 'DOWNWIND' });
       wps.push({ ...this.rwPoint(f, 16000, side * offset * 0.68), name: 'BASE' });
