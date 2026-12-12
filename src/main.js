@@ -451,7 +451,7 @@ function updateCamera(dt) {
     cam.fov = clamp(2 * Math.atan((L * 2.2) / dist) * RAD, 2, 60);
   } else if (VW === 'flyby') {
     const v = foc
-      ? _v1.set(Math.sin(foc.hdg * DEG) * foc.v, foc.vs, -Math.cos(foc.hdg * DEG) * foc.v)
+      ? new THREE.Vector3(Math.sin(foc.hdg * DEG) * foc.v, foc.vs, -Math.cos(foc.hdg * DEG) * foc.v)
       : P.fm.vel;
     if (!cam.flyby || cam.flyby.distanceTo(root.position) > Math.max(900, v.length() * 9) || (cam.flyby && _v1.copy(cam.flyby).sub(root.position).dot(v) < -v.length() * 160)) {
       const f = v.length() > 5 ? v.clone().normalize() : new THREE.Vector3(1, 0, 0).applyQuaternion(root.quaternion);
