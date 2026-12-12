@@ -77,7 +77,7 @@ export const TYPES = {
   },
   B38M: {
     name: 'Boeing 737 MAX 8', maker: 'Boeing', icao: 'B38M', cat: 'narrow', cockpit: 'boeing', base: 'B738',
-    span: 35.9, L: 39.52, wingtip: 'scimitar', wingtipH: 2.45,
+    span: 35.9, L: 39.52, wingtip: 'maxAT', wingtipH: 2.52,
     engines: { n: 2, type: 'turbofan', model: 'LEAP-1B28', fan: 1.76, nacD: 2.16, nacL: 4.0, pos: [0.33], drop: 0.85, fwd: 2.5, blades: 18, chevrons: true, color: 'livery' },
     tail: { len: 3.4, up: 0.55, tailcone: 'max' },
     gear: { type: 'twin', track: 5.72, wb: 15.6, gearH: 3.35, noseS: 4.0, mainWheels: 2, wheelD: 1.12, noDoors: true },
