@@ -482,7 +482,7 @@ function buildWing(t, M, xN, side, hi) {
   }
   // wingtip device
   const tip = pf.st(1);
-  const wl = wingletStations(t, tip, side);
+  const wl = wingtipStations(t, tip, side);
   let tipLE = tip.le.clone(), tipChord = tip.chord;
   if (wl.length) {
     fixed.push(loftBand([tip, ...wl], 0, 1, { N, capStart: false }));
