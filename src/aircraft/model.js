@@ -256,7 +256,7 @@ function wingtipSpec(t, type = t.wingtip) {
       lower: { height: 0.82, reach: 0.92, sweep: 34, rootChord: 0.66, tipChord: 0.095, tc: 0.064 } };
   }
   if (type === 'a320fence') {
-    return { type, profile: 'airbusSharklet', height: 1.82, reach: 0.34, cant: 7,
+    return { type, profile: 'a320Fence', height: 1.82, reach: 0.34, cant: 7,
       sweep: 27, rootChord: 0.78, tipChord: 0.10, tc: 0.078, rootBlend: 0.28,
       lower: { profile: 'airbusFenceLower', direction: 'down', height: 0.68, reach: 0.42,
         cant: 8, sweep: 20, rootChord: 0.56, tipChord: 0.10, tc: 0.064, rootBlend: 0.22 } };
@@ -544,7 +544,7 @@ function profiledWingletStations(tip, side, spec) {
   const reach = spec.reach || 0;
   const sweep = (spec.sweep || 0) * DEG;
   const roll = (spec.rollDeg ?? ((spec.direction === 'down' ? -1 : 1) * (90 - (spec.cant ?? 12)))) * DEG;
-  const rollStart = spec.rollStart ?? 0.34;
+  const rollStart = spec.rollStart ?? spec.rootBlend ?? 0.34;
   const rootBlend = spec.rootBlend ?? 0.38;
   for (let i = 1; i <= n; i++) {
     const u = i / n;
