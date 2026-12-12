@@ -85,6 +85,9 @@ export class Autopilot {
     const aircraftCat = this.t.cat || 'narrow';
     const shearLimit = aircraftCat === 'ga' ? 8 : aircraftCat === 'regional' ? 11 : 15;
     const turbulenceLimit = aircraftCat === 'ga' ? 1.45 : aircraftCat === 'regional' ? 2.0 : aircraftCat === 'turboprop' ? 1.8 : 2.55;
+    const windKt = wxSample ? wxSample.windSpd / KT : 0;
+    const crosswindKt = wxSample && this.ils ? Math.abs(Math.sin((wxSample.windDir + 180 - this.ils.course) * Math.PI / 180) * windKt) : 0;
+    const crosswindLimit = aircraftCat === 'ga' ? 12 : aircraftCat === 'regional' ? 25 : aircraftCat === 'turboprop' ? 20 : this.t.mass.mtow > 180000 ? 35 : aircraftCat === 'wide' ? 32 : 30;
     this.accKt = this.accKt === undefined ? 0 : lerp(this.accKt, ((o.ias - (this.prevIasA ?? o.ias)) / Math.max(dt, 1e-3)) / KT, clamp(dt * 2, 0, 1));
     this.prevIasA = o.ias;
     if (this.apDiscAlert) this.apDiscAlert = Math.max(0, this.apDiscAlert - dt);
@@ -94,13 +97,17 @@ export class Autopilot {
     if (m.ap && !fm.onGround && agl < 2500 && (shear > shearLimit || apTurbulenceNow > turbulenceLimit)) {
       this.disconnectAP(shear > shearLimit ? 'WIND SHEAR' : 'TURBULENCE');
     }
+    if (m.ap && !fm.onGround && agl < 1000 && (this.lat === 'LOC' || this.ver === 'GS') && crosswindKt > crosswindLimit) {
+      this.disconnectAP('CROSSWIND LIMIT');
+      this.fmaMsg = 'CROSSWIND LIMIT - GO AROUND';
+    }
     // CAT-I style decision gate: below 200 ft AGL without the required 550 m visibility,
     // the approach is no longer continued automatically.
     if (!fm.onGround && m.ap && (this.lat === 'LOC' || this.ver === 'GS' || this.ver === 'FLARE')
       && agl < 200 && wxSample && wxSample.vis < 550) {
       this.disconnectAP('MINIMUMS');
       this.fmaMsg = 'MINIMUMS - GO AROUND';
-      this.ver = 'VS'; this.mcp.vs = 1800; this.mcp.alt = Math.ceil((fm.pos.y / FT + 2000) / 100) * 100;
+      // Leave pitch control to the pilot; autothrust advances to TOGA for the missed approach.
       this.mcp.at = true; this.thr = 'TOGA'; this.thrCmd = 1;
     }
     // speed target
@@ -268,7 +275,9 @@ export class Autopilot {
 
     // ---- inner loops / control law
     const qd = fm.w.z * RAD, pd = fm.w.x * RAD;
-    const apTurbulence = this.weather?.turbulenceAt ? this.weather.turbulenceAt(fm.pos, agl * FT) : 0;
+    const rawApTurbulence = this.weather?.turbulenceAt ? this.weather.turbulenceAt(fm.pos, agl * FT) : 0;
+    const apResponse = this.t.cat === 'ga' ? 1.45 : this.t.cat === 'regional' ? 1.12 : this.t.cat === 'turboprop' ? 1.25 : this.t.cat === 'wide' ? 0.8 : this.t.mass.mtow > 180000 ? 0.72 : 0.95;
+    const apTurbulence = rawApTurbulence * apResponse;
     // Slightly firmer attitude damping in turbulence helps the AP recover deviations
     // without pretending the aircraft is immune to the gusts.
     const kq = clamp(Math.pow(150 / Math.max(ias, 60), 2), 0.25, 2.5) * Math.sqrt(clamp(this.t.mass.mtow / 78000, 1, 5)) * (1 + Math.min(0.22, apTurbulence * 0.07));
