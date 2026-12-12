@@ -10,8 +10,8 @@ import { SkySystem } from './world/sky.js';
 import { Vegetation } from './world/vegetation.js';
 import { Cities } from './world/cities.js';
 import { Airports } from './world/airports.js';
-import { Weather } from './world/weather.js?v=random-weather-session-01';
-import { AircraftVisual } from './aircraft/model.js?v=restore-original-winglets-01';
+import { Weather } from './world/weather.js?v=atmospheric-turbulence-02';
+import { AircraftVisual } from './aircraft/model.js?v=restore-stock-b738-01';
 import { TYPES, AIRLINES, liveriesFor } from './aircraft/types.js?v=restore-original-winglets-01';
 import { FlightModel, flapDetents } from './sim/flight.js';
 import { Systems } from './sim/systems.js';
@@ -779,6 +779,8 @@ function autoStartTick(P, dt) {
 // ------------------------------------------------------------------ player simulation
 const inp = { pitch: 0, roll: 0, yaw: 0, tiller: 0, thr: null, brakeL: 0, brakeR: 0, toga: false, rev: false };
 let gustT = 0;
+let turbulenceMemory = 0;
+let gustResponse = 2.4;
 const gust = new THREE.Vector3(), gustTgt = new THREE.Vector3();
 function simPlayer(dt) {
   const P = G.player; if (!P || P.crashed) return;
@@ -820,16 +822,36 @@ function simPlayer(dt) {
   if (input.down('Home') && !P._togaLatch) { inp.toga = true; P._togaLatch = true; lv.value = 1; }
   if (!input.down('Home')) P._togaLatch = false;
   P.sim.stickPitch = ax.pitch; P.sim.stickRoll = ax.roll;
-  // turbulence & gusts from weather / clouds
+  // Turbulence follows the local weather field, with gradual transitions between regions.
   const agl = fm.out.agl ?? 0;
+  const localWx = G.weather.sample(fm.pos.x, fm.pos.z);
+  const cloudDensity = G.weather.cloudDensityAt(fm.pos);
   const baseTb = G.weather.turbulenceAt(fm.pos, agl);
   const response = P.t.cat === 'ga' ? 1.7 : P.t.cat === 'turboprop' ? 1.3 : P.t.cat === 'regional' ? 1.12 : P.t.cat === 'wide' ? 0.78 : P.t.mass?.mtow > 180000 ? 0.68 : 0.95;
   const massDamping = clamp(Math.sqrt(78000 / Math.max(900, P.t.mass?.mtow || 78000)), 0.55, 1.8);
   const shear = G.weather.windShearAt ? G.weather.windShearAt(fm.pos.x, fm.pos.y, fm.pos.z) : 0;
-  const tb = baseTb * response * massDamping + clamp(shear / 12, 0, 1.5) * 0.35;
+  const regionalTb = clamp(baseTb * response * massDamping + clamp(shear / 12, 0, 1.5) * 0.35, 0, 3.0);
+  const transitionRate = regionalTb > turbulenceMemory ? 1.15 : 0.62;
+  turbulenceMemory += (regionalTb - turbulenceMemory) * (1 - Math.exp(-dt * transitionRate));
+  const tb = turbulenceMemory;
+
+  // Short, irregular impulses create continuous light bumps; stronger gusts are occasional
+  // and become more likely in cloud, rain and storm regions. Amplitude is bounded for stability.
   gustT -= dt;
-  if (gustT <= 0) { gustT = 0.4 + Math.random() * 1.2; const k = tb * 4.5; gustTgt.set((Math.random() - 0.5) * k, (Math.random() - 0.5) * k * 1.3, (Math.random() - 0.5) * k); }
-  gust.lerp(gustTgt, 1 - Math.exp(-dt * 2.2));
+  if (gustT <= 0) {
+    const activity = clamp(tb / 1.35, 0, 1.5);
+    const stormFactor = localWx.type === 'STORM' ? 0.075 : localWx.type === 'RAIN' ? 0.025 : 0;
+    const strong = Math.random() < clamp(0.045 + activity * 0.075 + cloudDensity * 0.035 + stormFactor, 0.045, 0.24);
+    gustT = 0.24 + Math.random() * 0.72;
+    const amplitude = clamp(tb * (strong ? 5.5 + Math.random() * 2.8 : 2.2 + Math.random() * 2.0), 0, 7.2);
+    gustTgt.set(
+      (Math.random() - 0.5) * amplitude * (strong ? 1.25 : 1.0),
+      (Math.random() - 0.5) * amplitude * (strong ? 1.9 : 1.2),
+      (Math.random() - 0.5) * amplitude * (strong ? 1.25 : 1.0)
+    );
+    gustResponse = strong ? 1.2 + Math.random() * 0.55 : 2.0 + Math.random() * 1.2;
+  }
+  gust.lerp(gustTgt, 1 - Math.exp(-dt * gustResponse));
   G.worldIf.turb.copy(gust);
   fm.ice = Math.max(0, (fm.ice || 0) + dt * ((G.weather.cloudDensityAt(fm.pos) > 0.3 && fm.out.oat < 2 && !sys.sw.wingAI ? 0.004 : -0.01)));
   autoStartTick(P, dt);
