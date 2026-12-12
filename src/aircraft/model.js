@@ -1221,6 +1221,7 @@ export class AircraftVisual {
       this.wingFlexMeshes.push({ geometry: o.geometry, original, weights });
     });
     this.wingFlexCurrent = 0;
+    this.wingFlexVelocity = 0;
     this.parts = {
       flaps: info.surfaces.flaps.map((s) => ({ ...s, piv: r(s.piv) })),
       slats: info.surfaces.slats.map((s) => ({ ...s, piv: r(s.piv) })),
@@ -1310,9 +1311,15 @@ export class AircraftVisual {
     // share one flex amount so flaps, slats, spoilers and ailerons stay attached.
     let flexNow = this.wingFlexCurrent || 0;
     if (this.wingFlexMeshes && this.wingFlexMeshes.length) {
-      const targetFlex = clamp(st.wingFlex || 0, -0.25, 2.2);
+      // A damped structural response lets the wing lag and settle under changing
+      // lift loads, rather than snapping directly to a new bend target.
+      const maxFlex = Math.max(0.45, this.type.span * 0.07);
+      const targetFlex = clamp(st.wingFlex || 0, -maxFlex * 0.45, maxFlex);
       const previousFlex = flexNow;
-      const nextFlex = approachN(previousFlex, targetFlex, Math.max(0.15, this.type.span * 0.035) * dt);
+      const velocity = this.wingFlexVelocity || 0;
+      const acceleration = (targetFlex - previousFlex) * 34 - velocity * 11.5;
+      this.wingFlexVelocity = clamp(velocity + acceleration * dt, -this.type.span * 0.22, this.type.span * 0.22);
+      const nextFlex = clamp(previousFlex + this.wingFlexVelocity * dt, -maxFlex * 0.45, maxFlex);
       this.wingFlexCurrent = nextFlex;
       flexNow = nextFlex;
       // Avoid touching vertex buffers once the wing has settled at its current load.
