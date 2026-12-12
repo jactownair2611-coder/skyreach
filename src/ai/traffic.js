@@ -8,7 +8,7 @@ import { AircraftVisual } from '../aircraft/model.js?stable-flex-response-01';
 import { TYPES, AIRLINES, liveriesFor } from '../aircraft/types.js';
 import { AIRPORTS, surfaceAt, cityInfluence } from '../world/geography.js';
 import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js';
-import { bestRunwayEnd } from '../sim/nav.js?all-runways-available-01';
+import { bestRunwayEnd } from '../sim/nav.js?takeoff-performance-runway-selection-01';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, wrap360, angDiff, headingVec, vecHeading, headingToRotY, rng } from '../core/math.js';
 
 const R = rng(7771);
@@ -37,8 +37,13 @@ const AI_CRITICAL_STATES = new Set([
 ]);
 function takeoffAcceleration(f) {
   const mtow = Math.max(1800, Number(f.t.mass?.mtow) || 18000);
-  const thrust = Math.max(8000, Number(f.t.thrust) || 30000);
-  const ratio = thrust / mtow;
+  const thrustPerEngine = Math.max(8000, Number(f.t.thrust) || 30000);
+  // Aircraft type thrust is rated per engine. The former calculation used only
+  // one engine, leaving twins and especially four-engine jets underpowered on
+  // the runway and making them roll past the threshold before reaching VR.
+  const engines = Math.max(1, Number(f.t.engines?.n) || (f.t.prop ? 1 : 2));
+  const totalThrust = thrustPerEngine * engines;
+  const ratio = totalThrust / mtow;
   const categoryFactor = f.t.cat === 'ga' ? 1.08 : f.t.cat === 'turboprop' ? 0.92 : isHeavy(f.t) ? 0.86 : 1;
   return clamp(ratio * 0.88 * categoryFactor * (f.takeoffPerf || 1), 0.72, 2.8);
 }
@@ -838,10 +843,11 @@ export class Traffic {
         f.v += (accel - f.v * (isHeavy(f.t) ? 0.0032 : 0.0038)) * dt;
         const h = headingVec(f.hdg); f.x += h.x * f.v * dt; f.z += h.z * f.v * dt;
         f.y = groundY(f.x, f.z) + f.gearH - 0.18;
-        // rotate at VR (~3 deg/s) and lift off smoothly: the climb starts from the runway, no jumps
+        // Rotate at VR and complete the pitch-up without spending an extra
+        // six knots accelerating with the nose still flat on the runway.
         const rotateSpeed = f.vr + (f.rotateVariation || 0) * KT;
-        if (f.v > rotateSpeed) f.pitch = Math.min(8.5, f.pitch + 3 * dt);
-        if (f.v > rotateSpeed + 6 * KT && f.pitch > 7) {
+        if (f.v >= rotateSpeed) f.pitch = Math.min(7.2, f.pitch + 4.0 * dt);
+        if (f.v > rotateSpeed + 3 * KT && f.pitch > 6.5) {
           f.state = 'climb'; f.onGround = false; f.steer = 0; f.yawRate = 0; f.depAp = f.ap; f.cruiseAlt = this.cruiseAltFor(f); f.timer = 0; f.vs = 0.5;
           f.ap = f.dest; this.arrivalSetup(f); f.patAlt = f.ap.elev + 2500 * FT;
         }
