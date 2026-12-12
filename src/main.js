@@ -97,6 +97,17 @@ async function boot() {
     G.airports = new Airports(scene);
     await loadStep(78, 'Spinning up regional weather');
     G.weather = new Weather(scene, 2026);
+    // Randomly designate one or two runways as active at each airport per session.
+    // Either direction remains available; wind determines the preferred runway end.
+    for (const ap of AIRPORTS) {
+      const ids = ap.runways.map((rw) => rw.id);
+      for (let i = ids.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [ids[i], ids[j]] = [ids[j], ids[i]];
+      }
+      const activeCount = ids.length > 1 && Math.random() < 0.42 ? 2 : 1;
+      ap.activeRunwayIds = ids.slice(0, activeCount);
+    }
     await loadStep(84, 'Ground services and jetbridges');
     G.ground = new GroundOps(G);
     await loadStep(90, 'Air traffic control');
@@ -139,6 +150,16 @@ function buildMenu() {
     for (const o of g.options) if (+o.value === G.autoGfx) o.textContent += ' (recommended)';
     g.onchange = () => applyQuality(+g.value); }
   mDep.value = q.get('dep') || 'SPMI'; mDest.value = q.get('dest') || 'SBWT';
+  const fillRunways = (airport, select) => {
+    select.innerHTML = '';
+    for (const rw of airport.runways) for (const end of rw.ends) {
+      const active = airport.activeRunwayIds?.includes(rw.id);
+      opt(select, end.name, `${end.name} — Runway ${rw.id}${active ? ' (active)' : ' (manual override)'}`);
+    }
+    if (select.options.length) select.selectedIndex = 0;
+  };
+  fillRunways(airportById(mDep.value), $('mDepRwy'));
+  fillRunways(airportById(mDest.value), $('mArrRwy'));
   const fillStands = () => {
     const ap = airportById(mDep.value), t = TYPES[mType.value], s = $('mStand'); s.innerHTML = '';
     for (const g of ap.gates) {
@@ -148,8 +169,8 @@ function buildMenu() {
   };
   fillStands();
   mType.onchange = () => { fillAirlines(); fillStands(); info(); };
-  mDep.onchange = () => { fillStands(); info(); };
-  mDest.onchange = info;
+  mDep.onchange = () => { fillStands(); fillRunways(airportById(mDep.value), $('mDepRwy')); info(); };
+  mDest.onchange = () => { fillRunways(airportById(mDest.value), $('mArrRwy')); info(); };
   const mTime = $('mTime');
   mTime.value = q.get('time') || 9.5;
   const tv = () => { const h = +mTime.value; $('mTimeV').textContent = `${pad(Math.floor(h), 2)}:${pad(Math.round((h % 1) * 60), 2)}`; G.hours = h; };
@@ -254,7 +275,9 @@ function startFlight() {
   if (state === 'runway' || state === 'final') {
     sys.readyToFly(state === 'final');
     if (state === 'runway') {
-      const r = bestRunwayEnd(dep, wind.dir);
+      const selectedEnd = $('mDepRwy').value;
+      const r = dep.runways.flatMap((rw) => rw.ends.map((end, endIdx) => ({ rw, end, endIdx }))).find((x) => x.end.name === selectedEnd)
+        || bestRunwayEnd(dep, wind.dir, wind.spd);
       const e = r.end, len = r.rw.len, u = { x: (e.far.x - e.thr.x) / len, z: (e.far.z - e.thr.z) / len };
       const x = e.thr.x + u.x * 90, z = e.thr.z + u.z * 90;
       fm.placeOnGround(x, surfaceAt(x, z).h, z, e.hdg);
@@ -262,7 +285,10 @@ function startFlight() {
       Object.assign(sys.sw.lights, { landing: true, strobe: true, taxi: false });
       P.phase = 'lineup';
     } else {
-      const r = bestRunwayEnd(dest, sim.wind(dest).dir);
+      const selectedEnd = $('mArrRwy').value;
+      const arrWind = sim.wind(dest);
+      const r = dest.runways.flatMap((rw) => rw.ends.map((end, endIdx) => ({ rw, end, endIdx }))).find((x) => x.end.name === selectedEnd)
+        || bestRunwayEnd(dest, arrWind.dir, arrWind.spd);
       const ils = r.end.ils || ilsFor(dest.id, r.end.name);
       const e = r.end, len = r.rw.len, u = { x: (e.far.x - e.thr.x) / len, z: (e.far.z - e.thr.z) / len };
       const d = 10 * NM;
