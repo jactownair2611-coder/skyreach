@@ -96,7 +96,7 @@ async function boot() {
     await loadStep(68, `Constructing ${AIRPORTS.length} airports`);
     G.airports = new Airports(scene);
     await loadStep(78, 'Spinning up regional weather');
-    G.weather = new Weather(scene, 2026);
+    G.weather = new Weather(scene, Math.floor(Math.random() * 0x7fffffff)); // new regional weather layout each session
     // Randomly designate one or two runways as active at each airport per session.
     // Either direction remains available; wind determines the preferred runway end.
     for (const ap of AIRPORTS) {
