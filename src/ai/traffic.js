@@ -1082,6 +1082,39 @@ export class Traffic {
     this.flyKinematics(f, dt, { tgtHdg, tgtAlt, tgtSpd, vsUp, vsDn, maxBank });
   }
   flyKinematics(f, dt, { tgtHdg, tgtAlt, tgtSpd, vsUp, vsDn, maxBank }) {
+    // Lightweight airborne deconfliction. Only the higher sequence-numbered
+    // aircraft yields, preventing both aircraft from making the same evasive turn.
+    if (!['final', 'flare', 'goAround'].includes(f.state)) {
+      const now = this.G.t || f.timer || 0;
+      for (const o of this.flights) {
+        if (o === f || o.onGround || ['final', 'flare', 'goAround', 'rollout', 'exit'].includes(o.state)) continue;
+        const ownSeq = Number(String(f.id).replace(/\\D/g, '')) || 0;
+        const otherSeq = Number(String(o.id).replace(/\\D/g, '')) || 0;
+        if (ownSeq < otherSeq) continue;
+        const rx = o.x - f.x, rz = o.z - f.z;
+        const ov = headingVec(o.hdg), fv = headingVec(f.hdg);
+        const rvx = ov.x * o.v - fv.x * f.v, rvz = ov.z * o.v - fv.z * f.v;
+        const vv = rvx * rvx + rvz * rvz;
+        const tCpa = vv > 1 ? clamp(-(rx * rvx + rz * rvz) / vv, 0, 90) : 0;
+        const cpa = Math.hypot(rx + rvx * tCpa, rz + rvz * tCpa);
+        const verticalNow = o.y - f.y;
+        const verticalCpa = verticalNow + (o.vs - f.vs) * tCpa;
+        if (cpa < 4200 && Math.abs(verticalCpa) < 1000 * FT && tCpa < 85) {
+          const bearing = vecHeading(rx, rz);
+          const relative = wrap360(bearing - f.hdg);
+          const turn = relative < 180 ? -22 : 22;
+          f._trafficAvoidUntil = now + 75;
+          f._trafficAvoidHeading = wrap360(f.hdg + turn);
+          f._trafficAvoidAlt = f.y + (verticalNow >= 0 ? -1000 : 1000) * FT;
+          break;
+        }
+      }
+      if (f._trafficAvoidUntil > now) {
+        tgtHdg = f._trafficAvoidHeading;
+        tgtAlt = f._trafficAvoidAlt;
+        maxBank = Math.min(maxBank, 22);
+      }
+    }
     // terrain: never fly a target below 1,000 ft over the terrain ahead (smoothly - no position jumps)
     if (f.state !== 'final' && f.state !== 'flare' && f.state !== 'goAround' && !(f.state === 'climb' && f.y - (f.depAp ? f.depAp.elev : 0) < 1500 * FT)) {
       const h = headingVec(f.hdg); let ter = 0;
