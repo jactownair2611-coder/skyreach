@@ -524,25 +524,57 @@ export class Traffic {
   }
   blockedAhead(f) {
     const h = headingVec(f.hdg);
+    const speed = Math.max(0, f.v || 0);
+    const ownId = Number(String(f.id || '').replace(/\\D/g, '')) || 0;
     const check = (x, z, len) => {
-      const dx = x - f.x, dz = z - f.z; const fwd = dx * h.x + dz * h.z; const lat = Math.abs(dx * -h.z + dz * h.x);
-      return fwd > 0 && fwd < f.t.L / 2 + len / 2 + 35 && lat < 22;
+      const dx = x - f.x, dz = z - f.z;
+      const forward = dx * h.x + dz * h.z;
+      const lateral = Math.abs(dx * -h.z + dz * h.x);
+      const safeGap = Math.max(38, (f.t.L + len) * 0.5 + 16);
+      if (forward > 0 && forward < safeGap + speed * 5 && lateral < 18) return true;
+      return false;
     };
-    for (const o of this.flights) if (o !== f && o.onGround
-      && (o.state === 'taxiOut' || o.state === 'taxiIn' || o.state === 'exit' || o.state === 'lineup' || o.state === 'holdShort' || o.state === 'takeoffRoll' || (o.state === 'pushback' && (o.pushAnim || o.client)))
-      && check(o.x, o.z, o.t.L)) {
-      // Add a length-scaled nose-to-tail gap, not just a centre-point check.
+    for (const o of this.flights) {
+      if (o === f || !o.onGround) continue;
+      const activeGroundState = ['taxiOut', 'taxiIn', 'exit', 'lineup', 'holdShort', 'takeoffRoll'].includes(o.state)
+        || (o.state === 'pushback' && (o.pushAnim || o.client));
+      if (!activeGroundState) continue;
       const dx = o.x - f.x, dz = o.z - f.z;
       const distance = Math.hypot(dx, dz);
-      const safeGap = Math.max(42, (f.t.L + o.t.L) * 0.5 + 18);
+      const safeGap = Math.max(38, (f.t.L + o.t.L) * 0.5 + 16);
       const oh = headingVec(o.hdg);
       const dot = oh.x * h.x + oh.z * h.z;
-      if (distance < safeGap && dot > 0.35) return true;
-      // Head-on or crossing conflict: the lower sequence id keeps priority.
-      if (dot <= 0.35 && f.id > o.id) return true;
+      // Immediate nose-to-tail or crossing protection.
+      if (check(o.x, o.z, o.t.L)) {
+        if (distance < safeGap && dot > 0.35) return true;
+        if (dot <= 0.35 && ownId > (Number(String(o.id || '').replace(/\\D/g, '')) || 0)) return true;
+      }
+      // Predict a short ground-movement window so aircraft approaching a taxiway
+      // intersection yield before their noses reach the conflict point.
+      const ov = Math.max(0, o.v || 0);
+      const rvx = h.x * speed - oh.x * ov;
+      const rvz = h.z * speed - oh.z * ov;
+      const closingSq = rvx * rvx + rvz * rvz;
+      if (closingSq < 0.04) continue;
+      const tClosest = clamp(-(dx * rvx + dz * rvz) / closingSq, 0, 8);
+      if (tClosest < 0.5) continue;
+      const px = dx - rvx * tClosest;
+      const pz = dz - rvz * tClosest;
+      const predictedGap = Math.hypot(px, pz);
+      const crossing = dot < 0.75;
+      const required = crossing ? Math.max(24, (f.t.L + o.t.L) * 0.28 + 12) : safeGap;
+      if (predictedGap < required && ownId > (Number(String(o.id || '').replace(/\\D/g, '')) || 0)) return true;
     }
     const P = this.G.player;
-    if (P && P.fm.onGround && check(P.fm.pos.x, P.fm.pos.z, P.t.L)) return true;
+    if (P && P.fm.onGround) {
+      const px = P.fm.pos.x, pz = P.fm.pos.z;
+      const playerLength = P.t?.L || 18;
+      if (check(px, pz, playerLength)) return true;
+      const dx = px - f.x, dz = pz - f.z;
+      const gap = Math.hypot(dx, dz);
+      const safe = Math.max(35, (f.t.L + playerLength) * 0.5 + 14);
+      if (gap < safe + speed * 4) return true;
+    }
     return false;
   }
   // convert graph nodes to ground path points; marks points where a runway is entered
