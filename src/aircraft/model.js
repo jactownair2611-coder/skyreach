@@ -951,6 +951,10 @@ function wingSurfaceProfile(t) {
 // Build one wing side. Returns { group, surfaces, tipLE, lightPts, enginePoint(eta) }
 function buildWing(t, M, xN, side, hi) {
   const pf = wingPlanform(t, side, xN);
+  // Subdivide each planform interval spanwise so aerodynamic flex deforms a
+  // continuous wing surface instead of a handful of broad, visibly hinged panels.
+  const spanStations = (a, b, segments = 5) =>
+    Array.from({ length: segments + 1 }, (_, i) => pf.st(lerp(a, b, i / segments)));
   const g = new THREE.Group(); g.name = side > 0 ? 'wingR' : 'wingL';
   const surfaces = { flaps: [], slats: [], ailerons: [], spoilers: [] };
   const isProp = t.engines.type === 'turboprop';
@@ -972,7 +976,7 @@ function buildWing(t, M, xN, side, hi) {
 
   for (let i = 0; i < etas.length - 1; i++) {
     const ea = etas[i], eb = etas[i + 1], em = (ea + eb) * 0.5;
-    const sts = [pf.st(ea), pf.st(eb)];
+    const sts = spanStations(ea, eb, 5);
     const isSlat = layout.slatSpans.some((span) => em > span[0] && em < span[1]);
     const isKrueger = !isSlat && layout.leadingEdgeFlapSpans.some((span) => em > span[0] && em < span[1]);
     const inFlap = layout.flapSpans.some((span) => em > span[0] && em < span[1]);
@@ -984,10 +988,10 @@ function buildWing(t, M, xN, side, hi) {
 
     if (isSlat || isKrueger) {
       const geo = loftBand(sts, 0, layout.slatChord, { N, m: 0.012 });
-      const hinge = sts[0].le.clone().lerp(sts[1].le, 0.5);
+      const hinge = sts[0].le.clone().lerp(sts[sts.length - 1].le, 0.5);
       const piv = pivotFor(geo, M.wing, hinge); g.add(piv);
-      const axis = new THREE.Vector3().subVectors(sts[1].le, sts[0].le).normalize();
-      const cm = (sts[0].chord + sts[1].chord) * 0.5;
+      const axis = new THREE.Vector3().subVectors(sts[sts.length - 1].le, sts[0].le).normalize();
+      const cm = (sts[0].chord + sts[sts.length - 1].chord) * 0.5;
       const move = isKrueger
         ? V(cm * 0.035, -cm * 0.075, side * cm * 0.006)
         : V(cm * layout.slatTravel, -cm * layout.slatDrop, side * cm * 0.002);
@@ -1002,14 +1006,14 @@ function buildWing(t, M, xN, side, hi) {
 
   // Independent trailing-edge elements retain visible slot gaps.
   for (const [ea, eb] of layout.flapSpans) {
-    const sts = [pf.st(ea), pf.st(eb)], eta = (ea + eb) * 0.5;
+    const sts = spanStations(ea, eb, 5), eta = (ea + eb) * 0.5;
     const elements = layout.flapElementsInboard && eta < (layout.flapSplitEta ?? 0.5)
       ? layout.flapElementsInboard
       : (layout.flapElementsOutboard || layout.flapElements);
     for (let j = 0; j < elements.length; j++) {
       const element = elements[j];
       const geo = loftBand(sts, element.x0, element.x1, { N, m: 0.018 });
-      const hA = hingeAt(sts[0], element.x0), hB = hingeAt(sts[1], element.x0);
+      const hA = hingeAt(sts[0], element.x0), hB = hingeAt(sts[sts.length - 1], element.x0);
       const hinge = hA.clone().lerp(hB, 0.5);
       const piv = pivotFor(geo, M.wing, hinge); g.add(piv);
       const axis = new THREE.Vector3().subVectors(hB, hA).normalize();
@@ -1037,9 +1041,9 @@ function buildWing(t, M, xN, side, hi) {
   }
 
   for (const ail of layout.ailSpans) {
-    const sts = [pf.st(ail.a), pf.st(ail.b)], x0 = layout.aileronStart;
+    const sts = spanStations(ail.a, ail.b, 5), x0 = layout.aileronStart;
     const geo = loftBand(sts, x0, 1, { N, m: 0.016 });
-    const hA = hingeAt(sts[0], x0), hB = hingeAt(sts[1], x0);
+    const hA = hingeAt(sts[0], x0), hB = hingeAt(sts[sts.length - 1], x0);
     const hinge = hA.clone().lerp(hB, 0.5);
     const piv = pivotFor(geo, M.wing, hinge); g.add(piv);
     const axis = new THREE.Vector3().subVectors(hB, hA).normalize();
@@ -1052,11 +1056,11 @@ function buildWing(t, M, xN, side, hi) {
 
   // Each spoiler's operating roles and travel limits live on the panel itself.
   for (const panel of layout.spoilerPanels) {
-    const sts = [pf.st(panel.a), pf.st(panel.b)];
+    const sts = spanStations(panel.a, panel.b, 5);
     const geo = loftBand(sts, panel.x0, panel.x1, {
       N: hi ? 20 : 8, m: 0.018, thinTop: [0.0015, 0.0055]
     });
-    const hA = hingeAt(sts[0], panel.x0), hB = hingeAt(sts[1], panel.x0);
+    const hA = hingeAt(sts[0], panel.x0), hB = hingeAt(sts[sts.length - 1], panel.x0);
     const hinge = hA.clone().lerp(hB, 0.5);
     const piv = pivotFor(geo, M.wing, hinge); g.add(piv);
     surfaces.spoilers.push({
@@ -1773,18 +1777,18 @@ const approachN = (c, t, s) => c + clamp(t - c, -s, s);
 
 // The same span-wise deformation is applied to the fixed wing and every movable
 // control surface, so their hinges remain connected while the wing bends.
+// Smooth cantilever-style displacement: zero slope at the wing root, with
+// progressively increasing curvature toward the tip (no artificial hinge point).
 function wingFlexWeight(z, halfSpan) {
   const span = clamp(Math.abs(z) / halfSpan, 0, 1);
-  const w = smoothstep(0.12, 0.98, span);
-  return w * w;
+  const s2 = span * span;
+  return (s2 * (6 - 4 * span + s2)) / 3;
 }
 function wingFlexWeightSlope(z, halfSpan) {
-  const span = Math.abs(z) / halfSpan;
-  if (span <= 0.12 || span >= 0.98) return 0;
-  const t = (span - 0.12) / (0.98 - 0.12);
-  const w = t * t * (3 - 2 * t);
-  const dw = 6 * t * (1 - t) / (0.98 - 0.12);
-  return (z < 0 ? -1 : 1) * 2 * w * dw / halfSpan;
+  const span = clamp(Math.abs(z) / halfSpan, 0, 1);
+  const s2 = span * span;
+  const slope = 4 * span - 4 * s2 + (4 / 3) * s2 * span;
+  return (z < 0 ? -1 : 1) * slope / halfSpan;
 }
 function flexedHingeAxis(surface, flex, halfSpan) {
   const axis = surface.flexAxis;
@@ -1855,9 +1859,7 @@ export class AircraftVisual {
       const original = new Float32Array(position.array);
       const weights = new Float32Array(position.count);
       for (let i = 0; i < position.count; i++) {
-        const span = clamp(Math.abs(position.getZ(i)) / halfSpan, 0, 1);
-        const w = smoothstep(0.12, 0.98, span);
-        weights[i] = w * w;
+        weights[i] = wingFlexWeight(position.getZ(i), halfSpan);
       }
       this.wingFlexMeshes.push({ geometry: o.geometry, original, weights });
     });
