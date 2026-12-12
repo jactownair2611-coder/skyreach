@@ -824,11 +824,12 @@ function addB738Exterior(root, t, M, xN, prof, wings, hi) {
   for (const side of [-1, 1]) {
     const w = wings.find((q) => Math.sign(q.tipLE.z) === side);
     for (const eta of [0.27, 0.49, 0.68]) {
-      const st = w.pf.st(eta), canoe = new THREE.SphereGeometry(1, 18, 10);
-      canoe.scale.set(1.35 - eta * 0.45, 0.13, 0.19);
-      canoe.position.set(st.le.x - st.chord * 0.82, st.le.y - 0.19, st.le.z);
-      canoe.rotation.z = -0.035;
-      const cm = new THREE.Mesh(canoe, M.cowlGrey); cm.name = 'b738FlapTrackCanoe'; root.add(cm);
+      const st = w.pf.st(eta);
+      const cm = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 10), M.cowlGrey);
+      cm.scale.set(1.35 - eta * 0.45, 0.13, 0.19);
+      cm.position.set(st.le.x - st.chord * 0.82, st.le.y - 0.19, st.le.z);
+      cm.rotation.z = -0.035;
+      cm.name = 'b738FlapTrackCanoe'; root.add(cm);
     }
   }
   // Small access-panel fastener hints near the nose gear bay.
