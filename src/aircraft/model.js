@@ -325,17 +325,29 @@ function wingtipSpec(t, type = t.wingtip) {
       rootBlend: 0.42, rollStart: 0.48 };
   }
   if (type === 'crj') {
-    return { type, profile: 'crjWinglet', height: h || 1.4, reach: 0.22,
+    if (t.id === 'CRJ2') return { type, profile: 'crj200Winglet', height: h || 1.1, reach: 0.18,
+      cant: 18, sweep: 34, rootChord: 0.88, tipChord: 0.085, tc: 0.071,
+      rootBlend: 0.32, rollStart: 0.37, risePower: 0.94, edgeSweep: 0.22, trailingEdgeBias: 0.025 };
+    return { type, profile: 'crj700900Winglet', height: h || 1.4, reach: 0.22,
       cant: 16, sweep: 37, rootChord: 0.90, tipChord: 0.075, tc: 0.073,
-      rootBlend: 0.34, rollStart: 0.38, risePower: 0.92, edgeSweep: 0.24, trailingEdgeBias: 0.035 };
+      rootBlend: 0.38, rollStart: 0.43, risePower: 0.92, edgeSweep: 0.24, trailingEdgeBias: 0.04 };
   }
-  // Canted regional, A220 and business-jet tips use separate proportions.
+  // Regional tips have separate family/variant proportions, not a shared fin.
   if (t.id === 'BCS3') return { type, profile: 'a220Canted', height: h, reach: 0.38,
-    cant: 19, sweep: 43, rootChord: 0.94, tipChord: 0.07, tc: 0.08, rootBlend: 0.42, rollStart: 0.48 };
-  if (['E170', 'E175'].includes(t.id)) return { type, profile: 'embraerE1', height: h, reach: 0.26,
-    cant: 23, sweep: 38, rootChord: 0.88, tipChord: 0.085, tc: 0.076, rootBlend: 0.36, rollStart: 0.42 };
-  if (['E190', 'E195'].includes(t.id)) return { type, profile: 'embraerE1', height: h, reach: 0.30,
-    cant: 20, sweep: 41, rootChord: 0.92, tipChord: 0.075, tc: 0.078, rootBlend: 0.40, rollStart: 0.46 };
+    cant: 19, sweep: 43, rootChord: 0.94, tipChord: 0.07, tc: 0.08,
+    rootBlend: 0.42, rollStart: 0.48, trailingEdgeBias: 0.035 };
+  if (t.id === 'E170') return { type, profile: 'embraerE170', height: h, reach: 0.24,
+    cant: 24, sweep: 36, rootChord: 0.87, tipChord: 0.09, tc: 0.075,
+    rootBlend: 0.34, rollStart: 0.40, edgeSweep: 0.22, trailingEdgeBias: 0.025 };
+  if (t.id === 'E175') return { type, profile: 'embraerE175', height: h, reach: 0.27,
+    cant: 22, sweep: 39, rootChord: 0.90, tipChord: 0.082, tc: 0.077,
+    rootBlend: 0.38, rollStart: 0.44, edgeSweep: 0.25, trailingEdgeBias: 0.035 };
+  if (t.id === 'E190') return { type, profile: 'embraerE190', height: h, reach: 0.30,
+    cant: 20, sweep: 41, rootChord: 0.92, tipChord: 0.075, tc: 0.078,
+    rootBlend: 0.40, rollStart: 0.46, edgeSweep: 0.27, trailingEdgeBias: 0.04 };
+  if (t.id === 'E195') return { type, profile: 'embraerE195', height: h, reach: 0.32,
+    cant: 19, sweep: 42, rootChord: 0.94, tipChord: 0.07, tc: 0.079,
+    rootBlend: 0.42, rollStart: 0.48, edgeSweep: 0.28, trailingEdgeBias: 0.045 };
   if (['LJ75', 'E55P', 'E145'].includes(t.id)) return { type, profile: 'smallJetCanted', height: h,
     reach: 0.16, cant: 25, sweep: 34, rootChord: 0.84, tipChord: 0.08, tc: 0.068, rootBlend: 0.30, rollStart: 0.36 };
   if (t.id === 'PC12') return { type, profile: 'pc12Canted', height: h, reach: 0.10,
