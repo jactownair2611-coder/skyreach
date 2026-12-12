@@ -153,13 +153,44 @@ function buildMenu() {
     return true;
   };
   fillAircraftOptions();
+  const mWingtip = $('mWingtip'), mWingtipLabel = $('mWingtipLabel');
+  const wingtipChoices = (id) => {
+    const variants = {
+      B738: [['blended', 'Blended winglets'], ['scimitar', 'Split Scimitar'], ['none', 'No winglets']],
+      B38M: [['scimitar', 'Advanced Technology winglet']],
+      A20N: [['sharklet', 'Sharklets'], ['canted', 'Wingtip fence'], ['none', 'No winglets']],
+      A21N: [['sharklet', 'Sharklets'], ['canted', 'Wingtip fence'], ['none', 'No winglets']],
+      A333: [['a330', 'A330 wingtip fence'], ['sharklet', 'Sharklet-style retrofit'], ['none', 'No wingtip device']],
+      B763F: [['blended', 'Blended winglets'], ['canted', 'Winglet'], ['none', 'No winglets']],
+      E175: [['canted', 'Canted winglets'], ['raked', 'Raked tips']],
+      E170: [['canted', 'Canted winglets'], ['raked', 'Raked tips']],
+      E190: [['raked', 'Raked tips'], ['canted', 'Canted winglets']],
+      E195: [['raked', 'Raked tips'], ['canted', 'Canted winglets']],
+      E290: [['raked787', 'E2 raked tips']],
+      E175E2: [['raked787', 'E2 raked tips']],
+      E195E2: [['raked787', 'E2 raked tips']],
+      S2000: [['none', 'Clean wingtip']],
+      SF34: [['none', 'Clean wingtip']],
+    };
+    return variants[id] || [[TYPES[id]?.wingtip || 'none', 'Factory configuration']];
+  };
+  const fillWingtip = () => {
+    const id = mType.value, choices = wingtipChoices(id);
+    mWingtip.innerHTML = '';
+    for (const [value, label] of choices) opt(mWingtip, value, label);
+    const factory = TYPES[id]?.wingtip || choices[0][0];
+    mWingtip.value = choices.some(([v]) => v === factory) ? factory : choices[0][0];
+    mWingtip.disabled = choices.length < 2;
+    mWingtipLabel.classList.toggle('disabled', choices.length < 2);
+    mWingtipLabel.style.display = choices.length > 1 ? '' : 'none';
+  };
   const fillAirlines = () => {
     const t = TYPES[mType.value]; mAir.innerHTML = '';
     for (const a of liveriesFor(t)) opt(mAir, a.id, a.private && a.title === false ? `Private owner (${a.id})` : a.name);
     if (!mAir.options.length) for (const a of AIRLINES) opt(mAir, a.id, a.name);
   };
   for (const ap of AIRPORTS) { opt(mDep, ap.id, `${ap.id}  ${ap.name}`); opt(mDest, ap.id, `${ap.id}  ${ap.name}`); }
-  fillAircraftOptions($('mAircraftSearch')?.value || ''); fillAirlines();
+  fillAircraftOptions($('mAircraftSearch')?.value || ''); fillAirlines(); fillWingtip();
   { const g = $('mGfx'); g.value = String(G.gfx);
     for (const o of g.options) if (+o.value === G.autoGfx) o.textContent += ' (recommended)';
     g.onchange = () => applyQuality(+g.value); }
@@ -182,7 +213,7 @@ function buildMenu() {
     }
   };
   fillStands();
-  mType.onchange = () => { if (!TYPES[mType.value]) return; lastAircraftId = mType.value; fillAirlines(); fillStands(); info(); };
+  mType.onchange = () => { if (!TYPES[mType.value]) return; lastAircraftId = mType.value; fillAirlines(); fillWingtip(); fillStands(); info(); };
   $('mAircraftSearch').oninput = () => { const before = lastAircraftId; const hasMatches = fillAircraftOptions($('mAircraftSearch').value); if (hasMatches && mType.value !== before) { fillAirlines(); fillStands(); info(); } };
   mDep.onchange = () => { fillStands(); fillRunways(airportById(mDep.value), $('mDepRwy')); info(); };
   mDest.onchange = () => { fillRunways(airportById(mDest.value), $('mArrRwy')); info(); };
@@ -260,7 +291,7 @@ function startFlight() {
   applyWeather($('mWx').value);
   if (G.player) removePlayer();
   const t = TYPES[typeId];
-  const vis = new AircraftVisual(typeId, airline, { player: true });
+  const vis = new AircraftVisual(typeId, airline, { player: true, wingtip: $('mWingtip').value || null });
   scene.add(vis.root);
   vis.setShadows(true);
   const fm = new FlightModel(t);
