@@ -543,7 +543,7 @@ function profiledWingletStations(tip, side, spec) {
   const h = spec.height || 0;
   const reach = spec.reach || 0;
   const sweep = (spec.sweep || 0) * DEG;
-  const roll = (spec.rollDeg ?? (90 - (spec.cant ?? 12))) * DEG;
+  const roll = (spec.rollDeg ?? ((spec.direction === 'down' ? -1 : 1) * (90 - (spec.cant ?? 12)))) * DEG;
   const rollStart = spec.rollStart ?? 0.34;
   const rootBlend = spec.rootBlend ?? 0.38;
   for (let i = 1; i <= n; i++) {
