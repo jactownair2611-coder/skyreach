@@ -33,34 +33,28 @@
 
 <div id="menu" class="screen hidden">
   <div class="menuCard">
-    <div class="brand small"><span class="logo"></span>SKYREACH</div>
-    <div class="grid">
-      <label>Aircraft<select id="mType"></select></label>
-      <label>Airline<select id="mAirline"></select></label>
-      <label>Departure<select id="mDep"></select></label>
-      <label>Start position<select id="mStand"></select></label>
-      <label>Destination<select id="mDest"></select></label>
-      <label>Departure runway (for runway start)<select id="mDepRwy"></select></label>
-      <label>Arrival runway (for 10 nm final)<select id="mArrRwy"></select></label>
-      <label>Start state<select id="mState">
-        <option value="ready">Ready to taxi (engines off, power on)</option>
-        <option value="running">Engines running</option>
-        <option value="cold">Cold and dark</option>
-        <option value="runway">Lined up on runway</option>
-        <option value="final">10 nm final, ILS</option>
-      </select></label>
-      <label>Time of day <span id="mTimeV"></span><input id="mTime" type="range" min="0" max="24" step="0.25" value="9.5"></label>
-      <label>Weather<select id="mWx">
-        <option value="DYNAMIC">Dynamic (regional, changes on its own)</option>
-        <option>CLEAR</option><option>FEW</option><option>SCATTERED</option><option>BROKEN</option>
-        <option>OVERCAST</option><option>RAIN</option><option>STORM</option><option>FOG</option>
-      </select></label>
-      <label>Turbulence intensity <span id="mTurbV">35 / 100</span><input id="mTurb" type="range" min="1" max="100" step="1" value="35"></label>
-      <label>AI traffic<select id="mTraffic"><option value="0">Off</option><option value="1">Light</option><option value="2" selected>Normal</option><option value="3">Busy</option></select></label>
-      <label>Graphics<select id="mGfx"><option value="3">Ultra</option><option value="2">High</option><option value="1" selected>Balanced</option><option value="0">Performance (laptops)</option></select></label>
+    <div class="menuHead">
+      <div><div class="brand small"><span class="logo"></span>SKYREACH</div><div class="menuKicker">FLIGHT CONFIGURATION</div></div>
+      <div class="menuVersion">FLIGHT SIMULATOR</div>
     </div>
+    <section class="menuSection"><div class="sectionTitle"><span>01</span> Aircraft</div><div class="grid">
+      <label>Aircraft<select id="mType"></select></label><label>Airline / livery<select id="mAirline"></select></label>
+    </div></section>
+    <section class="menuSection"><div class="sectionTitle"><span>02</span> Route & position</div><div class="grid">
+      <label>Departure airport<select id="mDep"></select></label><label>Destination airport<select id="mDest"></select></label>
+      <label>Starting stand<select id="mStand"></select></label>
+      <label>Start condition<select id="mState"><option value="ready">Ready to taxi</option><option value="running">Engines running</option><option value="cold">Cold & dark</option><option value="runway">Runway lineup</option><option value="final">10 nm final (ILS)</option></select></label>
+      <label>Departure runway<select id="mDepRwy"></select></label><label>Arrival runway<select id="mArrRwy"></select></label>
+    </div><div class="menuHint">Runway selections apply when starting on the runway or on 10 nm final.</div></section>
+    <section class="menuSection"><div class="sectionTitle"><span>03</span> Environment</div><div class="grid">
+      <label>Time of day <span id="mTimeV"></span><input id="mTime" type="range" min="0" max="24" step="0.25" value="9.5"></label>
+      <label>Weather<select id="mWx"><option value="DYNAMIC">Dynamic regional weather</option><option>CLEAR</option><option>FEW</option><option>SCATTERED</option><option>BROKEN</option><option>OVERCAST</option><option>RAIN</option><option>STORM</option><option>FOG</option></select></label>
+      <label>Turbulence <span id="mTurbV">35 / 100</span><input id="mTurb" type="range" min="1" max="100" step="1" value="35"></label>
+      <label>AI traffic<select id="mTraffic"><option value="0">Off</option><option value="1">Light</option><option value="2" selected>Normal</option><option value="3">Busy</option></select></label>
+      <label class="graphicsField">Graphics quality<select id="mGfx"><option value="3">Ultra</option><option value="2">High</option><option value="1" selected>Balanced</option><option value="0">Performance</option></select></label>
+    </div></section>
     <div id="mInfo" class="info"></div>
-    <div class="row"><button id="mFly" class="primary">Fly</button><button id="mHelp">Controls</button><button id="mJoy">Joystick setup</button></div>
+    <div class="menuActions"><button id="mHelp">Controls</button><button id="mJoy">Joystick setup</button><button id="mFly" class="primary">Start flight <span>→</span></button></div>
   </div>
 </div>
 
