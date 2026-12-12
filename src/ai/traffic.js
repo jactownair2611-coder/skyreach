@@ -464,12 +464,18 @@ export class Traffic {
     if (f.onGround) st.wheelRot[0] = st.wheelRot[0] % (Math.PI * 200);
     st.night = this.G.night || 0;
     const bankRad = Math.min(Math.abs(f.roll || 0) * DEG, Math.PI * 0.48);
-    const loadFactor = f.onGround ? 0 : 1 / Math.max(0.52, Math.cos(bankRad));
+    const bankLoad = f.onGround ? 0 : 1 / Math.max(0.52, Math.cos(bankRad));
     const wx = this.G.weather?.sample ? this.G.weather.sample(f.x, f.z) : null;
     const gustLoad = !f.onGround ? clamp((wx?.turb || 0) * 0.08 + Math.abs(f.vs || 0) * 0.012, 0, 0.28) : 0;
-    const flexScale = f.t.cat === 'ga' ? 0.013 : f.t.cat === 'turboprop' ? 0.014 : isHeavy(f.t) ? 0.016 : 0.015;
-    const flexTarget = f.onGround ? 0 : f.t.span * flexScale * Math.sqrt(clamp(loadFactor + gustLoad, 0.08, 3.4));
-    st.wingFlex = lerp(st.wingFlex || 0, flexTarget, 1 - Math.exp(-dt * 1.8));
+    const wingElasticity =
+      f.t.cat === 'wide' || f.t.cat === 'jumbo' ? 0.022 :
+      f.t.cat === 'narrow' ? 0.018 :
+      f.t.cat === 'regional' ? 0.016 :
+      f.t.cat === 'turboprop' ? 0.014 :
+      f.t.cat === 'bizjet' ? 0.016 : 0.012;
+    const loadFactor = f.onGround ? 0 : clamp(bankLoad + gustLoad, -0.45, 3.4);
+    const flexTarget = f.onGround ? 0 : f.t.span * wingElasticity * loadFactor;
+    st.wingFlex = lerp(st.wingFlex || 0, flexTarget, 1 - Math.exp(-dt * 4.2));
     for (const k of Object.keys(st.lights)) st.lights[k] = !!f.lights[k];
     vis.update(dt, cam, this.G.t);
   }
