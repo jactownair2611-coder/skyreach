@@ -206,11 +206,101 @@ function pivotFor(geom, mat, hinge) {
 }
 
 // ---------------------------------------------------------------- wing
+function wingtipHeightFor(typeId, variant, baseType) {
+  if (variant === 'none' || variant === 'raked' || variant === 'raked787') return 0;
+  const heights = {
+    B738: { blended: 2.44, scimitar: 2.44 },
+    B38M: { maxAT: 2.52 },
+    A20N: { sharklet: 2.43, a320fence: 1.82 },
+    A21N: { sharklet: 2.43, a320fence: 1.82 },
+    A319: { sharklet: 2.43 }, A320: { sharklet: 2.43 },
+    A333: { a330: 2.74 }, A332: { a330: 2.74 }, A343: { a330: 2.74 }, A346: { a330: 2.74 },
+    A388: { a330: 1.8 }, A339: { sharklet: 3.7 },
+    A359: { a350: 4.4 }, A35K: { a350: 4.4 },
+    B737: { blended: 2.44 }, B739: { blended: 2.44 },
+    B752: { blended: 3.4 }, B753: { blended: 3.4 },
+    B763: { blended: 3.4 }, B763F: { blended: 3.4 },
+    E170: { canted: 1.35 }, E175: { canted: 1.6 },
+    E190: { canted: 1.35 }, E195: { canted: 1.35 },
+    B744: { canted: 1.8 }, BCS3: { canted: 1.75 },
+    CRJ2: { crj: 1.1 }, CRJ7: { crj: 1.4 }, CRJ9: { crj: 1.4 }, CRJX: { crj: 1.4 },
+    GLF6: { blended: 1.7 }, GL7T: { blended: 1.7 },
+    LJ75: { canted: 1.1 }, E55P: { canted: 0.9 }, E145: { canted: 0.75 }, PC12: { canted: 0.55 },
+  };
+  return heights[typeId]?.[variant] ?? (baseType.wingtipH || 1.5);
+}
+function rakedWingtipLength(t) {
+  if (['B77W', 'B77L'].includes(t.id)) return 1.94;
+  if (['B748', 'B748F'].includes(t.id)) return 1.9;
+  if (t.id === 'B764') return 1.7;
+  if (['B788', 'B789', 'B78X'].includes(t.id)) return 2.45;
+  if (t.id === 'E175E2') return 1.95;
+  if (t.id === 'E290') return 2.25;
+  if (t.id === 'E195E2') return 2.55;
+  return t.cat === 'regional' ? 1.8 : 2.1;
+}
+function wingtipSpec(t, type = t.wingtip) {
+  const h = t.wingtipH || wingtipHeightFor(t.id, type, t);
+  if (type === 'none') return { type, height: 0, reach: 0 };
+  if (type === 'raked' || type === 'raked787') {
+    return { type, rake: rakedWingtipLength(t), upturn: type === 'raked787' ? 0.48 : 0.24 };
+  }
+  if (type === 'blended') {
+    return { type, height: h, cant: 12, radius: 0.35, sweep: 39, rootChord: 0.92, tipChord: 0.13, tc: 0.095 };
+  }
+  if (type === 'sharklet') {
+    return { type, height: h || 2.43, cant: 15, radius: 0.25, sweep: 37, rootChord: 0.9, tipChord: 0.11, tc: 0.09 };
+  }
+  if (type === 'a320fence') {
+    return { type, height: 1.82, cant: 3, radius: 0.08, sweep: 24, rootChord: 0.68, tipChord: 0.12, tc: 0.075,
+      lower: { height: 0.76, cant: 5, radius: 0.045, sweep: 18, rootChord: 0.43, tipChord: 0.12, tc: 0.065 } };
+  }
+  if (type === 'a330') {
+    return { type, height: h || 2.74, cant: 4, radius: 0.12, sweep: 31, rootChord: 0.7, tipChord: 0.14, tc: 0.08,
+      lower: { height: 0.95, cant: 7, radius: 0.06, sweep: 25, rootChord: 0.48, tipChord: 0.12, tc: 0.07 } };
+  }
+  if (type === 'a350') {
+    return { type, height: h || 4.4, curved: true, reach: 0.92, sweep: 46, rootChord: 0.94, tipChord: 0.045, tc: 0.075 };
+  }
+  if (type === 'scimitar') {
+    return { type, height: 2.44, cant: 12, radius: 0.2, sweep: 50, rootChord: 0.83, tipChord: 0.085, tc: 0.085,
+      lower: { height: 1.37, cant: 25, radius: 0.035, sweep: 48, rootChord: 0.48, tipChord: 0.055, tc: 0.07 } };
+  }
+  if (type === 'maxAT') {
+    return { type, height: 2.52, cant: 17, radius: 0.12, sweep: 53, rootChord: 0.82, tipChord: 0.06, tc: 0.08,
+      lower: { height: 1.35, cant: 27, radius: 0.025, sweep: 47, rootChord: 0.42, tipChord: 0.035, tc: 0.06 } };
+  }
+  if (type === 'crj') {
+    return { type, height: h || 1.4, cant: 16, radius: 0.18, sweep: 36, rootChord: 0.86, tipChord: 0.13, tc: 0.08 };
+  }
+  // E-Jet / A220 / business-aircraft canted winglets have a narrower blade
+  // and aircraft-specific height values supplied by wingtipHeightFor().
+  let cant = 22, sweep = 34, radius = 0.2, rootChord = 0.82, tipChord = 0.12;
+  if (t.id === 'B744') { cant = 14; sweep = 31; radius = 0.26; rootChord = 0.88; tipChord = 0.2; }
+  else if (t.id === 'BCS3') { cant = 21; sweep = 42; radius = 0.24; rootChord = 0.86; tipChord = 0.1; }
+  else if (['E170', 'E175', 'E190', 'E195'].includes(t.id)) { cant = 23; sweep = 39; radius = 0.19; rootChord = 0.84; tipChord = 0.11; }
+  else if (['LJ75', 'E55P', 'E145', 'PC12'].includes(t.id)) { cant = 27; sweep = 32; radius = 0.13; rootChord = 0.78; tipChord = 0.1; }
+  return { type, height: h, cant, radius, sweep, rootChord, tipChord, tc: 0.075 };
+}
+function wingtipProjectedReach(spec) {
+  if (!spec || spec.curved) return spec?.reach || 0;
+  const a = (90 - spec.cant) * DEG;
+  const r = Math.min(spec.radius, spec.height * 0.24);
+  const arcY = r * (1 - Math.cos(a));
+  return r * Math.sin(a) + Math.max(0, spec.height - arcY) * Math.cos(a) / Math.max(0.01, Math.sin(a));
+}
+function wingtipSpanReach(t) {
+  const spec = wingtipSpec(t);
+  if (!spec || spec.type === 'none' || spec.rake) return 0;
+  const top = wingtipProjectedReach(spec);
+  const lower = spec.lower ? wingtipProjectedReach(spec.lower) : 0;
+  return Math.max(top, lower);
+}
 function wingPlanform(t, side, xN) {
-  const b = t.span / 2;
   const raked = t.wingtip === 'raked' || t.wingtip === 'raked787';
-  const rake = raked ? (t.cat === 'regional' ? 1.6 : 3.4) : 0;
-  const tipExt = (t.wingtip === 'none' || raked) ? 0 : 0.3;
+  const rake = raked ? rakedWingtipLength(t) : 0;
+  const tipExt = raked ? 0 : wingtipSpanReach(t);
+  const b = t.span / 2;
   const b0 = b - rake - tipExt;
   const R = t.D / 2, Hh = t.H / 2;
   const z0 = t.highWing ? 0.0 : R * 0.75;
@@ -225,84 +315,99 @@ function wingPlanform(t, side, xN) {
     const le = V(xLE0 - (z - z0) * Math.tan(sweepLE), yRoot + (z - z0) * Math.tan(G) + flex * eta * eta * 0.5, z * side);
     return { le, chord: chordAt(eta), tc: lerp(t.tc[0], t.tc[1], Math.min(eta / 0.5, 1)), roll: side * G, twist: eta * 3 * DEG, v: eta, eta };
   };
-  return { st, b0, z0, rake, xLE0, sweepLE, yRoot, G, chordAt, side };
+  return { st, b0, z0, rake, tipExt, xLE0, sweepLE, yRoot, G, chordAt, side };
 }
-
-function wingletStations(t, tip, side) {
+function cantedWingletStations(tip, side, spec) {
   const out = [];
-  const type = t.wingtip;
-  const outward = V(0, -Math.sin(tip.roll * side) * 0, side); // unit lateral
-  const c0 = tip.chord;
-  if (type === 'raked' || type === 'raked787') {
-    const rake = t.cat === 'regional' ? 1.6 : 3.4;
-    const n = 6;
-    for (let i = 1; i <= n; i++) {
-      const u = i / n;
-      const dz = rake * u;
-      const sweep = Math.tan(lerp(t.sweep + 8, t.sweep + 30, u) * DEG);
-      const le = tip.le.clone();
-      le.x -= dz * Math.tan((t.sweep + 8 + 22 * u * u) * DEG);
-      le.z += dz * side;
-      le.y += dz * Math.tan(tip.roll * side) + (type === 'raked787' ? 0.6 * u * u : 0.05 * u);
-      const chord = lerp(c0, c0 * 0.22, Math.pow(u, 0.8));
-      le.x -= (c0 - chord) * 0.25 * u;
-      out.push({ le, chord, tc: tip.tc * (1 - 0.2 * u), roll: tip.roll, twist: tip.twist, v: 1 });
+  const h = spec.height, radius = Math.min(spec.radius, h * 0.24);
+  const psiMax = (90 - spec.cant) * DEG;
+  const arcY = radius * (1 - Math.cos(psiMax));
+  const arcZ = radius * Math.sin(psiMax);
+  const n = 12;
+  for (let i = 1; i <= n; i++) {
+    const u = i / n;
+    let y, z, psi;
+    if (u <= 0.32) {
+      psi = psiMax * (u / 0.32);
+      y = radius * (1 - Math.cos(psi));
+      z = radius * Math.sin(psi);
+    } else {
+      const d = (h - arcY) * ((u - 0.32) / 0.68) / Math.max(0.01, Math.sin(psiMax));
+      y = arcY + d * Math.sin(psiMax);
+      z = arcZ + d * Math.cos(psiMax);
+      psi = psiMax;
     }
-    return out;
-  }
-  if (type === 'none') return out;
-  const P = {
-    sharklet: { r: 0.55, cant: 8, h: t.wingtipH, sw: 38, ct: 0.42 },
-    blended: t.id === 'B738'
-      ? { r: 0.96, cant: 18, h: t.wingtipH, sw: 41, ct: 0.24 }
-      : { r: 1.0, cant: 18, h: t.wingtipH, sw: 42, ct: 0.3 },
-    // 737 MAX AT winglet: sharp junction (no big blend), 2.5 m upper blade tapering to a point
-    scimitar: { r: 0.22, cant: 14, h: t.wingtipH, sw: 50, ct: 0.2 },
-    a350: { r: 2.4, cant: 22, h: t.wingtipH, sw: 45, ct: 0.3 },
-    a330: { r: 0.45, cant: 10, h: t.wingtipH, sw: 40, ct: 0.4 },
-    canted: { r: 0.6, cant: 28, h: t.wingtipH, sw: 40, ct: 0.4 },
-    crj: { r: 0.55, cant: 15, h: t.wingtipH, sw: 40, ct: 0.42 },
-  }[type] || { r: 0.5, cant: 15, h: 1.5, sw: 40, ct: 0.4 };
-  const psiMax = (90 - P.cant) * DEG;
-  const nArc = 8;
-  const base = tip.le.clone();
-  const r = P.r;
-  let lastLE = null, lastPsi = 0;
-  for (let i = 1; i <= nArc; i++) {
-    const psi = psiMax * (i / nArc);
-    const lat = r * Math.sin(psi), up = r * (1 - Math.cos(psi));
-    const le = base.clone(); le.z += lat * side; le.y += up;
-    const chord = lerp(c0, c0 * 0.85, i / nArc);
-    le.x -= (c0 - chord) * 0.7 + (r * psi) * Math.tan(P.sw * DEG) * 0.5;
-    out.push({ le, chord, tc: 0.1, roll: side * (tip.roll * side + psi), twist: 0, v: 1 });
-    lastLE = le; lastPsi = psi;
-  }
-  const hStraight = Math.max(0.1, P.h - r * (1 - Math.cos(psiMax)));
-  const nS = 4;
-  const cA = c0 * 0.85, cB = c0 * P.ct;
-  for (let i = 1; i <= nS; i++) {
-    const u = i / nS, dist = hStraight / Math.sin(psiMax) * u;
-    const le = lastLE.clone();
-    le.z += dist * Math.cos(psiMax) * side; le.y += dist * Math.sin(psiMax);
-    le.x -= dist * Math.tan(P.sw * DEG);
-    const chord = lerp(cA, cB, u);
-    le.x -= (cA - chord) * 0.3;
-    out.push({ le, chord, tc: 0.09, roll: side * lastPsi, twist: 0, v: 1 });
+    const chord = tip.chord * lerp(spec.rootChord, spec.tipChord, Math.pow(u, 0.86));
+    const le = tip.le.clone();
+    le.x -= h * Math.tan(spec.sweep * DEG) * Math.pow(u, 1.18) + (tip.chord - chord) * 0.34 * u;
+    le.y += y;
+    le.z += z * side;
+    out.push({ le, chord, tc: lerp(tip.tc * 0.92, spec.tc || 0.06, u), roll: side * (tip.roll * side + (psi || 0)), twist: lerp(tip.twist || 0, 0, u), v: 1 });
   }
   return out;
 }
-function ventralStations(t, tip, side) {
-  // 737 MAX AT winglet lower blade: 1.37 m long, raked down about 60 deg and swept back, tapering to a point
-  const out = [];
-  const L = 1.37, dn = Math.sin(60 * DEG), outw = Math.cos(60 * DEG);
-  const c0 = tip.chord * 0.62;
-  for (let i = 1; i <= 5; i++) {
-    const u = i / 5;
+function wingtipStations(t, tip, side) {
+  const spec = wingtipSpec(t);
+  if (!spec || spec.type === 'none') return [];
+  if (spec.rake) {
+    const out = [], length = spec.rake, n = 9;
+    for (let i = 1; i <= n; i++) {
+      const u = i / n;
+      const dz = length * u;
+      const sweep = lerp(t.sweep + 11, t.sweep + 30, u);
+      const chord = tip.chord * lerp(0.98, 0.12, Math.pow(u, 0.84));
+      const le = tip.le.clone();
+      le.x -= dz * Math.tan(sweep * DEG) + (tip.chord - chord) * 0.2 * u;
+      le.y += spec.upturn * Math.pow(u, 2.0);
+      le.z += dz * side;
+      out.push({ le, chord, tc: lerp(tip.tc, tip.tc * 0.72, u), roll: side * (tip.roll * side + 0.06 * u), twist: lerp(tip.twist || 0, 0, u), v: 1 });
+    }
+    return out;
+  }
+  if (spec.curved) {
+    const out = [], n = 14;
+    for (let i = 1; i <= n; i++) {
+      const u = i / n;
+      const rise = spec.height * u;
+      const chord = tip.chord * lerp(spec.rootChord, spec.tipChord, Math.pow(u, 0.9));
+      const le = tip.le.clone();
+      le.x -= spec.height * Math.tan(spec.sweep * DEG) * Math.pow(u, 1.35) + (tip.chord - chord) * 0.28 * u;
+      le.y += rise;
+      le.z += spec.reach * Math.pow(u, 1.25) * side;
+      out.push({ le, chord, tc: lerp(tip.tc * 0.92, spec.tc, u), roll: side * (tip.roll * side + 0.35 * u), twist: lerp(tip.twist || 0, 0, u), v: 1 });
+    }
+    return out;
+  }
+  return cantedWingletStations(tip, side, spec);
+}
+function wingtipLowerStations(t, tip, side) {
+  const spec = wingtipSpec(t);
+  if (!spec?.lower) return [];
+  const lower = spec.lower;
+  const out = [], h = lower.height, radius = Math.min(lower.radius, h * 0.22);
+  const psiMax = (90 - lower.cant) * DEG;
+  const arcY = radius * (1 - Math.cos(psiMax));
+  const arcZ = radius * Math.sin(psiMax);
+  const n = 8;
+  for (let i = 1; i <= n; i++) {
+    const u = i / n;
+    let down, z, psi;
+    if (u <= 0.25) {
+      psi = psiMax * u / 0.25;
+      down = radius * (1 - Math.cos(psi));
+      z = radius * Math.sin(psi);
+    } else {
+      const d = (h - arcY) * ((u - 0.25) / 0.75) / Math.max(0.01, Math.sin(psiMax));
+      down = arcY + d * Math.sin(psiMax);
+      z = arcZ + d * Math.cos(psiMax);
+      psi = psiMax;
+    }
+    const chord = tip.chord * lerp(lower.rootChord, lower.tipChord, Math.pow(u, 0.9));
     const le = tip.le.clone();
-    le.x -= tip.chord * 0.12 + u * L * Math.tan(48 * DEG) * 0.75;
-    le.y -= u * L * dn; le.z += u * L * outw * side;
-    const chord = lerp(c0, c0 * 0.28, Math.pow(u, 0.9));
-    out.push({ le, chord, tc: 0.09, roll: side * (-60 * DEG), twist: 0, v: 1 });
+    le.x -= h * Math.tan(lower.sweep * DEG) * Math.pow(u, 1.15) + (tip.chord - chord) * 0.28 * u;
+    le.y -= down;
+    le.z += z * side;
+    out.push({ le, chord, tc: lerp(tip.tc * 0.8, lower.tc || 0.06, u), roll: side * (tip.roll * side - (psi || 0)), twist: 0, v: 1 });
   }
   return out;
 }
@@ -382,8 +487,9 @@ function buildWing(t, M, xN, side, hi) {
   if (wl.length) {
     fixed.push(loftBand([tip, ...wl], 0, 1, { N, capStart: false }));
     const last = wl[wl.length - 1]; tipLE = last.le.clone(); tipChord = last.chord;
-    if (t.wingtip === 'scimitar') fixed.push(loftBand([{ ...tip, le: tip.le.clone().add(V(-tip.chord * 0.12, 0, 0)), chord: tip.chord * 0.62 }, ...ventralStations(t, tip, side)], 0, 1, { N, capStart: true }));
   }
+  const lowerTip = wingtipLowerStations(t, tip, side);
+  if (lowerTip.length) fixed.push(loftBand([tip, ...lowerTip], 0, 1, { N, capStart: true }));
   const wingGeo = mergeGeometries(fixed.map((x) => x.index ? x : x), false);
   const wm = new THREE.Mesh(wingGeo, M.wing); wm.name = 'wingFixed';
   g.add(wm);
@@ -806,7 +912,9 @@ const templates = new Map();
 
 function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
   const baseType = TYPES[typeId];
-  const t = wingtipOverride ? { ...baseType, wingtip: wingtipOverride, wingtipH: wingtipOverride === 'none' || wingtipOverride === 'raked' || wingtipOverride === 'raked787' ? 0 : (baseType.wingtipH || 1.5) } : baseType;
+  const t = wingtipOverride
+    ? { ...baseType, wingtip: wingtipOverride, wingtipH: wingtipHeightFor(typeId, wingtipOverride, baseType) }
+    : baseType;
   const al = AIRLINES.find((a) => a.id === airlineId) || AIRLINES[0];
   const M = materials(t, al);
   const root = new THREE.Group(); root.name = typeId;
