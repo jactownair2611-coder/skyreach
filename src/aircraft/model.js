@@ -451,7 +451,7 @@ function maxATUpperStations(tip, side, spec) {
   // shallower curve, creating a visibly tapered feather rather than a slab.
   const upperLE = rootLE.clone().add(V(-0.58 * h, 1.00 * h, side * 0.78 * reach));
   const upperTE = upperLE.clone()
-    .addScaledVector(rootChordDir, rootChord * 0.19)
+    .addScaledVector(rootChordDir, rootChord * 0.25)
     .add(V(-0.025 * h, 0, 0));
 
   const leP1 = rootLE.clone().add(V(-0.018 * h, 0.12 * h, side * 0.06 * reach));
