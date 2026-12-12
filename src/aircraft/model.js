@@ -55,6 +55,25 @@ export function fuselageProfile(t) {
   const d = t.nose.droop * Hh;
   const hump = t.nose.hump;
   const yEnd = t.tail.up * Hh, re = 0.06 * R;
+
+  // Dedicated 737-800 pressure-shell profile: independently shaped radome,
+  // flight-deck crown and tapered tail, rather than the generic airliner profile.
+  if (t.id === 'B738') return (s) => {
+    let yT, yB, hw;
+    if (s < nl) {
+      const u = clamp(s / nl, 0, 1), b = 1 - Math.pow(1 - u, 2);
+      const crown = smoothstep(0.34, 0.96, u);
+      yT = -d + (Hh + d) * Math.pow(b, 0.54) + 0.035 * Hh * crown;
+      yB = -d - (Hh - d) * Math.pow(b, 0.46);
+      hw = R * Math.pow(b, 0.52);
+    } else if (s > L - tl) {
+      const u = clamp((s - (L - tl)) / tl, 0, 1);
+      yT = Hh - (Hh - (yEnd + re)) * Math.pow(u, 1.62);
+      yB = -Hh + (Hh + yEnd - re) * (1 - Math.pow(1 - u, 1.38));
+      hw = re + (R - re) * Math.pow(Math.max(0, (yT - yB) / (2 * Hh)), 0.92);
+    } else { yT = Hh; yB = -Hh; hw = R; }
+    return { yT, yB, hw, yM: (yT + yB) / 2 };
+  };
   return (s) => {
     let yT, yB, hw;
     if (s < nl) {
@@ -235,7 +254,7 @@ function wingletStations(t, tip, side) {
   const P = {
     sharklet: { r: 0.55, cant: 8, h: t.wingtipH, sw: 38, ct: 0.42 },
     blended: t.id === 'B738'
-      ? { r: 0.82, cant: 19, h: t.wingtipH, sw: 39, ct: 0.26 }
+      ? { r: 0.96, cant: 18, h: t.wingtipH, sw: 41, ct: 0.24 }
       : { r: 1.0, cant: 18, h: t.wingtipH, sw: 42, ct: 0.3 },
     // 737 MAX AT winglet: sharp junction (no big blend), 2.5 m upper blade tapering to a point
     scimitar: { r: 0.22, cant: 14, h: t.wingtipH, sw: 50, ct: 0.2 },
@@ -493,7 +512,9 @@ function fanBlades(nB, Rf, hubR, swept, hi) {
 
 function buildTurbofan(t, M, hi) {
   const e = t.engines;
-  const Rm = e.nacD / 2, Rf = e.fan / 2, Ln = e.nacL;
+  // CFM56-7B nacelles: fuller intake lip and deeper flattened lower cowl.
+  const b738 = t.id === 'B738';
+  const Rm = e.nacD / 2 * (b738 ? 1.035 : 1), Rf = e.fan / 2 * (b738 ? 1.025 : 1), Ln = e.nacL;
   const seg = hi ? 56 : 18;
   const g = new THREE.Group(); g.name = 'engine';
   const cowlMat = M.cowl;
@@ -750,6 +771,27 @@ function addB738Exterior(root, t, M, xN, prof, wings, hi) {
     const strake = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.035, 0.045), M.belly);
     strake.position.set(en.position.x - 1.95, en.position.y - engineR * 0.82, en.position.z);
     strake.rotation.z = -0.08; strake.name = 'b738NacelleStrake'; root.add(strake);
+  }
+  // Sculpted wing-root glove fairings for the 737-800 shoulder transition.
+  for (const side of [-1, 1]) {
+    const w = wings.find((q) => Math.sign(q.tipLE.z) === side);
+    const st = w.pf.st(0.12);
+    const glove = new THREE.SphereGeometry(1, 28, 14);
+    glove.scale.set(4.15, 0.31, 0.78);
+    glove.position.set(st.le.x - 1.15, st.le.y - 0.23, side * (t.D * 0.42));
+    glove.rotation.z = -0.055;
+    const gm = new THREE.Mesh(glove, M.belly); gm.name = 'b738WingRootGlove'; root.add(gm);
+  }
+  // Separate flap-track canoe fairings leave all animated control surfaces clear.
+  for (const side of [-1, 1]) {
+    const w = wings.find((q) => Math.sign(q.tipLE.z) === side);
+    for (const eta of [0.27, 0.49, 0.68]) {
+      const st = w.pf.st(eta), canoe = new THREE.SphereGeometry(1, 18, 10);
+      canoe.scale.set(1.35 - eta * 0.45, 0.13, 0.19);
+      canoe.position.set(st.le.x - st.chord * 0.82, st.le.y - 0.19, st.le.z);
+      canoe.rotation.z = -0.035;
+      const cm = new THREE.Mesh(canoe, M.cowlGrey); cm.name = 'b738FlapTrackCanoe'; root.add(cm);
+    }
   }
   // Small access-panel fastener hints near the nose gear bay.
   for (const side of [-1, 1]) {
