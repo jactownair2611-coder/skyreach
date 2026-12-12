@@ -564,10 +564,19 @@ function buildTurbofan(t, M, hi) {
     return geo;
   };
   // lip (polished)
-  const lip = []; for (let i = 0; i <= 10; i++) { const a = -Math.PI / 2 + (Math.PI * i) / 10; lip.push([Rf * 1.075 + Math.sin(a) * Rf * 0.075, 0.02 + Math.cos(a) * Rf * 0.07 - Rf * 0.07]); }
+  const lip = [];
+  for (let i = 0; i <= (b738 ? 16 : 10); i++) {
+    const a = -Math.PI / 2 + (Math.PI * i) / (b738 ? 16 : 10);
+    const bulge = b738 ? 0.09 : 0.075;
+    lip.push([Rf * (b738 ? 1.105 : 1.075) + Math.sin(a) * Rf * bulge,
+      0.02 + Math.cos(a) * Rf * (b738 ? 0.085 : 0.07) - Rf * (b738 ? 0.085 : 0.07)]);
+  }
   g.add(new THREE.Mesh(flat(latheX(lip.reverse(), seg)), M.lip));
-  // outer cowl (fixed fan cowl)
-  const outer = [[Rf * 1.15, -0.03], [Rm * 0.975, -0.12 * Ln], [Rm, -0.3 * Ln], [Rm * 0.99, -0.47 * Ln]];
+  // CFM56-7B fan cowl: full inlet shoulder, flattened lower nacelle and tapered aft barrel.
+  const outer = b738
+    ? [[Rf * 1.18, -0.025], [Rm * 1.015, -0.075 * Ln], [Rm, -0.24 * Ln],
+       [Rm * 0.995, -0.43 * Ln], [Rm * 0.965, -0.49 * Ln]]
+    : [[Rf * 1.15, -0.03], [Rm * 0.975, -0.12 * Ln], [Rm, -0.3 * Ln], [Rm * 0.99, -0.47 * Ln]];
   g.add(new THREE.Mesh(flat(latheX(outer.reverse(), seg)), cowlMat));
   // translating reverser sleeve
   const rev = new THREE.Group(); rev.name = 'reverser';
@@ -768,6 +777,34 @@ function addB738Exterior(root, t, M, xN, prof, wings, hi) {
     if (pos) mesh.position.copy(pos);
     root.add(mesh); return mesh;
   };
+  // Four-pane 737NG flight-deck glazing, wrapped onto the nose shell.
+  const cockpitGlass = std('b738CockpitGlass', {
+    color: '#101c27', metalness: 0.48, roughness: 0.16,
+    emissive: '#07121b', emissiveIntensity: 0.12, side: THREE.DoubleSide
+  });
+  const cockpitFrame = std('b738CockpitFrame', {
+    color: '#343b40', metalness: 0.72, roughness: 0.34, side: THREE.DoubleSide
+  });
+  for (const side of [-1, 1]) {
+    const a0 = side < 0 ? Math.PI * 2 - 0.72 : 0.08;
+    const a1 = side < 0 ? Math.PI * 2 - 0.08 : 0.72;
+    const panels = side < 0
+      ? [[2.75, 3.72], [3.82, 4.72]]
+      : [[2.75, 3.72], [3.82, 4.72]];
+    for (let i = 0; i < panels.length; i++) {
+      const [sa, sb] = panels[i];
+      const pane = new THREE.Mesh(fusPatch(prof, xN, t.L, sa, sb, a0, a1, 1.014, hi ? 8 : 3, hi ? 8 : 3), cockpitGlass);
+      pane.name = 'b738CockpitWindshield';
+      root.add(pane);
+    }
+  }
+  // Center windshield post and side-window divider bars sit just proud of the glass.
+  for (const side of [-1, 1]) {
+    const s = 3.76, a = side < 0 ? Math.PI * 2 - 0.39 : 0.39;
+    const p = fusPoint(prof, xN, s, a, 1.02);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.045, 0.055), cockpitFrame);
+    bar.position.copy(p); bar.name = 'b738WindshieldMullion'; root.add(bar);
+  }
   // Radome break line and nose hardware.
   const noseS = 2.65, nose = prof(noseS);
   const seam = new THREE.Mesh(new THREE.TorusGeometry(nose.hw * 0.985, 0.012, 5, 64), M.chrome);
@@ -809,6 +846,22 @@ function addB738Exterior(root, t, M, xN, prof, wings, hi) {
     const strake = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.035, 0.045), M.belly);
     strake.position.set(en.position.x - 1.95, en.position.y - engineR * 0.82, en.position.z);
     strake.rotation.z = -0.08; strake.name = 'b738NacelleStrake'; root.add(strake);
+  }
+  // Pronounced CFM56-7B inlet and fan-cowl details: acoustic-liner lip,
+  // lower-cowl service seam and paired nacelle strakes.
+  for (const en of root.children.filter((o) => o.name === 'engine')) {
+    const engineR = t.engines.nacD * 0.49;
+    const inletBand = new THREE.Mesh(
+      new THREE.TorusGeometry(engineR * 0.91, 0.026, 7, hi ? 64 : 28), M.liner
+    );
+    inletBand.rotation.y = Math.PI / 2;
+    inletBand.position.set(en.position.x - 0.12, en.position.y, en.position.z);
+    inletBand.name = 'b738InletAcousticBand'; root.add(inletBand);
+    for (const side of [-1, 1]) {
+      const seam = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.025, 0.035), M.belly);
+      seam.position.set(en.position.x - 1.55, en.position.y - engineR * 0.69, en.position.z + side * engineR * 0.68);
+      seam.rotation.z = -0.035; seam.name = 'b738CowlServiceSeam'; root.add(seam);
+    }
   }
   // Sculpted wing-root glove fairings for the 737-800 shoulder transition.
   for (const side of [-1, 1]) {
