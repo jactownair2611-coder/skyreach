@@ -317,7 +317,7 @@ G.worldIf = {
 };
 
 // ------------------------------------------------------------------ cameras
-const cam = { yaw: 0, pitch: -8 * DEG, fov: 62, seat: 0, extYaw: 200 * DEG, extPitch: 8 * DEG, extDist: 1.2, flyby: null, headOff: new THREE.Vector3(), pos: new THREE.Vector3(), vel: new THREE.Vector3() };
+const cam = { yaw: 0, pitch: -8 * DEG, fov: 62, seat: 0, cabinRow: 8, cabinRows: 24, extYaw: 200 * DEG, extPitch: 8 * DEG, extDist: 1.2, flyby: null, headOff: new THREE.Vector3(), pos: new THREE.Vector3(), vel: new THREE.Vector3() };
 G.cam = cam;
 const VIEWS = ['cockpit', 'chase', 'orbit', 'tower', 'flyby', 'wing'];
 const wingYaw = (side) => (side > 0 ? -118 : 118) * DEG; // look out and slightly aft towards the wingtip
@@ -342,12 +342,17 @@ function buildViewBar() {
   const rs = document.createElement('button'); rs.id = 'headReset'; rs.innerHTML = 'Reset seat <kbd>X</kbd>'; rs.title = 'Move back to the normal seat position';
   rs.onclick = () => { cam.headOff.set(0, 0, 0); cam.yaw = 0; cam.pitch = -8 * DEG; rs.blur(); };
   bar.appendChild(rs);
+  const seat = document.createElement('select'); seat.id = 'cabinSeatSelect'; seat.title = 'Choose passenger window row';
+  for (let i = 1; i <= cam.cabinRows; i++) { const o = document.createElement('option'); o.value = String(i); o.textContent = `Window seat row ${i}`; seat.appendChild(o); }
+  seat.value = String(cam.cabinRow); seat.onchange = () => { cam.cabinRow = clamp(+seat.value, 1, cam.cabinRows); cam.yaw = wingYaw(cam.wingSide || 1); cam.pitch = -8 * DEG; };
+  bar.appendChild(seat);
   markViewBar();
 }
 function markViewBar() {
   const bar = $('viewBar'); if (!bar) return;
   bar.querySelectorAll('button[data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === G.view));
   const rs = $('headReset'); if (rs) rs.style.display = G.view === 'cockpit' ? '' : 'none';
+  const seat = $('cabinSeatSelect'); if (seat) { seat.style.display = G.view === 'wing' ? '' : 'none'; seat.value = String(cam.cabinRow); }
 }
 function setView(v) {
   G.view = v;
@@ -413,14 +418,17 @@ function updateCamera(dt) {
     // passenger window view: just outside the skin at a window row behind the wing root
     const vis = foc ? foc.vis : P.vis, t = vis.type, info = vis.info;
     const side = cam.wingSide || 1;
-    const s = Math.min(t.L * 0.72, t.wingS * t.L + t.rootChord * (t.highWing ? 0.55 : 0.85));
+    // Selectable passenger window rows run from just behind the flight deck
+    // through the aft cabin. The side selector chooses the left or right window.
+    const rowT = (cam.cabinRow - 1) / Math.max(1, cam.cabinRows - 1);
+    const s = clamp(t.L * (0.22 + rowT * 0.52), t.L * 0.18, t.L * 0.78);
     const pr = info.prof(s);
     const a = (t.windows.a || 76) * DEG, hh = (pr.yT - pr.yB) / 2;
     // low-wing types: keep the eye well above the wing (upper half of the cabin) so the whole wing is in view
     let ey = hh * Math.cos(a);
     if (!t.highWing) ey = Math.max(ey, hh * 0.3);
     const ez = pr.hw * Math.sqrt(Math.max(0.05, 1 - (ey / Math.max(0.01, hh)) ** 2)) + 0.22;
-    const eye = _v1.set(info.xN - s, pr.yM + ey, side * ez);
+    const eye = _v1.set(info.xN - s, pr.yM + ey, side * (ez + 0.08));
     camera.position.copy(root.localToWorld(eye));
     _q2.setFromEuler(_e.set(0, cam.yaw - Math.PI / 2, 0, 'YXZ'));
     const qp = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), cam.pitch);
@@ -515,7 +523,8 @@ cv.addEventListener('wheel', (e) => {
     const c = pickAt(e.clientX, e.clientY);
     if (c) { c.act('wheel', d); audio.click(); return; }
     cam.fov = clamp(cam.fov - d * 4, 20, 90);
-  } else if (G.view === 'tower') cam.fov = clamp(cam.fov * (d > 0 ? 0.85 : 1.15), 1, 70);
+  } else if (G.view === 'wing') cam.fov = clamp(cam.fov - d * 3.2, 28, 82);
+  else if (G.view === 'tower') cam.fov = clamp(cam.fov * (d > 0 ? 0.85 : 1.15), 1, 70);
   else cam.extDist = clamp(cam.extDist * (d > 0 ? 0.9 : 1.1), 0.25, 8);
 }, { passive: false });
 
@@ -567,6 +576,8 @@ function handleKeys(P) {
       case 'KeyI': { const L = sys.sw.lights; L.taxi = !L.taxi; } break;
       case 'KeyE': if (k.shift) quickStart(P); break;
       case 'KeyV': if (G.view === 'wing') { cam.wingSide = -(cam.wingSide || 1); cam.yaw = wingYaw(cam.wingSide); } else cam.seat = 1 - cam.seat; break;
+      case 'BracketRight': if (G.view === 'wing') { cam.cabinRow = Math.min(cam.cabinRows, cam.cabinRow + 1); markViewBar(); } else fm.ctl.flapIdx = Math.min(fm.detents.length - 1, fm.ctl.flapIdx + 1); break;
+      case 'BracketLeft': if (G.view === 'wing') { cam.cabinRow = Math.max(1, cam.cabinRow - 1); markViewBar(); } else fm.ctl.flapIdx = Math.max(0, fm.ctl.flapIdx - 1); break;
       case 'KeyK': G.ground?.toggleDoors(P); break;
       case 'KeyB': {
         // Cycle through the complete active AI fleet. Do not limit this to the
@@ -722,7 +733,7 @@ document.querySelectorAll('#hudBtns button').forEach((b) => b.onclick = () => {
 const HELP = [
   ['Flight controls', [['W / S', 'Pitch: nose down / nose up'], ['A / D', 'Roll left / right (also steers on the ground)'], ['Q / E  or  Left / Right arrows', 'Rudder and nose-wheel steering'], ['Up / Down arrows  (or PageUp / PageDown)', 'Thrust levers'], ['End', 'Thrust idle'], ['R (hold, levers idle)', 'Reverse thrust'], ['Home', 'TOGA'], ['Period / Space (hold)', 'Brakes'], ['P', 'Parking brake'], ['[ / ]', 'Flaps up / down'], ['G', 'Landing gear'], ['/  (Shift+/ arm)', 'Speedbrake / arm ground spoilers'], ['Joystick / HOTAS', 'Fully supported: Menu (Esc) or main menu > Joystick setup to assign axes and buttons (each axis activates once you move it)']]],
   ['Autoflight', [['Z', 'Autopilot on/off'], ['Shift+Z', 'Autothrottle on/off'], ['Cockpit FCU / MCP', 'Click buttons, mouse wheel on knobs; push (left click) / pull (right click)'], ['CDU / MCDU', 'Click keys. INIT: FROM/TO (e.g. SPMI/SBWT) builds the LNAV/VNAV route']]],
-  ['Views', [['1-6 or camera bar', 'Jump straight to cockpit, chase, orbit, tower, flyby or wing view (C cycles)'], ['Shift + arrows', 'Cockpit: move your head forward / back / left / right'], ['Shift + PageUp / PageDown', 'Cockpit: move your head up / down'], ['Right mouse drag', 'Cockpit: slide your head around the flight deck'], ['X', 'Cockpit: reset to the normal seat position'], ['Mouse drag', 'Look around / orbit'], ['Mouse wheel', 'Zoom (or turn a knob under the cursor)'], ['V', 'Swap captain / first officer seat (wing view: swap left / right wing)'], ['B', 'Watch nearby AI traffic (cycle)'], ['Click switches', 'Every cockpit switch is interactive; hover for a tooltip']]],
+  ['Views', [['1-6 or camera bar', 'Jump straight to cockpit, chase, orbit, tower, flyby or wing view (C cycles)'], ['Shift + arrows', 'Cockpit: move your head forward / back / left / right'], ['Shift + PageUp / PageDown', 'Cockpit: move your head up / down'], ['Right mouse drag', 'Cockpit: slide your head around the flight deck'], ['X', 'Cockpit: reset to the normal seat position'], ['Mouse drag', 'Look around / orbit'], ['Mouse wheel', 'Zoom (or turn a knob under the cursor)'], ['V', 'Swap captain / first officer seat (wing view: swap left / right window)'], ['[ / ]', 'Choose passenger window row in wing view'], ['Mouse wheel', 'Zoom passenger window view in / out'], ['B', 'Watch nearby AI traffic (cycle)'], ['Click switches', 'Every cockpit switch is interactive; hover for a tooltip']]],
   ['Lights and systems', [['L', 'Landing + runway turnoff lights'], ['O', 'Strobes'], ['N', 'Nav + logo'], ['J', 'Beacon'], ['I', 'Taxi light'], ['Shift+E', 'Automatic engine start']]],
   ['ATC and ground', [['T', 'ATC menu (digits pick options)'], ['Y', 'Ground services: jetbridge, stairs, catering, fuel, baggage, pushback'], ['K', 'Open / close passenger doors']]],
   ['Sim', [['Esc', 'Pause menu: time of day, time speed, sim rate, weather'], ['H', 'This help']]],
