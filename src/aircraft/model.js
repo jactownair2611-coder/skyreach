@@ -241,29 +241,15 @@ function rakedWingtipLength(t) {
 }
 function wingtipSpec(t, type = t.wingtip) {
   const h = t.wingtipH || wingtipHeightFor(t.id, type, t);
-  if (type === 'none') return { type, height: 0, reach: 0 };
-  if (type === 'raked' || type === 'raked787') {
-    const lengths = {
-      B77W: 1.94, B77L: 1.94, B748: 1.9, B748F: 1.9,
-      B764: 1.7, B788: 2.45, B789: 2.45, B78X: 2.45,
-      E175E2: 1.95, E290: 2.25, E195E2: 2.55
-    };
-    return { type, rake: lengths[t.id] || (t.cat === 'regional' ? 1.8 : 2.1),
-      upturn: type === 'raked787' ? 0.48 : 0.24 };
-  }
+  // Preserve approved custom geometry on the MAX, A350, A330/A340 and A330neo.
   if (type === 'maxAT') {
     return { type, profile: 'maxATUpper', height: 2.15, reach: 0.78, rollDeg: 73,
       tipChord: 0.48, tc: 0.086,
       lower: { profile: 'maxATLower', direction: 'down', height: 0.82, reach: 0.92,
         rollDeg: -18, tipChord: 0.40, tc: 0.070 } };
   }
-  if (type === 'a320fence') {
-    return { type, profile: 'a320Fence', height: 1.82, reach: 0.34, cant: 7,
-      sweep: 27, rootChord: 0.78, tipChord: 0.30, tc: 0.082, rootBlend: 0.30,
-      lower: { profile: 'airbusFenceLower', direction: 'down', height: 0.68, reach: 0.42,
-        cant: 8, sweep: 20, rootChord: 0.56, tipChord: 0.28, tc: 0.068, rootBlend: 0.24 } };
-  }
-  if (type === 'a330') {
+
+  if (type === 'a330' && t.id !== 'A388') {
     if (t.id === 'A388') {
       // A380: compact upper/lower wingtip fences, not an A330-sized fin.
       return { type, profile: 'a380Fence', height: 1.34, reach: 0.22, cant: 4,
@@ -278,6 +264,7 @@ function wingtipSpec(t, type = t.wingtip) {
     return { type, profile: 'a330ClassicWinglet', height: h || 1.2, reach: 0.38,
       rollDeg: 60, tipChord: 0.43, tc: 0.086, rootThickness: 1.02 };
   }
+
   if (type === 'a350') {
     // A350-900/-1000 use the same integrated swept, upturned wingtip.
     // The -1000 receives only a slight scale adjustment; the shape family
@@ -291,78 +278,56 @@ function wingtipSpec(t, type = t.wingtip) {
       rollDeg: 72, tipChord: 0.42, tc: 0.082, rootThickness: 1.0,
       rootBlend: 0.42, risePower: 0.92, reachPower: 1.12 };
   }
-  if (type === 'scimitar') {
-    return { type, profile: '737ScimitarUpper', height: 2.38, reach: 0.42,
-      cant: 12, sweep: 47, rootChord: 1.00, tipChord: 0.27, tc: 0.088,
-      rootBlend: 0.46, rollStart: 0.52,
-      lower: { profile: '737ScimitarLower', direction: 'down', height: 1.18, reach: 0.56,
-        cant: 28, sweep: 43, rootChord: 0.58, tipChord: 0.23, tc: 0.071,
-        rootBlend: 0.28, rollStart: 0.36, rollDeg: -28 } };
-  }
-  if (type === 'sharklet') {
-    const neo = t.id === 'A339';
-    const hShark = neo ? 1.85 : (t.id === 'A319' ? 2.32 : 2.43);
-    return { type, profile: neo ? 'a330neoSharklet' : 'airbusSharklet', height: hShark, reach: neo ? 0.72 : 0.38,
-      cant: neo ? 13 : 15, sweep: neo ? 41 : 38,
-      rootChord: 0.98, tipChord: 0.29, tc: 0.086,
+
+  if (type === 'sharklet' && t.id === 'A339') {
+    return { type, profile: 'a330neoSharklet', height: 1.85, reach: 0.72,
+      cant: 13, sweep: 41, rootChord: 0.98, tipChord: 0.29, tc: 0.086,
       rootBlend: 0.40, rollStart: 0.44, risePower: 0.94, reachPower: 1.18,
       edgeSweep: 0.22, trailingEdgeBias: 0.045 };
   }
+  if (type === 'none') return { type, height: 0, reach: 0 };
+  if (type === 'raked' || type === 'raked787') {
+    return { type, rake: rakedWingtipLength(t), upturn: type === 'raked787' ? 0.48 : 0.24 };
+  }
   if (type === 'blended') {
-    if (['B738', 'B737', 'B739'].includes(t.id)) {
-      return { type, profile: '737Blended', height: h || 2.44, reach: 0.48,
-        cant: 11, sweep: 42, rootChord: 1.04, tipChord: 0.29, tc: 0.090,
-        rootBlend: 0.58, rollStart: 0.62, risePower: 1.18, reachPower: 1.10,
-        edgeSweep: 0.30, trailingEdgeBias: 0.065 };
-    }
-    if (['B752', 'B753'].includes(t.id)) {
-      return { type, profile: '757Blended', height: h || 2.5, reach: 0.46,
-        cant: 11, sweep: 37, trailingSweep: 25, rootChord: 1.08, tipChord: 0.29, tc: 0.092,
-        rootBlend: 0.62, rollStart: 0.66, risePower: 1.14, reachPower: 1.08,
-        edgeSweep: 0.28, trailingEdgeBias: 0.055 };
-    }
-    if (['B763', 'B763F'].includes(t.id)) {
-      return { type, profile: '767Blended', height: h || 3.4, reach: 0.62,
-        cant: 9, sweep: 34, trailingSweep: 23, rootChord: 1.10, tipChord: 0.31, tc: 0.094,
-        rootBlend: 0.64, rollStart: 0.68, risePower: 1.12, reachPower: 1.10,
-        edgeSweep: 0.30, trailingEdgeBias: 0.05 };
-    }
-    return { type, profile: 'bizjetBlended', height: h || 1.7, reach: 0.28,
-      cant: 16, sweep: 36, rootChord: 0.94, tipChord: 0.28, tc: 0.082,
-      rootBlend: 0.42, rollStart: 0.48 };
+    return { type, height: h, cant: 12, radius: 0.35, sweep: 39, rootChord: 0.92, tipChord: 0.13, tc: 0.095 };
+  }
+  if (type === 'sharklet') {
+    return { type, height: h || 2.43, cant: 15, radius: 0.25, sweep: 37, rootChord: 0.9, tipChord: 0.11, tc: 0.09 };
+  }
+  if (type === 'a320fence') {
+    return { type, height: 1.82, cant: 3, radius: 0.08, sweep: 24, rootChord: 0.68, tipChord: 0.12, tc: 0.075,
+      lower: { height: 0.76, cant: 5, radius: 0.045, sweep: 18, rootChord: 0.43, tipChord: 0.12, tc: 0.065 } };
+  }
+  if (type === 'a330') {
+    return { type, height: h || 2.74, cant: 4, radius: 0.12, sweep: 31, rootChord: 0.7, tipChord: 0.14, tc: 0.08,
+      lower: { height: 0.95, cant: 7, radius: 0.06, sweep: 25, rootChord: 0.48, tipChord: 0.12, tc: 0.07 } };
+  }
+  if (type === 'a350') {
+    return { type, height: h || 4.4, curved: true, reach: 0.92, sweep: 46, rootChord: 0.94, tipChord: 0.045, tc: 0.075 };
+  }
+  if (type === 'scimitar') {
+    return { type, height: 2.44, cant: 12, radius: 0.2, sweep: 50, rootChord: 0.83, tipChord: 0.085, tc: 0.085,
+      lower: { height: 1.37, cant: 25, radius: 0.035, sweep: 48, rootChord: 0.48, tipChord: 0.055, tc: 0.07 } };
+  }
+  if (type === 'maxAT') {
+    // 737 MAX Advanced Technology dual-feather device. The two blades use
+    // independent planforms and curved root transitions rather than mirrored
+    // generic canted winglets. Heights are modeled blade rises, not ground clearances.
+    return { type, height: 2.15, reach: 0.78, sweep: 41, rootChord: 0.94, tipChord: 0.15, tc: 0.075,
+      lower: { height: 0.78, reach: 0.92, sweep: 34, rootChord: 0.62, tipChord: 0.075, tc: 0.058 } };
   }
   if (type === 'crj') {
-    if (t.id === 'CRJ2') return { type, profile: 'crj200Winglet', height: h || 1.1, reach: 0.18,
-      cant: 18, sweep: 34, rootChord: 0.88, tipChord: 0.29, tc: 0.075,
-      rootBlend: 0.32, rollStart: 0.37, risePower: 0.94, edgeSweep: 0.22, trailingEdgeBias: 0.025 };
-    return { type, profile: 'crj700900Winglet', height: h || 1.4, reach: 0.22,
-      cant: 16, sweep: 37, rootChord: 0.90, tipChord: 0.29, tc: 0.077,
-      rootBlend: 0.38, rollStart: 0.43, risePower: 0.92, edgeSweep: 0.24, trailingEdgeBias: 0.04 };
+    return { type, height: h || 1.4, cant: 16, radius: 0.18, sweep: 36, rootChord: 0.86, tipChord: 0.13, tc: 0.08 };
   }
-  // Regional tips have separate family/variant proportions, not a shared fin.
-  if (t.id === 'BCS3') return { type, profile: 'a220Canted', height: h, reach: 0.38,
-    cant: 19, sweep: 43, rootChord: 0.94, tipChord: 0.30, tc: 0.084,
-    rootBlend: 0.42, rollStart: 0.48, trailingEdgeBias: 0.035 };
-  if (t.id === 'E170') return { type, profile: 'embraerE170', height: h, reach: 0.24,
-    cant: 24, sweep: 36, rootChord: 0.87, tipChord: 0.28, tc: 0.079,
-    rootBlend: 0.34, rollStart: 0.40, edgeSweep: 0.22, trailingEdgeBias: 0.025 };
-  if (t.id === 'E175') return { type, profile: 'embraerE175', height: h, reach: 0.27,
-    cant: 22, sweep: 39, rootChord: 0.90, tipChord: 0.29, tc: 0.081,
-    rootBlend: 0.38, rollStart: 0.44, edgeSweep: 0.25, trailingEdgeBias: 0.035 };
-  if (t.id === 'E190') return { type, profile: 'embraerE190', height: h, reach: 0.30,
-    cant: 20, sweep: 41, rootChord: 0.92, tipChord: 0.30, tc: 0.082,
-    rootBlend: 0.40, rollStart: 0.46, edgeSweep: 0.27, trailingEdgeBias: 0.04 };
-  if (t.id === 'E195') return { type, profile: 'embraerE195', height: h, reach: 0.32,
-    cant: 19, sweep: 42, rootChord: 0.94, tipChord: 0.31, tc: 0.083,
-    rootBlend: 0.42, rollStart: 0.48, edgeSweep: 0.28, trailingEdgeBias: 0.045 };
-  if (['LJ75', 'E55P', 'E145'].includes(t.id)) return { type, profile: 'smallJetCanted', height: h,
-    reach: 0.16, cant: 25, sweep: 34, rootChord: 0.84, tipChord: 0.27, tc: 0.072, rootBlend: 0.30, rollStart: 0.36 };
-  if (t.id === 'PC12') return { type, profile: 'pc12Canted', height: h, reach: 0.10,
-    cant: 29, sweep: 18, rootChord: 0.82, tipChord: 0.29, tc: 0.079, rootBlend: 0.28, rollStart: 0.34 };
-  if (t.id === 'B744') return { type, profile: '747Canted', height: h, reach: 0.34,
-    cant: 15, sweep: 32, rootChord: 0.96, tipChord: 0.29, tc: 0.089, rootBlend: 0.42, rollStart: 0.48 };
-  return { type, profile: 'genericCanted', height: h, reach: 0.20, cant: 22,
-    sweep: 34, rootChord: 0.86, tipChord: 0.28, tc: 0.079, rootBlend: 0.34, rollStart: 0.40 };
+  // E-Jet / A220 / business-aircraft canted winglets have a narrower blade
+  // and aircraft-specific height values supplied by wingtipHeightFor().
+  let cant = 22, sweep = 34, radius = 0.2, rootChord = 0.82, tipChord = 0.12;
+  if (t.id === 'B744') { cant = 14; sweep = 31; radius = 0.26; rootChord = 0.88; tipChord = 0.2; }
+  else if (t.id === 'BCS3') { cant = 21; sweep = 42; radius = 0.24; rootChord = 0.86; tipChord = 0.1; }
+  else if (['E170', 'E175', 'E190', 'E195'].includes(t.id)) { cant = 23; sweep = 39; radius = 0.19; rootChord = 0.84; tipChord = 0.11; }
+  else if (['LJ75', 'E55P', 'E145', 'PC12'].includes(t.id)) { cant = 27; sweep = 32; radius = 0.13; rootChord = 0.78; tipChord = 0.1; }
+  return { type, height: h, cant, radius, sweep, rootChord, tipChord, tc: 0.075 };
 }
 function wingtipProjectedReach(spec) {
   if (!spec || spec.curved || Number.isFinite(spec.reach)) return spec?.reach || 0;
