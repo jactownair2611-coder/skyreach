@@ -267,8 +267,11 @@ function wingtipSpec(t, type = t.wingtip) {
       lower: { height: 1.37, cant: 25, radius: 0.035, sweep: 48, rootChord: 0.48, tipChord: 0.055, tc: 0.07 } };
   }
   if (type === 'maxAT') {
-    return { type, height: 2.52, cant: 17, radius: 0.12, sweep: 53, rootChord: 0.82, tipChord: 0.06, tc: 0.08,
-      lower: { height: 1.35, cant: 27, radius: 0.025, sweep: 47, rootChord: 0.42, tipChord: 0.035, tc: 0.06 } };
+    // 737 MAX Advanced Technology dual-feather device. The two blades use
+    // independent planforms and curved root transitions rather than mirrored
+    // generic canted winglets. Heights are modeled blade rises, not ground clearances.
+    return { type, height: 2.52, reach: 0.78, sweep: 41, rootChord: 0.94, tipChord: 0.035, tc: 0.075,
+      lower: { height: 1.35, reach: 0.76, sweep: 34, rootChord: 0.62, tipChord: 0.025, tc: 0.058 } };
   }
   if (type === 'crj') {
     return { type, height: h || 1.4, cant: 16, radius: 0.18, sweep: 36, rootChord: 0.86, tipChord: 0.13, tc: 0.08 };
@@ -283,7 +286,7 @@ function wingtipSpec(t, type = t.wingtip) {
   return { type, height: h, cant, radius, sweep, rootChord, tipChord, tc: 0.075 };
 }
 function wingtipProjectedReach(spec) {
-  if (!spec || spec.curved) return spec?.reach || 0;
+  if (!spec || spec.curved || Number.isFinite(spec.reach)) return spec?.reach || 0;
   const a = (90 - spec.cant) * DEG;
   const r = Math.min(spec.radius, spec.height * 0.24);
   const arcY = r * (1 - Math.cos(a));
@@ -346,9 +349,57 @@ function cantedWingletStations(tip, side, spec) {
   }
   return out;
 }
+// Dedicated 737 MAX AT upper feather: a long swept-back blade with a
+// broad, smoothly blended root and a fine rounded tip.
+function maxATUpperStations(tip, side, spec) {
+  const out = [], n = 20;
+  for (let i = 1; i <= n; i++) {
+    const u = i / n;
+    const rise = spec.height * (0.035 * u + 0.965 * Math.pow(u, 0.94));
+    const reach = spec.reach * (0.10 * u + 0.90 * Math.pow(u, 1.18));
+    const sweep = spec.height * Math.tan(spec.sweep * DEG) * Math.pow(u, 1.22);
+    const chordShape = smoothstep(0, 1, u);
+    const chord = tip.chord * lerp(spec.rootChord, spec.tipChord, chordShape);
+    const le = tip.le.clone();
+    le.x -= sweep + (tip.chord - chord) * 0.22 * u;
+    le.y += rise;
+    le.z += reach * side;
+    out.push({
+      le, chord,
+      tc: lerp(tip.tc * 0.94, spec.tc, u),
+      roll: side * (tip.roll * side + lerp(0.10, 0.035, u)),
+      twist: lerp(tip.twist || 0, -1.2 * DEG, u), v: 1
+    });
+  }
+  return out;
+}
+// The lower MAX feather has its own shallower, outward-and-downward sweep.
+// Its path is intentionally not a scaled copy of the upper blade.
+function maxATLowerStations(tip, side, spec) {
+  const out = [], n = 16;
+  for (let i = 1; i <= n; i++) {
+    const u = i / n;
+    const down = spec.height * (0.06 * u + 0.94 * Math.pow(u, 1.12));
+    const reach = spec.reach * (0.16 * u + 0.84 * Math.pow(u, 0.92));
+    const sweep = spec.height * Math.tan(spec.sweep * DEG) * Math.pow(u, 1.08);
+    const chord = tip.chord * lerp(spec.rootChord, spec.tipChord, smoothstep(0, 1, u));
+    const le = tip.le.clone();
+    le.x -= sweep + (tip.chord - chord) * 0.18 * u;
+    le.y -= down;
+    le.z += reach * side;
+    out.push({
+      le, chord,
+      tc: lerp(tip.tc * 0.82, spec.tc, u),
+      roll: side * (tip.roll * side - lerp(0.08, 0.025, u)),
+      twist: 0, v: 1
+    });
+  }
+  return out;
+}
 function wingtipStations(t, tip, side) {
   const spec = wingtipSpec(t);
   if (!spec || spec.type === 'none') return [];
+  if (spec.type === 'maxAT') return maxATUpperStations(tip, side, spec);
   if (spec.rake) {
     const out = [], length = spec.rake, n = 9;
     for (let i = 1; i <= n; i++) {
@@ -384,6 +435,7 @@ function wingtipLowerStations(t, tip, side) {
   const spec = wingtipSpec(t);
   if (!spec?.lower) return [];
   const lower = spec.lower;
+  if (spec.type === 'maxAT') return maxATLowerStations(tip, side, lower);
   const out = [], h = lower.height, radius = Math.min(lower.radius, h * 0.22);
   const psiMax = (90 - lower.cant) * DEG;
   const arcY = radius * (1 - Math.cos(psiMax));
