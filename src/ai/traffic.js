@@ -32,8 +32,8 @@ const PRIVATE_AIRLINES = AIRLINES.filter((a) => a.private);
 const CARGO_AIRLINES = AIRLINES.filter((a) => a.cargo);
 const isHeavy = (t) => t.cat === 'wide' || t.cat === 'jumbo';
 const AI_CRITICAL_STATES = new Set([
-  'pushback', 'startup', 'taxi', 'lineup', 'takeoff', 'rotation',
-  'final', 'flare', 'rollout', 'goAround', 'vacating', 'taxiIn', 'taxiOut'
+  'pushback', 'startup', 'taxi', 'lineup', 'takeoff', 'takeoffRoll', 'rotation',
+  'holdShort', 'final', 'flare', 'rollout', 'goAround', 'vacating', 'taxiIn', 'taxiOut', 'arrive'
 ]);
 function takeoffAcceleration(f) {
   const mtow = Math.max(1800, Number(f.t.mass?.mtow) || 18000);
@@ -444,7 +444,8 @@ export class Traffic {
     const px = P.fm.pos.x, pz = P.fm.pos.z;
     for (const f of this.flights.slice()) {
       const d = Math.hypot(f.x - px, f.z - pz);
-      const critical = AI_CRITICAL_STATES.has(f.state);
+      const critical = AI_CRITICAL_STATES.has(f.state)
+        || (f.onGround && !['parked', 'parkedWait', 'departureQueue'].includes(f.state));
       // Nearby taxi, takeoff and approach stay precise. Distant cruise/parked
       // aircraft use fewer updates but still advance their timers and procedures.
       let interval;
