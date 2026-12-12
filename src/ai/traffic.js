@@ -31,6 +31,10 @@ const TROPIC_AIRLINES = PAX_AIRLINES.filter((a) => TROPIC_IDS.includes(a.id));
 const PRIVATE_AIRLINES = AIRLINES.filter((a) => a.private);
 const CARGO_AIRLINES = AIRLINES.filter((a) => a.cargo);
 const isHeavy = (t) => t.cat === 'wide' || t.cat === 'jumbo';
+const AI_CRITICAL_STATES = new Set([
+  'pushback', 'startup', 'taxi', 'lineup', 'takeoff', 'rotation',
+  'final', 'flare', 'rollout', 'goAround', 'vacating', 'taxiIn', 'taxiOut'
+]);
 function takeoffAcceleration(f) {
   const mtow = Math.max(1800, Number(f.t.mass?.mtow) || 18000);
   const thrust = Math.max(8000, Number(f.t.thrust) || 30000);
@@ -154,7 +158,7 @@ class AIFlight {
     this.callsign = `${airline.call} ${100 + Math.floor(R() * 899)}`;
     this.ap = ap; this.dest = dest;
     this.vis = new AircraftVisual(typeId, airline.id, { lodDist: tr.G.quality ? tr.G.quality.aiLod : 900 });
-    this.vis.setShadows(true);
+    this.vis.setShadows(!!(tr.G.quality && tr.G.gfx >= 2));
     tr.G.scene.add(this.vis.root);
     this.gearH = this.vis.gearH;
     this.x = 0; this.y = 0; this.z = 0; this.hdg = 0; this.pitch = 0; this.roll = 0;
@@ -168,6 +172,8 @@ class AIFlight {
     this.rotateVariation = (R() - 0.5) * 4.0;
     this.flareHeight = 6.2 + R() * 2.8;
     this.touchdownSink = 0.75 + R() * 0.55;
+    this._stepAcc = 0;
+    this._visualAcc = 0;
   }
   get vref() { return this.t.vref * KT; }
   get vr() { return (this.t.vr || this.t.vref + 5) * KT; }
@@ -205,7 +211,8 @@ class AIFlight {
 export class Traffic {
   constructor(G) {
     this.G = G; this.flights = []; this.level = 2; this.locks = new Map(); this.crossingLocks = new Map();
-    this.departureQueues = new Map(); this.populated = new Set(); this.routeHistory = new Map(); this._spawnT = 0;
+    this.departureQueues = new Map(); this.populated = new Set(); this.routeHistory = new Map(); this._spawnT = 0; this._populateT = 0;
+    this._tcasCache = null;
     this._wind = new THREE.Vector3();
   }
   reset(level, P) {
@@ -220,7 +227,10 @@ export class Traffic {
     if (P.dest && P.dest !== P.dep) for (let i = 0; i < Math.max(1, nArr - 1); i++) this.spawnInbound(P.dest, 30000 + i * 15000);
     for (let i = 0; i < this.level * 2; i++) this.spawnEnroute();
   }
-  maxFlights() { return [0, 14, 24, 36][this.level] || 24; }
+  maxFlights() {
+    const caps = this.G.quality?.aiMaxFlights;
+    return caps?.[this.level] ?? ([0, 14, 24, 36][this.level] || 24);
+  }
   // ---- spawning
   newFlight(ap, dest, cargo = R() < 0.18) {
     const types = typesFor(ap, cargo).filter((id) => TYPES[id]);
@@ -415,19 +425,49 @@ export class Traffic {
     if (!dt || !this.level) return;
     const G = this.G, P = G.player; if (!P) return;
     const cam = G.camera.position;
-    // lazily populate airports the player approaches
-    for (const ap of AIRPORTS) if (!this.populated.has(ap.id) && apDist(ap, P.fm.pos) < 28000) this.populate(ap);
-    // occasionally spawn more traffic to keep the sky alive
+    // Airport population scans run below render frequency.
+    this._populateT -= dt;
+    if (this._populateT <= 0) {
+      this._populateT = 0.75;
+      for (const ap of AIRPORTS) {
+        if (!this.populated.has(ap.id) && apDist(ap, P.fm.pos) < 28000) this.populate(ap);
+      }
+    }
+    // Occasionally spawn more traffic to keep the sky alive.
     this._spawnT -= dt;
     if (this._spawnT <= 0) {
       this._spawnT = 90 + R() * 120;
       const near = AIRPORTS.filter((a) => apDist(a, P.fm.pos) < 40000);
-      if (near.length && R() < 0.7) this.spawnInbound(pick(near), 40000 + R() * 15000); else this.spawnEnroute();
+      if (near.length && R() < 0.7) this.spawnInbound(pick(near), 40000 + R() * 15000);
+      else this.spawnEnroute();
     }
-    // fixed small sub-steps so low frame rates / time acceleration can't make the controllers oscillate
-    const n = Math.max(1, Math.ceil(dt / 0.04)), sdt = dt / n;
+    const px = P.fm.pos.x, pz = P.fm.pos.z;
     for (const f of this.flights.slice()) {
-      try { for (let i = 0; i < n && !f.dead; i++) this.step(f, sdt); } catch (e) { console.error('AI', f.callsign, e); this.remove(f); continue; }
+      const d = Math.hypot(f.x - px, f.z - pz);
+      const critical = AI_CRITICAL_STATES.has(f.state);
+      // Nearby taxi, takeoff and approach stay precise. Distant cruise/parked
+      // aircraft use fewer updates but still advance their timers and procedures.
+      let interval;
+      if (critical) interval = d < 18000 ? 0.04 : 0.075;
+      else if (f.state === 'parked' || f.state === 'departureQueue') interval = d < 9000 ? 0.10 : 0.24;
+      else if (d < 16000) interval = 0.06;
+      else if (d < 45000) interval = 0.11;
+      else interval = 0.20;
+      f._stepAcc = Math.min(interval * 1.6, (f._stepAcc || 0) + dt);
+      if (f._stepAcc >= interval) {
+        const simDt = f._stepAcc;
+        f._stepAcc = 0;
+        const maxStep = critical ? 0.04 : d < 18000 ? 0.06 : 0.16;
+        const n = Math.max(1, Math.ceil(simDt / maxStep));
+        const sdt = simDt / n;
+        try {
+          for (let i = 0; i < n && !f.dead; i++) this.step(f, sdt);
+        } catch (e) {
+          console.error('AI', f.callsign, e);
+          this.remove(f);
+          continue;
+        }
+      }
       if (f.dead) { this.remove(f); continue; }
       this.sync(f, dt, cam);
     }
@@ -443,8 +483,8 @@ export class Traffic {
   }
   sync(f, dt, cam) {
     const vis = f.vis, root = vis.root;
-    // Update the transform before distance testing; the old order tested the
-    // previous frame's position and could cull an aircraft during a fast climb.
+    // Keep transforms current every render frame; animate detail at a lower
+    // cadence based on distance, not at the full render frequency.
     root.position.set(f.x, f.y, f.z);
     root.rotation.set(f.roll * DEG, headingToRotY(f.hdg), f.pitch * DEG, 'YZX');
     const focused = f === this.G.camFocus;
@@ -452,15 +492,24 @@ export class Traffic {
     const show = focused || d < 32000;
     root.visible = show;
     if (!show) return;
+    f._visualAcc = (f._visualAcc || 0) + dt;
+    const visualInterval = d < 11000 ? 1 / 30 : 0.12;
+    if (f._visualAcc < visualInterval) return;
+    const visualDt = f._visualAcc;
+    f._visualAcc = 0;
     const st = vis.state;
-    st.gear = lerp(st.gear, f.gear, 1 - Math.exp(-dt * 0.35));
-    st.flaps = lerp(st.flaps, f.flaps, 1 - Math.exp(-dt * 0.4)); st.slats = Math.min(1, st.flaps * 1.6);
-    f.n1 = lerp(f.n1, f.engOn ? Math.max(20, f.n1T) : 0, 1 - Math.exp(-dt * (f.engOn ? 0.35 : 0.15)));
+    st.gear = lerp(st.gear, f.gear, 1 - Math.exp(-visualDt * 0.35));
+    st.flaps = lerp(st.flaps, f.flaps, 1 - Math.exp(-visualDt * 0.4));
+    st.slats = Math.min(1, st.flaps * 1.6);
+    f.n1 = lerp(f.n1, f.engOn ? Math.max(20, f.n1T) : 0,
+      1 - Math.exp(-visualDt * (f.engOn ? 0.35 : 0.15)));
     for (let i = 0; i < st.n1.length; i++) st.n1[i] = f.n1;
     st.steer = f.steer;
-    st.speedbrake = f.spoilers || 0; st.groundSpoilers = (f.spoilers || 0) > 0.5;
+    st.speedbrake = f.spoilers || 0;
+    st.groundSpoilers = (f.spoilers || 0) > 0.5;
     for (let i = 0; i < st.rev.length; i++) st.rev[i] = f.rev || 0;
-    st.wheelRot[0] += (f.onGround ? f.v : 0) * dt / 0.6; st.wheelRot[1] += (f.onGround ? f.v : 0) * dt / 0.6;
+    st.wheelRot[0] += (f.onGround ? f.v : 0) * visualDt / 0.6;
+    st.wheelRot[1] += (f.onGround ? f.v : 0) * visualDt / 0.6;
     if (f.onGround) st.wheelRot[0] = st.wheelRot[0] % (Math.PI * 200);
     st.night = this.G.night || 0;
     const bankRad = Math.min(Math.abs(f.roll || 0) * DEG, Math.PI * 0.48);
@@ -475,11 +524,10 @@ export class Traffic {
       f.t.cat === 'bizjet' ? 0.016 : 0.012;
     const loadFactor = f.onGround ? 0 : clamp(bankLoad + gustLoad, -0.45, 3.4);
     const flexTarget = f.onGround ? 0 : f.t.span * wingElasticity * loadFactor;
-    st.wingFlex = lerp(st.wingFlex || 0, flexTarget, 1 - Math.exp(-dt * 4.2));
+    st.wingFlex = lerp(st.wingFlex || 0, flexTarget, 1 - Math.exp(-visualDt * 4.2));
     for (const k of Object.keys(st.lights)) st.lights[k] = !!f.lights[k];
-    vis.update(dt, cam, this.G.t);
+    vis.update(visualDt, cam, this.G.t);
   }
-
   // follow a ground path of points with pure pursuit; returns true when the end is reached
   follow(f, dt, vmax = 9) {
     if (!f.path || f.pi >= f.path.length) return true;
@@ -1415,12 +1463,19 @@ export class Traffic {
 
   // ---- queries
   tcas(P) {
-    const out = []; if (!P) return out;
-    for (const f of this.flights) {
-      if (f.onGround) continue;
-      const d = Math.hypot(f.x - P.fm.pos.x, f.z - P.fm.pos.z);
-      if (d < 40 * NM) out.push({ x: f.x, y: f.y, z: f.z, callsign: f.callsign, hdg: f.hdg });
+    const now = this.G.t || 0;
+    if (this._tcasCache && this._tcasCache.player === P && now - this._tcasCache.time < 0.12) {
+      return this._tcasCache.items;
     }
+    const out = [];
+    if (P) {
+      for (const f of this.flights) {
+        if (f.onGround) continue;
+        const d = Math.hypot(f.x - P.fm.pos.x, f.z - P.fm.pos.z);
+        if (d < 40 * NM) out.push({ x: f.x, y: f.y, z: f.z, callsign: f.callsign, hdg: f.hdg });
+      }
+    }
+    this._tcasCache = { player: P, time: now, items: out };
     return out;
   }
   near(x, z, r) { return this.flights.filter((f) => Math.hypot(f.x - x, f.z - z) < r); }
