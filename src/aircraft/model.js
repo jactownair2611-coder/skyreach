@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TYPES, AIRLINES } from './types.js';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture } from './livery.js';
-import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine } from './geom.js';
+import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint } from './geom.js';
 import { makeGlowPointsMaterial } from '../world/cities.js';
 import { DEG, clamp, smoothstep, lerp } from '../core/math.js';
 
@@ -436,59 +436,67 @@ function cantedWingletStations(tip, side, spec) {
 // Dedicated 737 MAX AT upper feather: a long swept-back blade with a
 // broad, smoothly blended root and a fine rounded tip.
 function maxATUpperStations(tip, side, spec) {
-  // MAX AT upper blade rebuilt to match Boeing's actual slim, swept feather:
-  // a broad aerodynamic shoulder that narrows steadily into a finite,
-  // softened tip. Leading-edge sweep and chord taper are separate curves.
+  // Dedicated 3D loft for the 737 MAX AT upper feather. Unlike the old
+  // station table, this defines the leading and trailing edges as independent
+  // cubic curves, then aligns each airfoil section to the local chord vector.
   const out = [], n = 192;
   const h = spec.height || 2.15;
   const reach = spec.reach || 0.78;
-  const rootChord = tip.chord;
+  const rootLE = tip.le.clone();
+  const rootTE = sectionPoint(tip, 1, 0);
+  const rootChordVector = rootTE.clone().sub(rootLE);
+  const rootChord = rootChordVector.length();
+  const rootChordDir = rootChordVector.clone().normalize();
 
-  // u, rise, span, leading-edge aft sweep, chord ratio, roll, twist,
-  // thickness multiplier, camber. The last stations retain a real tip chord
-  // rather than collapsing to a needle or staying the same width as a slab.
-  const upperShape = [
-    [0.00, 0.000, 0.000, 0.000, 1.000, 0.000, 0.00, 1.00, 0.020],
-    [0.06, 0.012, 0.018, 0.010, 0.995, 0.018, 0.08, 1.00, 0.022],
-    [0.16, 0.052, 0.065, 0.065, 0.935, 0.105, 0.18, 1.01, 0.025],
-    [0.30, 0.155, 0.145, 0.205, 0.825, 0.305, 0.35, 1.00, 0.029],
-    [0.47, 0.345, 0.245, 0.405, 0.665, 0.565, 0.62, 0.97, 0.032],
-    [0.64, 0.585, 0.340, 0.635, 0.485, 0.805, 1.00, 0.91, 0.031],
-    [0.80, 0.825, 0.420, 0.855, 0.345, 0.950, 1.42, 0.84, 0.027],
-    [0.93, 0.965, 0.475, 1.010, 0.285, 0.992, 1.82, 0.78, 0.023],
-    [1.00, 1.000, 0.500, 1.055, 0.265, 1.000, 2.05, 0.74, 0.021]
-  ];
+  // The MAX's upper feather has a visible reverse-curved shoulder. It starts
+  // close to the wingtip, bends aft as it rises, then settles into a straighter
+  // swept blade. The trailing edge is a separate, much softer curve.
+  const upperLE = rootLE.clone().add(V(-0.47 * h, 1.00 * h, side * 0.76 * reach));
+  const upperTE = upperLE.clone().addScaledVector(rootChordDir, rootChord * 0.43);
+
+  const leP1 = rootLE.clone().add(V(-0.012 * h, 0.13 * h, side * 0.055 * reach));
+  const leP2 = upperLE.clone().add(V(0.245 * h, -0.39 * h, -side * 0.26 * reach));
+  const teP1 = rootTE.clone().add(V(-0.006 * h, 0.13 * h, side * 0.045 * reach));
+  const teP2 = upperTE.clone().add(V(0.115 * h, -0.40 * h, -side * 0.22 * reach));
+
+  const bezier = (p0, p1, p2, p3, u) => {
+    const v = 1 - u, v2 = v * v, u2 = u * u;
+    return p0.clone().multiplyScalar(v2 * v)
+      .addScaledVector(p1, 3 * v2 * u)
+      .addScaledVector(p2, 3 * v * u2)
+      .addScaledVector(p3, u2 * u);
+  };
 
   for (let i = 1; i <= n; i++) {
-    // Cosine distribution concentrates loft sections at the root shoulder
-    // and at the gently rounded end of the blade.
+    // Cosine spacing creates more sections where the blade blends into the
+    // wing and around the softened upper tip.
     const u = 0.5 - 0.5 * Math.cos(Math.PI * i / n);
-    const rise = sampleWingletControl(upperShape, u, 1) * h;
-    const span = sampleWingletControl(upperShape, u, 2) * reach;
-    const leadingEdgeSweep = sampleWingletControl(upperShape, u, 3) * h;
-    const chordRatio = sampleWingletControl(upperShape, u, 4);
-    const rollProgress = sampleWingletControl(upperShape, u, 5);
-    const twistDeg = sampleWingletControl(upperShape, u, 6);
-    const thicknessScale = sampleWingletControl(upperShape, u, 7);
-    const camber = sampleWingletControl(upperShape, u, 8);
+    const le = bezier(rootLE, leP1, leP2, upperLE, u);
+    const te = bezier(rootTE, teP1, teP2, upperTE, u);
+    const chordVec = te.clone().sub(le);
+    const chord = Math.max(rootChord * 0.40, chordVec.length());
+    const cd = chordVec.normalize();
 
-    const le = tip.le.clone();
-    le.x -= leadingEdgeSweep;
-    le.y += rise;
-    le.z += span * side;
+    // Match the main-wing section at the root, then roll progressively toward
+    // the upright blade. Projecting the local normal onto the chord plane
+    // prevents skewed/warped cross-sections as the planform curves.
+    const rollProgress = smoothstep(0.015, 0.72, u);
+    const roll = side * (tip.roll * side + 72 * DEG * rollProgress);
+    const twist = lerp(tip.twist || 0, -0.35 * DEG, u);
+    const nominalUp = V(0, Math.cos(roll), -Math.sin(roll))
+      .multiplyScalar(Math.cos(twist))
+      .add(V(1, 0, 0).multiplyScalar(Math.sin(twist)));
+    const up = nominalUp.addScaledVector(cd, -nominalUp.dot(cd)).normalize();
 
-    // This independent, curved chord schedule pulls the trailing edge inward
-    // through the upper half, creating the characteristic feather silhouette.
-    // The finite tip chord keeps the end softly rounded instead of needle-like.
-    const chord = rootChord * clamp(chordRatio, 0.24, 1.0);
+    // Natural-laminar-flow style smooth surface: retain a real airfoil section
+    // while reducing thickness gradually toward, but not to, the top cap.
+    const thicknessShape = lerp(1.0, 0.78, smoothstep(0.12, 1, u));
+    const tc = Math.max(0.052, lerp(tip.tc * 0.96, spec.tc || 0.086, u) * thicknessShape);
+    const camber = 0.020 + 0.010 * Math.sin(Math.PI * u);
 
     out.push({
-      le, chord,
-      tc: Math.max(0.045, lerp(tip.tc * 0.98, spec.tc || 0.086, smoothstep(0, 1, u)) * thicknessScale),
-      camber,
-      roll: side * (tip.roll * side + 72 * DEG * rollProgress),
-      twist: (tip.twist || 0) + twistDeg * DEG,
-      v: 1
+      le, chord, tc, camber, roll, twist, v: 1,
+      _f: { cd, up }
     });
   }
   return out;
