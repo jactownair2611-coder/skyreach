@@ -834,7 +834,18 @@ const templates = new Map();
 
 function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
   const baseType = TYPES[typeId];
-  const t = wingtipOverride ? { ...baseType, wingtip: wingtipOverride, wingtipH: wingtipOverride === 'none' || wingtipOverride === 'raked' || wingtipOverride === 'raked787' ? 0 : (baseType.wingtipH || 1.5) } : baseType;
+  // Pass an explicit type ID only to the new Saab-specific geometry branches.
+  // This deliberately leaves legacy aircraft paths, including the restored B738,
+  // on their existing configuration behavior.
+  const t = {
+    ...baseType,
+    ...(typeId === 'SF34' || typeId === 'S2000' ? { id: typeId } : {}),
+    ...(wingtipOverride ? {
+      wingtip: wingtipOverride,
+      wingtipH: wingtipOverride === 'none' || wingtipOverride === 'raked' || wingtipOverride === 'raked787'
+        ? 0 : (baseType.wingtipH || 1.5),
+    } : {}),
+  };
   const al = AIRLINES.find((a) => a.id === airlineId) || AIRLINES[0];
   const M = materials(t, al);
   const root = new THREE.Group(); root.name = typeId;
