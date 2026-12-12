@@ -4,11 +4,11 @@
 // runway exit -> taxi in -> gate (and again). Motion is kinematic but follows real procedures, uses
 // runway occupancy locks and taxi spacing, and always points the nose along the direction of travel.
 import * as THREE from 'three';
-import { AircraftVisual } from '../aircraft/model.js';
+import { AircraftVisual } from '../aircraft/model.js?stable-flex-response-01';
 import { TYPES, AIRLINES, liveriesFor } from '../aircraft/types.js';
 import { AIRPORTS, surfaceAt, cityInfluence } from '../world/geography.js';
 import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js';
-import { bestRunwayEnd } from '../sim/nav.js';
+import { bestRunwayEnd } from '../sim/nav.js?all-runways-available-01';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, wrap360, angDiff, headingVec, vecHeading, headingToRotY, rng } from '../core/math.js';
 
 const R = rng(7771);
@@ -518,7 +518,7 @@ export class Traffic {
     const wx = this.G.weather?.sample ? this.G.weather.sample(f.x, f.z) : null;
     const agl = Math.max(0, f.y - groundY(f.x, f.z));
     const turbulence = this.G.weather?.turbulenceAt ? this.G.weather.turbulenceAt(f, agl) : (wx?.turb || 0);
-    const idSeed = Number.parseInt(String(f.id).replace(/\\D/g, ''), 10) || 1;
+    const idSeed = Number.parseInt(String(f.id).replace(/\D/g, ''), 10) || 1;
     const gustFlex = Math.sin((this.G.t || 0) * 3.2 + idSeed * 0.61) * clamp(turbulence * 0.32, 0, 0.38);
     const gustLoad = !f.onGround ? clamp(turbulence * 0.12 + Math.abs(f.vs || 0) * 0.014, 0, 0.42) + gustFlex : gustFlex * 0.55;
     const wingElasticity =
