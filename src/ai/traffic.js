@@ -1148,18 +1148,22 @@ export class Traffic {
       if (f.wps[f.wpi] && ['BASE', 'INTERCEPT'].includes(f.wps[f.wpi].name)) f.flaps = Math.max(f.flaps, 0.4);
 
       const { along, cross } = this.rwFrame(f, f.x, f.z);
-      const localizerCapture = along > 6500 && along < 22000
-        && Math.abs(cross) < Math.max(1400, f.arrRw.rw.width * 2.2)
-        && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 48;
-      if (nav.done || (localizerCapture && f.wpi >= f.wps.length - 1)) {
-        const aligned = along > 6000 && along < 18000
-          && Math.abs(cross) < Math.max(1000, f.arrRw.rw.width * 1.5)
-          && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 42;
-        if (f.y - (ap.elev + along * Math.tan(3 * DEG)) > 350) {
-          this.orbit(f, 'high');
-        } else if (this.arrivalClose(ap, f.rw, 12)) {
+      // Capture the localizer while there is still enough distance to correct
+      // the vertical path. Waiting until the FAF often left the aircraft high,
+      // which previously triggered an unnecessary full orbit before landing.
+      const localizerCapture = along > 6500 && along < 24000
+        && Math.abs(cross) < Math.max(1800, f.arrRw.rw.width * 3.2)
+        && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 55;
+      if (nav.done || localizerCapture) {
+        const aligned = along > 3000 && along < 24000
+          && Math.abs(cross) < Math.max(1100, f.arrRw.rw.width * 2.0)
+          && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 48;
+        // Only traffic ahead on this runway should delay this arrival. A plane
+        // behind us (larger distance-to-threshold) must not send us into a hold.
+        const trafficGap = this.gapAhead(f, along);
+        if (trafficGap < 4200 && along > 6500) {
           this.orbit(f, 'traffic'); f.say('hold');
-        } else if (!aligned && along < 5000) {
+        } else if (!aligned && along < 3500) {
           this.goAround(f);
           return;
         } else if (!aligned) {
@@ -1167,6 +1171,8 @@ export class Traffic {
           // while still significantly displaced from the runway course.
           tgtHdg = wrap360(f.arrRw.end.hdg - clamp(Math.atan2(cross, Math.max(2500, along)) * RAD * 1.35, -28, 28));
         } else {
+          // Capture from above or below and let the glide-path controller
+          // converge smoothly; being high at the FAF alone is not a reason to orbit.
           f.state = 'final'; f.gsCap = false; f.timer = 0; f.say('final', { rw: f.arrRw.end.name });
         }
       }
@@ -1182,8 +1188,9 @@ export class Traffic {
       vsDn = 15;
       f.spoilers = f.y - f.patAlt > 200 ? 0.6 : 0;
       if (f.holdT <= 0) {
-        const trafficStillClose = this.arrivalClose(ap, f.rw, 8);
-        if (!trafficStillClose || f.holdT < -45) {
+        const holdAlong = this.rwFrame(f, f.x, f.z).along;
+        const trafficStillClose = this.gapAhead(f, holdAlong) < 4200;
+        if (!trafficStillClose || f.holdT < -25) {
           // Step the pattern altitude down in manageable increments if the
           // aircraft entered the hold high, preventing repeated high-orbit loops.
           f.patAlt = Math.min(f.patAlt, Math.max(ap.elev + 1800 * FT, f.y - 1800 * FT));
@@ -1263,12 +1270,13 @@ export class Traffic {
           tgtAlt = gsAlt; f.vsCmd = -f.v * Math.tan(3 * DEG) + clamp((gsAlt - f.y) * 0.25, -3, 3);
         } else { tgtAlt = Math.min(f.patAlt, gsAlt); f.vsCmd = null; }
         // unstable: too high or not aligned close in -> go around (smoothly, no jumps)
-        const stableCrossTrack = Math.max(35, f.arrRw.rw.width * 0.7);
+        const stableCrossTrack = Math.max(75, f.arrRw.rw.width * 1.4);
+        const stableAltitudeError = Math.max(90, Math.min(180, along * 0.035));
         const unstableFinal = along < 3000 && (
           Math.abs(cross) > stableCrossTrack ||
-          f.y - gsAlt > 60 ||
-          f.vs < -10.5 ||
-          f.v > vapp + 35 * KT
+          f.y - gsAlt > stableAltitudeError ||
+          f.vs < -11.8 ||
+          f.v > vapp + 42 * KT
         );
         if (unstableFinal || along < -300 || (along < 400 && !f.lock)) { this.goAround(f); return; }
         const flareGate = f.flareHeight || (isHeavy(f.t) ? 9.5 : 7.5);
@@ -1462,7 +1470,7 @@ export class Traffic {
     }
     return g;
   }
-  orbit(f, why) { f.state = 'hold'; f.holdT = why === 'traffic' ? 120 : 60; f.holdDir = this.rwFrame(f, f.x, f.z).cross >= 0 ? 1 : -1; f.vsCmd = null; }
+  orbit(f, why) { f.state = 'hold'; f.holdT = why === 'traffic' ? 45 : 35; f.holdDir = this.rwFrame(f, f.x, f.z).cross >= 0 ? 1 : -1; f.vsCmd = null; }
   t2vapp(f) { return f.t.vref + 5; }
   goAround(f) {
     this.unlock(f); f.state = 'goAround'; f.timer = 0; f.vsCmd = null; f.spoilers = 0; f.rev = 0; f.flaps = Math.min(f.flaps, 0.65);
