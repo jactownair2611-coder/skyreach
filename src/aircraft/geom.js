@@ -52,7 +52,7 @@ export function sectionPoint(st, x, y, out = new THREE.Vector3()) {
 
 // Loft a chord band across stations (closed, capped). camber m.
 export function loftBand(stations, x0, x1, { m = 0.015, N = 26, thinTop = null, capStart = true, capEnd = true } = {}) {
-  const secs = stations.map((st) => bandSection(x0, x1, st.tc, m, N, thinTop));
+  const secs = stations.map((st, i) => bandSection(x0, x1, st.tc, typeof m === 'function' ? m(st, i) : m, N, thinTop));
   const n = secs[0].length;
   const pos = [], uv = [], idx = [];
   stations.forEach((st, k) => {
