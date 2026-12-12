@@ -220,7 +220,7 @@ function wingtipHeightFor(typeId, variant, baseType) {
     B737: { blended: 2.44 }, B739: { blended: 2.44 },
     B752: { blended: 3.4 }, B753: { blended: 3.4 },
     B763: { blended: 3.4 }, B763F: { blended: 3.4 },
-    E170: { canted: 1.35 }, E175: { canted: 1.6 },
+    E170: { canted: 1.6 }, E175: { canted: 1.6 },
     E190: { canted: 1.35 }, E195: { canted: 1.35 },
     B744: { canted: 1.8 }, BCS3: { canted: 1.75 },
     CRJ2: { crj: 1.1 }, CRJ7: { crj: 1.4 }, CRJ9: { crj: 1.4 }, CRJX: { crj: 1.4 },
