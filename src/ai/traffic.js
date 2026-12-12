@@ -31,6 +31,21 @@ const TROPIC_AIRLINES = PAX_AIRLINES.filter((a) => TROPIC_IDS.includes(a.id));
 const PRIVATE_AIRLINES = AIRLINES.filter((a) => a.private);
 const CARGO_AIRLINES = AIRLINES.filter((a) => a.cargo);
 const isHeavy = (t) => t.cat === 'wide' || t.cat === 'jumbo';
+function takeoffAcceleration(f) {
+  const mtow = Math.max(1800, Number(f.t.mass?.mtow) || 18000);
+  const thrust = Math.max(8000, Number(f.t.thrust) || 30000);
+  const ratio = thrust / mtow;
+  const categoryFactor = f.t.cat === 'ga' ? 1.08 : f.t.cat === 'turboprop' ? 0.92 : isHeavy(f.t) ? 0.86 : 1;
+  return clamp(ratio * 0.88 * categoryFactor, 0.72, 2.65);
+}
+function climbCapability(f, altitude) {
+  const mtow = Math.max(1800, Number(f.t.mass?.mtow) || 18000);
+  const ratio = (Number(f.t.thrust) || 30000) / mtow;
+  const categoryBase = f.t.cat === 'ga' ? 4.5 : f.t.cat === 'turboprop' ? 7.0 : isHeavy(f.t) ? 8.2 : f.t.cat === 'bizjet' ? 12.5 : 11.5;
+  const powerFactor = clamp(Math.sqrt(ratio / 1.55), 0.62, 1.22);
+  const altitudeFactor = altitude < 10000 * FT ? 1 : altitude < 25000 * FT ? 0.82 : 0.62;
+  return categoryBase * powerFactor * altitudeFactor;
+}
 // rough still-air range limits so the Twin Otter does not try to cross the ocean
 const GA_RANGE = { C172: 200000, PA28: 200000, SR22: 320000, BE58: 420000, C208: 400000, PC12: 900000 };
 const maxRange = (t) => t.id === 'DHC6' ? 160000 : GA_RANGE[t.id] || (t.cat === 'turboprop' ? 420000 : Infinity);
@@ -680,7 +695,9 @@ export class Traffic {
         // stay on centreline
         const dx = f.x - e.thr.x, dz = f.z - e.thr.z; const cross = dx * -f.rwU.z + dz * f.rwU.x;
         f.hdg = wrap360(e.hdg - clamp(cross * 0.8, -3, 3));
-        f.v += (2.1 - f.v * 0.004) * dt;
+        // Use each airframe's thrust-to-weight ratio instead of one universal runway acceleration.
+        const accel = takeoffAcceleration(f);
+        f.v += (accel - f.v * (isHeavy(f.t) ? 0.0032 : 0.0038)) * dt;
         const h = headingVec(f.hdg); f.x += h.x * f.v * dt; f.z += h.z * f.v * dt;
         f.y = groundY(f.x, f.z) + f.gearH - 0.18;
         // rotate at VR (~3 deg/s) and lift off smoothly: the climb starts from the runway, no jumps
@@ -914,9 +931,12 @@ export class Traffic {
       if (f.depRw && agl < 1500 * FT) { tgtHdg = f.depRw.end.hdg; maxBank = 5; } else tgtHdg = this.navWps(f).hdg;
       tgtAlt = f.cruiseAlt || 20000 * FT;
       tgtSpd = (f.y < 10000 * FT ? 250 : 290) * KT; if (isTP) tgtSpd = Math.min(tgtSpd, 230 * KT);
-      if (agl < 1000 * FT) tgtSpd = Math.min(tgtSpd, f.vr + 25 * KT);
+      const initialClimbMargin = f.t.cat === 'ga' ? 18 : f.t.cat === 'turboprop' ? 22 : isHeavy(f.t) ? 28 : 25;
+      if (agl < 1000 * FT) tgtSpd = Math.min(tgtSpd, f.vr + initialClimbMargin * KT);
       else if (agl < 3000 * FT) tgtSpd = Math.min(tgtSpd, 210 * KT);
-      vsUp = (f.y < 10000 * FT ? 12.5 : f.y < 25000 * FT ? 9 : 6) * (isTP ? 0.7 : 1) * ga;
+      // Climb rate scales with airframe class, available thrust and altitude.
+      vsUp = climbCapability(f, f.y) * ga;
+      if (isTP) vsUp = Math.min(vsUp, f.t.cat === 'ga' ? 4.8 : 7.8);
       if (agl > 50 * FT) f.gear = 0;
       if (agl > 1200 * FT) f.flaps = Math.max(0, f.flaps - 0.05 * dt);
       if (f.lock && (f.timer > 14 || agl > 400 * FT)) { this.unlock(f); f.say('departure'); } // runway free once we're airborne and clear
