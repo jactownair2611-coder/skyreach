@@ -172,11 +172,13 @@ export class Vegetation {
     this.radius = 4200;
     this.hiRadius = 1300;
     this.pendingCells = [];
+    this.buildBudgetMs = 8;
   }
   /** Apply a graphics quality tier (see core/quality.js). */
   setQuality(q) {
     this.radius = q.treeR; this.hiRadius = q.treeHi;
     this.cap = { hi: Math.min(26000, q.treeCap.hi), lo: Math.min(50000, q.treeCap.lo) };
+    this.buildBudgetMs = q.treeBuildBudgetMs || 8;
     for (const sp of SPECIES) { this.meshes[sp].hi.castShadow = q.treeShadow; }
     this.center = null;
   }
@@ -236,7 +238,7 @@ export class Vegetation {
         const mx = (cx + 0.5) * CELL - camPos.x, mz = (cz + 0.5) * CELL - camPos.z;
         const dc = Math.hypot(mx, mz);
         if (dc > radius + CELL) continue;
-        if (!this.cells.has(cx + ',' + cz) && performance.now() - t0 > 60 && !force) { this.center = null; continue; }
+        if (!this.cells.has(cx + ',' + cz) && performance.now() - t0 > this.buildBudgetMs && !force) { this.center = null; continue; }
         const trees = this.genCell(cx, cz);
         for (const t of trees) {
           const d = Math.hypot(t.x - camPos.x, t.z - camPos.z);
