@@ -437,7 +437,7 @@ function updateCamera(dt) {
     camera.lookAt(root.position.clone().add(new THREE.Vector3(0, L * 0.06, 0)).addScaledVector(fwd, L * 0.2));
   } else if (VW === 'orbit') {
     const d = L * 1.1 * cam.extDist;
-    const hdg = P.fm.heading * DEG;
+    const hdg = (foc ? foc.hdg : P.fm.heading) * DEG;
     const a = cam.extYaw + hdg * 0;
     camera.position.set(root.position.x + Math.sin(a) * Math.cos(cam.extPitch) * d, root.position.y + Math.sin(cam.extPitch) * d + 1, root.position.z + Math.cos(a) * Math.cos(cam.extPitch) * d);
     camera.lookAt(root.position.x, root.position.y + 1, root.position.z);
@@ -450,7 +450,9 @@ function updateCamera(dt) {
     const dist = camera.position.distanceTo(root.position);
     cam.fov = clamp(2 * Math.atan((L * 2.2) / dist) * RAD, 2, 60);
   } else if (VW === 'flyby') {
-    const v = P.fm.vel;
+    const v = foc
+      ? _v1.set(Math.sin(foc.hdg * DEG) * foc.v, foc.vs, -Math.cos(foc.hdg * DEG) * foc.v)
+      : P.fm.vel;
     if (!cam.flyby || cam.flyby.distanceTo(root.position) > Math.max(900, v.length() * 9) || (cam.flyby && _v1.copy(cam.flyby).sub(root.position).dot(v) < -v.length() * 160)) {
       const f = v.length() > 5 ? v.clone().normalize() : new THREE.Vector3(1, 0, 0).applyQuaternion(root.quaternion);
       const side = new THREE.Vector3(-f.z, 0, f.x).normalize();
@@ -567,10 +569,12 @@ function handleKeys(P) {
       case 'KeyV': if (G.view === 'wing') { cam.wingSide = -(cam.wingSide || 1); cam.yaw = wingYaw(cam.wingSide); } else cam.seat = 1 - cam.seat; break;
       case 'KeyK': G.ground?.toggleDoors(P); break;
       case 'KeyB': {
-        // cycle the external camera through nearby AI traffic (B again past the last returns to your aircraft)
-        const list = (G.traffic?.flights || []).slice().sort((a, b) => Math.hypot(a.x - P.fm.pos.x, a.z - P.fm.pos.z) - Math.hypot(b.x - P.fm.pos.x, b.z - P.fm.pos.z)).slice(0, 12);
+        // Cycle through the complete active AI fleet. Do not limit this to the
+        // nearest 12: an aircraft must remain selectable after it climbs away.
+        const list = (G.traffic?.flights || []).slice().sort((a, b) =>
+          Math.hypot(a.x - P.fm.pos.x, a.z - P.fm.pos.z) - Math.hypot(b.x - P.fm.pos.x, b.z - P.fm.pos.z));
         const i = G.camFocus ? list.indexOf(G.camFocus) : -1;
-        G.camFocus = list[i + 1] || null;
+        G.camFocus = list.length ? list[(i + 1 + list.length) % list.length] : null;
         if (G.camFocus && G.view === 'cockpit') setView('orbit');
         say(G.camFocus ? `Watching ${G.camFocus.callsign} (${G.camFocus.t.name}) - ${G.camFocus.state}` : 'Camera back on your aircraft', 'pilot');
         break;
