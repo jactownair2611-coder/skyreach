@@ -1019,7 +1019,7 @@ function buildWing(t, M, xN, side, hi) {
       const axis = new THREE.Vector3().subVectors(hB, hA).normalize();
       surfaces.flaps.push({
         piv, axis, side, base: hinge.clone(),
-        chord: (sts[0].chord + sts[1].chord) * 0.5, eta,
+        chord: (sts[0].chord + sts[sts.length - 1].chord) * 0.5, eta,
         angleDeg: element.angleDeg, travel: element.travel, drop: element.drop,
         elementIndex: j
       });
@@ -1049,7 +1049,7 @@ function buildWing(t, M, xN, side, hi) {
     const axis = new THREE.Vector3().subVectors(hB, hA).normalize();
     surfaces.ailerons.push({
       piv, axis, side, base: hinge.clone(),
-      chord: (sts[0].chord + sts[1].chord) * 0.5,
+      chord: (sts[0].chord + sts[sts.length - 1].chord) * 0.5,
       eta: (ail.a + ail.b) * 0.5, droopDeg: ail.droopDeg || 0
     });
   }
