@@ -436,9 +436,8 @@ function cantedWingletStations(tip, side, spec) {
 // Dedicated 737 MAX AT upper feather: a long swept-back blade with a
 // broad, smoothly blended root and a fine rounded tip.
 function maxATUpperStations(tip, side, spec) {
-  // Dedicated 3D loft for the 737 MAX AT upper feather. Unlike the old
-  // station table, this defines the leading and trailing edges as independent
-  // cubic curves, then aligns each airfoil section to the local chord vector.
+  // Sculpted MAX AT upper feather: a broad, blended shoulder that sweeps
+  // aft and tapers continuously into a short, rounded aerodynamic tip.
   const out = [], n = 192;
   const h = spec.height || 2.15;
   const reach = spec.reach || 0.78;
@@ -448,16 +447,17 @@ function maxATUpperStations(tip, side, spec) {
   const rootChord = rootChordVector.length();
   const rootChordDir = rootChordVector.clone().normalize();
 
-  // The MAX's upper feather has a visible reverse-curved shoulder. It starts
-  // close to the wingtip, bends aft as it rises, then settles into a straighter
-  // swept blade. The trailing edge is a separate, much softer curve.
-  const upperLE = rootLE.clone().add(V(-0.47 * h, 1.00 * h, side * 0.76 * reach));
-  const upperTE = upperLE.clone().addScaledVector(rootChordDir, rootChord * 0.43);
+  // The leading edge carries most of the sweep. The trailing edge follows a
+  // shallower curve, creating a visibly tapered feather rather than a slab.
+  const upperLE = rootLE.clone().add(V(-0.58 * h, 1.00 * h, side * 0.78 * reach));
+  const upperTE = upperLE.clone()
+    .addScaledVector(rootChordDir, rootChord * 0.19)
+    .add(V(-0.025 * h, 0, 0));
 
-  const leP1 = rootLE.clone().add(V(-0.012 * h, 0.13 * h, side * 0.055 * reach));
-  const leP2 = upperLE.clone().add(V(0.245 * h, -0.39 * h, -side * 0.26 * reach));
-  const teP1 = rootTE.clone().add(V(-0.006 * h, 0.13 * h, side * 0.045 * reach));
-  const teP2 = upperTE.clone().add(V(0.115 * h, -0.40 * h, -side * 0.22 * reach));
+  const leP1 = rootLE.clone().add(V(-0.018 * h, 0.12 * h, side * 0.06 * reach));
+  const leP2 = upperLE.clone().add(V(0.19 * h, -0.34 * h, -side * 0.22 * reach));
+  const teP1 = rootTE.clone().add(V(-0.008 * h, 0.14 * h, side * 0.045 * reach));
+  const teP2 = upperTE.clone().add(V(0.075 * h, -0.38 * h, -side * 0.20 * reach));
 
   const bezier = (p0, p1, p2, p3, u) => {
     const v = 1 - u, v2 = v * v, u2 = u * u;
@@ -468,31 +468,29 @@ function maxATUpperStations(tip, side, spec) {
   };
 
   for (let i = 1; i <= n; i++) {
-    // Cosine spacing creates more sections where the blade blends into the
-    // wing and around the softened upper tip.
     const u = 0.5 - 0.5 * Math.cos(Math.PI * i / n);
     const le = bezier(rootLE, leP1, leP2, upperLE, u);
     const te = bezier(rootTE, teP1, teP2, upperTE, u);
     const chordVec = te.clone().sub(le);
-    const chord = Math.max(rootChord * 0.40, chordVec.length());
+    const chord = Math.max(rootChord * 0.105, chordVec.length());
     const cd = chordVec.normalize();
 
-    // Match the main-wing section at the root, then roll progressively toward
-    // the upright blade. Projecting the local normal onto the chord plane
-    // prevents skewed/warped cross-sections as the planform curves.
-    const rollProgress = smoothstep(0.015, 0.72, u);
-    const roll = side * (tip.roll * side + 72 * DEG * rollProgress);
-    const twist = lerp(tip.twist || 0, -0.35 * DEG, u);
+    // Roll and twist follow the local blade frame so the airfoil does not
+    // remain a flat plate as the planform curves upward.
+    const rollProgress = smoothstep(0.015, 0.78, u);
+    const roll = side * (tip.roll * side + 76 * DEG * rollProgress);
+    const twist = lerp(tip.twist || 0, -0.55 * DEG, u);
     const nominalUp = V(0, Math.cos(roll), -Math.sin(roll))
       .multiplyScalar(Math.cos(twist))
       .add(V(1, 0, 0).multiplyScalar(Math.sin(twist)));
     const up = nominalUp.addScaledVector(cd, -nominalUp.dot(cd)).normalize();
 
-    // Natural-laminar-flow style smooth surface: retain a real airfoil section
-    // while reducing thickness gradually toward, but not to, the top cap.
-    const thicknessShape = lerp(1.0, 0.78, smoothstep(0.12, 1, u));
-    const tc = Math.max(0.052, lerp(tip.tc * 0.96, spec.tc || 0.086, u) * thicknessShape);
-    const camber = 0.020 + 0.010 * Math.sin(Math.PI * u);
+    // Preserve a rounded finite tip while reducing thickness and camber
+    // progressively toward the end of the feather.
+    const taper = smoothstep(0.08, 1, u);
+    const thicknessShape = lerp(1.0, 0.68, taper);
+    const tc = Math.max(0.038, lerp(tip.tc * 0.94, spec.tc || 0.078, u) * thicknessShape);
+    const camber = 0.018 + 0.012 * Math.sin(Math.PI * u);
 
     out.push({
       le, chord, tc, camber, roll, twist, v: 1,
