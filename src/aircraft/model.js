@@ -955,12 +955,13 @@ function turbofanDesign(t, e) {
 }
 function buildTurbofan(t, M, hi) {
   const e = t.engines, style = turbofanDesign(t, e);
+  const max8 = t.id === 'B38M';
   const Rm = e.nacD / 2, Rf = e.fan / 2, Ln = e.nacL;
   const seg = hi ? 64 : 24;
   const g = new THREE.Group(); g.name = 'engine';
   const cowlMat = M.cowl;
   const flat = (geo) => {
-    if (!e.flatBottom) return geo;
+    if (!e.flatBottom && !max8) return geo;
     const p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) { const y = p.getY(i); const lim = -Rf * 1.04; if (y < lim) p.setY(i, lim + (y - lim) * 0.45); }
     geo.computeVertexNormals();
