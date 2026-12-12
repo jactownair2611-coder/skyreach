@@ -432,7 +432,7 @@ export class Traffic {
     const bankRad = Math.min(Math.abs(f.roll || 0) * DEG, Math.PI * 0.48);
     const loadFactor = f.onGround ? 0 : 1 / Math.max(0.52, Math.cos(bankRad));
     const wx = this.G.weather?.sample ? this.G.weather.sample(f.x, f.z) : null;
-    const gustLoad = !f.onGround ? clamp((wx?.turbulence || 0) * 0.08 + Math.abs(f.vs || 0) * 0.012, 0, 0.28) : 0;
+    const gustLoad = !f.onGround ? clamp((wx?.turb || 0) * 0.08 + Math.abs(f.vs || 0) * 0.012, 0, 0.28) : 0;
     const flexScale = f.t.cat === 'ga' ? 0.013 : f.t.cat === 'turboprop' ? 0.014 : isHeavy(f.t) ? 0.016 : 0.015;
     const flexTarget = f.onGround ? 0 : f.t.span * flexScale * Math.sqrt(clamp(loadFactor + gustLoad, 0.08, 3.4));
     st.wingFlex = lerp(st.wingFlex || 0, flexTarget, 1 - Math.exp(-dt * 1.8));
