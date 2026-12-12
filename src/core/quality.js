@@ -1,22 +1,30 @@
 // Graphics quality tiers, GPU auto-detection and dynamic resolution.
 // Tier 0 Performance (laptops / integrated GPUs), 1 Balanced, 2 High, 3 Ultra.
 export const QUALITY = [
-  { name: 'Performance', pr: 0.8, prMin: 0.5, shadows: false, shadowMap: 512, soft: false, shadowEvery: 3,
-    treeR: 1500, treeHi: 0, treeCap: { hi: 0, lo: 14000 }, treeShadow: false,
-    houseHi: 1200, houseLo: 4000, houseShadow: false, towerDist: 15000, towerShadow: false,
-    apDetail: 7000, apFar: 60000, aiLod: 250, groundDist: 1500, groundNear: 70, terrainK: 1.7, terrainRange: 55000, terrainBudget: 2, clouds: 3500, cars: 120 },
-  { name: 'Balanced', pr: 1, prMin: 0.6, shadows: true, shadowMap: 1024, soft: false, shadowEvery: 2,
-    treeR: 2500, treeHi: 450, treeCap: { hi: 5000, lo: 26000 }, treeShadow: false,
-    houseHi: 2200, houseLo: 7000, houseShadow: false, towerDist: 24000, towerShadow: false,
-    apDetail: 12000, apFar: 80000, aiLod: 500, groundDist: 2500, groundNear: 110, terrainK: 1.9, terrainRange: 75000, terrainBudget: 3, clouds: 7000, cars: 220 },
-  { name: 'High', pr: 1.5, prMin: 0.7, shadows: true, shadowMap: 2048, soft: false, shadowEvery: 1,
-    treeR: 3500, treeHi: 900, treeCap: { hi: 15000, lo: 40000 }, treeShadow: true,
-    houseHi: 4200, houseLo: 13500, houseShadow: false, towerDist: 34000, towerShadow: true,
-    apDetail: 20000, apFar: 100000, aiLod: 900, groundDist: 4000, groundNear: 160, terrainK: 2.1, terrainRange: 95000, terrainBudget: 5, clouds: 10500, cars: 340 },
-  { name: 'Ultra', pr: 2, prMin: 0.85, shadows: true, shadowMap: 4096, soft: true, shadowEvery: 1,
-    treeR: 4200, treeHi: 1300, treeCap: { hi: 26000, lo: 50000 }, treeShadow: true,
-    houseHi: 5500, houseLo: 17000, houseShadow: true, towerDist: 45000, towerShadow: true,
-    apDetail: 32000, apFar: 130000, aiLod: 1100, groundDist: 6000, groundNear: 250, terrainK: 2.2, terrainRange: 95000, terrainBudget: 8, clouds: 14000, cars: 480 },
+  { name: 'Performance', pr: 0.72, prMin: 0.48, shadows: false, shadowMap: 512, soft: false, shadowEvery: 4,
+    treeR: 1200, treeHi: 0, treeCap: { hi: 0, lo: 9000 }, treeShadow: false, treeBuildBudgetMs: 4,
+    houseHi: 900, houseLo: 3000, houseShadow: false, towerDist: 11000, towerShadow: false,
+    apDetail: 5000, apFar: 42000, aiLod: 180, groundDist: 1200, groundNear: 55,
+    terrainK: 1.65, terrainRange: 42000, terrainBudget: 1.5,
+    clouds: 2200, cloudClusters: 22, cloudPuffs: 8, rain: 1600, wisps: 140, cars: 70 },
+  { name: 'Balanced', pr: 0.90, prMin: 0.55, shadows: true, shadowMap: 768, soft: false, shadowEvery: 3,
+    treeR: 2100, treeHi: 300, treeCap: { hi: 2600, lo: 17000 }, treeShadow: false, treeBuildBudgetMs: 7,
+    houseHi: 1700, houseLo: 5500, houseShadow: false, towerDist: 19000, towerShadow: false,
+    apDetail: 9500, apFar: 65000, aiLod: 360, groundDist: 2100, groundNear: 90,
+    terrainK: 1.8, terrainRange: 65000, terrainBudget: 2.5,
+    clouds: 4600, cloudClusters: 34, cloudPuffs: 12, rain: 3400, wisps: 260, cars: 150 },
+  { name: 'High', pr: 1.25, prMin: 0.65, shadows: true, shadowMap: 1536, soft: false, shadowEvery: 2,
+    treeR: 3200, treeHi: 750, treeCap: { hi: 10000, lo: 32000 }, treeShadow: true, treeBuildBudgetMs: 14,
+    houseHi: 3600, houseLo: 11500, houseShadow: false, towerDist: 30000, towerShadow: true,
+    apDetail: 17000, apFar: 90000, aiLod: 750, groundDist: 3500, groundNear: 140,
+    terrainK: 2.0, terrainRange: 85000, terrainBudget: 4.5,
+    clouds: 8500, cloudClusters: 54, cloudPuffs: 18, rain: 6500, wisps: 420, cars: 300 },
+  { name: 'Ultra', pr: 1.6, prMin: 0.75, shadows: true, shadowMap: 2048, soft: true, shadowEvery: 1,
+    treeR: 4000, treeHi: 1100, treeCap: { hi: 18000, lo: 42000 }, treeShadow: true, treeBuildBudgetMs: 22,
+    houseHi: 5000, houseLo: 15500, houseShadow: true, towerDist: 38000, towerShadow: true,
+    apDetail: 27000, apFar: 115000, aiLod: 1000, groundDist: 5200, groundNear: 210,
+    terrainK: 2.15, terrainRange: 95000, terrainBudget: 7,
+    clouds: 12000, cloudClusters: 66, cloudPuffs: 23, rain: 9000, wisps: 560, cars: 420 },
 ];
 
 /** Read the GPU name without creating the main renderer. */
@@ -39,6 +47,9 @@ export function detectTier(gpu = gpuName()) {
   const cores = navigator.hardwareConcurrency || 4;
   const mem = navigator.deviceMemory || 8;
   if (mobile) return 0;
+  // Chromebooks and low-memory laptops should default to the stable low-load preset.
+  if (/CrOS/i.test(ua) && !/NVIDIA|Radeon RX|Arc A\d/i.test(gpu)) return 0;
+  if (mem <= 4 || cores <= 4) return 0;
   if (/SwiftShader|llvmpipe|Software|Microsoft Basic/i.test(gpu)) return 0;
   if (/NVIDIA|GeForce|RTX|GTX|Quadro|Radeon RX|Radeon Pro|Radeon \d{3,4}|Arc A\d/i.test(gpu)) return /RTX [2-5]0[6-9]0|RTX [3-5]0[7-9]0|RX [67]\d{3}|RX 9\d{3}/i.test(gpu) ? 3 : 2;
   if (/Apple M\d (Pro|Max|Ultra)/i.test(gpu)) return 2;
@@ -53,19 +64,30 @@ export function detectTier(gpu = gpuName()) {
  * and raising it again when there is headroom.
  */
 export class DynamicResolution {
-  constructor(renderer) { this.r = renderer; this.acc = 0; this.n = 0; this.t = 0; this.scale = 1; this.cap = 1; this.min = 0.6; this.fps = 60; }
+  constructor(renderer) {
+    this.r = renderer; this.acc = 0; this.n = 0; this.t = 0;
+    this.scale = 1; this.cap = 1; this.min = 0.48; this.fps = 60; this.cooldown = 0;
+  }
   configure(q) {
-    this.cap = Math.min(devicePixelRatio || 1, q.pr); this.min = Math.min(this.cap, q.prMin);
-    this.scale = this.cap; this.r.setPixelRatio(this.scale); this.acc = 0; this.n = 0; this.t = 0;
+    this.cap = Math.min(devicePixelRatio || 1, q.pr);
+    this.min = Math.min(this.cap, q.prMin);
+    this.scale = this.cap;
+    this.r.setPixelRatio(this.scale);
+    this.acc = 0; this.n = 0; this.t = 0; this.cooldown = 1.0;
   }
   sample(dt) {
     this.acc += dt; this.n++; this.t += dt;
-    if (this.t < 1.2) return;
-    const avg = this.acc / this.n; this.fps = 1 / avg;
-    let s = this.scale;
-    if (this.fps < 32 && s > this.min) s = Math.max(this.min, s - (this.fps < 22 ? 0.15 : 0.1));
-    else if (this.fps > 55 && s < this.cap) s = Math.min(this.cap, s + 0.05);
-    if (Math.abs(s - this.scale) > 1e-3) { this.scale = s; this.r.setPixelRatio(s); }
+    this.cooldown = Math.max(0, this.cooldown - dt);
+    if (this.t < 1.0) return;
+    const avg = this.acc / Math.max(1, this.n);
+    this.fps = 1 / Math.max(0.001, avg);
+    let next = this.scale;
+    if (this.fps < 34 && next > this.min) next = Math.max(this.min, next - 0.12);
+    else if (this.fps < 48 && next > this.min) next = Math.max(this.min, next - 0.07);
+    else if (this.fps > 57 && next < this.cap) next = Math.min(this.cap, next + 0.025);
+    if (this.cooldown <= 0 && Math.abs(next - this.scale) >= 0.015) {
+      this.scale = next; this.r.setPixelRatio(this.scale); this.cooldown = 1.0;
+    }
     this.acc = 0; this.n = 0; this.t = 0;
   }
 }
