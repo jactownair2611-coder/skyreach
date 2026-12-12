@@ -16,12 +16,12 @@ import { TYPES, AIRLINES, liveriesFor } from './aircraft/types.js?v=restore-refe
 import { FlightModel, flapDetents } from './sim/flight.js';
 import { Systems } from './sim/systems.js';
 import { Autopilot } from './sim/autopilot.js';
-import { bestRunwayEnd, ilsFor, freqsFor, FIXES } from './sim/nav.js?v=all-runways-available-01';
+import { bestRunwayEnd, ilsFor, freqsFor, FIXES } from './sim/nav.js?v=takeoff-performance-runway-selection-01';
 import { syncVisual } from './sim/visualSync.js?v=turbulence-and-ground-flex-01';
 import { CDU } from './cockpit/cdu.js';
 import { Cockpit } from './cockpit/cockpit.js';
 import { GroundOps } from './ground/ground.js?v=vehicle-waypoint-capture-01';
-import { Traffic } from './ai/traffic.js?v=ai-arrival-capture-hold-fix-01';
+import { Traffic } from './ai/traffic.js?v=takeoff-thrust-rotation-fix-01';
 import { ATC } from './atc/atc.js';
 import { JoystickPanel } from './ui/joystickPanel.js';
 import { QUALITY, detectTier, gpuName, DynamicResolution } from './core/quality.js';
