@@ -36,7 +36,7 @@ function takeoffAcceleration(f) {
   const thrust = Math.max(8000, Number(f.t.thrust) || 30000);
   const ratio = thrust / mtow;
   const categoryFactor = f.t.cat === 'ga' ? 1.08 : f.t.cat === 'turboprop' ? 0.92 : isHeavy(f.t) ? 0.86 : 1;
-  return clamp(ratio * 0.88 * categoryFactor, 0.72, 2.65);
+  return clamp(ratio * 0.88 * categoryFactor * (f.takeoffPerf || 1), 0.72, 2.8);
 }
 function climbCapability(f, altitude) {
   const mtow = Math.max(1800, Number(f.t.mass?.mtow) || 18000);
@@ -141,6 +141,11 @@ class AIFlight {
     this.lights = { nav: true, beacon: false, strobe: false, landing: false, taxi: false, turnoff: false, logo: true, wing: false };
     this.gate = null; this.client = null; this.lock = null; this.steer = 0;
     this.engOn = false;
+    // Per-flight performance spread prevents identical types from using identical runway marks.
+    this.takeoffPerf = 0.94 + R() * 0.12;
+    this.rotateVariation = (R() - 0.5) * 4.0;
+    this.flareHeight = 6.2 + R() * 2.8;
+    this.touchdownSink = 0.75 + R() * 0.55;
   }
   get vref() { return this.t.vref * KT; }
   get vr() { return (this.t.vr || this.t.vref + 5) * KT; }
@@ -704,8 +709,10 @@ export class Traffic {
           // line up: hold -> runway node -> point along the runway in the takeoff direction
           const rn = f.ap.nodes.find((n) => n.kind === 'runway' && n.rwy === r.rw.id && n.station === f.holdNode.station) || r.rw.nodes[0];
           const e = r.end; const u = { x: (e.far.x - e.thr.x) / r.rw.len, z: (e.far.z - e.thr.z) / r.rw.len };
-          // join the centreline a little downstream so the turn is smooth, then align
-          f.path = [{ x: rn.x + u.x * 25, z: rn.z + u.z * 25, slow: 4 }, { x: rn.x + u.x * 70, z: rn.z + u.z * 70, slow: 3 }];
+          // Vary the runway entry point slightly while preserving a safe takeoff distance.
+          const runwayStart = clamp(95 + (f.takeoffPerf - 1) * 260 + R() * 95, 70, 230);
+          f.takeoffStartAlong = runwayStart;
+          f.path = [{ x: e.thr.x + u.x * runwayStart, z: e.thr.z + u.z * runwayStart, slow: 4 }, { x: e.thr.x + u.x * (runwayStart + 55), z: e.thr.z + u.z * (runwayStart + 55), slow: 3 }];
           f.pi = 0; f.rwU = u; f.state = 'lineup'; this.setLights(f, 'rwy');
           this.setStopBar(f.ap, f.holdNode?.id, false);
           this.releaseDepartureQueue(f);
@@ -733,8 +740,9 @@ export class Traffic {
         const h = headingVec(f.hdg); f.x += h.x * f.v * dt; f.z += h.z * f.v * dt;
         f.y = groundY(f.x, f.z) + f.gearH - 0.18;
         // rotate at VR (~3 deg/s) and lift off smoothly: the climb starts from the runway, no jumps
-        if (f.v > f.vr) f.pitch = Math.min(8.5, f.pitch + 3 * dt);
-        if (f.v > f.vr + 6 * KT && f.pitch > 7) {
+        const rotateSpeed = f.vr + (f.rotateVariation || 0) * KT;
+        if (f.v > rotateSpeed) f.pitch = Math.min(8.5, f.pitch + 3 * dt);
+        if (f.v > rotateSpeed + 6 * KT && f.pitch > 7) {
           f.state = 'climb'; f.onGround = false; f.steer = 0; f.yawRate = 0; f.depAp = f.ap; f.cruiseAlt = this.cruiseAltFor(f); f.timer = 0; f.vs = 0.5;
           f.ap = f.dest; this.arrivalSetup(f); f.patAlt = f.ap.elev + 2500 * FT;
         }
@@ -1095,13 +1103,14 @@ export class Traffic {
           f.v > vapp + 35 * KT
         );
         if (unstableFinal || along < -300 || (along < 400 && !f.lock)) { this.goAround(f); return; }
-        if (hRw < (isHeavy(f.t) ? 9.5 : 7.5)) { f.state = 'flare'; f.timer = 0; f.flareVs0 = f.vs; f.flarePitch = f.pitch; f.say('flare'); }
+        const flareGate = f.flareHeight || (isHeavy(f.t) ? 9.5 : 7.5);
+        if (hRw < flareGate) { f.state = 'flare'; f.timer = 0; f.flareVs0 = f.vs; f.flarePitch = f.pitch; f.say('flare'); }
       }
       if (f.state === 'flare') {
         // flare: idle thrust, raise the nose ~3 degrees and arrest the sink to a gentle touchdown on the mains
         f.n1T = 22;
         const k = 1 - Math.exp(-dt * 0.95);
-        f.vs = lerp(f.vs, -0.85, k);
+        f.vs = lerp(f.vs, -(f.touchdownSink || 0.85), k);
         if (f.timer > 6) f.vs = Math.min(f.vs, -1.0);
         f.pitch = lerp(f.pitch, Math.min(f.flarePitch + 3.2, 7.5), 1 - Math.exp(-dt * 1.2));
         f.roll = lerp(f.roll, 0, 1 - Math.exp(-dt * 2));
