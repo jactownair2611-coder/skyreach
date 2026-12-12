@@ -284,10 +284,12 @@ function wingtipSpec(t, type = t.wingtip) {
     // and broad rounded tip remain common to both variants.
     const is1000 = t.id === 'A35K';
     return { type, profile: 'a350HybridRaked',
-      height: is1000 ? 1.70 : 1.65,
-      reach: is1000 ? 1.27 : 1.22,
+      // A much more pronounced A350 upturn: the tip rises clearly above
+      // the outer wing while remaining broad and swept, not a vertical slab.
+      height: is1000 ? 3.05 : 2.90,
+      reach: is1000 ? 1.34 : 1.30,
       rollDeg: 22, tipChord: 0.66, tc: 0.082, rootThickness: 1.0,
-      rootBlend: 0.54, risePower: 1.18, reachPower: 1.08 };
+      rootBlend: 0.48, risePower: 1.08, reachPower: 1.08 };
   }
   if (type === 'scimitar') {
     return { type, profile: '737ScimitarUpper', height: 2.38, reach: 0.42,
@@ -775,18 +777,17 @@ const WINGLET_CONTROL_PROFILES = {
     [1,1,1,.86,.52,1,1.7,.70,.011]
   ],
   'a350HybridRaked': [
-    // A350's integrated raked/upturned tip: broad and continuous at the
-    // shoulder, with progressive sweep and a restrained upward curl.
-    // It deliberately avoids the tall, narrow profile of a conventional fin.
+    // A350's tall, integrated upturned tip: a substantial curved rise
+    // grows out of a broad swept shoulder and finishes in a rounded tip.
     [0,0,0,0,0,0,0,1,.018],
-    [.06,.006,.045,.008,.018,.012,.05,1,.020],
-    [.16,.028,.14,.035,.065,.055,.12,1.015,.023],
-    [.30,.105,.30,.105,.16,.17,.24,1.01,.027],
-    [.46,.255,.49,.25,.31,.36,.42,.99,.030],
-    [.62,.47,.69,.46,.49,.59,.68,.96,.030],
-    [.77,.70,.86,.68,.65,.79,.96,.91,.027],
-    [.89,.88,.96,.83,.76,.93,1.24,.86,.023],
-    [.97,.98,1,.91,.82,.99,1.48,.81,.019],
+    [.06,.004,.045,.008,.018,.012,.05,1,.020],
+    [.16,.018,.14,.035,.065,.055,.12,1.015,.023],
+    [.30,.065,.30,.105,.16,.17,.24,1.01,.027],
+    [.46,.19,.49,.25,.31,.36,.42,.99,.030],
+    [.62,.40,.69,.46,.49,.59,.68,.96,.030],
+    [.77,.66,.86,.68,.65,.79,.96,.91,.027],
+    [.89,.87,.96,.83,.76,.93,1.24,.86,.023],
+    [.97,.97,1,.91,.82,.99,1.48,.81,.019],
     [1,1,1,.94,.84,1,1.62,.78,.016]
   ]
 };
