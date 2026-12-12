@@ -1088,8 +1088,8 @@ export class Traffic {
       const now = this.G.t || f.timer || 0;
       for (const o of this.flights) {
         if (o === f || o.onGround || ['final', 'flare', 'goAround', 'rollout', 'exit'].includes(o.state)) continue;
-        const ownSeq = Number(String(f.id).replace(/\\D/g, '')) || 0;
-        const otherSeq = Number(String(o.id).replace(/\\D/g, '')) || 0;
+        const ownSeq = Number(String(f.id).replace(/\D/g, '')) || 0;
+        const otherSeq = Number(String(o.id).replace(/\D/g, '')) || 0;
         if (ownSeq < otherSeq) continue;
         const rx = o.x - f.x, rz = o.z - f.z;
         const ov = headingVec(o.hdg), fv = headingVec(f.hdg);
