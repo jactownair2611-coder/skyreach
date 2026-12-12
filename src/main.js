@@ -11,7 +11,7 @@ import { Vegetation } from './world/vegetation.js';
 import { Cities } from './world/cities.js';
 import { Airports } from './world/airports.js';
 import { Weather } from './world/weather.js?v=logdepth-fix-04c6d5f9';
-import { AircraftVisual } from './aircraft/model.js?v=aircraft-controls-77c30fa6';
+import { AircraftVisual } from './aircraft/model.js?v=surfaces-builder-5d72a7ad';
 import { TYPES, AIRLINES, liveriesFor } from './aircraft/types.js';
 import { FlightModel, flapDetents } from './sim/flight.js';
 import { Systems } from './sim/systems.js';
