@@ -22,7 +22,10 @@ export function buildLayout(spec) {
   const terminalStyle = spec.terminalStyle || (spec.island ? 'island' : spec.solaria ? 'tropical' : hub ? 'hub' : (spec.cargo || 0) >= 4 ? 'cargo' : regional ? 'regional' : 'field');
   const L = spec.len;
   const rwW = hub ? 60 : regional ? 45 : 30;
-  const twyOff = hub ? 190 : regional ? 160 : 120;
+  // Keep every runway's connector endpoints on the same taxiway spine.
+  // Previously this varied by airport size while runway connectors used
+  // runwayWidth / 2 + 165, creating long diagonal links and zig-zag taxi lanes.
+  const twyOff = rwW / 2 + 165;
   const laneOff = twyOff + (hub ? 75 : 60);
   const faceOff = laneOff + (hub ? 108 : regional ? 82 : 60);
   const noseOff = faceOff - (hub ? 14 : 12);
