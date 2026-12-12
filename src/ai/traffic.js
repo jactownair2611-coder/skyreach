@@ -430,9 +430,12 @@ export class Traffic {
     if (f.onGround) st.wheelRot[0] = st.wheelRot[0] % (Math.PI * 200);
     st.night = this.G.night || 0;
     const bankRad = Math.min(Math.abs(f.roll || 0) * DEG, Math.PI * 0.48);
-    const loadFactor = f.onGround ? 0 : 1 / Math.max(0.55, Math.cos(bankRad));
-    const flexTarget = f.onGround ? 0 : f.t.span * 0.012 * Math.sqrt(clamp(loadFactor, 0.08, 3.2));
-    st.wingFlex = lerp(st.wingFlex || 0, flexTarget, 1 - Math.exp(-dt * 2.2));
+    const loadFactor = f.onGround ? 0 : 1 / Math.max(0.52, Math.cos(bankRad));
+    const wx = this.G.weather?.sample ? this.G.weather.sample(f.x, f.z) : null;
+    const gustLoad = !f.onGround ? clamp((wx?.turbulence || 0) * 0.08 + Math.abs(f.vs || 0) * 0.012, 0, 0.28) : 0;
+    const flexScale = f.t.cat === 'ga' ? 0.013 : f.t.cat === 'turboprop' ? 0.014 : isHeavy(f.t) ? 0.016 : 0.015;
+    const flexTarget = f.onGround ? 0 : f.t.span * flexScale * Math.sqrt(clamp(loadFactor + gustLoad, 0.08, 3.4));
+    st.wingFlex = lerp(st.wingFlex || 0, flexTarget, 1 - Math.exp(-dt * 1.8));
     for (const k of Object.keys(st.lights)) st.lights[k] = !!f.lights[k];
     vis.update(dt, cam, this.G.t);
   }
@@ -771,12 +774,31 @@ export class Traffic {
         f.v = f.v > vt ? Math.max(vt, f.v - dec * dt) : Math.min(vt, f.v + 0.6 * dt);
         f.hdg = wrap360(e.hdg - clamp(cross * 0.6, -3, 3));
         const h = headingVec(f.hdg); f.x += h.x * f.v * dt; f.z += h.z * f.v * dt; f.y = groundY(f.x, f.z) + f.gearH - 0.18;
-        if (f.exitN && alongOf(f.exitN) - along < 35) f.exitN = null; // overshot it: take the next one
-        if (f.exitN && alongOf(f.exitN) - along < 75) {
+        // Commit to the selected exit before the aircraft passes it. The old
+        // ordering cleared an exit inside 35 m before the <75 m turnoff test,
+        // so aircraft could repeatedly skip every exit and roll to the runway end.
+        const exitRemaining = f.exitN ? alongOf(f.exitN) - along : Infinity;
+        if (f.exitN && exitRemaining < 82) {
           const exitN = f.exitN; f.exitN = null;
-          const hold = f.ap.nodes.find((n) => n.kind === 'hold' && n.rwy === rw.id && n.station === exitN.station && (rw !== f.ap.runways[0] || n.v >= 0)) || f.ap.nodes.find((n) => n.kind === 'hold' && n.rwy === rw.id && n.station === exitN.station);
-          f.path = [{ x: exitN.x - u.x * 30, z: exitN.z - u.z * 30, slow: 8 }, { x: exitN.x, z: exitN.z, slow: 7 }, { x: hold.x, z: hold.z, slow: 7 }];
-          f.pi = 0; f.state = 'exit'; f.rev = 0; f.exitHold = hold; f.noStop = true;
+          const holds = f.ap.nodes.filter((n) => n.kind === 'hold' && n.rwy === rw.id);
+          const hold = holds.find((n) => n.station === exitN.station && (rw !== f.ap.runways[0] || n.v >= 0))
+            || holds.find((n) => n.station === exitN.station)
+            || holds.reduce((best, n) => !best || Math.hypot(n.x - exitN.x, n.z - exitN.z) < Math.hypot(best.x - exitN.x, best.z - exitN.z) ? n : best, null);
+          if (hold) {
+            f.path = [{ x: exitN.x - u.x * 30, z: exitN.z - u.z * 30, slow: 8 }, { x: exitN.x, z: exitN.z, slow: 7 }, { x: hold.x, z: hold.z, slow: 7 }];
+            f.pi = 0; f._filleted = null; f.state = 'exit'; f.rev = 0; f.exitHold = hold; f.noStop = true;
+          } else {
+            // No graph hold node: take the aircraft off the runway edge and
+            // release the runway lock instead of leaving it rolling forever.
+            const side = cross >= 0 ? 1 : -1;
+            const tx = -u.z * side, tz = u.x * side;
+            f.path = [{ x: exitN.x, z: exitN.z, slow: 6 }, { x: exitN.x + tx * (rw.width / 2 + 28), z: exitN.z + tz * (rw.width / 2 + 28), slow: 5 }];
+            f.pi = 0; f._filleted = null; f.state = 'exit'; f.rev = 0;
+            f.exitHold = this.nearestNode(f.ap, exitN.x + tx * (rw.width / 2 + 28), exitN.z + tz * (rw.width / 2 + 28), ['twy', 'lane']) || exitN;
+            f.noStop = true;
+          }
+        } else if (f.exitN && exitRemaining < -35) {
+          f.exitN = null; // genuinely passed an unusable exit; select the next one
         }
         break;
       }
