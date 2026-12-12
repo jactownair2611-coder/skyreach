@@ -289,6 +289,7 @@ export class Weather {
       vertexShader: `
         attribute vec4 iPos; attribute vec4 iData;
         varying vec2 vUv; varying vec4 vData; varying float vFogDepth;
+        #include <common>
         #include <logdepthbuf_pars_vertex>
         void main() {
           vUv = uv; vData = iData;
