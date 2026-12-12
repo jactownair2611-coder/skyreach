@@ -796,20 +796,30 @@ function sampleWingletControl(rows, u, column) {
 // rectangles; they define the actual aerodynamic surface.
 function profiledWingletStations(tip, side, spec) {
   const rows = WINGLET_CONTROL_PROFILES[spec.profile] || WINGLET_CONTROL_PROFILES.bizjetBlended;
-  const out = [], n = spec.segments || 176;
+  const out = [], n = spec.segments || 224;
   const h = spec.height || 0, reach = spec.reach || 0;
   const dir = spec.direction === 'down' ? -1 : 1;
   const defaultRoll = dir * (90 - (spec.cant ?? 12));
   const targetRoll = (spec.rollDeg ?? defaultRoll) * DEG;
   const minChordRatio = Math.max(0.14, spec.tipChord ?? 0.24);
   const baseTc = spec.tc ?? 0.078;
+  const rootBlend = clamp(spec.rootBlend ?? 0.38, 0.18, 0.88);
+  const risePower = clamp(spec.risePower ?? 1, 0.72, 1.5);
+  const reachPower = clamp(spec.reachPower ?? 1, 0.72, 1.5);
+  const edgeSweep = spec.edgeSweep ?? 0;
+  const trailingEdgeBias = spec.trailingEdgeBias ?? 0;
+
   for (let i = 1; i <= n; i++) {
-    // Cosine spacing concentrates sections at the root blend and rounded tip.
+    // Cosine spacing provides extra sections at the integrated root and tip.
     const u = 0.5 - 0.5 * Math.cos(Math.PI * i / n);
-    const rise = sampleWingletControl(rows, u, 1) * h;
-    const span = sampleWingletControl(rows, u, 2) * reach;
-    const leadShift = sampleWingletControl(rows, u, 3) * h;
-    const trailShift = sampleWingletControl(rows, u, 4) * h;
+    const rootEase = smoothstep(0, rootBlend, u);
+    const riseRaw = sampleWingletControl(rows, u, 1);
+    const spanRaw = sampleWingletControl(rows, u, 2);
+    const rise = riseRaw * Math.pow(rootEase, 0.22) * Math.pow(u, risePower - 1) * h;
+    const span = spanRaw * Math.pow(rootEase, 0.16) * Math.pow(u, reachPower - 1) * reach;
+    const leadShift = sampleWingletControl(rows, u, 3) * h + edgeSweep * h * u * u;
+    const tipBias = trailingEdgeBias * h * Math.sin(Math.PI * u);
+    const trailShift = sampleWingletControl(rows, u, 4) * h + tipBias;
     const chord = Math.max(tip.chord * minChordRatio,
       tip.chord + trailShift - leadShift);
     const le = tip.le.clone();
