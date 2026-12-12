@@ -20,7 +20,7 @@ import { bestRunwayEnd, ilsFor, freqsFor, FIXES } from './sim/nav.js?v=all-runwa
 import { syncVisual } from './sim/visualSync.js?v=turbulence-and-ground-flex-01';
 import { CDU } from './cockpit/cdu.js';
 import { Cockpit } from './cockpit/cockpit.js';
-import { GroundOps } from './ground/ground.js';
+import { GroundOps } from './ground/ground.js?v=vehicle-waypoint-capture-01';
 import { Traffic } from './ai/traffic.js?v=stable-ai-flex-and-engine-focus-01';
 import { ATC } from './atc/atc.js';
 import { JoystickPanel } from './ui/joystickPanel.js';
