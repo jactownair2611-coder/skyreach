@@ -389,11 +389,14 @@ export class Traffic {
   }
   sync(f, dt, cam) {
     const vis = f.vis, root = vis.root;
-    const d = cam.distanceTo(root.position);
-    const show = d < 32000;
-    root.visible = show;
+    // Update the transform before distance testing; the old order tested the
+    // previous frame's position and could cull an aircraft during a fast climb.
     root.position.set(f.x, f.y, f.z);
     root.rotation.set(f.roll * DEG, headingToRotY(f.hdg), f.pitch * DEG, 'YZX');
+    const focused = f === this.G.camFocus;
+    const d = cam.distanceTo(root.position);
+    const show = focused || d < 32000;
+    root.visible = show;
     if (!show) return;
     const st = vis.state;
     st.gear = lerp(st.gear, f.gear, 1 - Math.exp(-dt * 0.35));
