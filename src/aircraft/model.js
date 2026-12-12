@@ -858,6 +858,200 @@ function profiledWingletStations(tip, side, spec) {
   return out;
 }
 
+// Aircraft-specific high-lift and spoiler layouts. Span stations are normalized
+// from root (0) to tip (1); panel count and actuator limits vary by airframe.
+function wingSurfaceProfile(t) {
+  const id = t.id;
+  const panels = (ranges, options = {}) => {
+    const groundOnly = new Set(options.groundOnly || []);
+    const speedOff = new Set(options.speedOff || []);
+    const rollOff = new Set(options.rollOff || []);
+    return ranges.map(([a,b], i) => {
+      const custom = (options.panelOverrides || [])[i] || {};
+      const onlyGround = groundOnly.has(i);
+      const f = i / Math.max(1, ranges.length - 1);
+      return {
+        a,b,
+        x0:custom.x0 ?? lerp(options.x0 ?? 0.53, options.x0End ?? 0.57, f),
+        x1:custom.x1 ?? lerp(options.x1 ?? 0.72, options.x1End ?? 0.75, f),
+        flight:!onlyGround, ground:true,
+        speed:!onlyGround && !speedOff.has(i),
+        roll:!onlyGround && !rollOff.has(i),
+        speedAngleDeg:custom.speedAngleDeg ?? (options.speedAngles || [])[i] ?? options.speedAngleDeg ?? 30,
+        groundAngleDeg:custom.groundAngleDeg ?? (options.groundAngles || [])[i] ?? options.groundAngleDeg ?? 48,
+        rollAngleDeg:custom.rollAngleDeg ?? options.rollAngleDeg ?? 24,
+        rollThreshold:options.rollThreshold ?? 0.18,
+        rateDegPerSec:options.rateDegPerSec ?? 105
+      };
+    });
+  };
+  const base = {
+    slatSpans:[[0.13,0.28],[0.36,0.55],[0.55,0.75],[0.75,0.96]],
+    leadingEdgeFlapSpans:[],
+    flapSpans:[[0.04,t.kink],[t.kink+0.01,0.74]],
+    ailSpans:[{a:0.76,b:0.96,droopDeg:5}],
+    slatChord:0.13,slatAngleDeg:22,slatTravel:0.075,slatDrop:0.035,
+    aileronStart:0.72,
+    flapElements:[{x0:0.72,x1:1,travel:0.15,drop:0.025,angleDeg:35}],
+    spoilerPanels:panels([[0.10,0.22],[0.25,0.37],[0.42,0.54],[0.58,0.70]],{speedAngleDeg:30,groundAngleDeg:45,rollAngleDeg:22})
+  };
+
+  // A330/A340: seven slat panels, two single-slotted flaps and six spoilers
+  // per wing. Spoiler 1 has lower deployment limits and is not a roll panel.
+  if (['A332','A333','A339','A343','A346'].includes(id)) {
+    const a346=id==='A346';
+    return {
+      ...base,
+      slatSpans:[[.055,.145],[.155,.245],[.255,.345],[.355,.445],[.455,.545],[.555,.645],[.655,.745]],
+      slatChord:.135,slatAngleDeg:24,slatTravel:.082,slatDrop:.032,
+      flapSpans:[[.045,.315],[.325,.72]],
+      flapElements:[{x0:.695,x1:1,travel:.17,drop:.035,angleDeg:a346?34:32}],
+      ailSpans:[{a:.755,b:.855,droopDeg:10},{a:.865,b:.965,droopDeg:0}],
+      spoilerPanels:panels([[.075,.155],[.165,.255],[.265,.355],[.405,.495],[.505,.595],[.605,.695]],{
+        x0:.535,x1:.715,speedAngleDeg:30,groundAngleDeg:50,rollAngleDeg:35,
+        speedAngles:[25,30,30,30,a346?35:30,a346?40:30],
+        groundAngles:[35,50,50,50,50,50],rollOff:[0]
+      })
+    };
+  }
+
+  // A320 family: five slats, two flap assemblies and five spoiler panels.
+  // Panel 1 is ground-only; panel 5 is used for roll, not speed-brake.
+  if (['A319','A320','A20N','A21N'].includes(id)) {
+    const a321=id==='A21N';
+    return {
+      ...base,
+      slatSpans:[[.105,.235],[.245,.375],[.385,.515],[.525,.655],[.665,.795]],
+      slatChord:.125,slatAngleDeg:23,slatTravel:.072,slatDrop:.03,
+      flapSpans:[[.045,.32],[.33,.72]],
+      flapElements:a321
+        ? [{x0:.665,x1:.855,travel:.13,drop:.025,angleDeg:23},{x0:.875,x1:1,travel:.205,drop:.045,angleDeg:37}]
+        : [{x0:.70,x1:1,travel:.155,drop:.03,angleDeg:32}],
+      ailSpans:[{a:.765,b:.96,droopDeg:4}],
+      spoilerPanels:panels([[.09,.18],[.19,.28],[.29,.38],[.43,.52],[.53,.62]],{
+        x0:.54,x1:.72,speedAngleDeg:30,groundAngleDeg:50,rollAngleDeg:25,
+        groundOnly:[0],speedOff:[4],rollOff:[0]
+      })
+    };
+  }
+
+  // A350: six broad spoiler panels and seven leading-edge slat sections.
+  if (['A359','A35K'].includes(id)) {
+    return {
+      ...base,
+      slatSpans:[[.06,.15],[.16,.25],[.26,.35],[.36,.45],[.46,.55],[.56,.65],[.66,.75]],
+      slatChord:.135,slatAngleDeg:24,slatTravel:.085,slatDrop:.032,
+      flapSpans:[[.045,.32],[.33,.73]],
+      flapElements:[{x0:.69,x1:1,travel:.17,drop:.035,angleDeg:32}],
+      ailSpans:[{a:.755,b:.855,droopDeg:8},{a:.865,b:.965,droopDeg:0}],
+      spoilerPanels:panels([[.075,.155],[.165,.245],[.255,.335],[.405,.485],[.495,.575],[.585,.665]],{
+        x0:.535,x1:.72,speedAngleDeg:30,groundAngleDeg:50,rollAngleDeg:32,
+        groundAngles:[35,50,50,50,50,50],rollOff:[0]
+      })
+    };
+  }
+
+  // 737 NG/MAX: two inboard leading-edge flaps, four outboard slats,
+  // double-slotted trailing-edge flaps and four flight/two ground spoilers.
+  if (['B736','B737','B738','B739','B38M','B39M'].includes(id)) {
+    return {
+      ...base,
+      leadingEdgeFlapSpans:[[.065,.165],[.175,.285]],
+      slatSpans:[[.335,.455],[.465,.585],[.595,.715],[.725,.845]],
+      slatChord:.135,slatAngleDeg:22,slatTravel:.078,slatDrop:.04,
+      flapSpans:[[.045,.32],[.33,.735]],
+      flapElements:[{x0:.645,x1:.835,travel:.12,drop:.025,angleDeg:24},{x0:.855,x1:1,travel:.205,drop:.05,angleDeg:39}],
+      ailSpans:[{a:.765,b:.96,droopDeg:0}],
+      spoilerPanels:panels([[.075,.155],[.165,.245],[.255,.335],[.405,.485],[.495,.575],[.585,.665]],{
+        x0:.535,x1:.72,speedAngleDeg:30,groundAngleDeg:50,rollAngleDeg:20,
+        groundOnly:[0,5],rollThreshold:.19
+      })
+    };
+  }
+
+  // 777: seven spoiler sets per wing; inboard double-element and outboard
+  // single-element flap assemblies.
+  if (['B772','B77W','B77L','B77F'].includes(id)) {
+    return {
+      ...base,
+      slatSpans:[[.055,.135],[.145,.225],[.235,.315],[.325,.405],[.415,.495],[.505,.585],[.595,.675],[.685,.765]],
+      slatChord:.14,slatAngleDeg:23,slatTravel:.085,slatDrop:.04,
+      flapSpans:[[.045,.34],[.35,.74]],flapSplitEta:.47,
+      flapElementsInboard:[{x0:.64,x1:.835,travel:.13,drop:.03,angleDeg:23},{x0:.855,x1:1,travel:.21,drop:.05,angleDeg:37}],
+      flapElementsOutboard:[{x0:.70,x1:1,travel:.16,drop:.03,angleDeg:32}],
+      ailSpans:[{a:.77,b:.96,droopDeg:0}],
+      spoilerPanels:panels([[.065,.135],[.145,.215],[.225,.295],[.305,.375],[.415,.485],[.495,.565],[.575,.645]],{
+        x0:.535,x1:.72,speedAngleDeg:35,groundAngleDeg:50,rollAngleDeg:26
+      })
+    };
+  }
+
+  // 747: triple-element flap assemblies, eight slat segments and six spoilers.
+  if (['B744','B748','B748F'].includes(id)) {
+    return {
+      ...base,
+      slatSpans:[[.06,.15],[.16,.25],[.26,.35],[.36,.45],[.46,.55],[.56,.65],[.66,.75],[.76,.85]],
+      slatChord:.14,slatAngleDeg:24,slatTravel:.085,slatDrop:.04,
+      flapSpans:[[.04,.32],[.33,.74]],
+      flapElements:[{x0:.61,x1:.755,travel:.10,drop:.02,angleDeg:18},{x0:.775,x1:.875,travel:.16,drop:.04,angleDeg:29},{x0:.895,x1:1,travel:.23,drop:.06,angleDeg:40}],
+      ailSpans:[{a:.77,b:.96,droopDeg:0}],
+      spoilerPanels:panels([[.065,.145],[.155,.235],[.245,.325],[.385,.465],[.475,.555],[.565,.645]],{x0:.53,x1:.72,speedAngleDeg:32,groundAngleDeg:50,rollAngleDeg:24})
+    };
+  }
+
+  // 757/767: inboard double-element flaps and outboard single-element flaps.
+  if (['B752','B753','B763','B763F','B764'].includes(id)) {
+    return {
+      ...base,
+      slatSpans:[[.08,.19],[.20,.31],[.32,.43],[.44,.55],[.56,.67],[.68,.79]],
+      slatChord:.135,slatAngleDeg:23,slatTravel:.08,slatDrop:.04,
+      flapSpans:[[.045,.33],[.34,.735]],flapSplitEta:.48,
+      flapElementsInboard:[{x0:.65,x1:.84,travel:.13,drop:.03,angleDeg:23},{x0:.86,x1:1,travel:.205,drop:.05,angleDeg:36}],
+      flapElementsOutboard:[{x0:.70,x1:1,travel:.16,drop:.03,angleDeg:32}],
+      ailSpans:[{a:.77,b:.96,droopDeg:0}],
+      spoilerPanels:panels([[.07,.15],[.16,.24],[.25,.33],[.40,.48],[.49,.57],[.58,.66]],{x0:.535,x1:.72,speedAngleDeg:32,groundAngleDeg:48,rollAngleDeg:24})
+    };
+  }
+
+  // Embraer E-Jets: four slats, two trailing-edge flap assemblies and five
+  // spoilers per wing; the two inboard panels are ground-only in this profile.
+  if (['E170','E175','E190','E195','E145','E290','E175E2','E195E2'].includes(id)) {
+    return {
+      ...base,
+      slatSpans:[[.12,.25],[.27,.40],[.42,.55],[.57,.70]],
+      slatChord:.12,slatAngleDeg:23,slatTravel:.075,slatDrop:.035,
+      flapSpans:[[.045,.32],[.33,.72]],
+      flapElements:[{x0:.70,x1:1,travel:.15,drop:.03,angleDeg:32}],
+      ailSpans:[{a:.76,b:.95,droopDeg:0}],
+      spoilerPanels:panels([[.09,.18],[.19,.28],[.34,.43],[.44,.53],[.54,.63]],{
+        x0:.54,x1:.72,speedAngleDeg:27,groundAngleDeg:45,rollAngleDeg:21,
+        groundOnly:[0,1],rollOff:[0,1]
+      })
+    };
+  }
+
+  if (['CRJ2','CRJ7','CRJ9','CRJX'].includes(id)) {
+    return {
+      ...base,
+      slatSpans:[[.17,.31],[.33,.47],[.49,.63],[.65,.79]],
+      slatChord:.12,slatAngleDeg:21,slatTravel:.065,slatDrop:.03,
+      flapSpans:[[.05,.33],[.34,.72]],
+      flapElements:[{x0:.71,x1:1,travel:.145,drop:.028,angleDeg:30}],
+      spoilerPanels:panels([[.11,.21],[.23,.33],[.43,.53],[.55,.65]],{speedAngleDeg:27,groundAngleDeg:44,rollAngleDeg:20})
+    };
+  }
+
+  if (t.engines.type==='turboprop') {
+    return {
+      ...base,slatSpans:[],leadingEdgeFlapSpans:[],
+      flapSpans:[[.04,.36],[.37,.72]],
+      flapElements:[{x0:.68,x1:1,travel:.14,drop:.025,angleDeg:30}],
+      spoilerPanels:panels([[.18,.31],[.43,.56]],{speedAngleDeg:24,groundAngleDeg:40,rollAngleDeg:16})
+    };
+  }
+  return base;
+}
+
 // Build one wing side. Returns { group, surfaces, tipLE, lightPts, enginePoint(eta) }
 function buildWing(t, M, xN, side, hi) {
   const pf = wingPlanform(t, side, xN);
