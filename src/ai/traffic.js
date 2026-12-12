@@ -1142,7 +1142,9 @@ export class Traffic {
         // flare: idle thrust, raise the nose ~3 degrees and arrest the sink to a gentle touchdown on the mains
         f.n1T = 22;
         const k = 1 - Math.exp(-dt * 0.95);
-        const flareTurb = this.G.weather?.turbulenceAt ? this.G.weather.turbulenceAt(f, Math.max(0, f.y - groundY(f.x, f.z))) : 0;
+        const rawFlareTurb = this.G.weather?.turbulenceAt ? this.G.weather.turbulenceAt(f, Math.max(0, f.y - groundY(f.x, f.z))) : 0;
+        const flareResponse = f.t.cat === 'ga' ? 1.7 : f.t.cat === 'turboprop' ? 1.3 : f.t.cat === 'regional' ? 1.12 : isHeavy(f.t) ? 0.68 : f.t.cat === 'wide' ? 0.78 : 0.95;
+        const flareTurb = rawFlareTurb * flareResponse;
         const flareClock = this.G.t || f.timer || 0;
         const flareSeed = Number.parseInt(String(f.id).replace(/\D/g, ''), 10) || 1;
         const flareGust = Math.sin(flareClock * 3.7 + flareSeed * 0.41) * flareTurb * 0.55;
@@ -1286,7 +1288,8 @@ export class Traffic {
     const baseTurb = weather?.turbulenceAt ? weather.turbulenceAt(f, agl) : 0;
     const response = f.t.cat === 'ga' ? 1.75 : f.t.cat === 'turboprop' ? 1.35 : f.t.cat === 'regional' ? 1.15 : isHeavy(f.t) ? 0.68 : f.t.cat === 'wide' ? 0.78 : 0.95;
     const massDamping = clamp(Math.sqrt(78000 / Math.max(900, f.t.mass?.mtow || 78000)), 0.55, 1.8);
-    const turb = baseTurb * response * massDamping;
+    const shear = weather?.windShearAt ? weather.windShearAt(f.x, f.y, f.z) : 0;
+    const turb = baseTurb * response * massDamping + clamp(shear / 12, 0, 1.5) * 0.35;
     const clock = this.G.t || f.timer || 0;
     const idSeed = Number.parseInt(String(f.id).replace(/\D/g, ''), 10) || 1;
     const gustBank = Math.sin(clock * 2.1 + idSeed * 0.71) * turb * 1.55;
