@@ -1206,7 +1206,7 @@ export class Traffic {
       }
       const city = cityInfluence(f.x + h.x * 5000, f.z + h.z * 5000);
       tgtAlt = Math.max(tgtAlt, ter + 430 + city * 190);
-      const predictedClearance = f.y + Math.max(0, f.vs) * Math.max(0, ridgeAt) / Math.max(60, f.v) - ridge;
+      const predictedClearance = f.y + f.vs * Math.max(0, ridgeAt) / Math.max(60, f.v) - ridge;
       if (ridgeAt > 0 && predictedClearance < 520) {
         let left = 0, rightScore = 0;
         for (const d of [2500, 5000, 8000, 11000]) {
@@ -1233,11 +1233,18 @@ export class Traffic {
         if (wx.type === 'STORM' || (wx.precip > 0.72 && wx.turb > 0.55) || (cloud > 0.68 && wx.turb > 0.5)) { stormAhead = true; break; }
       }
       if (stormAhead) {
-        const left = this.G.weather.sample(f.x + h.x * 7000 - sideVec.x * 5000, f.z + h.z * 7000 - sideVec.z * 5000);
-        const right = this.G.weather.sample(f.x + h.x * 7000 + sideVec.x * 5000, f.z + h.z * 7000 + sideVec.z * 5000);
-        const leftRisk = left.precip * 1.2 + left.turb + (left.type === 'STORM' ? 1 : 0);
-        const rightRisk = right.precip * 1.2 + right.turb + (right.type === 'STORM' ? 1 : 0);
-        tgtHdg = wrap360(tgtHdg + (leftRisk <= rightRisk ? -1 : 1) * 18);
+        const now = this.G.t || f.timer || 0;
+        if (!(f._wxAvoidUntil > now)) {
+          const left = this.G.weather.sample(f.x + h.x * 7000 - sideVec.x * 5000, f.z + h.z * 7000 - sideVec.z * 5000);
+          const right = this.G.weather.sample(f.x + h.x * 7000 + sideVec.x * 5000, f.z + h.z * 7000 + sideVec.z * 5000);
+          const leftRisk = left.precip * 1.2 + left.turb + (left.type === 'STORM' ? 1 : 0);
+          const rightRisk = right.precip * 1.2 + right.turb + (right.type === 'STORM' ? 1 : 0);
+          f._wxAvoidSide = leftRisk <= rightRisk ? -1 : 1;
+          f._wxAvoidUntil = now + 32;
+        }
+        tgtHdg = wrap360(tgtHdg + (f._wxAvoidSide || 1) * 18);
+      } else if (f._wxAvoidUntil > (this.G.t || f.timer || 0)) {
+        tgtHdg = wrap360(tgtHdg + (f._wxAvoidSide || 1) * 12);
       }
     }
     // Use an air-relative heading that cancels the local crosswind while holding the requested ground track.
