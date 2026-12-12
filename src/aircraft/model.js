@@ -243,47 +243,74 @@ function wingtipSpec(t, type = t.wingtip) {
   const h = t.wingtipH || wingtipHeightFor(t.id, type, t);
   if (type === 'none') return { type, height: 0, reach: 0 };
   if (type === 'raked' || type === 'raked787') {
-    return { type, rake: rakedWingtipLength(t), upturn: type === 'raked787' ? 0.48 : 0.24 };
-  }
-  if (type === 'blended') {
-    return { type, height: h, cant: 12, radius: 0.35, sweep: 39, rootChord: 0.92, tipChord: 0.13, tc: 0.095 };
-  }
-  if (type === 'sharklet') {
-    return { type, height: h || 2.43, cant: 15, radius: 0.25, sweep: 37, rootChord: 0.9, tipChord: 0.11, tc: 0.09 };
-  }
-  if (type === 'a320fence') {
-    return { type, height: 1.82, cant: 3, radius: 0.08, sweep: 24, rootChord: 0.68, tipChord: 0.12, tc: 0.075,
-      lower: { height: 0.76, cant: 5, radius: 0.045, sweep: 18, rootChord: 0.43, tipChord: 0.12, tc: 0.065 } };
-  }
-  if (type === 'a330') {
-    return { type, height: h || 2.74, cant: 4, radius: 0.12, sweep: 31, rootChord: 0.7, tipChord: 0.14, tc: 0.08,
-      lower: { height: 0.95, cant: 7, radius: 0.06, sweep: 25, rootChord: 0.48, tipChord: 0.12, tc: 0.07 } };
-  }
-  if (type === 'a350') {
-    return { type, height: h || 4.4, curved: true, reach: 0.92, sweep: 46, rootChord: 0.94, tipChord: 0.045, tc: 0.075 };
-  }
-  if (type === 'scimitar') {
-    return { type, height: 2.44, cant: 12, radius: 0.2, sweep: 50, rootChord: 0.83, tipChord: 0.085, tc: 0.085,
-      lower: { height: 1.37, cant: 25, radius: 0.035, sweep: 48, rootChord: 0.48, tipChord: 0.055, tc: 0.07 } };
+    // Raked tips are continuous extensions of the wing, not vertical fences.
+    const lengths = {
+      B77W: 1.94, B77L: 1.94, B748: 1.9, B748F: 1.9, B764: 1.7,
+      B788: 2.45, B789: 2.45, B78X: 2.45, E175E2: 1.95, E290: 2.25, E195E2: 2.55
+    };
+    return { type, rake: lengths[t.id] || (t.cat === 'regional' ? 1.8 : 2.1), upturn: type === 'raked787' ? 0.48 : 0.24 };
   }
   if (type === 'maxAT') {
-    // 737 MAX Advanced Technology dual-feather device. The two blades use
-    // independent planforms and curved root transitions rather than mirrored
-    // generic canted winglets. Heights are modeled blade rises, not ground clearances.
-    return { type, height: 2.15, reach: 0.78, sweep: 41, rootChord: 0.94, tipChord: 0.15, tc: 0.075,
-      lower: { height: 0.78, reach: 0.92, sweep: 34, rootChord: 0.62, tipChord: 0.075, tc: 0.058 } };
+    return { type, height: 2.15, reach: 0.78, sweep: 41, rootChord: 0.96, tipChord: 0.16, tc: 0.082,
+      lower: { height: 0.82, reach: 0.92, sweep: 34, rootChord: 0.66, tipChord: 0.095, tc: 0.064 } };
+  }
+  if (type === 'a320fence') {
+    return { type, height: 1.82, cant: 3, radius: 0.11, sweep: 25, rootChord: 0.72, tipChord: 0.13, tc: 0.082,
+      lower: { height: 0.76, cant: 5, radius: 0.07, sweep: 19, rootChord: 0.47, tipChord: 0.13, tc: 0.068 } };
+  }
+  if (type === 'a330') {
+    const neo = t.id === 'A339';
+    return { type, height: h || 2.74, cant: neo ? 14 : 4, radius: neo ? 0.2 : 0.16,
+      sweep: neo ? 39 : 32, rootChord: neo ? 0.91 : 0.76, tipChord: neo ? 0.12 : 0.15, tc: 0.086,
+      lower: neo ? null : { height: 0.98, cant: 7, radius: 0.08, sweep: 26, rootChord: 0.52, tipChord: 0.13, tc: 0.072 } };
+  }
+  if (type === 'a350') {
+    return { type, height: h || 4.4, curved: true, reach: 0.92, sweep: 46,
+      rootChord: 0.96, tipChord: 0.055, tc: 0.082 };
+  }
+  if (type === 'scimitar') {
+    return { type, height: 2.44, cant: 12, radius: 0.25, sweep: 49, rootChord: 0.88, tipChord: 0.10, tc: 0.09,
+      lower: { height: 1.37, cant: 25, radius: 0.06, sweep: 47, rootChord: 0.52, tipChord: 0.065, tc: 0.073 } };
+  }
+  if (type === 'sharklet') {
+    const id = t.id;
+    const cfg = {
+      A20N: [2.43, 15, 0.30, 39, 0.94, 0.12],
+      A21N: [2.43, 15, 0.30, 39, 0.94, 0.12],
+      A319: [2.35, 16, 0.28, 37, 0.91, 0.13],
+      A320: [2.43, 15, 0.30, 38, 0.93, 0.12],
+      A339: [3.70, 14, 0.34, 40, 0.95, 0.11]
+    }[id] || [h || 2.43, 15, 0.3, 38, 0.92, 0.12];
+    return { type, height: cfg[0], cant: cfg[1], radius: cfg[2], sweep: cfg[3],
+      rootChord: cfg[4], tipChord: cfg[5], tc: 0.09 };
+  }
+  if (type === 'blended') {
+    // Boeing blended tips differ by wing family: 737 tips are compact, while
+    // 757/767 tips are taller and broader at the root.
+    const narrow = ['B738', 'B737', 'B739'].includes(t.id);
+    const cfg = narrow
+      ? [2.44, 12, 0.38, 42, 0.98, 0.14]
+      : ['B752', 'B753', 'B763', 'B763F'].includes(t.id)
+        ? [3.4, 10, 0.48, 35, 1.02, 0.17]
+        : [h || 1.7, 13, 0.3, 36, 0.92, 0.14];
+    return { type, height: cfg[0], cant: cfg[1], radius: cfg[2], sweep: cfg[3],
+      rootChord: cfg[4], tipChord: cfg[5], tc: 0.095 };
   }
   if (type === 'crj') {
-    return { type, height: h || 1.4, cant: 16, radius: 0.18, sweep: 36, rootChord: 0.86, tipChord: 0.13, tc: 0.08 };
+    const cfg = t.id === 'CRJ2' ? [1.1, 18, 0.15, 34, 0.82, 0.14]
+      : [h || 1.4, 16, 0.2, 38, 0.88, 0.13];
+    return { type, height: cfg[0], cant: cfg[1], radius: cfg[2], sweep: cfg[3],
+      rootChord: cfg[4], tipChord: cfg[5], tc: 0.082 };
   }
-  // E-Jet / A220 / business-aircraft canted winglets have a narrower blade
-  // and aircraft-specific height values supplied by wingtipHeightFor().
+  // E-Jets, A220, business aircraft and turboprops receive distinct scale
+  // and planform families rather than inheriting one universal winglet.
   let cant = 22, sweep = 34, radius = 0.2, rootChord = 0.82, tipChord = 0.12;
-  if (t.id === 'B744') { cant = 14; sweep = 31; radius = 0.26; rootChord = 0.88; tipChord = 0.2; }
-  else if (t.id === 'BCS3') { cant = 21; sweep = 42; radius = 0.24; rootChord = 0.86; tipChord = 0.1; }
-  else if (['E170', 'E175', 'E190', 'E195'].includes(t.id)) { cant = 23; sweep = 39; radius = 0.19; rootChord = 0.84; tipChord = 0.11; }
-  else if (['LJ75', 'E55P', 'E145', 'PC12'].includes(t.id)) { cant = 27; sweep = 32; radius = 0.13; rootChord = 0.78; tipChord = 0.1; }
-  return { type, height: h, cant, radius, sweep, rootChord, tipChord, tc: 0.075 };
+  if (t.id === 'B744') { cant = 14; sweep = 31; radius = 0.30; rootChord = 0.94; tipChord = 0.19; }
+  else if (t.id === 'BCS3') { cant = 21; sweep = 43; radius = 0.25; rootChord = 0.88; tipChord = 0.11; }
+  else if (['E170', 'E175'].includes(t.id)) { cant = 24; sweep = 38; radius = 0.20; rootChord = 0.86; tipChord = 0.12; }
+  else if (['E190', 'E195'].includes(t.id)) { cant = 21; sweep = 41; radius = 0.22; rootChord = 0.90; tipChord = 0.115; }
+  else if (['LJ75', 'E55P', 'E145', 'PC12'].includes(t.id)) { cant = 27; sweep = 33; radius = 0.15; rootChord = 0.80; tipChord = 0.105; }
+  return { type, height: h, cant, radius, sweep, rootChord, tipChord, tc: 0.08 };
 }
 function wingtipProjectedReach(spec) {
   if (!spec || spec.curved || Number.isFinite(spec.reach)) return spec?.reach || 0;
@@ -322,30 +349,42 @@ function wingPlanform(t, side, xN) {
 }
 function cantedWingletStations(tip, side, spec) {
   const out = [];
-  const h = spec.height, radius = Math.min(spec.radius, h * 0.24);
-  const psiMax = (90 - spec.cant) * DEG;
+  const h = spec.height, radius = Math.min(spec.radius, h * 0.28);
+  const cant = clamp(spec.cant, 2, 88);
+  const psiMax = (90 - cant) * DEG;
   const arcY = radius * (1 - Math.cos(psiMax));
   const arcZ = radius * Math.sin(psiMax);
-  const n = 12;
+  const n = 24;
   for (let i = 1; i <= n; i++) {
     const u = i / n;
-    let y, z, psi;
-    if (u <= 0.32) {
-      psi = psiMax * (u / 0.32);
-      y = radius * (1 - Math.cos(psi));
-      z = radius * Math.sin(psi);
-    } else {
-      const d = (h - arcY) * ((u - 0.32) / 0.68) / Math.max(0.01, Math.sin(psiMax));
+    // A cubic easing transition gives the root a continuous, sculpted
+    // shoulder; the outer blade then follows its designed cant angle.
+    const blend = smoothstep(0, 0.30, u);
+    const psi = psiMax * Math.min(1, u / 0.30);
+    const arcProgress = Math.min(1, u / 0.30);
+    const arcAngle = psiMax * arcProgress;
+    let y = radius * (1 - Math.cos(arcAngle));
+    let z = radius * Math.sin(arcAngle);
+    if (u > 0.30) {
+      const d = (h - arcY) * ((u - 0.30) / 0.70) / Math.max(0.01, Math.sin(psiMax));
       y = arcY + d * Math.sin(psiMax);
       z = arcZ + d * Math.cos(psiMax);
-      psi = psiMax;
     }
-    const chord = tip.chord * lerp(spec.rootChord, spec.tipChord, Math.pow(u, 0.86));
+    const taper = Math.pow(u, 0.82);
+    const chordRatio = lerp(spec.rootChord, spec.tipChord, smoothstep(0, 1, taper));
+    const chord = tip.chord * chordRatio;
     const le = tip.le.clone();
-    le.x -= h * Math.tan(spec.sweep * DEG) * Math.pow(u, 1.18) + (tip.chord - chord) * 0.34 * u;
+    const sweep = h * Math.tan(spec.sweep * DEG) * Math.pow(u, 1.16);
+    le.x -= sweep + (tip.chord - chord) * 0.30 * u;
     le.y += y;
     le.z += z * side;
-    out.push({ le, chord, tc: lerp(tip.tc * 0.92, spec.tc || 0.06, u), roll: side * (tip.roll * side + (psi || 0)), twist: lerp(tip.twist || 0, 0, u), v: 1 });
+    out.push({
+      le, chord,
+      tc: lerp(tip.tc * 0.94, spec.tc || 0.065, u),
+      roll: side * (tip.roll * side + psiMax * blend),
+      twist: lerp(tip.twist || 0, -0.35 * DEG, u),
+      v: 1
+    });
   }
   return out;
 }
