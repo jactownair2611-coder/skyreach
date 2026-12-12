@@ -9,7 +9,7 @@ export function syncVisual(ac, fm, sys, { night = 0, humidity = 0.5, dt = 0.016 
   st.ailL = -s.ail; st.ailR = s.ail;
   st.elev = s.elev; st.rudder = s.rud;
   st.speedbrake = Math.max(s.spoiler || 0, fm.ctl.speedbrake || 0) * (s.groundSpoiler ? 1 : 1);
-  st.groundSpoilers = (s.groundSpoiler || 0) > 0.5;
+  st.groundSpoilers = clamp(s.groundSpoiler || 0, 0, 1);
   st.gear = s.gear;
   for (let i = 0; i < st.n1.length; i++) {
     const e = fm.eng[i] || fm.eng[fm.eng.length - 1];
