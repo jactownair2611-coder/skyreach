@@ -1275,26 +1275,38 @@ function fanBlades(nB, Rf, hubR, swept, hi) {
   return mergeGeometries(geos);
 }
 
+function turbofanDesign(t, e) {
+ const m=String(e.model||'').toUpperCase();
+ if(/GE90|GE9X/.test(m))return{family:'GE90',intake:1.18,shoulder:.995,bulge:1.045,aft:1.012,lip:.078,fanAt:.185,stators:38,nozzle:.805,inner:.685,swept:true,scale:1.12,composite:true};
+ if(/GENX/.test(m))return{family:'GEnx',intake:1.17,shoulder:.99,bulge:1.034,aft:1.005,lip:.074,fanAt:.18,stators:36,nozzle:.80,inner:.68,swept:true,scale:1.08,composite:true,chevrons:true};
+ if(/TRENT XWB/.test(m))return{family:'Trent XWB',intake:1.16,shoulder:.99,bulge:1.032,aft:.998,lip:.076,fanAt:.18,stators:34,nozzle:.80,inner:.675,swept:true,scale:1.08,composite:true};
+ if(/TRENT 7000|TRENT 700|TRENT 970|TRENT 895|TRENT 772|TRENT 556/.test(m))return{family:'Trent',intake:1.145,shoulder:.985,bulge:1.026,aft:.992,lip:.072,fanAt:.19,stators:32,nozzle:.795,inner:.67,swept:true,scale:1.04};
+ if(/LEAP/.test(m))return{family:'LEAP',intake:1.145,shoulder:.985,bulge:1.027,aft:.997,lip:.074,fanAt:.18,stators:32,nozzle:.80,inner:.675,swept:true,scale:1.09,composite:true};
+ if(/CFM56/.test(m))return{family:'CFM56',intake:1.12,shoulder:.98,bulge:1.014,aft:.985,lip:.066,fanAt:.205,stators:28,nozzle:.785,inner:.655,scale:.96};
+ if(/CF34/.test(m))return{family:'CF34',intake:1.105,shoulder:.975,bulge:1.008,aft:.976,lip:.060,fanAt:.215,stators:24,nozzle:.775,inner:.64,scale:.92};
+ if(/RB211|CF6|PW4000|JT8D|BR715/.test(m))return{family:'classic widebody',intake:1.145,shoulder:.985,bulge:1.028,aft:.994,lip:.071,fanAt:.195,stators:30,nozzle:.80,inner:.67,swept:true,scale:1.04};
+ if(/PW1|V2500/.test(m))return{family:'geared / V2500',intake:1.135,shoulder:.982,bulge:1.022,aft:.99,lip:.070,fanAt:.19,stators:30,nozzle:.79,inner:.66,swept:true,scale:1.04,composite:true};
+ return{family:'standard',intake:1.13,shoulder:.98,bulge:1.018,aft:.985,lip:.068,fanAt:.20,stators:28,nozzle:.79,inner:.66,scale:1};
+}
 function buildTurbofan(t, M, hi) {
-  const e = t.engines;
-  // CFM56-7B nacelles: fuller intake lip and deeper flattened lower cowl.
-  const b738 = t.id === 'B738';
-  const Rm = e.nacD / 2 * (b738 ? 1.035 : 1), Rf = e.fan / 2 * (b738 ? 1.025 : 1), Ln = e.nacL;
-  const seg = hi ? 56 : 18;
+  const e = t.engines, style = turbofanDesign(t, e);
+  const b738 = t.id === 'B738' || t.id === 'B38M';
+  const Rm = e.nacD / 2 * (t.id === 'B738' ? 1.035 : 1), Rf = e.fan / 2 * (t.id === 'B738' ? 1.025 : 1), Ln = e.nacL;
+  const seg = hi ? 64 : 24;
   const g = new THREE.Group(); g.name = 'engine';
   const cowlMat = M.cowl;
   const flat = (geo) => {
-    if (!e.flatBottom) return geo;
+    if (!e.flatBottom && !b738) return geo;
     const p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) { const y = p.getY(i); const lim = -Rf * 1.04; if (y < lim) p.setY(i, lim + (y - lim) * 0.45); }
     geo.computeVertexNormals();
     return geo;
   };
   // lip (polished)
-  const lip = []; for (let i = 0; i <= 10; i++) { const a = -Math.PI / 2 + (Math.PI * i) / 10; lip.push([Rf * 1.075 + Math.sin(a) * Rf * 0.075, 0.02 + Math.cos(a) * Rf * 0.07 - Rf * 0.07]); }
+  const lip = []; for (let i = 0; i <= 14; i++) { const a = -Math.PI/2 + Math.PI*i/14; lip.push([Rf*(1.055+Math.sin(a)*style.lip), Rf*(0.12*Math.cos(a)-0.12)]); }
   g.add(new THREE.Mesh(flat(latheX(lip.reverse(), seg)), M.lip));
   // outer cowl (fixed fan cowl)
-  const outer = [[Rf * 1.15, -0.03], [Rm * 0.975, -0.12 * Ln], [Rm, -0.3 * Ln], [Rm * 0.99, -0.47 * Ln]];
+  const outer = [[Rf*(1.055+style.lip),-.005*Ln],[Rf*style.intake,-.025*Ln],[Rm*style.shoulder,-.075*Ln],[Rm*style.bulge,-.205*Ln],[Rm*(style.bulge-.008),-.34*Ln],[Rm*style.aft,-.465*Ln]];
   g.add(new THREE.Mesh(flat(latheX(outer.reverse(), seg)), cowlMat));
   // translating reverser sleeve
   const rev = new THREE.Group(); rev.name = 'reverser';
@@ -1307,8 +1319,8 @@ function buildTurbofan(t, M, hi) {
   casc.name = 'cascade'; g.add(casc);
   g.add(rev);
   // chevrons
-  if (e.chevrons) {
-    const nc = 14, cg = [];
+  if (e.chevrons || style.chevrons) {
+    const nc = style.family === 'GEnx' ? 18 : 16, cg = [];
     for (let i = 0; i < nc; i++) {
       const a0 = (i / nc) * Math.PI * 2, a1 = ((i + 1) / nc) * Math.PI * 2, am = (a0 + a1) / 2;
       const r = Rm * 0.8, x = -0.82 * Ln;
@@ -1320,19 +1332,22 @@ function buildTurbofan(t, M, hi) {
     const cm = new THREE.Mesh(mergeGeometries(cg), std('chevron', { color: cowlMat.color, metalness: 0.3, roughness: 0.35, side: THREE.DoubleSide }));
     rev.add(cm);
   }
-  // inlet liner
-  g.add(new THREE.Mesh(latheX([[Rf * 1.005, -0.035], [Rf * 1.0, -0.12 * Ln], [Rf * 0.995, -0.2 * Ln]], seg), M.liner));
+  // Deep acoustic intake liner and fine internal joints.
+  g.add(new THREE.Mesh(latheX([[Rf*1.005,-.025*Ln],[Rf*.99,-.075*Ln],[Rf*.955,-.155*Ln],[Rf*.94,-.245*Ln]],seg),M.liner));
+  for(const u of [.07,.12,.17,.215]){const q=new THREE.Mesh(new THREE.TorusGeometry(Rf*(.94-(u-.07)*.15),Math.max(.004,Rf*.0045),5,hi?56:28),M.dark);q.rotation.y=Math.PI/2;q.position.x=-u*Ln;g.add(q);}
   // fan (rotating group)
   const fan = new THREE.Group(); fan.name = 'fan';
-  fan.position.x = -0.205 * Ln;
-  const swept = /LEAP|GEnx|GE90|XWB|PW1/.test(e.model);
-  const blades = new THREE.Mesh(fanBlades(hi ? e.blades : Math.min(e.blades, 12), Rf, Rf * 0.32, swept, hi), /GE90|GEnx|LEAP/.test(e.model) ? M.bladeComp : M.bladeTi);
+  fan.position.x = -style.fanAt * Ln;
+  const swept = !!style.swept || /LEAP|GEnx|GE90|XWB|PW1/.test(e.model || '');
+  const blades = new THREE.Mesh(fanBlades(hi ? e.blades : Math.min(e.blades,12),Rf,Rf*.31,swept,hi,style.scale),style.composite?M.bladeComp:M.bladeTi);
   fan.add(blades);
   const spin = []; const sl0 = Rf * 0.62;
   for (let i = 0; i <= 12; i++) { const u = i / 12; spin.push([Rf * 0.33 * Math.sin((u * Math.PI) / 2) ** 0.8, sl0 * (1 - u)]); }
   spin.push([Rf * 0.34, -Rf * 0.15]);
   fan.add(new THREE.Mesh(latheX(spin.reverse().map(([r, x]) => [r, x]).reverse(), seg), M.spinner));
   g.add(fan);
+  const stators = new THREE.Mesh(fanBlades(hi?style.stators:Math.max(12,Math.round(style.stators*.55)),Rf*.77,Rf*.37,true,hi,.44),M.core);
+  stators.position.x=-.345*Ln; stators.name='outletGuideVanes'; g.add(stators);
   // dark fan case behind blades (blocks view through)
   g.add(new THREE.Mesh(latheX([[Rf * 0.995, -0.2 * Ln], [Rf * 0.98, -0.3 * Ln], [Rm * 0.9, -0.5 * Ln]], seg), M.dark));
   // OGV ring & core cowl
@@ -1342,10 +1357,13 @@ function buildTurbofan(t, M, hi) {
   g.add(new THREE.Mesh(latheX([[Rm * 0.34, -1.0 * Ln], [Rm * 0.3, -1.06 * Ln]], seg), M.exhaust));
   g.add(new THREE.Mesh(latheX([[Rm * 0.29, -0.98 * Ln], [Rm * 0.24, -1.08 * Ln], [Rm * 0.12, -1.18 * Ln], [0.02, -1.24 * Ln]].reverse(), seg), M.exhaust));
   g.add(new THREE.Mesh(latheX([[Rm * 0.3, -0.98 * Ln], [0.02, -0.99 * Ln]], seg), M.dark));
+  g.add(new THREE.Mesh(latheX([[Rm*style.nozzle,-.785*Ln],[Rm*(style.nozzle-.018),-.845*Ln],[Rm*style.inner,-.90*Ln]].reverse(),seg),M.exhaust));
+  const nozzleLip=new THREE.Mesh(new THREE.TorusGeometry(Rm*style.nozzle,Math.max(.01,Rm*.012),6,hi?64:32),M.exhaust);
+  nozzleLip.rotation.y=Math.PI/2;nozzleLip.position.x=-.83*Ln;nozzleLip.name='bypassNozzleLip';g.add(nozzleLip);
   // fan blur disc (opacity driven by N1)
   const blur = new THREE.Mesh(new THREE.RingGeometry(Rf * 0.34, Rf * 0.99, seg), M.blur.clone());
   blur.rotation.y = Math.PI / 2; blur.position.x = -0.2 * Ln + 0.02; blur.name = 'fanBlur'; blur.material.opacity = 0; g.add(blur);
-  return { group: g, fan, rev, casc, blur, Rm, Ln };
+  return { group: g, fan, rev, casc, blur, Rm, Ln, family: style.family };
 }
 
 function buildTurboprop(t, M, hi, side) {
@@ -1355,11 +1373,13 @@ function buildTurboprop(t, M, hi, side) {
   const g = new THREE.Group(); g.name = 'engine';
   // nacelle body: front spinner area -> top cowl -> long aft section containing gear
   const k = Ln / 7.4; // nacelle stations scale with nacelle length (Q400 = 7.4 m)
-  const prof = [[0.42 * Rm, -0.25 * k], [0.8 * Rm, -0.5 * k], [Rm, -1.2 * k], [Rm * 1.02, -2.6 * k], [Rm * 0.98, -4.4 * k], [Rm * 0.8, -6.0 * k], [Rm * 0.35, -Ln]];
+  const model = String(e.model || '').toUpperCase();
+  const largeTurboprop = /PW150|AE 2100|CT7/.test(model), compactTurboprop = /PT6|PW127|PT6E/.test(model);
+  const prof = [[Rm*.40,-.025*Ln],[Rm*.70,-.055*Ln],[Rm*.91,-.13*Ln],[Rm*1.015,-.25*Ln],[Rm*(largeTurboprop?1.06:1.035),-.43*Ln],[Rm*1.025,-.60*Ln],[Rm*.97,-.77*Ln],[Rm*.78,-.92*Ln],[Rm*.38,-Ln]];
   const nac = latheX(prof.reverse(), seg);
   // make nacelle taller (oval) & intake scoop below
   const p = nac.attributes.position;
-  for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setY(i, y * (y < 0 ? 1.35 : 1.15)); }
+  for (let i = 0; i < p.count; i++) { const y=p.getY(i); p.setY(i,y*(compactTurboprop?(y<0?1.20:1.10):(y<0?1.30:1.13))); }
   nac.computeVertexNormals();
   g.add(new THREE.Mesh(nac, M.cowl));
   const scoop = new THREE.SphereGeometry(1, 16, 10); scoop.scale(0.9 * k, 0.22 * Math.min(1, Rm / 0.6), 0.32 * Math.min(1, Rm / 0.6)); scoop.translate(-1.1 * k, -Rm * 1.1, 0);
@@ -1398,6 +1418,8 @@ function buildTurboprop(t, M, hi, side) {
   const bm = new THREE.Mesh(mergeGeometries(blades), M.propBlade); prop.add(bm);
   const sp = []; for (let i = 0; i <= 12; i++) { const u = i / 12; sp.push([0.42 * Rm * Math.sin((u * Math.PI) / 2) ** 0.7, 1.0 - u * 1.25]); }
   prop.add(new THREE.Mesh(latheX(sp, seg), M.cowlGrey));
+  const hubRing=new THREE.Mesh(new THREE.TorusGeometry(Rm*.40,Rm*.035,8,seg),M.chrome);hubRing.rotation.y=Math.PI/2;hubRing.position.x=.13;prop.add(hubRing);
+  for(let i=0;i<8;i++){const a=i/8*Math.PI*2,bolt=new THREE.Mesh(new THREE.SphereGeometry(Math.max(.012,Rm*.018),6,5),M.dark);bolt.position.set(.035,Math.cos(a)*Rm*.34,Math.sin(a)*Rm*.34);prop.add(bolt);}
   prop.position.x = 0;
   g.add(prop);
   const blur = new THREE.Mesh(new THREE.CircleGeometry(R, 48), M.blur.clone());
