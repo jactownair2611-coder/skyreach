@@ -1517,15 +1517,21 @@ export class AircraftVisual {
     // share one flex amount so flaps, slats, spoilers and ailerons stay attached.
     let flexNow = this.wingFlexCurrent || 0;
     if (this.wingFlexMeshes && this.wingFlexMeshes.length) {
-      // A damped structural response lets the wing lag and settle under changing
-      // lift loads, rather than snapping directly to a new bend target.
+      // Analytic critically-damped spring: stable at every sim rate and when
+      // an AI visual receives a larger accumulated time step at 4x simulation.
       const maxFlex = Math.max(0.45, this.type.span * 0.07);
       const targetFlex = clamp(st.wingFlex || 0, -maxFlex * 0.45, maxFlex);
       const previousFlex = flexNow;
       const velocity = this.wingFlexVelocity || 0;
-      const acceleration = (targetFlex - previousFlex) * 34 - velocity * 11.5;
-      this.wingFlexVelocity = clamp(velocity + acceleration * dt, -this.type.span * 0.22, this.type.span * 0.22);
-      const nextFlex = clamp(previousFlex + this.wingFlexVelocity * dt, -maxFlex * 0.45, maxFlex);
+      const omega = 5.4;
+      const error = previousFlex - targetFlex;
+      const decay = Math.exp(-omega * Math.max(0, dt));
+      const coupling = velocity + omega * error;
+      const nextError = (error + coupling * dt) * decay;
+      const nextVelocity = (velocity - omega * coupling * dt) * decay;
+      const unconstrained = targetFlex + nextError;
+      const nextFlex = clamp(unconstrained, -maxFlex * 0.45, maxFlex);
+      this.wingFlexVelocity = nextFlex === unconstrained ? nextVelocity : 0;
       this.wingFlexCurrent = nextFlex;
       flexNow = nextFlex;
       // Avoid touching vertex buffers once the wing has settled at its current load.
