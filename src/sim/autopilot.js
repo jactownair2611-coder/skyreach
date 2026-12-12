@@ -79,12 +79,30 @@ export class Autopilot {
     const alpha = o.alpha || 0;
     const agl = o.agl / FT;
     const dev = this.ilsDeviation();
+    const wxSample = this.weather?.sample ? this.weather.sample(fm.pos.x, fm.pos.z) : null;
+    const shear = this.weather?.windShearAt ? this.weather.windShearAt(fm.pos.x, fm.pos.y, fm.pos.z) : 0;
+    const apTurbulenceNow = this.weather?.turbulenceAt ? this.weather.turbulenceAt(fm.pos, o.agl || 0) : 0;
+    const aircraftCat = this.t.cat || 'narrow';
+    const shearLimit = aircraftCat === 'ga' ? 8 : aircraftCat === 'regional' ? 11 : 15;
+    const turbulenceLimit = aircraftCat === 'ga' ? 1.45 : aircraftCat === 'regional' ? 2.0 : aircraftCat === 'turboprop' ? 1.8 : 2.55;
     this.accKt = this.accKt === undefined ? 0 : lerp(this.accKt, ((o.ias - (this.prevIasA ?? o.ias)) / Math.max(dt, 1e-3)) / KT, clamp(dt * 2, 0, 1));
     this.prevIasA = o.ias;
     if (this.apDiscAlert) this.apDiscAlert = Math.max(0, this.apDiscAlert - dt);
     // pilot override disconnects
     if (m.ap && (Math.abs(input.pitch) > 0.35 || Math.abs(input.roll) > 0.35) && !this.rollout) this.disconnectAP('OVERRIDE');
     if (m.ap && !this.sys.ac) this.disconnectAP('ELEC');
+    if (m.ap && !fm.onGround && agl < 2500 && (shear > shearLimit || apTurbulenceNow > turbulenceLimit)) {
+      this.disconnectAP(shear > shearLimit ? 'WIND SHEAR' : 'TURBULENCE');
+    }
+    // CAT-I style decision gate: below 200 ft AGL without the required 550 m visibility,
+    // the approach is no longer continued automatically.
+    if (!fm.onGround && m.ap && (this.lat === 'LOC' || this.ver === 'GS' || this.ver === 'FLARE')
+      && agl < 200 && wxSample && wxSample.vis < 550) {
+      this.disconnectAP('MINIMUMS');
+      this.fmaMsg = 'MINIMUMS - GO AROUND';
+      this.ver = 'VS'; this.mcp.vs = 1800; this.mcp.alt = Math.ceil((fm.pos.y / FT + 2000) / 100) * 100;
+      this.mcp.at = true; this.thr = 'TOGA'; this.thrCmd = 1;
+    }
     // speed target
     const machNow = o.mach;
     if (!m.machMode && fm.pos.y > 29000 * FT && this.ver !== 'MAN' && machNow > 0.7) { m.machMode = true; m.mach = Math.round(machNow * 100) / 100; }
