@@ -253,30 +253,30 @@ function wingtipSpec(t, type = t.wingtip) {
   }
   if (type === 'maxAT') {
     return { type, height: 2.15, reach: 0.78, sweep: 41, trailingSweep: 27,
-      rootChord: 0.96, tipChord: 0.16, tc: 0.082, trailingEdgeBias: 0.025,
+      rootChord: 0.98, tipChord: 0.27, tc: 0.086, trailingEdgeBias: 0.045,
       lower: { height: 0.82, reach: 0.92, sweep: 34, trailingSweep: 21,
-        rootChord: 0.66, tipChord: 0.095, tc: 0.064, trailingEdgeBias: 0.018 } };
+        rootChord: 0.72, tipChord: 0.21, tc: 0.070, trailingEdgeBias: 0.032 } };
   }
   if (type === 'a320fence') {
     return { type, profile: 'a320Fence', height: 1.82, reach: 0.34, cant: 7,
-      sweep: 27, rootChord: 0.78, tipChord: 0.10, tc: 0.078, rootBlend: 0.28,
+      sweep: 27, rootChord: 0.78, tipChord: 0.30, tc: 0.082, rootBlend: 0.30,
       lower: { profile: 'airbusFenceLower', direction: 'down', height: 0.68, reach: 0.42,
-        cant: 8, sweep: 20, rootChord: 0.56, tipChord: 0.10, tc: 0.064, rootBlend: 0.22 } };
+        cant: 8, sweep: 20, rootChord: 0.56, tipChord: 0.28, tc: 0.068, rootBlend: 0.24 } };
   }
   if (type === 'a330') {
     if (t.id === 'A388') {
       // A380: compact upper/lower wingtip fences, not an A330-sized fin.
       return { type, profile: 'a380Fence', height: 1.34, reach: 0.22, cant: 4,
-        sweep: 24, rootChord: 0.72, tipChord: 0.13, tc: 0.075, rootBlend: 0.28,
+        sweep: 24, rootChord: 0.72, tipChord: 0.31, tc: 0.080, rootBlend: 0.30,
         trailingEdgeBias: 0.035,
         lower: { profile: 'a380FenceLower', direction: 'down', height: 0.56, reach: 0.26,
-          cant: 7, sweep: 20, rootChord: 0.48, tipChord: 0.11, tc: 0.062, rootBlend: 0.22,
+          cant: 7, sweep: 20, rootChord: 0.48, tipChord: 0.29, tc: 0.066, rootBlend: 0.24,
           trailingEdgeBias: 0.02 } };
     }
     // A330ceo/A340: a compact, strongly swept single canted winglet.
     // It is not the dual-fence configuration used by the A380.
     return { type, profile: 'a330ClassicWinglet', height: h || 1.2, reach: 0.38,
-      rollDeg: 60, sweep: 47, rootChord: 0.88, tipChord: 0.13, tc: 0.078,
+      rollDeg: 60, sweep: 47, rootChord: 0.88, tipChord: 0.30, tc: 0.082,
       rootBlend: 0.28, rollStart: 0.34, risePower: 1.04, reachPower: 1.08,
       edgeSweep: 0.20, trailingEdgeBias: 0.035 };
   }
@@ -284,82 +284,82 @@ function wingtipSpec(t, type = t.wingtip) {
     // A350: broad blended/raked hybrid, with a gradual upturn rather than a
     // tall near-vertical fin. Its tip remains appreciably wider than a winglet.
     return { type, profile: 'a350HybridRaked', height: h || 2.3, reach: 0.95,
-      rollDeg: 58, sweep: 43, trailingSweep: 29, rootChord: 0.98, tipChord: 0.24, tc: 0.078,
+      rollDeg: 58, sweep: 43, trailingSweep: 29, rootChord: 0.98, tipChord: 0.46, tc: 0.082,
       riseShape: 'soft', risePower: 1.12, reachPower: 1.18, sweepPower: 1.28,
       rootBlend: 0.76, rollStart: 0.92, edgeSweep: 0.12, trailingEdgeBias: 0.035 };
   }
   if (type === 'scimitar') {
     return { type, profile: '737ScimitarUpper', height: 2.38, reach: 0.42,
-      cant: 12, sweep: 47, rootChord: 1.00, tipChord: 0.075, tc: 0.084,
+      cant: 12, sweep: 47, rootChord: 1.00, tipChord: 0.27, tc: 0.088,
       rootBlend: 0.46, rollStart: 0.52,
       lower: { profile: '737ScimitarLower', direction: 'down', height: 1.18, reach: 0.56,
-        cant: 28, sweep: 43, rootChord: 0.58, tipChord: 0.055, tc: 0.067,
-        rootBlend: 0.28, rollStart: 0.36 } };
+        cant: 28, sweep: 43, rootChord: 0.58, tipChord: 0.23, tc: 0.071,
+        rootBlend: 0.28, rollStart: 0.36, rollDeg: -28 } };
   }
   if (type === 'sharklet') {
     const neo = t.id === 'A339';
     const hShark = neo ? 1.85 : (t.id === 'A319' ? 2.32 : 2.43);
     return { type, profile: 'airbusSharklet', height: hShark, reach: neo ? 0.72 : 0.38,
       cant: neo ? 13 : 15, sweep: neo ? 41 : 38,
-      rootChord: 0.98, tipChord: 0.065, tc: 0.082,
+      rootChord: 0.98, tipChord: 0.29, tc: 0.086,
       rootBlend: 0.40, rollStart: 0.44, risePower: 0.94, reachPower: 1.18,
       edgeSweep: 0.22, trailingEdgeBias: 0.045 };
   }
   if (type === 'blended') {
     if (['B738', 'B737', 'B739'].includes(t.id)) {
       return { type, profile: '737Blended', height: h || 2.44, reach: 0.48,
-        cant: 11, sweep: 42, rootChord: 1.04, tipChord: 0.065, tc: 0.086,
+        cant: 11, sweep: 42, rootChord: 1.04, tipChord: 0.29, tc: 0.090,
         rootBlend: 0.58, rollStart: 0.62, risePower: 1.18, reachPower: 1.10,
         edgeSweep: 0.30, trailingEdgeBias: 0.065 };
     }
     if (['B752', 'B753'].includes(t.id)) {
       return { type, profile: '757Blended', height: h || 2.5, reach: 0.46,
-        cant: 11, sweep: 37, trailingSweep: 25, rootChord: 1.08, tipChord: 0.085, tc: 0.088,
+        cant: 11, sweep: 37, trailingSweep: 25, rootChord: 1.08, tipChord: 0.29, tc: 0.092,
         rootBlend: 0.62, rollStart: 0.66, risePower: 1.14, reachPower: 1.08,
         edgeSweep: 0.28, trailingEdgeBias: 0.055 };
     }
     if (['B763', 'B763F'].includes(t.id)) {
       return { type, profile: '767Blended', height: h || 3.4, reach: 0.62,
-        cant: 9, sweep: 34, trailingSweep: 23, rootChord: 1.10, tipChord: 0.075, tc: 0.09,
+        cant: 9, sweep: 34, trailingSweep: 23, rootChord: 1.10, tipChord: 0.31, tc: 0.094,
         rootBlend: 0.64, rollStart: 0.68, risePower: 1.12, reachPower: 1.10,
         edgeSweep: 0.30, trailingEdgeBias: 0.05 };
     }
     return { type, profile: 'bizjetBlended', height: h || 1.7, reach: 0.28,
-      cant: 16, sweep: 36, rootChord: 0.94, tipChord: 0.075, tc: 0.078,
+      cant: 16, sweep: 36, rootChord: 0.94, tipChord: 0.28, tc: 0.082,
       rootBlend: 0.42, rollStart: 0.48 };
   }
   if (type === 'crj') {
     if (t.id === 'CRJ2') return { type, profile: 'crj200Winglet', height: h || 1.1, reach: 0.18,
-      cant: 18, sweep: 34, rootChord: 0.88, tipChord: 0.085, tc: 0.071,
+      cant: 18, sweep: 34, rootChord: 0.88, tipChord: 0.29, tc: 0.075,
       rootBlend: 0.32, rollStart: 0.37, risePower: 0.94, edgeSweep: 0.22, trailingEdgeBias: 0.025 };
     return { type, profile: 'crj700900Winglet', height: h || 1.4, reach: 0.22,
-      cant: 16, sweep: 37, rootChord: 0.90, tipChord: 0.075, tc: 0.073,
+      cant: 16, sweep: 37, rootChord: 0.90, tipChord: 0.29, tc: 0.077,
       rootBlend: 0.38, rollStart: 0.43, risePower: 0.92, edgeSweep: 0.24, trailingEdgeBias: 0.04 };
   }
   // Regional tips have separate family/variant proportions, not a shared fin.
   if (t.id === 'BCS3') return { type, profile: 'a220Canted', height: h, reach: 0.38,
-    cant: 19, sweep: 43, rootChord: 0.94, tipChord: 0.07, tc: 0.08,
+    cant: 19, sweep: 43, rootChord: 0.94, tipChord: 0.30, tc: 0.084,
     rootBlend: 0.42, rollStart: 0.48, trailingEdgeBias: 0.035 };
   if (t.id === 'E170') return { type, profile: 'embraerE170', height: h, reach: 0.24,
-    cant: 24, sweep: 36, rootChord: 0.87, tipChord: 0.09, tc: 0.075,
+    cant: 24, sweep: 36, rootChord: 0.87, tipChord: 0.28, tc: 0.079,
     rootBlend: 0.34, rollStart: 0.40, edgeSweep: 0.22, trailingEdgeBias: 0.025 };
   if (t.id === 'E175') return { type, profile: 'embraerE175', height: h, reach: 0.27,
-    cant: 22, sweep: 39, rootChord: 0.90, tipChord: 0.082, tc: 0.077,
+    cant: 22, sweep: 39, rootChord: 0.90, tipChord: 0.29, tc: 0.081,
     rootBlend: 0.38, rollStart: 0.44, edgeSweep: 0.25, trailingEdgeBias: 0.035 };
   if (t.id === 'E190') return { type, profile: 'embraerE190', height: h, reach: 0.30,
-    cant: 20, sweep: 41, rootChord: 0.92, tipChord: 0.075, tc: 0.078,
+    cant: 20, sweep: 41, rootChord: 0.92, tipChord: 0.30, tc: 0.082,
     rootBlend: 0.40, rollStart: 0.46, edgeSweep: 0.27, trailingEdgeBias: 0.04 };
   if (t.id === 'E195') return { type, profile: 'embraerE195', height: h, reach: 0.32,
-    cant: 19, sweep: 42, rootChord: 0.94, tipChord: 0.07, tc: 0.079,
+    cant: 19, sweep: 42, rootChord: 0.94, tipChord: 0.31, tc: 0.083,
     rootBlend: 0.42, rollStart: 0.48, edgeSweep: 0.28, trailingEdgeBias: 0.045 };
   if (['LJ75', 'E55P', 'E145'].includes(t.id)) return { type, profile: 'smallJetCanted', height: h,
-    reach: 0.16, cant: 25, sweep: 34, rootChord: 0.84, tipChord: 0.08, tc: 0.068, rootBlend: 0.30, rollStart: 0.36 };
+    reach: 0.16, cant: 25, sweep: 34, rootChord: 0.84, tipChord: 0.27, tc: 0.072, rootBlend: 0.30, rollStart: 0.36 };
   if (t.id === 'PC12') return { type, profile: 'pc12Canted', height: h, reach: 0.10,
-    cant: 29, sweep: 18, rootChord: 0.82, tipChord: 0.10, tc: 0.075, rootBlend: 0.28, rollStart: 0.34 };
+    cant: 29, sweep: 18, rootChord: 0.82, tipChord: 0.29, tc: 0.079, rootBlend: 0.28, rollStart: 0.34 };
   if (t.id === 'B744') return { type, profile: '747Canted', height: h, reach: 0.34,
-    cant: 15, sweep: 32, rootChord: 0.96, tipChord: 0.11, tc: 0.085, rootBlend: 0.42, rollStart: 0.48 };
+    cant: 15, sweep: 32, rootChord: 0.96, tipChord: 0.29, tc: 0.089, rootBlend: 0.42, rollStart: 0.48 };
   return { type, profile: 'genericCanted', height: h, reach: 0.20, cant: 22,
-    sweep: 34, rootChord: 0.86, tipChord: 0.085, tc: 0.075, rootBlend: 0.34, rollStart: 0.40 };
+    sweep: 34, rootChord: 0.86, tipChord: 0.28, tc: 0.079, rootBlend: 0.34, rollStart: 0.40 };
 }
 function wingtipProjectedReach(spec) {
   if (!spec || spec.curved || Number.isFinite(spec.reach)) return spec?.reach || 0;
@@ -448,8 +448,9 @@ function maxATUpperStations(tip, side, spec) {
     const sweep = spec.height * Math.tan(spec.sweep * DEG) * Math.pow(u, 1.22);
     const trailingSweep = spec.height * Math.tan((spec.trailingSweep || 27) * DEG) * Math.pow(u, 1.10);
     const chordShape = smoothstep(0, 1, u);
-    const chordRatio = lerp(spec.rootChord, spec.tipChord, chordShape)
-      + (trailingSweep - sweep) / Math.max(0.5, tip.chord) * 0.10
+    const rootShoulder = 0.10 * Math.sin(Math.PI * u) ** 1.35 * (1 - u * 0.35);
+    const chordRatio = lerp(1.0, spec.tipChord, chordShape)
+      + rootShoulder + (trailingSweep - sweep) / Math.max(0.5, tip.chord) * 0.13
       + (spec.trailingEdgeBias || 0) * Math.sin(Math.PI * u) ** 2;
     const chord = tip.chord * Math.max(0.06, chordRatio);
     const le = tip.le.clone();
@@ -477,8 +478,9 @@ function maxATLowerStations(tip, side, spec) {
     const reach = spec.reach * (0.16 * u + 0.84 * Math.pow(u, 0.92));
     const sweep = spec.height * Math.tan(spec.sweep * DEG) * Math.pow(u, 1.08);
     const trailingSweep = spec.height * Math.tan((spec.trailingSweep || 21) * DEG) * Math.pow(u, 0.98);
+    const rootShoulder = 0.08 * Math.sin(Math.PI * u) ** 1.25;
     const chordRatio = lerp(spec.rootChord, spec.tipChord, smoothstep(0, 1, u))
-      + (trailingSweep - sweep) / Math.max(0.5, tip.chord) * 0.10
+      + rootShoulder + (trailingSweep - sweep) / Math.max(0.5, tip.chord) * 0.12
       + (spec.trailingEdgeBias || 0) * Math.sin(Math.PI * u) ** 2;
     const chord = tip.chord * Math.max(0.04, chordRatio);
     const le = tip.le.clone();
@@ -533,7 +535,7 @@ function wingtipStations(t, tip, side) {
   const spec = wingtipSpec(t);
   if (!spec || spec.type === 'none') return [];
   if (spec.type === 'maxAT') return maxATUpperStations(tip, side, spec);
-  if (spec.profile === 'a350HybridRaked') return a350HybridWingtipStations(tip, side, spec);
+  if (spec.profile === 'a350HybridRaked') return profiledWingletStations(tip, side, spec);
   if (spec.profile) return profiledWingletStations(tip, side, spec);
   if (spec.rake) {
     const out = [], length = spec.rake, n = 96;
@@ -604,54 +606,204 @@ function wingtipLowerStations(t, tip, side) {
   }
   return out;
 }
-// Aircraft-specific winglet loft profiles. Each profile controls its own
-// centerline path, cant, chord distribution and root blend while retaining
-// the shared NACA airfoil section used by the main wing.
+// Aircraft-specific loft control nets. The leading and trailing edges are
+// independent curves; the chord is derived from the distance between them.
+// This avoids the old "thin triangular fin" look and gives each airframe its
+// own planform, root shoulder, washout, airfoil thickness and rounded tip.
+const WINGLET_CONTROL_PROFILES = {
+  '737Blended': [
+    [0,0,0,0,0,0,0,1.00,0.018],[.05,.005,.025,.003,.012,.025,.1,1.00,.020],
+    [.14,.030,.080,.028,.078,.13,.3,1.02,.024],[.29,.12,.20,.12,.17,.35,.7,1.02,.029],
+    [.48,.32,.40,.32,.27,.64,1.0,.97,.031],[.68,.60,.65,.61,.42,.86,1.6,.91,.027],
+    [.88,.87,.88,.88,.62,.98,2.1,.81,.019],[1,1,1,1.04,.72,1,2.5,.72,.013]
+  ],
+  '757Blended': [
+    [0,0,0,0,0,0,0,1.00,.018],[.06,.006,.02,.004,.014,.02,.1,1,.020],
+    [.16,.035,.08,.035,.09,.12,.2,1.04,.024],[.31,.13,.22,.14,.19,.33,.5,1.03,.029],
+    [.50,.35,.43,.35,.29,.62,.9,.99,.031],[.71,.64,.68,.64,.45,.86,1.5,.92,.027],
+    [.89,.88,.89,.91,.65,.98,2.0,.82,.019],[1,1,1,1.06,.77,1,2.4,.74,.013]
+  ],
+  '767Blended': [
+    [0,0,0,0,0,0,0,1.00,.018],[.05,.004,.02,.003,.012,.02,.1,1,.020],
+    [.15,.025,.07,.025,.065,.12,.2,1.05,.024],[.30,.11,.19,.11,.16,.32,.5,1.04,.029],
+    [.50,.32,.42,.30,.25,.61,.8,1.00,.031],[.72,.63,.69,.59,.40,.86,1.5,.94,.027],
+    [.90,.89,.91,.87,.61,.98,2.0,.85,.019],[1,1,1,1.00,.74,1,2.3,.76,.013]
+  ],
+  'airbusSharklet': [
+    [0,0,0,0,0,0,0,1.00,.018],[.06,.008,.025,.006,.018,.025,.1,1,.020],
+    [.16,.045,.09,.040,.095,.14,.3,1.04,.024],[.32,.16,.23,.16,.20,.38,.6,1.02,.029],
+    [.52,.40,.46,.39,.30,.68,1.0,.96,.031],[.73,.69,.72,.68,.46,.90,1.5,.88,.026],
+    [.90,.91,.93,.91,.64,.99,2.0,.78,.018],[1,1,1,1.02,.76,1,2.4,.70,.013]
+  ],
+  'a330ClassicWinglet': [
+    [0,0,0,0,0,0,0,1.00,.018],[.06,.008,.02,.008,.02,.02,.1,1,.020],
+    [.17,.055,.08,.055,.11,.16,.2,1.03,.024],[.34,.20,.23,.20,.28,.42,.5,1.01,.029],
+    [.56,.48,.49,.45,.46,.74,.8,.95,.030],[.77,.76,.77,.69,.64,.94,1.3,.86,.024],
+    [.92,.94,.94,.83,.67,.99,1.8,.76,.017],[1,1,1,.88,.48,1,2.1,.70,.012]
+  ],
+  'a380Fence': [
+    [0,0,0,0,0,0,0,1,.018],[.08,.015,.03,.012,.025,.04,.1,1,.020],
+    [.22,.09,.11,.07,.09,.22,.2,1.02,.024],[.42,.28,.30,.20,.18,.52,.4,.98,.027],
+    [.64,.58,.60,.40,.32,.82,.8,.91,.025],[.84,.84,.86,.59,.43,.97,1.2,.82,.018],
+    [1,1,1,.72,.45,1,1.6,.72,.012]
+  ],
+  'a380FenceLower': [
+    [0,0,0,0,0,0,0,1,.016],[.12,.025,.05,.018,.035,.08,.1,1,.018],
+    [.30,.13,.18,.09,.12,.32,.2,.98,.021],[.55,.44,.48,.30,.24,.68,.4,.92,.023],
+    [.80,.78,.82,.52,.37,.93,.8,.82,.017],[1,1,1,.62,.40,1,1.1,.72,.011]
+  ],
+  'a320Fence': [
+    [0,0,0,0,0,0,0,1,.018],[.07,.01,.025,.008,.02,.03,.1,1,.020],
+    [.19,.06,.10,.05,.09,.18,.2,1.03,.024],[.38,.23,.28,.20,.21,.47,.5,1.0,.028],
+    [.61,.57,.63,.47,.36,.80,.9,.92,.026],[.84,.87,.91,.74,.53,.97,1.5,.82,.018],
+    [1,1,1,.88,.61,1,2.0,.72,.012]
+  ],
+  'airbusFenceLower': [
+    [0,0,0,0,0,0,0,1,.016],[.12,.025,.045,.02,.04,.08,.1,1,.018],
+    [.30,.14,.17,.11,.12,.32,.2,.98,.021],[.55,.46,.48,.35,.27,.69,.4,.91,.023],
+    [.82,.82,.85,.61,.43,.95,.8,.80,.017],[1,1,1,.70,.45,1,1.1,.70,.011]
+  ],
+  '737ScimitarUpper': [
+    [0,0,0,0,0,0,0,1,.018],[.06,.006,.02,.005,.015,.025,.1,1,.020],
+    [.16,.04,.08,.04,.09,.14,.2,1.03,.024],[.32,.15,.22,.16,.20,.39,.5,1.01,.028],
+    [.54,.42,.48,.43,.33,.72,.9,.94,.029],[.76,.72,.77,.75,.50,.94,1.5,.85,.023],
+    [.92,.94,.96,.98,.68,.995,2.0,.75,.016],[1,1,1,1.05,.73,1,2.3,.68,.012]
+  ],
+  '737ScimitarLower': [
+    [0,0,0,0,0,0,0,1,.016],[.10,.025,.07,.02,.04,.04,.1,1,.018],
+    [.24,.10,.20,.09,.11,.12,.2,.99,.021],[.45,.30,.43,.25,.20,.22,.4,.94,.024],
+    [.66,.59,.72,.48,.33,.38,.7,.86,.023],[.86,.86,.93,.70,.46,.60,1.0,.78,.017],
+    [1,1,1,.82,.50,.74,1.3,.68,.011]
+  ],
+  'crj200Winglet': [
+    [0,0,0,0,0,0,0,1,.017],[.07,.009,.03,.006,.025,.03,.1,1,.019],
+    [.20,.055,.12,.045,.11,.18,.2,1.04,.023],[.40,.24,.32,.19,.22,.48,.4,1.0,.027],
+    [.63,.59,.66,.48,.34,.82,.8,.90,.025],[.86,.88,.92,.76,.50,.98,1.3,.79,.017],
+    [1,1,1,.84,.54,1,1.7,.70,.011]
+  ],
+  'crj700900Winglet': [
+    [0,0,0,0,0,0,0,1,.018],[.06,.008,.025,.006,.02,.025,.1,1,.020],
+    [.17,.04,.09,.035,.09,.15,.2,1.04,.024],[.36,.19,.27,.16,.19,.43,.5,1.01,.028],
+    [.60,.53,.62,.44,.32,.79,.9,.91,.026],[.85,.86,.91,.74,.50,.97,1.4,.80,.018],
+    [1,1,1,.86,.55,1,1.9,.71,.012]
+  ],
+  'a220Canted': [
+    [0,0,0,0,0,0,0,1,.018],[.07,.009,.03,.008,.025,.03,.1,1,.020],
+    [.18,.05,.10,.045,.10,.16,.2,1.04,.024],[.37,.20,.27,.18,.20,.43,.5,1.01,.028],
+    [.61,.55,.64,.46,.34,.80,.9,.91,.026],[.86,.87,.92,.76,.52,.98,1.4,.80,.018],
+    [1,1,1,.88,.58,1,1.9,.71,.012]
+  ],
+  'embraerE170': [
+    [0,0,0,0,0,0,0,1,.017],[.08,.012,.035,.01,.03,.04,.1,1,.019],
+    [.22,.07,.13,.06,.12,.20,.2,1.03,.023],[.43,.27,.34,.23,.24,.52,.4,.99,.026],
+    [.66,.61,.69,.52,.36,.84,.8,.90,.024],[.88,.89,.94,.80,.52,.98,1.2,.79,.016],
+    [1,1,1,.88,.56,1,1.6,.70,.011]
+  ],
+  'embraerE175': [
+    [0,0,0,0,0,0,0,1,.017],[.07,.01,.03,.008,.026,.035,.1,1,.019],
+    [.20,.06,.12,.05,.11,.18,.2,1.04,.023],[.40,.24,.31,.20,.22,.49,.4,1.0,.027],
+    [.64,.58,.67,.49,.35,.82,.8,.91,.025],[.87,.88,.93,.78,.52,.98,1.3,.80,.017],
+    [1,1,1,.90,.58,1,1.7,.71,.011]
+  ],
+  'embraerE190': [
+    [0,0,0,0,0,0,0,1,.018],[.07,.01,.03,.008,.027,.035,.1,1,.020],
+    [.19,.055,.11,.05,.10,.17,.2,1.04,.024],[.39,.23,.30,.20,.22,.48,.4,1.0,.028],
+    [.63,.57,.66,.49,.36,.81,.8,.91,.026],[.87,.88,.93,.79,.54,.98,1.4,.80,.018],
+    [1,1,1,.92,.60,1,1.8,.71,.012]
+  ],
+  'embraerE195': [
+    [0,0,0,0,0,0,0,1,.018],[.07,.01,.03,.008,.028,.035,.1,1,.020],
+    [.19,.055,.11,.05,.11,.17,.2,1.04,.024],[.38,.22,.29,.19,.22,.47,.4,1.0,.028],
+    [.62,.56,.65,.48,.36,.80,.8,.91,.026],[.86,.87,.92,.79,.55,.98,1.4,.80,.018],
+    [1,1,1,.94,.62,1,1.9,.71,.012]
+  ],
+  'smallJetCanted': [
+    [0,0,0,0,0,0,0,1,.016],[.10,.02,.045,.016,.04,.06,.1,1,.018],
+    [.27,.12,.17,.10,.15,.28,.2,1,.022],[.49,.36,.40,.30,.26,.65,.5,.93,.024],
+    [.73,.70,.75,.61,.42,.91,.9,.84,.020],[.91,.94,.96,.86,.58,.99,1.4,.74,.014],
+    [1,1,1,.94,.62,1,1.7,.66,.010]
+  ],
+  'pc12Canted': [
+    [0,0,0,0,0,0,0,1,.016],[.12,.025,.05,.02,.045,.08,.1,1,.018],
+    [.31,.14,.18,.12,.16,.32,.2,.98,.021],[.55,.42,.46,.36,.30,.70,.4,.91,.023],
+    [.80,.80,.84,.69,.46,.95,.8,.80,.016],[1,1,1,.96,.64,1,1.3,.68,.010]
+  ],
+  '747Canted': [
+    [0,0,0,0,0,0,0,1,.018],[.07,.009,.03,.008,.026,.03,.1,1,.020],
+    [.19,.055,.11,.05,.10,.17,.2,1.04,.024],[.39,.23,.30,.20,.21,.47,.4,1,.028],
+    [.63,.57,.66,.49,.35,.81,.8,.91,.026],[.87,.88,.93,.79,.53,.98,1.3,.80,.018],
+    [1,1,1,.91,.59,1,1.8,.71,.012]
+  ],
+  'bizjetBlended': [
+    [0,0,0,0,0,0,0,1,.017],[.07,.01,.025,.008,.02,.03,.1,1,.019],
+    [.20,.05,.08,.04,.075,.15,.2,1.03,.023],[.40,.22,.25,.18,.17,.42,.4,1,.027],
+    [.63,.55,.60,.45,.31,.78,.8,.91,.025],[.87,.87,.91,.74,.48,.97,1.3,.80,.017],
+    [1,1,1,.86,.52,1,1.7,.70,.011]
+  ],
+  'a350HybridRaked': [
+    [0,0,0,0,0,0,0,1,.018],[.08,.015,.06,.012,.035,.04,.1,1,.020],
+    [.21,.07,.18,.06,.12,.15,.2,1.02,.024],[.41,.23,.40,.19,.27,.37,.4,1.0,.028],
+    [.63,.51,.68,.42,.49,.65,.7,.96,.029],[.83,.79,.90,.70,.72,.88,1.1,.91,.025],
+    [.95,.95,.99,.86,.80,.98,1.5,.84,.019],[1,1,1,.90,.82,1,1.8,.78,.015]
+  ]
+};
+
+function sampleWingletControl(rows, u, column) {
+  let i = 0;
+  while (i < rows.length - 2 && u > rows[i + 1][0]) i++;
+  const a = rows[Math.max(0, i - 1)], b = rows[i], c = rows[i + 1], d = rows[Math.min(rows.length - 1, i + 2)];
+  const t = clamp((u - b[0]) / Math.max(1e-5, c[0] - b[0]), 0, 1);
+  const t2 = t * t, t3 = t2 * t;
+  const value = 0.5 * ((2 * b[column]) + (-a[column] + c[column]) * t
+    + (2 * a[column] - 5 * b[column] + 4 * c[column] - d[column]) * t2
+    + (-a[column] + 3 * b[column] - 3 * c[column] + d[column]) * t3);
+  const lo = Math.min(b[column], c[column]), hi = Math.max(b[column], c[column]);
+  return clamp(value, lo - (hi - lo) * 0.08, hi + (hi - lo) * 0.08);
+}
+
+// Spline-loft a true airfoil winglet: independently sculpted leading and
+// trailing edges, a compound-curved shoulder, changing cant/twist, and
+// family-specific thickness/camber. The profile rows are not transformed
+// rectangles; they define the actual aerodynamic surface.
 function profiledWingletStations(tip, side, spec) {
-  const out = [], n = spec.segments || 128;
-  const h = spec.height || 0;
-  const reach = spec.reach || 0;
-  const sweep = (spec.sweep || 0) * DEG;
-  const roll = (spec.rollDeg ?? ((spec.direction === 'down' ? -1 : 1) * (90 - (spec.cant ?? 12)))) * DEG;
-  const rootBlend = clamp(spec.rootBlend ?? 0.38, 0.08, 0.88);
-  const rollStart = spec.rollStart ?? rootBlend;
-  const shoulderEnd = Math.max(0.06, rootBlend * 0.30);
-  const chordRoot = spec.rootChord ?? 0.94;
-  const chordTip = spec.tipChord ?? 0.08;
+  const rows = WINGLET_CONTROL_PROFILES[spec.profile] || WINGLET_CONTROL_PROFILES.bizjetBlended;
+  const out = [], n = spec.segments || 176;
+  const h = spec.height || 0, reach = spec.reach || 0;
+  const dir = spec.direction === 'down' ? -1 : 1;
+  const defaultRoll = dir * (90 - (spec.cant ?? 12));
+  const targetRoll = (spec.rollDeg ?? defaultRoll) * DEG;
+  const minChordRatio = Math.max(0.14, spec.tipChord ?? 0.24);
+  const baseTc = spec.tc ?? 0.078;
   for (let i = 1; i <= n; i++) {
-    const u = i / n;
-    const eased = smoothstep(0, 1, u);
-    const rootEase = smoothstep(0, shoulderEnd, u);
-    const spanEase = smoothstep(0, 1, clamp((u - shoulderEnd) / (1 - shoulderEnd), 0, 1));
-    const riseLinear = spec.riseShape === 'linear' ? u
-      : spec.riseShape === 'soft' ? (0.10 * u + 0.90 * Math.pow(u, spec.risePower || 0.88))
-      : (0.16 * u + 0.84 * smoothstep(0, 1, Math.pow(u, spec.risePower || 1.0)));
-    const riseShape = lerp(riseLinear, riseLinear * (0.82 + 0.18 * rootEase), rootBlend * 0.35);
-    const reachShape = 0.12 * u + 0.88 * Math.pow(u, spec.reachPower || 1.15);
-    // RootBlend now controls the physical shoulder/taper instead of only
-    // being a dormant metadata value. A small mid-span chord swell shapes
-    // the trailing edge independently from the leading-edge sweep.
-    const chordShape = Math.pow(spanEase, spec.chordPower || 0.9);
-    const chordRatio = lerp(chordRoot, chordTip, chordShape)
-      + (spec.trailingEdgeBias || 0) * Math.sin(Math.PI * u) ** 2;
-    const chord = tip.chord * Math.max(0.035, chordRatio);
-    const sweepShape = lerp(Math.pow(u, spec.sweepPower || 1.12), smoothstep(0, 1, u), rootBlend * 0.22);
+    // Cosine spacing concentrates sections at the root blend and rounded tip.
+    const u = 0.5 - 0.5 * Math.cos(Math.PI * i / n);
+    const rise = sampleWingletControl(rows, u, 1) * h;
+    const span = sampleWingletControl(rows, u, 2) * reach;
+    const leadShift = sampleWingletControl(rows, u, 3) * h;
+    const trailShift = sampleWingletControl(rows, u, 4) * h;
+    const chord = Math.max(tip.chord * minChordRatio,
+      tip.chord + trailShift - leadShift);
     const le = tip.le.clone();
-    le.x -= h * Math.tan(sweep) * sweepShape
-      + (tip.chord - chord) * (spec.edgeSweep ?? 0.24) * u;
-    le.y += (spec.direction === 'down' ? -1 : 1) * h * riseShape;
-    le.z += reach * reachShape * side;
-    const blend = smoothstep(0, rollStart, u);
+    le.x -= leadShift;
+    le.y += dir * rise;
+    le.z += span * side;
+    const rollProgress = sampleWingletControl(rows, u, 5);
+    const twistDeg = sampleWingletControl(rows, u, 6);
+    const thicknessScale = sampleWingletControl(rows, u, 7);
+    const camber = sampleWingletControl(rows, u, 8);
+    const eased = smoothstep(0, 1, u);
     out.push({
       le, chord,
-      tc: lerp(tip.tc * (spec.rootThickness ?? 0.94), spec.tc ?? 0.075, eased),
-      roll: side * (tip.roll * side + roll * blend),
-      twist: lerp(tip.twist || 0, (spec.tipTwist || 0) * DEG, u),
+      tc: Math.max(0.045, lerp(tip.tc * (spec.rootThickness ?? 0.98), baseTc, eased) * thicknessScale),
+      roll: side * (tip.roll * side + targetRoll * rollProgress),
+      twist: (tip.twist || 0) + twistDeg * DEG,
+      camber,
       v: 1
     });
   }
   return out;
 }
+
 // Build one wing side. Returns { group, surfaces, tipLE, lightPts, enginePoint(eta) }
 function buildWing(t, M, xN, side, hi) {
   const pf = wingPlanform(t, side, xN);
@@ -726,11 +878,11 @@ function buildWing(t, M, xN, side, hi) {
   const wl = wingtipStations(t, tip, side);
   let tipLE = tip.le.clone(), tipChord = tip.chord;
   if (wl.length) {
-    fixed.push(loftBand([tip, ...wl], 0, 1, { N: hi ? 44 : 34, capStart: false }));
+    fixed.push(loftBand([tip, ...wl], 0, 1, { N: hi ? 72 : 48, m: (st) => st.camber ?? 0.018, capStart: false }));
     const last = wl[wl.length - 1]; tipLE = last.le.clone(); tipChord = last.chord;
   }
   const lowerTip = wingtipLowerStations(t, tip, side);
-  if (lowerTip.length) fixed.push(loftBand([tip, ...lowerTip], 0, 1, { N: hi ? 40 : 32, capStart: true }));
+  if (lowerTip.length) fixed.push(loftBand([tip, ...lowerTip], 0, 1, { N: hi ? 64 : 42, m: (st) => st.camber ?? 0.016, capStart: true }));
   const wingGeo = mergeGeometries(fixed.map((x) => x.index ? x : x), false);
   const wm = new THREE.Mesh(wingGeo, M.wing); wm.name = 'wingFixed';
   g.add(wm);
