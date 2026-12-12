@@ -1242,24 +1242,25 @@ function buildTail(t, M, xN, prof, hi) {
 }
 
 // ---------------------------------------------------------------- engines
-function fanBlades(nB, Rf, hubR, swept, hi) {
+function fanBlades(nB, Rf, hubR, swept, hi, bladeScale = 1) {
   const geos = [];
-  const nS = hi ? 6 : 3;
+  const nS = hi ? 8 : 4;
   for (let b = 0; b < nB; b++) {
     const th = (b / nB) * Math.PI * 2;
     const rad = V(0, Math.cos(th), Math.sin(th)), tan = V(0, -Math.sin(th), Math.cos(th));
     const pos = [], idx = [];
-    const nC = hi ? 7 : 3;
+    const nC = hi ? 8 : 4;
     for (let i = 0; i <= nS; i++) {
       const u = i / nS, r = lerp(hubR, Rf * 0.985, u);
-      const chord = Rf * (0.28 + 0.16 * u) * (swept ? 1.1 : 1);
-      const beta = lerp(32, 64, u) * DEG;
-      const sweepOff = swept ? -0.12 * Rf * u * u : 0;
+      const chord = Rf * (0.28 + 0.16 * u) * (1 - 0.10 * u * u) *
+        (swept ? 1.08 : 1) * bladeScale;
+      const beta = lerp(34, swept ? 68 : 62, u) * DEG;
+      const sweepOff = -(swept ? 0.16 : 0.055) * Rf * u * u;
       for (let j = 0; j <= nC; j++) {
         const xi = (j / nC - 0.5) * chord;
-        const camber = 0.06 * chord * (1 - Math.pow(2 * j / nC - 1, 2));
+        const camber = 0.075 * chord * (1 - Math.pow(2 * j / nC - 1, 2));
         const p = rad.clone().multiplyScalar(r);
-        p.x += Math.cos(beta) * xi + sweepOff;
+        p.x += Math.cos(beta) * xi + sweepOff + 0.018 * Rf * Math.sin(u * Math.PI) * (j / nC - 0.5);
         p.addScaledVector(tan, Math.sin(beta) * xi + camber * (swept ? 1.0 : 0.5));
         pos.push(p.x, p.y, p.z);
       }
