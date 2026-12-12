@@ -154,6 +154,8 @@ function buildMenu() {
   mTime.value = q.get('time') || 9.5;
   const tv = () => { const h = +mTime.value; $('mTimeV').textContent = `${pad(Math.floor(h), 2)}:${pad(Math.round((h % 1) * 60), 2)}`; G.hours = h; };
   mTime.oninput = tv; tv();
+  setTurbulenceIntensity(q.get('turb') || 35);
+  $('mTurb').oninput = () => setTurbulenceIntensity($('mTurb').value);
   if (q.get('wx')) $('mWx').value = q.get('wx');
   if (q.get('state')) $('mState').value = q.get('state');
   if (q.get('traffic')) $('mTraffic').value = q.get('traffic');
@@ -166,6 +168,12 @@ function buildMenu() {
   info();
   $('mFly').onclick = () => startFlight();
   $('mHelp').onclick = () => toggleHelp(true);
+}
+function setTurbulenceIntensity(value) {
+  const level = clamp(Math.round(+value || 35), 1, 100);
+  if (G.weather) G.weather.turbulenceIntensity = level;
+  for (const id of ['mTurb', 'pTurb']) { const el = $(id); if (el && +el.value !== level) el.value = String(level); }
+  for (const id of ['mTurbV', 'pTurbV']) { const el = $(id); if (el) el.textContent = level + ' / 100'; }
 }
 function applyWeather(mode) {
   G.wxMode = mode;
@@ -224,6 +232,7 @@ function startFlight() {
   fm.engPos = vis.info.engines ? vis.info.engines.map((e) => e.pos || { x: 0, y: -2, z: 0 }) : null;
   const sys = new Systems(t, fm);
   const ap = new Autopilot(fm, sys);
+  ap.weather = G.weather;
   const al = AIRLINES.find((a) => a.id === airline);
   const callsign = `${al.call} ${100 + Math.floor(Math.random() * 800)}`;
   const lever = { value: 0, v: fm.ctl.thr.map(() => 0), moved: false };
@@ -699,6 +708,7 @@ function updateHud(dt) {
     `FLAPS ${fl}  GEAR ${fm.ctl.gearDown ? 'DN' : 'UP'}  ${fm.ctl.park ? 'PARK BRK  ' : ''}${fm.ctl.speedbrake ? 'SPDBRK  ' : ''}${fm.ctl.spoilersArmed ? 'GND SPLR ARM' : ''}\n` +
     `AP ${ap.mcp.ap ? 'ON ' : 'OFF'} A/T ${ap.mcp.at ? 'ON ' : 'OFF'}  ${f.thr || ''} | ${f.lat || ''} | ${f.ver || ''}\n` +
     `WX ${wx.type}  wind ${pad(Math.round(wx.windDir), 3)}/${Math.round(wx.windSpd / KT)}kt  vis ${(wx.vis / 1609).toFixed(1)}mi\n` +
+    `TURBULENCE ${Math.round(G.weather.turbulenceIntensity || 35)} / 100\n` +
     `${freq}`;
 }
 
@@ -710,12 +720,14 @@ function togglePause(force) {
   if (G.paused) {
     $('pTime').value = G.hours; $('pTimeV').textContent = `${pad(Math.floor(G.hours), 2)}:${pad(Math.round((G.hours % 1) * 60), 2)}`;
     $('pWx').value = G.wxMode; $('pTimeScale').value = G.timeScale; $('pSimRate').value = G.simRate;
+    $('pTurb').value = String(G.weather.turbulenceIntensity || 35); $('pTurbV').textContent = $('pTurb').value + ' / 100';
   }
 }
 $('pTime').oninput = () => { G.hours = +$('pTime').value; $('pTimeV').textContent = `${pad(Math.floor(G.hours), 2)}:${pad(Math.round((G.hours % 1) * 60), 2)}`; };
 $('pTimeScale').onchange = () => { G.timeScale = +$('pTimeScale').value; };
 $('pSimRate').onchange = () => { G.simRate = +$('pSimRate').value; };
 $('pWx').onchange = () => applyWeather($('pWx').value);
+$('pTurb').oninput = () => setTurbulenceIntensity($('pTurb').value);
 $('pResume').onclick = () => togglePause(false);
 $('pJoy').onclick = () => joyPanel.toggle(true);
 $('mJoy').onclick = () => joyPanel.toggle(true);
