@@ -63,13 +63,13 @@ export function fuselageProfile(t) {
     if (s < nl) {
       const u = clamp(s / nl, 0, 1), b = 1 - Math.pow(1 - u, 2);
       const crown = smoothstep(0.34, 0.96, u);
-      yT = -d + (Hh + d) * Math.pow(b, 0.54) + 0.035 * Hh * crown;
-      yB = -d - (Hh - d) * Math.pow(b, 0.46);
+        yT = -d + (Hh + d) * Math.pow(b, 0.68) + 0.085 * Hh * crown;
+      yB = -d - (Hh - d) * Math.pow(b, 0.58);
       hw = R * Math.pow(b, 0.52);
     } else if (s > L - tl) {
       const u = clamp((s - (L - tl)) / tl, 0, 1);
-      yT = Hh - (Hh - (yEnd + re)) * Math.pow(u, 1.62);
-      yB = -Hh + (Hh + yEnd - re) * (1 - Math.pow(1 - u, 1.38));
+      yT = Hh - (Hh - (yEnd + re)) * Math.pow(u, 1.38);
+      yB = -Hh + (Hh + yEnd - re) * (1 - Math.pow(1 - u, 1.22));
       hw = re + (R - re) * Math.pow(Math.max(0, (yT - yB) / (2 * Hh)), 0.92);
     } else { yT = Hh; yB = -Hh; hw = R; }
     return { yT, yB, hw, yM: (yT + yB) / 2 };
@@ -214,12 +214,21 @@ function wingPlanform(t, side, xN) {
   const b0 = b - rake - tipExt;
   const R = t.D / 2, Hh = t.H / 2;
   const z0 = t.highWing ? 0.0 : R * 0.75;
+  // The 737-800 gets its own visibly broader inboard wing and more strongly swept outer panel.
+  const b738 = t.id === 'B738';
   const xLE0 = xN - t.wingS * t.L;
-  const sweepLE = Math.atan(Math.tan(t.sweep * DEG) + 0.25 * (t.rootChord - t.tipChord) / (b0 - z0));
+  const sweepLE = Math.atan(Math.tan((b738 ? 27.4 : t.sweep) * DEG) + 0.25 * (t.rootChord - t.tipChord) / (b0 - z0));
   const yRoot = t.highWing ? Hh * 0.92 : t.wingZ * Hh;
   const G = t.dihedral * DEG * (t.highWing ? 1 : 1);
   const flex = t.wingFlex || 0.3;
-  const chordAt = (eta) => eta < t.kink ? lerp(t.rootChord, t.kinkChord, eta / t.kink) : lerp(t.kinkChord, t.tipChord, (eta - t.kink) / (1 - t.kink));
+  const chordAt = (eta) => {
+    if (b738) {
+      if (eta < 0.34) return lerp(6.35, 3.95, eta / 0.34);
+      const u = (eta - 0.34) / 0.66;
+      return lerp(3.95, 1.12, Math.pow(u, 0.88));
+    }
+    return eta < t.kink ? lerp(t.rootChord, t.kinkChord, eta / t.kink) : lerp(t.kinkChord, t.tipChord, (eta - t.kink) / (1 - t.kink));
+  };
   const st = (eta) => {
     const z = z0 + eta * (b0 - z0);
     const le = V(xLE0 - (z - z0) * Math.tan(sweepLE), yRoot + (z - z0) * Math.tan(G) + flex * eta * eta * 0.5, z * side);
@@ -251,6 +260,29 @@ function wingletStations(t, tip, side) {
     return out;
   }
   if (type === 'none') return out;
+  if (t.id === 'B738') {
+    // Distinct 737NG blended winglet: broad curved root, swept blade and tapered cap.
+    const out = [];
+    const c0 = tip.chord;
+    const root = 0.42;
+    for (let i = 1; i <= 10; i++) {
+      const u = i / 10, a = u * Math.PI * 0.5;
+      const le = tip.le.clone();
+      le.z += root * Math.sin(a) * side;
+      le.y += root * (1 - Math.cos(a));
+      le.x -= 0.16 * u + 0.18 * Math.sin(a);
+      out.push({ le, chord: lerp(c0, c0 * 0.94, u), tc: 0.105, roll: side * (tip.roll * side + a), twist: 0, v: 1 });
+    }
+    const base = out[out.length - 1];
+    for (let i = 1; i <= 8; i++) {
+      const u = i / 8, le = base.le.clone();
+      le.y += 2.15 * u;
+      le.z += side * 0.12 * u;
+      le.x -= 0.58 * u + 0.22 * u * u;
+      out.push({ le, chord: lerp(c0 * 0.94, c0 * 0.19, Math.pow(u, 0.82)), tc: lerp(0.105, 0.065, u), roll: side * 1.28, twist: 0, v: 1 });
+    }
+    return out;
+  }
   const P = {
     sharklet: { r: 0.55, cant: 8, h: t.wingtipH, sw: 38, ct: 0.42 },
     blended: t.id === 'B738'
