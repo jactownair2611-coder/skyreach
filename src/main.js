@@ -131,21 +131,35 @@ async function boot() {
 function opt(sel, v, t) { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); }
 function buildMenu() {
   const mType = $('mType'), mAir = $('mAirline'), mDep = $('mDep'), mDest = $('mDest');
-  { // group types by category in the menu
-    const groups = [['Airliners - narrowbody', 'narrow'], ['Airliners - widebody', 'wide'], ['Airliners - jumbo', 'jumbo'], ['Regional jets', 'regional'], ['Turboprops', 'turboprop'], ['Business jets', 'bizjet'], ['General aviation', 'ga']];
-    for (const [label, cat] of groups) {
+  const aircraftGroups = [['Airliners - narrowbody', 'narrow'], ['Airliners - widebody', 'wide'], ['Airliners - jumbo', 'jumbo'], ['Regional jets', 'regional'], ['Turboprops', 'turboprop'], ['Business jets', 'bizjet'], ['General aviation', 'ga']];
+  let lastAircraftId = q.get('type') || 'A20N';
+  const fillAircraftOptions = (query = '') => {
+    const needle = query.trim().toLowerCase();
+    const matches = Object.entries(TYPES).filter(([id, t]) => !needle || [id, t.name, t.maker, t.cat].join(' ').toLowerCase().includes(needle));
+    const previous = TYPES[mType.value] ? mType.value : lastAircraftId;
+    mType.innerHTML = '';
+    for (const [label, cat] of aircraftGroups) {
       const og = document.createElement('optgroup'); og.label = label;
-      for (const [id, t] of Object.entries(TYPES)) if (t.cat === cat) opt(og, id, `${t.name}${t.cargo ? ' (cargo)' : ''}`);
+      for (const [id, t] of matches) if (t.cat === cat) opt(og, id, `${t.name}${t.cargo ? ' (cargo)' : ''} — ${id}`);
       if (og.children.length) mType.appendChild(og);
     }
-  }
+    if (!matches.length) {
+      const noMatch = document.createElement('option'); noMatch.value = ''; noMatch.textContent = 'No matching aircraft'; noMatch.disabled = true; noMatch.selected = true;
+      mType.appendChild(noMatch); mType.disabled = true; return false;
+    }
+    mType.disabled = false;
+    mType.value = matches.some(([id]) => id === previous) ? previous : matches[0][0];
+    lastAircraftId = mType.value;
+    return true;
+  };
+  fillAircraftOptions();
   const fillAirlines = () => {
     const t = TYPES[mType.value]; mAir.innerHTML = '';
     for (const a of liveriesFor(t)) opt(mAir, a.id, a.private && a.title === false ? `Private owner (${a.id})` : a.name);
     if (!mAir.options.length) for (const a of AIRLINES) opt(mAir, a.id, a.name);
   };
   for (const ap of AIRPORTS) { opt(mDep, ap.id, `${ap.id}  ${ap.name}`); opt(mDest, ap.id, `${ap.id}  ${ap.name}`); }
-  mType.value = q.get('type') || 'A20N'; fillAirlines();
+  fillAircraftOptions($('mAircraftSearch')?.value || ''); fillAirlines();
   { const g = $('mGfx'); g.value = String(G.gfx);
     for (const o of g.options) if (+o.value === G.autoGfx) o.textContent += ' (recommended)';
     g.onchange = () => applyQuality(+g.value); }
@@ -168,7 +182,8 @@ function buildMenu() {
     }
   };
   fillStands();
-  mType.onchange = () => { fillAirlines(); fillStands(); info(); };
+  mType.onchange = () => { if (!TYPES[mType.value]) return; lastAircraftId = mType.value; fillAirlines(); fillStands(); info(); };
+  $('mAircraftSearch').oninput = () => { const before = lastAircraftId; const hasMatches = fillAircraftOptions($('mAircraftSearch').value); if (hasMatches && mType.value !== before) { fillAirlines(); fillStands(); info(); } };
   mDep.onchange = () => { fillStands(); fillRunways(airportById(mDep.value), $('mDepRwy')); info(); };
   mDest.onchange = () => { fillRunways(airportById(mDest.value), $('mArrRwy')); info(); };
   const mTime = $('mTime');
