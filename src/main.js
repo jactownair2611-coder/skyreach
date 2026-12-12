@@ -214,7 +214,7 @@ function buildMenu() {
   };
   fillStands();
   mType.onchange = () => { if (!TYPES[mType.value]) return; lastAircraftId = mType.value; fillAirlines(); fillWingtip(); fillStands(); info(); };
-  $('mAircraftSearch').oninput = () => { const before = lastAircraftId; const hasMatches = fillAircraftOptions($('mAircraftSearch').value); if (hasMatches && mType.value !== before) { fillAirlines(); fillStands(); info(); } };
+  $('mAircraftSearch').oninput = () => { const before = lastAircraftId; const hasMatches = fillAircraftOptions($('mAircraftSearch').value); if (hasMatches && mType.value !== before) { fillAirlines(); fillWingtip(); fillStands(); info(); } };
   mDep.onchange = () => { fillStands(); fillRunways(airportById(mDep.value), $('mDepRwy')); info(); };
   mDest.onchange = () => { fillRunways(airportById(mDest.value), $('mArrRwy')); info(); };
   const mTime = $('mTime');
