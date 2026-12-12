@@ -525,7 +525,7 @@ export class Traffic {
   blockedAhead(f) {
     const h = headingVec(f.hdg);
     const speed = Math.max(0, f.v || 0);
-    const ownId = Number(String(f.id || '').replace(/\\D/g, '')) || 0;
+    const ownId = Number(String(f.id || '').replace(/\D/g, '')) || 0;
     const check = (x, z, len) => {
       const dx = x - f.x, dz = z - f.z;
       const forward = dx * h.x + dz * h.z;
@@ -547,7 +547,7 @@ export class Traffic {
       // Immediate nose-to-tail or crossing protection.
       if (check(o.x, o.z, o.t.L)) {
         if (distance < safeGap && dot > 0.35) return true;
-        if (dot <= 0.35 && ownId > (Number(String(o.id || '').replace(/\\D/g, '')) || 0)) return true;
+        if (dot <= 0.35 && ownId > (Number(String(o.id || '').replace(/\D/g, '')) || 0)) return true;
       }
       // Predict a short ground-movement window so aircraft approaching a taxiway
       // intersection yield before their noses reach the conflict point.
@@ -563,7 +563,7 @@ export class Traffic {
       const predictedGap = Math.hypot(px, pz);
       const crossing = dot < 0.75;
       const required = crossing ? Math.max(24, (f.t.L + o.t.L) * 0.28 + 12) : safeGap;
-      if (predictedGap < required && ownId > (Number(String(o.id || '').replace(/\\D/g, '')) || 0)) return true;
+      if (predictedGap < required && ownId > (Number(String(o.id || '').replace(/\D/g, '')) || 0)) return true;
     }
     const P = this.G.player;
     if (P && P.fm.onGround) {
