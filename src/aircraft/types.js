@@ -161,7 +161,7 @@ export const TYPES = {
   },
   E190: {
     name: 'Embraer E190', maker: 'Embraer', icao: 'E190', cat: 'regional', cockpit: 'embraer', base: 'E175',
-    L: 36.24, span: 28.72, wingArea: 92.5, rootChord: 5.55, kinkChord: 3.35, tipChord: 1.05, wingtip: 'raked', wingtipH: 0,
+    L: 36.24, span: 28.72, wingArea: 92.5, rootChord: 5.55, kinkChord: 3.35, tipChord: 1.05, wingtip: 'canted', wingtipH: 1.35,
     engines: { n: 2, type: 'turbofan', model: 'CF34-10E', fan: 1.42, nacD: 1.72, nacL: 3.55, pos: [0.32], drop: 0.82, fwd: 1.9, blades: 28, chevrons: false, color: 'grey' },
     gear: { type: 'twin', track: 5.4, wb: 14.2, gearH: 3.05, noseS: 3.7, mainWheels: 2, wheelD: 1.0 },
     doors: [paxDoor('L1', 'L', 3.9, 0.83, 1.83), paxDoor('R1', 'R', 3.9, 0.7, 1.4), paxDoor('L2', 'L', 31.8, 0.72, 1.65), paxDoor('R2', 'R', 31.8, 0.72, 1.4), cargoDoor('FWD', 8.3, 1.1, 0.9), cargoDoor('AFT', 26.5, 1.1, 0.9)],
