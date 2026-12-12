@@ -156,19 +156,19 @@ function buildMenu() {
   const mWingtip = $('mWingtip'), mWingtipLabel = $('mWingtipLabel');
   const wingtipChoices = (id) => {
     const variants = {
-      B738: [['blended', 'Blended winglets'], ['scimitar', 'Split Scimitar'], ['none', 'No winglets']],
-      B38M: [['scimitar', 'Advanced Technology winglet']],
-      A20N: [['sharklet', 'Sharklets'], ['canted', 'Wingtip fence'], ['none', 'No winglets']],
-      A21N: [['sharklet', 'Sharklets'], ['canted', 'Wingtip fence'], ['none', 'No winglets']],
-      A333: [['a330', 'A330 wingtip fence'], ['sharklet', 'Sharklet-style retrofit'], ['none', 'No wingtip device']],
-      B763F: [['blended', 'Blended winglets'], ['canted', 'Winglet'], ['none', 'No winglets']],
-      E175: [['canted', 'Canted winglets'], ['raked', 'Raked tips']],
-      E170: [['canted', 'Canted winglets'], ['raked', 'Raked tips']],
-      E190: [['raked', 'Raked tips'], ['canted', 'Canted winglets']],
-      E195: [['raked', 'Raked tips'], ['canted', 'Canted winglets']],
-      E290: [['raked787', 'E2 raked tips']],
-      E175E2: [['raked787', 'E2 raked tips']],
-      E195E2: [['raked787', 'E2 raked tips']],
+      B738: [['blended', 'Blended winglets'], ['scimitar', 'Split Scimitar winglets'], ['none', 'No winglets']],
+      B38M: [['maxAT', 'Boeing Advanced Technology winglet']],
+      A20N: [['sharklet', 'Airbus Sharklets'], ['a320fence', 'Classic Airbus wingtip fence'], ['none', 'No winglets']],
+      A21N: [['sharklet', 'Airbus Sharklets'], ['a320fence', 'Classic Airbus wingtip fence'], ['none', 'No winglets']],
+      A333: [['a330', 'A330 upper/lower wingtip fence'], ['none', 'No wingtip fence']],
+      B763F: [['blended', 'APB blended winglets'], ['none', 'No winglets']],
+      E175: [['canted', 'Embraer canted winglets'], ['none', 'Clean wingtip']],
+      E170: [['canted', 'Embraer canted winglets'], ['none', 'Clean wingtip']],
+      E190: [['canted', 'Embraer canted winglets'], ['none', 'Clean wingtip']],
+      E195: [['canted', 'Embraer canted winglets'], ['none', 'Clean wingtip']],
+      E290: [['raked787', 'E2 swept-back wingtip']],
+      E175E2: [['raked787', 'E2 swept-back wingtip']],
+      E195E2: [['raked787', 'E2 swept-back wingtip']],
       S2000: [['none', 'Clean wingtip']],
       SF34: [['none', 'Clean wingtip']],
     };
@@ -398,7 +398,12 @@ G.worldIf = {
 };
 
 // ------------------------------------------------------------------ cameras
-const cam = { yaw: 0, pitch: -8 * DEG, fov: 62, seat: 0, cabinRow: 8, cabinRows: 24, extYaw: 200 * DEG, extPitch: 8 * DEG, extDist: 1.2, flyby: null, headOff: new THREE.Vector3(), pos: new THREE.Vector3(), vel: new THREE.Vector3() };
+const cam = {
+  yaw: 0, pitch: -8 * DEG, fov: 62, seat: 0, cabinRow: 8, cabinRows: 24,
+  extYaw: 200 * DEG, extPitch: 8 * DEG, extDist: 1.2, flyby: null,
+  headOff: new THREE.Vector3(), pos: new THREE.Vector3(), vel: new THREE.Vector3(),
+  motion: { time: 0, pulse: 0, pulseAge: 0, player: null, lastTouch: null, wasOnGround: null },
+};
 G.cam = cam;
 const VIEWS = ['cockpit', 'chase', 'orbit', 'tower', 'flyby', 'wing'];
 const wingYaw = (side) => (side > 0 ? -118 : 118) * DEG; // look out and slightly aft towards the wingtip
@@ -452,6 +457,80 @@ function setView(v) {
   $('tip').style.display = 'none';
 }
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _e = new THREE.Euler();
+const _cameraShakeOffset = new THREE.Vector3(), _cameraShakeQ = new THREE.Quaternion();
+function applyCameraMotion(P, view, dt) {
+  const fm = P.fm, motion = cam.motion;
+  if (motion.player !== P) {
+    motion.player = P;
+    motion.wasOnGround = !!fm.onGround;
+    motion.lastTouch = fm.lastTouch || null;
+    motion.pulse = 0;
+    motion.pulseAge = 0;
+    motion.time = 0;
+  }
+  motion.time += dt;
+  const gsKt = (fm.out.gs || 0) / KT;
+  const onGround = !!fm.onGround;
+
+  // A short damped pulse marks the transition from rolling to flying.
+  if (motion.wasOnGround && !onGround && gsKt > 38) {
+    motion.pulse = Math.max(motion.pulse, 0.038 + clamp(gsKt / 190, 0, 0.018));
+    motion.pulseAge = 0;
+  }
+  motion.wasOnGround = onGround;
+
+  // The flight model creates a unique touchdown record only on first wheel contact.
+  // Use the record identity so a multi-frame touchdown never retriggers the camera.
+  if (fm.lastTouch && fm.lastTouch !== motion.lastTouch) {
+    motion.lastTouch = fm.lastTouch;
+    const sinkFpm = Math.abs(fm.lastTouch.vs || 0);
+    const firmness = smoothstep(130, 720, sinkFpm);
+    motion.pulse = Math.max(motion.pulse, 0.022 + firmness * 0.052);
+    motion.pulseAge = 0;
+  }
+  motion.pulseAge += dt;
+  if (motion.pulseAge > 1.35) motion.pulse = 0;
+
+  const nz = fm.out.nz ?? 1;
+  const gDeviation = clamp(nz - 1, -0.65, 2.5);
+  const gust = G.worldIf.turb;
+  const gustMagnitude = gust ? gust.length() : 0;
+  const angular = fm.w || { x: 0, y: 0, z: 0 };
+  const angularRate = Math.hypot(angular.x || 0, angular.y || 0, angular.z || 0);
+
+  // Different inputs are kept separate so smooth turns do not feel like random shake.
+  const runway = onGround ? smoothstep(5, 62, gsKt) : 0;
+  const turbulence = onGround ? 0 : clamp(gustMagnitude * 0.0065, 0, 0.028);
+  const manoeuvre = onGround ? 0 : clamp(Math.abs(gDeviation) * 0.0045 + angularRate * 0.0012, 0, 0.018);
+  const pulse = motion.pulse * Math.exp(-motion.pulseAge * 4.4)
+    * Math.sin(motion.pulseAge * Math.PI * 2 * 8.2);
+  const amplitude = runway * 0.012 + turbulence + manoeuvre + Math.abs(pulse) * 0.55;
+
+  // View-dependent damping: the pilot feels the most motion; exterior cameras remain readable.
+  const gain = view === 'cockpit' ? 1 : view === 'wing' ? 0.72
+    : view === 'chase' ? 0.24 : view === 'orbit' ? 0.08 : 0;
+  if (gain <= 0) return;
+
+  const t = motion.time;
+  const lateralG = Math.sin((fm.bank || 0) * DEG) * Math.max(0.2, nz);
+  const headX = clamp(-lateralG * 0.014 - (gust?.x || 0) * 0.0018, -0.035, 0.035);
+  const headY = clamp(-gDeviation * 0.009 - (gust?.y || 0) * 0.0015, -0.035, 0.035);
+  const headZ = clamp((gust?.z || 0) * 0.0014, -0.018, 0.018);
+
+  const px = headX + Math.sin(t * 15.1) * amplitude * 0.52
+    + Math.sin(t * 24.7 + 1.2) * amplitude * 0.19;
+  const py = headY + Math.sin(t * 18.3 + 0.8) * amplitude * 0.32 + pulse * 0.28;
+  const pz = headZ + Math.sin(t * 11.6 + 2.1) * amplitude * 0.38;
+  _cameraShakeOffset.set(px * gain, py * gain, pz * gain).applyQuaternion(camera.quaternion);
+  camera.position.add(_cameraShakeOffset);
+
+  const rotAmp = clamp(amplitude * 0.15 + Math.abs(pulse) * 0.16, 0, 0.012);
+  const rx = Math.sin(t * 13.8 + 0.3) * rotAmp * 0.7 + (angular.x || 0) * 0.00045;
+  const ry = Math.sin(t * 9.7 + 1.4) * rotAmp * 0.32 + (angular.y || 0) * 0.00022;
+  const rz = Math.sin(t * 16.4 + 2.2) * rotAmp * 0.85 + lateralG * 0.002;
+  _cameraShakeQ.setFromEuler(_e.set(rx * gain, ry * gain, rz * gain, 'XYZ'));
+  camera.quaternion.multiply(_cameraShakeQ).normalize();
+}
 function updateCamera(dt) {
   const P = G.player;
   const prev = _v2.copy(camera.position);
@@ -550,6 +629,9 @@ function updateCamera(dt) {
     camera.position.copy(cam.flyby);
     camera.lookAt(root.position);
   }
+  // Motion feedback is applied after the camera has been placed on the aircraft,
+  // so it remains local to cockpit / passenger views and does not alter flight physics.
+  applyCameraMotion(P, VW, dt);
   // keep external cameras above ground
   if (G.view !== 'cockpit' && VW !== 'wing') {
     const gh = surfaceAt(camera.position.x, camera.position.z).h + 1.6;
