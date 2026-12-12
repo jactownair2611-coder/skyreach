@@ -252,10 +252,10 @@ function wingtipSpec(t, type = t.wingtip) {
       upturn: type === 'raked787' ? 0.48 : 0.24 };
   }
   if (type === 'maxAT') {
-    return { type, height: 2.15, reach: 0.78, sweep: 41, trailingSweep: 27,
-      rootChord: 0.98, tipChord: 0.27, tc: 0.086, trailingEdgeBias: 0.045,
-      lower: { height: 0.82, reach: 0.92, sweep: 34, trailingSweep: 21,
-        rootChord: 0.72, tipChord: 0.21, tc: 0.070, trailingEdgeBias: 0.032 } };
+    return { type, profile: 'maxATUpper', height: 2.15, reach: 0.78, rollDeg: 73,
+      tipChord: 0.27, tc: 0.086,
+      lower: { profile: 'maxATLower', direction: 'down', height: 0.82, reach: 0.92,
+        rollDeg: -18, tipChord: 0.21, tc: 0.070 } };
   }
   if (type === 'a320fence') {
     return { type, profile: 'a320Fence', height: 1.82, reach: 0.34, cant: 7,
@@ -283,10 +283,8 @@ function wingtipSpec(t, type = t.wingtip) {
   if (type === 'a350') {
     // A350: broad blended/raked hybrid, with a gradual upturn rather than a
     // tall near-vertical fin. Its tip remains appreciably wider than a winglet.
-    return { type, profile: 'a350HybridRaked', height: h || 2.3, reach: 0.95,
-      rollDeg: 58, sweep: 43, trailingSweep: 29, rootChord: 0.98, tipChord: 0.46, tc: 0.082,
-      riseShape: 'soft', risePower: 1.12, reachPower: 1.18, sweepPower: 1.28,
-      rootBlend: 0.76, rollStart: 0.92, edgeSweep: 0.12, trailingEdgeBias: 0.035 };
+    return { type, profile: 'a350HybridRaked', height: 1.65, reach: 1.22,
+      rollDeg: 29, tipChord: 0.42, tc: 0.082, rootThickness: 1.0 };
   }
   if (type === 'scimitar') {
     return { type, profile: '737ScimitarUpper', height: 2.38, reach: 0.42,
@@ -440,62 +438,12 @@ function cantedWingletStations(tip, side, spec) {
 // Dedicated 737 MAX AT upper feather: a long swept-back blade with a
 // broad, smoothly blended root and a fine rounded tip.
 function maxATUpperStations(tip, side, spec) {
-  const out = [], n = 160;
-  for (let i = 1; i <= n; i++) {
-    const u = i / n;
-    const rise = spec.height * (0.035 * u + 0.965 * Math.pow(u, 0.94));
-    const reach = spec.reach * (0.10 * u + 0.90 * Math.pow(u, 1.18));
-    const sweep = spec.height * Math.tan(spec.sweep * DEG) * Math.pow(u, 1.22);
-    const trailingSweep = spec.height * Math.tan((spec.trailingSweep || 27) * DEG) * Math.pow(u, 1.10);
-    const chordShape = smoothstep(0, 1, u);
-    const rootShoulder = 0.10 * Math.sin(Math.PI * u) ** 1.35 * (1 - u * 0.35);
-    const chordRatio = lerp(1.0, spec.tipChord, chordShape)
-      + rootShoulder + (trailingSweep - sweep) / Math.max(0.5, tip.chord) * 0.13
-      + (spec.trailingEdgeBias || 0) * Math.sin(Math.PI * u) ** 2;
-    const chord = tip.chord * Math.max(0.06, chordRatio);
-    const le = tip.le.clone();
-    le.x -= sweep + (tip.chord - chord) * 0.22 * u;
-    le.y += rise;
-    le.z += reach * side;
-    out.push({
-      le, chord,
-      tc: lerp(tip.tc * 0.94, spec.tc, u),
-      // Rotate the airfoil section progressively upright (about 73 degrees).
-      // The prior near-zero roll left the supposed vertical blade almost flat.
-      roll: side * (tip.roll * side + lerp(0.06, 1.27, smoothstep(0, 0.36, u))),
-      twist: lerp(tip.twist || 0, -1.2 * DEG, u), v: 1
-    });
-  }
-  return out;
+  // Dedicated upper AT feather: swept and tapered with its own airfoil loft.
+  return profiledWingletStations(tip, side, { ...spec, profile: 'maxATUpper', rollDeg: 73 });
 }
-// The lower MAX feather has its own shallower, outward-and-downward sweep.
-// Its path is intentionally not a scaled copy of the upper blade.
 function maxATLowerStations(tip, side, spec) {
-  const out = [], n = 120;
-  for (let i = 1; i <= n; i++) {
-    const u = i / n;
-    const down = spec.height * (0.06 * u + 0.94 * Math.pow(u, 1.12));
-    const reach = spec.reach * (0.16 * u + 0.84 * Math.pow(u, 0.92));
-    const sweep = spec.height * Math.tan(spec.sweep * DEG) * Math.pow(u, 1.08);
-    const trailingSweep = spec.height * Math.tan((spec.trailingSweep || 21) * DEG) * Math.pow(u, 0.98);
-    const rootShoulder = 0.08 * Math.sin(Math.PI * u) ** 1.25;
-    const chordRatio = lerp(spec.rootChord, spec.tipChord, smoothstep(0, 1, u))
-      + rootShoulder + (trailingSweep - sweep) / Math.max(0.5, tip.chord) * 0.12
-      + (spec.trailingEdgeBias || 0) * Math.sin(Math.PI * u) ** 2;
-    const chord = tip.chord * Math.max(0.04, chordRatio);
-    const le = tip.le.clone();
-    le.x -= sweep + (tip.chord - chord) * 0.18 * u;
-    le.y -= down;
-    le.z += reach * side;
-    out.push({
-      le, chord,
-      tc: lerp(tip.tc * 0.82, spec.tc, u),
-      // Lower feather remains shallow relative to the wing plane.
-      roll: side * (tip.roll * side - lerp(0.06, 0.20, u)),
-      twist: 0, v: 1
-    });
-  }
-  return out;
+  // Independent lower AT feather with a flatter, outward-running planform.
+  return profiledWingletStations(tip, side, { ...spec, profile: 'maxATLower', direction: 'down', rollDeg: -18 });
 }
 function a350HybridWingtipStations(tip, side, spec) {
   const out = [], n = spec.segments || 144;
@@ -611,6 +559,17 @@ function wingtipLowerStations(t, tip, side) {
 // This avoids the old "thin triangular fin" look and gives each airframe its
 // own planform, root shoulder, washout, airfoil thickness and rounded tip.
 const WINGLET_CONTROL_PROFILES = {
+  'maxATUpper': [
+    [0,0,0,0,0,0,0,1,.018],[.08,.015,.04,.02,.01,.03,.2,1,.020],
+    [.20,.075,.16,.08,.045,.18,.3,1.02,.024],[.40,.28,.38,.27,.17,.48,.8,1.0,.029],
+    [.62,.58,.66,.62,.36,.78,1.4,.90,.028],[.83,.84,.90,.98,.58,.97,2.0,.78,.019],
+    [1,1,1,1.10,.70,1,2.5,.68,.012]
+  ],
+  'maxATLower': [
+    [0,0,0,0,0,0,0,1,.016],[.12,.04,.08,.03,.04,.10,.1,1,.018],
+    [.30,.16,.28,.12,.09,.32,.2,.97,.021],[.55,.45,.62,.36,.23,.62,.4,.90,.022],
+    [.80,.78,.88,.62,.40,.90,.7,.80,.017],[1,1,1,.78,.48,1,1.0,.70,.011]
+  ],
   '737Blended': [
     [0,0,0,0,0,0,0,1.00,0.018],[.05,.005,.025,.003,.012,.025,.1,1.00,.020],
     [.14,.030,.080,.028,.078,.13,.3,1.02,.024],[.29,.12,.20,.12,.17,.35,.7,1.02,.029],
