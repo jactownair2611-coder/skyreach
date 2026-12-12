@@ -436,8 +436,52 @@ function cantedWingletStations(tip, side, spec) {
 // Dedicated 737 MAX AT upper feather: a long swept-back blade with a
 // broad, smoothly blended root and a fine rounded tip.
 function maxATUpperStations(tip, side, spec) {
-  // Dedicated upper AT feather: swept and tapered with its own airfoil loft.
-  return profiledWingletStations(tip, side, { ...spec, profile: 'maxATUpper', rollDeg: 73 });
+  // 737 MAX upper AT blade. Its silhouette is deliberately sculpted separately
+  // from the lower feather: a curved swept leading edge, a gentler trailing
+  // edge, broad root shoulder and finite, softly blunted tip chord.
+  const out = [], n = 192;
+  const h = spec.height || 2.15;
+  const reach = spec.reach || 0.78;
+  const targetRoll = 72 * DEG;
+  const rootChord = tip.chord;
+  for (let i = 1; i <= n; i++) {
+    const u = i / n;
+    const eased = smoothstep(0, 1, u);
+
+    // Compound centerline: the upper feather rises smoothly while sweeping
+    // slightly outboard; neither edge is a straight, constant-angle extrusion.
+    const rise = h * (0.018 * u + 0.982 * Math.pow(eased, 0.94));
+    const span = reach * (0.045 * u + 0.955 * Math.pow(eased, 1.08));
+
+    // The leading edge carries the stronger aft sweep. The trailing edge
+    // follows a softer curve, preserving a real chord instead of collapsing
+    // both edges into a sharp sword-like point.
+    const leadingSweep = h * (0.012 * u + 0.62 * Math.pow(eased, 1.28));
+    const trailingSweep = h * (0.006 * u + 0.38 * Math.pow(eased, 1.16));
+    const chord = clamp(rootChord + trailingSweep - leadingSweep,
+      rootChord * 0.54, rootChord * 1.015);
+
+    const le = tip.le.clone();
+    le.x -= leadingSweep;
+    le.y += rise;
+    le.z += span * side;
+
+    // Curvature is introduced progressively through the root half of the
+    // blade, avoiding a hard kink where the wing rolls into the vertical fin.
+    const rollProgress = smoothstep(0.025, 0.60, u);
+    const thickness = lerp(tip.tc * 0.99, spec.tc || 0.086, eased);
+    const camber = 0.019 + 0.012 * Math.sin(Math.PI * eased);
+
+    out.push({
+      le, chord,
+      tc: thickness,
+      camber,
+      roll: side * (tip.roll * side + targetRoll * rollProgress),
+      twist: lerp(tip.twist || 0, -0.45 * DEG, eased),
+      v: 1
+    });
+  }
+  return out;
 }
 function maxATLowerStations(tip, side, spec) {
   // Independent lower AT feather with a flatter, outward-running planform.
