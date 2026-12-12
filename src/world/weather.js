@@ -107,7 +107,12 @@ export class Weather {
     const agl = Math.max(1, y - heightAt(x, z));
     const spd = s.windSpd * Math.pow(clamp(agl / 10, 0.3, 300), 0.143) * (1 + y / 9000);
     const toDir = (s.windDir + 180 + y / 600) * DEG; // veer with height
-    out.set(Math.sin(toDir) * spd, 0, -Math.cos(toDir) * spd);
+    const gustScale = clamp(this.turbulenceIntensity || 35, 1, 100) / 35;
+    const gustAmp = (0.35 + s.turb * 2.4) * gustScale;
+    const phase = this.time * 0.82 + x * 0.00017 + z * 0.00013 + y * 0.00031;
+    const gustX = Math.sin(phase) * gustAmp + Math.sin(phase * 1.73 + 1.4) * gustAmp * 0.32;
+    const gustZ = Math.cos(phase * 0.91 + 0.7) * gustAmp + Math.sin(phase * 1.37) * gustAmp * 0.28;
+    out.set(Math.sin(toDir) * spd + gustX, 0, -Math.cos(toDir) * spd + gustZ);
     return out;
   }
   update(dt, timeScale = 1) {
