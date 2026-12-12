@@ -1033,44 +1033,47 @@ export class Airports {
   }
   update(t, camPos, night, lowVis, wind) {
     this.lightMat.uniforms.uTime.value = t;
-    // distance culling of airport detail (terminals, hangars, props); runway surfaces and lights stay
-    this._cullT = (this._cullT || 0) + 1;
-    if (this._cullT > 20 && this.q) {
-      this._cullT = 0;
-      for (const g of this.groups.values()) {
+    const visualTick = Math.floor(t * 8);
+    const refreshDetails = visualTick !== this._visualTick;
+    if (refreshDetails) this._visualTick = visualTick;
+    this.lightMat.uniforms.uOpacity.value = Math.max(Math.min(1, night * 1.4), lowVis * 0.9, 0.12);
+    if (refreshDetails) {
+      // Distance culling of airport detail (terminals, hangars, props).
+      if (this.q) for (const g of this.groups.values()) {
         const ap = g.userData.ap; if (!ap) continue;
         const d = Math.hypot(ap.C.x - camPos.x, ap.C.z - camPos.z);
         g.visible = d < this.q.apFar;
         g.userData.detail.visible = d < this.q.apDetail;
       }
-    }
-    this.lightMat.uniforms.uOpacity.value = Math.max(Math.min(1, night * 1.4), lowVis * 0.9, 0.12);
-    if (this.facades) for (const f of this.facades) f.emissive.setScalar(night * 1.7);
-    this.poolMat.opacity = clamp(night * 1.15, 0, 1);
-    this.mats.glass.emissive.setRGB(0.35 * night, 0.42 * night, 0.4 * night);
-    // PAPI colors for papis within 25km of camera
-    for (const p of this.papis) {
-      const dx = camPos.x - p.thr.x, dz = camPos.z - p.thr.z;
-      const d = Math.hypot(dx, dz);
-      if (d > 25000) continue;
-      const g = this.groups.get(p.ap.id);
-      const pts = g.userData.lights;
-      const col = pts.geometry.attributes.color;
-      const ang = Math.atan2(camPos.y - p.elev, Math.max(1, d - 320)) / DEG;
-      p.lights.forEach((l, i) => {
-        const white = ang > p.angles[i];
-        col.setXYZ(l.idx, white ? 1 : 1, white ? 0.95 : 0.08, white ? 0.85 : 0.05);
-      });
-      col.needsUpdate = true;
-    }
-    // windsocks
-    if (wind) {
-      const ws = wind.spd;
-      for (const w of this.windsocks) {
-        const toHdg = wind.dir + 180; // sock points downwind
-        w.pivot.rotation.y = (90 - toHdg) * DEG;
-        const droop = clamp(1 - ws / 15, 0, 1);
-        w.segs.forEach((s, k) => { s.rotation.z = -droop * 0.9 * (k + 1) / 5 + Math.sin(t * 6 + k) * 0.04; s.position.y = -droop * 0.35 * k; });
+      if (this.facades) for (const f of this.facades) f.emissive.setScalar(night * 1.7);
+      this.poolMat.opacity = clamp(night * 1.15, 0, 1);
+      this.mats.glass.emissive.setRGB(0.35 * night, 0.42 * night, 0.4 * night);
+      // PAPI colors are camera-dependent; 8 Hz is ample for approach guidance.
+      for (const p of this.papis) {
+        const dx = camPos.x - p.thr.x, dz = camPos.z - p.thr.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 25000) continue;
+        const g = this.groups.get(p.ap.id);
+        const pts = g.userData.lights;
+        const col = pts.geometry.attributes.color;
+        const ang = Math.atan2(camPos.y - p.elev, Math.max(1, d - 320)) / DEG;
+        p.lights.forEach((l, i) => {
+          const white = ang > p.angles[i];
+          col.setXYZ(l.idx, 1, white ? 0.95 : 0.08, white ? 0.85 : 0.05);
+        });
+        col.needsUpdate = true;
+      }
+      if (wind) {
+        const ws = wind.spd;
+        for (const w of this.windsocks) {
+          const toHdg = wind.dir + 180;
+          w.pivot.rotation.y = (90 - toHdg) * DEG;
+          const droop = clamp(1 - ws / 15, 0, 1);
+          w.segs.forEach((seg, k) => {
+            seg.rotation.z = -droop * 0.9 * (k + 1) / 5 + Math.sin(t * 6 + k) * 0.04;
+            seg.position.y = -droop * 0.35 * k;
+          });
+        }
       }
     }
     for (const b of this.beacons) b.obj.rotation.y = t * 2.5;
