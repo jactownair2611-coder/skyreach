@@ -939,7 +939,11 @@ export class GroundOps {
   update(dt) {
     this.t += dt;
     const cam = this.G.camera.position;
-    this.ensureBridges(cam);
+    this._bridgeCheckT = (this._bridgeCheckT || 0) - dt;
+    if (this._bridgeCheckT <= 0) {
+      this._bridgeCheckT = 0.65;
+      this.ensureBridges(cam);
+    }
     runTimers(this, dt);
     // distance cull ground equipment (vehicles, crew, props, bridges) by moving far objects to a hidden layer;
     // this leaves the gameplay-driven .visible flags untouched
