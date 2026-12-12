@@ -284,12 +284,12 @@ function wingtipSpec(t, type = t.wingtip) {
     // and broad rounded tip remain common to both variants.
     const is1000 = t.id === 'A35K';
     return { type, profile: 'a350HybridRaked',
-      // A much more pronounced A350 upturn: the tip rises clearly above
-      // the outer wing while remaining broad and swept, not a vertical slab.
-      height: is1000 ? 3.05 : 2.90,
-      reach: is1000 ? 1.34 : 1.30,
-      rollDeg: 22, tipChord: 0.66, tc: 0.082, rootThickness: 1.0,
-      rootBlend: 0.48, risePower: 1.08, reachPower: 1.08 };
+      // Taller A350-style upturned wingtip with a clearly rising outer
+      // section, strong aft sweep, and a tapered rounded end.
+      height: is1000 ? 4.55 : 4.35,
+      reach: is1000 ? 0.92 : 0.88,
+      rollDeg: 58, tipChord: 0.42, tc: 0.082, rootThickness: 1.0,
+      rootBlend: 0.42, risePower: 0.92, reachPower: 1.12 };
   }
   if (type === 'scimitar') {
     return { type, profile: '737ScimitarUpper', height: 2.38, reach: 0.42,
@@ -777,18 +777,18 @@ const WINGLET_CONTROL_PROFILES = {
     [1,1,1,.86,.52,1,1.7,.70,.011]
   ],
   'a350HybridRaked': [
-    // A350's tall, integrated upturned tip: a substantial curved rise
-    // grows out of a broad swept shoulder and finishes in a rounded tip.
+    // Tall integrated A350 wingtip: the shoulder blends into a strong,
+    // progressively rising and swept tip; chord narrows into a rounded end.
     [0,0,0,0,0,0,0,1,.018],
-    [.06,.004,.045,.008,.018,.012,.05,1,.020],
-    [.16,.018,.14,.035,.065,.055,.12,1.015,.023],
-    [.30,.065,.30,.105,.16,.17,.24,1.01,.027],
-    [.46,.19,.49,.25,.31,.36,.42,.99,.030],
-    [.62,.40,.69,.46,.49,.59,.68,.96,.030],
-    [.77,.66,.86,.68,.65,.79,.96,.91,.027],
-    [.89,.87,.96,.83,.76,.93,1.24,.86,.023],
-    [.97,.97,1,.91,.82,.99,1.48,.81,.019],
-    [1,1,1,.94,.84,1,1.62,.78,.016]
+    [.06,.006,.045,.012,.018,.012,.05,1,.020],
+    [.16,.035,.14,.045,.060,.055,.12,1.015,.023],
+    [.30,.12,.29,.13,.14,.17,.24,1.01,.027],
+    [.46,.29,.47,.31,.27,.36,.42,.99,.030],
+    [.62,.53,.66,.55,.43,.59,.68,.96,.030],
+    [.77,.77,.83,.78,.56,.79,.96,.91,.027],
+    [.89,.92,.94,.94,.65,.93,1.24,.86,.023],
+    [.97,.985,.99,1.02,.69,.99,1.48,.81,.019],
+    [1,1,1,1.08,.72,1,1.62,.78,.016]
   ]
 };
 
