@@ -347,7 +347,9 @@ export class Cities {
   update(night, cam, dt = 0) {
     this.nightU.value = night;
     if (cam) this.cars.update(cam, dt, night);
-    if (cam && this.houseCells) {
+    const lodTick = Math.floor(performance.now() / 220);
+    if (cam && this.houseCells && lodTick !== this._lodTick) {
+      this._lodTick = lodTick;
       for (const c of this.houseCells) {
         const d = Math.hypot(c.x - cam.x, c.z - cam.z);
         c.hi.visible = d < this.q.houseHi; c.lo.visible = d >= this.q.houseHi && d < this.q.houseLo;
@@ -452,6 +454,10 @@ class CityCars {
     car.p = p; car.s = this.R() * p.len; car.dir = this.R() < 0.5 ? 1 : -1; car.i = 0; car.v = p.speed;
   }
   update(cam, dt, night) {
+    this.updateAcc = (this.updateAcc || 0) + dt;
+    if (this.updateAcc < 0.05) return;
+    dt = this.updateAcc;
+    this.updateAcc = 0;
     const far = cam.y > 4500 || this.limit <= 0;
     this.mesh.visible = !far; this.lights.visible = !far && night > 0.15;
     if (far) return;
