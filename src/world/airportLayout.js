@@ -64,7 +64,7 @@ export function buildLayout(spec) {
       const runwayIndex = index + 1;
       rwyDefs.push({
         u: 0, v: offset, hdg: H,
-        len: Math.round(L * (runwayIndex === 1 ? 0.88 : 0.82)),
+        len: Math.round((Array.isArray(spec.parallelLengths) && spec.parallelLengths[runwayIndex - 1]) || L * (0.84 + (((String(spec.id || '').split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) + runwayIndex * 17) % 11) * 0.012))),
         w: Math.max(24, rwW - runwayIndex * 6),
         twy: String.fromCharCode(65 + runwayIndex),
         twyV: offset + twyOff,
