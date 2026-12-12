@@ -863,7 +863,7 @@ export class Traffic {
         if (this.follow(f, dt, 9)) {
           const g = f.gate; const o = gateOriginFor(g, f.vis); f.setPose(o.x, o.z, g.hdg, 0);
           f.state = 'parked'; f.engOn = false; f.n1T = 0; this.setLights(f, 'park'); f.lights.beacon = true; f._beaconOffT = 30;
-          f.timer = 600 + R() * 600; f.dest = this.pickDest(f.ap, f.typeId);
+          f.timer = 600 + R() * 600; f.dest = this.pickDest(f.ap, f.typeId, f.al);
           f.registerGround(true);
           f.say('parked', { gate: g.id });
         }
