@@ -516,18 +516,25 @@ export class Traffic {
     const bankRad = Math.min(Math.abs(f.roll || 0) * DEG, Math.PI * 0.48);
     const bankLoad = f.onGround ? 0 : 1 / Math.max(0.52, Math.cos(bankRad));
     const wx = this.G.weather?.sample ? this.G.weather.sample(f.x, f.z) : null;
-    const gustLoad = !f.onGround ? clamp((wx?.turb || 0) * 0.08 + Math.abs(f.vs || 0) * 0.012, 0, 0.28) : 0;
+    const agl = Math.max(0, f.y - groundY(f.x, f.z));
+    const turbulence = this.G.weather?.turbulenceAt ? this.G.weather.turbulenceAt(f, agl) : (wx?.turb || 0);
+    const idSeed = Number.parseInt(String(f.id).replace(/\\D/g, ''), 10) || 1;
+    const gustFlex = Math.sin((this.G.t || 0) * 3.2 + idSeed * 0.61) * clamp(turbulence * 0.32, 0, 0.38);
+    const gustLoad = !f.onGround ? clamp(turbulence * 0.12 + Math.abs(f.vs || 0) * 0.014, 0, 0.42) + gustFlex : gustFlex * 0.55;
     const wingElasticity =
       f.t.cat === 'wide' || f.t.cat === 'jumbo' ? 0.022 :
       f.t.cat === 'narrow' ? 0.018 :
       f.t.cat === 'regional' ? 0.016 :
       f.t.cat === 'turboprop' ? 0.014 :
       f.t.cat === 'bizjet' ? 0.016 : 0.012;
-    const loadFactor = f.onGround ? 0 : clamp(bankLoad + gustLoad, -0.45, 3.4);
-    const flexTarget = f.onGround ? 0 : f.t.span * wingElasticity * loadFactor;
-    st.wingFlex = lerp(st.wingFlex || 0, flexTarget, 1 - Math.exp(-visualDt * 4.2));
+    const groundRoll = f.onGround ? smooth01((f.v - 3) / 24) * 0.14 : 0;
+    const loadFactor = f.onGround ? groundRoll : clamp(bankLoad + gustLoad, -0.45, 3.4);
+    const flexTarget = f.t.span * wingElasticity * (loadFactor + gustFlex * (f.onGround ? 0.6 : 0));
+    st.wingFlex = lerp(st.wingFlex || 0, flexTarget, 1 - Math.exp(-visualDt * 3.6));
     for (const k of Object.keys(st.lights)) st.lights[k] = !!f.lights[k];
-    vis.update(visualDt, cam, this.G.t);
+    const visualSteps = Math.max(1, Math.ceil(visualDt / (1 / 30)));
+    const visualStep = visualDt / visualSteps;
+    for (let i = 0; i < visualSteps; i++) vis.update(visualStep, cam, this.G.t);
   }
   // follow a ground path of points with pure pursuit; returns true when the end is reached
   follow(f, dt, vmax = 9) {
