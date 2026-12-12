@@ -108,10 +108,24 @@ export class Weather {
     this.lightningLife = 0;
     this.lightningDuration = 0.42;
     this.rainWind = new THREE.Vector3();
+    this.puffLimit = 14000;
+    this.cloudClusterCount = 70;
+    this.cloudPuffBase = 14;
+    this.rainLimit = 9000;
+    this.wispLimit = 560;
     this.buildClouds();
     this.buildFlyThroughClouds();
     this.buildRain();
     this.buildLightning();
+  }
+  setQuality(q) {
+    const oldClusters = this.cloudClusterCount;
+    this.puffLimit = Math.min(this.maxPuffs || 14000, q.clouds || 14000);
+    this.cloudClusterCount = q.cloudClusters || 70;
+    this.cloudPuffBase = q.cloudPuffs || 14;
+    this.rainLimit = clamp(q.rain || 9000, 500, 9000);
+    this.wispLimit = clamp(q.wisps || 560, 80, 560);
+    if (oldClusters !== this.cloudClusterCount && this.clusterCache) this.clusterCache.clear();
   }
   setAll(type) {
     for (const c of this.cells) { c.type = c.target = type; c.cur = { ...WX_TYPES[type] }; c.timer = 3600; }
@@ -366,7 +380,7 @@ export class Weather {
     this.wispUniforms.sunColor.value.copy(sky.sun.color).multiplyScalar(lerp(0.12, 1.0, sky.dayFactor));
     this.wispUniforms.flash.value = this.lightning;
     const particles = this.wispParticles;
-    const n = particles.length;
+    const n = Math.min(particles.length, this.wispLimit || particles.length);
     if (this.wispStrength < 0.004 && density < 0.004) {
       this.wispMesh.geometry.instanceCount = 0;
       return;
@@ -417,13 +431,13 @@ export class Weather {
     if (this.clusterCache.has(key)) return this.clusterCache.get(key);
     const list = [];
     const R = rng(ci * 7919 + cj * 104729 + 13);
-    const n = 70;
+    const n = this.cloudClusterCount || 70;
     for (let k = 0; k < n; k++) {
       const x = X0 + (ci + R()) * CELL, z = Z0 + (cj + R()) * CELL;
       const rank = R();
       const sx = 500 + R() * 1400, sz = 500 + R() * 1400;
       const puffs = [];
-      const np = 14 + Math.floor(R() * 14);
+      const np = (this.cloudPuffBase || 14) + Math.floor(R() * 5);
       for (let p = 0; p < np; p++) {
         const a = R() * Math.PI * 2, rr = Math.sqrt(R());
         const px = Math.cos(a) * rr, pz = Math.sin(a) * rr;
@@ -480,6 +494,14 @@ export class Weather {
           items.push([dd, px, py, pz, size, vis * (fog ? 0.75 : 0.9), p.py, p.rot, dark]);
         }
       }
+    }
+    // Drop procedural cluster data outside the nearby weather window so memory
+    // cannot accumulate for every region visited during the session.
+    const keepI0 = Math.max(0, ci0 - 1), keepI1 = Math.min(CX - 1, ci1 + 1);
+    const keepJ0 = Math.max(0, cj0 - 1), keepJ1 = Math.min(CZ - 1, cj1 + 1);
+    for (const key of this.clusterCache.keys()) {
+      const [ci, cj] = key.split(',').map(Number);
+      if (ci < keepI0 || ci > keepI1 || cj < keepJ0 || cj > keepJ1) this.clusterCache.delete(key);
     }
     items.sort((a, b) => b[0] - a[0]);
     const n = Math.min(items.length, this.puffLimit || this.maxPuffs);
@@ -540,14 +562,14 @@ export class Weather {
     const intensity = clamp(precip, 0, 1);
     const on = intensity > 0.1 && belowBase;
     this.rain.material.opacity = on ? 0.08 + intensity * 0.42 : 0;
-    if (!on) return;
+    if (!on) { this.rain.geometry.setDrawRange(0, 0); return; }
 
     this.rainT += dt;
     const N = this.rainSeeds.length / 3;
     const box = 110;
     const fall = lerp(7.5, 11.5, intensity);
     const p = this.rain.geometry.attributes.position.array;
-    const cnt = Math.floor(N * clamp((intensity - 0.06) / 0.94, 0, 1));
+    const cnt = Math.min(this.rainLimit || N, Math.floor(N * clamp((intensity - 0.06) / 0.94, 0, 1)));
     const wind = this.windAt(camPos.x, camPos.y, camPos.z, this.rainWind);
     // Wind and camera motion both affect the streak direction when viewed from the aircraft.
     const vx = -((camVel?.x || 0) * 0.025 + wind.x * 0.14);
@@ -556,12 +578,6 @@ export class Weather {
 
     for (let i = 0; i < N; i++) {
       const k = i * 6;
-      if (i >= cnt) {
-        p[k] = p[k + 3] = camPos.x;
-        p[k + 1] = p[k + 4] = -1e5;
-        p[k + 2] = p[k + 5] = camPos.z;
-        continue;
-      }
       const sx = this.rainSeeds[i * 3], sy = this.rainSeeds[i * 3 + 1], sz = this.rainSeeds[i * 3 + 2];
       const y = ((sy * box - this.rainT * fall * (0.8 + sx * 0.4)) % box + box) % box - box / 2;
       const x = camPos.x + (sx - 0.5) * box;
@@ -571,6 +587,7 @@ export class Weather {
       p[k + 4] = camPos.y + y + vy * 8 - 0.9;
       p[k + 5] = z + vz * 2;
     }
+    this.rain.geometry.setDrawRange(0, cnt * 2);
     this.rain.geometry.attributes.position.needsUpdate = true;
   }
   buildLightning() {
