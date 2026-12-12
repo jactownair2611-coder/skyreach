@@ -902,6 +902,7 @@ function wingSurfaceProfile(t) {
     const a346=id==='A346';
     return {
       ...base,
+      flapTrackCount:3, trackLength:0.31,
       slatSpans:[[.055,.145],[.155,.245],[.255,.345],[.355,.445],[.455,.545],[.555,.645],[.655,.745]],
       slatChord:.135,slatAngleDeg:24,slatTravel:.082,slatDrop:.032,
       flapSpans:[[.045,.315],[.325,.72]],
@@ -939,6 +940,7 @@ function wingSurfaceProfile(t) {
   if (['A359','A35K'].includes(id)) {
     return {
       ...base,
+      flapTrackCount:3, trackLength:0.34,
       slatSpans:[[.06,.15],[.16,.25],[.26,.35],[.36,.45],[.46,.55],[.56,.65],[.66,.75]],
       slatChord:.135,slatAngleDeg:24,slatTravel:.085,slatDrop:.032,
       flapSpans:[[.045,.32],[.33,.73]],
@@ -956,6 +958,7 @@ function wingSurfaceProfile(t) {
   if (['B736','B737','B738','B739','B38M','B39M'].includes(id)) {
     return {
       ...base,
+      flapTrackCount:3, trackLength:0.33,
       leadingEdgeFlapSpans:[[.065,.165],[.175,.285]],
       slatSpans:[[.335,.455],[.465,.585],[.595,.715],[.725,.845]],
       slatChord:.135,slatAngleDeg:22,slatTravel:.078,slatDrop:.04,
@@ -974,6 +977,7 @@ function wingSurfaceProfile(t) {
   if (['B772','B77W','B77L','B77F'].includes(id)) {
     return {
       ...base,
+      flapTrackCount:4, trackLength:0.36,
       slatSpans:[[.055,.135],[.145,.225],[.235,.315],[.325,.405],[.415,.495],[.505,.585],[.595,.675],[.685,.765]],
       slatChord:.14,slatAngleDeg:23,slatTravel:.085,slatDrop:.04,
       flapSpans:[[.045,.34],[.35,.74]],flapSplitEta:.47,
@@ -990,6 +994,7 @@ function wingSurfaceProfile(t) {
   if (['B744','B748','B748F'].includes(id)) {
     return {
       ...base,
+      flapTrackCount:4, trackLength:0.37,
       slatSpans:[[.06,.15],[.16,.25],[.26,.35],[.36,.45],[.46,.55],[.56,.65],[.66,.75],[.76,.85]],
       slatChord:.14,slatAngleDeg:24,slatTravel:.085,slatDrop:.04,
       flapSpans:[[.04,.32],[.33,.74]],
@@ -1003,6 +1008,7 @@ function wingSurfaceProfile(t) {
   if (['B752','B753','B763','B763F','B764'].includes(id)) {
     return {
       ...base,
+      flapTrackCount:3, trackLength:0.34,
       slatSpans:[[.08,.19],[.20,.31],[.32,.43],[.44,.55],[.56,.67],[.68,.79]],
       slatChord:.135,slatAngleDeg:23,slatTravel:.08,slatDrop:.04,
       flapSpans:[[.045,.33],[.34,.735]],flapSplitEta:.48,
