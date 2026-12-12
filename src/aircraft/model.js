@@ -1265,7 +1265,7 @@ export class AircraftVisual {
   }
   _ensureLo() {
     if (this.lo) return;
-    const lt = getTemplate(this.typeId, this.airlineId, false);
+    const lt = getTemplate(this.typeId, this.airlineId, false, this.wingtip);
     this.lo = lt.root.clone(true);
     this.loGear = this.lo.getObjectByName('loGear');
     this.root.add(this.lo);
