@@ -177,6 +177,9 @@ export class Terrain {
     this.detailK = 2.2;
     this.range = 95000;
     this.credit = 0;
+    this.pending = 0;
+    this.lastUpdateTime = 0;
+    this.lastUpdateCam = null;
     this.buildFar();
   }
   buildFar() {
@@ -225,6 +228,12 @@ export class Terrain {
   }
   // Collect leaves for current camera
   update(cam, budgetMs = 7) {
+    const now = performance.now();
+    const moved = !this.lastUpdateCam || Math.hypot(cam.x - this.lastUpdateCam.x, cam.z - this.lastUpdateCam.z) > 170;
+    const interval = moved ? 90 : (this.pending > 0 ? 130 : 220);
+    if (this.lastUpdateTime && now - this.lastUpdateTime < interval) return this.pending || 0;
+    this.lastUpdateTime = now;
+    this.lastUpdateCam = { x: cam.x, z: cam.z };
     this.frame++;
     const cx = cam.x, cy = cam.y, cz = cam.z;
     const want = [];
