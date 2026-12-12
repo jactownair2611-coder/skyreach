@@ -53,6 +53,40 @@ function puffTexture() {
   return t;
 }
 
+function wispTexture() {
+  const w = 512, h = 192;
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  const noise = makeNoise(9173);
+  const img = ctx.createImageData(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const u = x / (w - 1) * 2 - 1;
+    const v = y / (h - 1) * 2 - 1;
+    const endFade = smoothstep(-1, -0.72, u) * (1 - smoothstep(0.68, 1, u));
+    const bend = 0.10 * Math.sin(u * 5.2) + 0.045 * Math.sin(u * 13.0 + 1.4);
+    const strandA = Math.exp(-Math.pow((v - bend) * 5.4, 2));
+    const strandB = 0.58 * Math.exp(-Math.pow((v + 0.28 + bend * 0.5) * 9.0, 2));
+    const strandC = 0.34 * Math.exp(-Math.pow((v - 0.48 + bend * 0.3) * 12.0, 2));
+    const n = noise.fbm(x / 35, y / 22, 4) * 0.5 + 0.5;
+    const breakup = smoothstep(0.18, 0.82, n);
+    const feather = Math.pow(Math.max(0, 1 - Math.abs(v) * 0.82), 1.7);
+    const alpha = clamp((strandA + strandB + strandC) * endFade * feather * breakup * 0.92, 0, 0.82);
+    const k = (y * w + x) * 4;
+    img.data[k] = 255; img.data[k + 1] = 255; img.data[k + 2] = 255;
+    img.data[k + 3] = Math.round(alpha * 255);
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  return tex;
+}
+
 export class Weather {
   constructor(scene, seed = 2026) {
     this.scene = scene;
@@ -75,6 +109,7 @@ export class Weather {
     this.lightningDuration = 0.42;
     this.rainWind = new THREE.Vector3();
     this.buildClouds();
+    this.buildFlyThroughClouds();
     this.buildRain();
     this.buildLightning();
   }
@@ -227,6 +262,154 @@ export class Weather {
     this.cloudCenter = null;
     this.sortTimer = 0;
   }
+  // Close-range wisps are separate from the distant cloud billboards. They are
+  // real world-space particles advected by wind, so the aircraft naturally flies
+  // through them instead of carrying a white overlay attached to the camera.
+  buildFlyThroughClouds() {
+    const count = 560;
+    const base = new THREE.PlaneGeometry(1, 1);
+    const g = new THREE.InstancedBufferGeometry();
+    g.index = base.index;
+    g.setAttribute('position', base.attributes.position);
+    g.setAttribute('uv', base.attributes.uv);
+    this.wispPos = new Float32Array(count * 4);
+    this.wispData = new Float32Array(count * 4);
+    g.setAttribute('iPos', new THREE.InstancedBufferAttribute(this.wispPos, 4).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('iData', new THREE.InstancedBufferAttribute(this.wispData, 4).setUsage(THREE.DynamicDrawUsage));
+    g.instanceCount = 0;
+    this.wispUniforms = {
+      map: { value: wispTexture() },
+      fogColor: { value: new THREE.Color(0x9aa8b8) },
+      fogDensity: { value: 0.00002 },
+      sunColor: { value: new THREE.Color(1, 1, 1) },
+      flash: { value: 0 },
+    };
+    this.wispMaterial = new THREE.ShaderMaterial({
+      uniforms: this.wispUniforms,
+      vertexShader: `
+        attribute vec4 iPos; attribute vec4 iData;
+        varying vec2 vUv; varying vec4 vData; varying float vFogDepth;
+        #include <logdepthbuf_pars_vertex>
+        void main() {
+          vUv = uv; vData = iData;
+          vec4 mvC = modelViewMatrix * vec4(iPos.xyz, 1.0);
+          float c = cos(iData.y), s = sin(iData.y);
+          vec2 p = vec2(position.x * c - position.y * s, position.x * s + position.y * c);
+          p.x *= iData.z;
+          mvC.xy += p * iPos.w;
+          vFogDepth = -mvC.z;
+          gl_Position = projectionMatrix * mvC;
+          #include <logdepthbuf_vertex>
+        }`,
+      fragmentShader: `
+        uniform sampler2D map; uniform vec3 fogColor; uniform vec3 sunColor;
+        uniform float fogDensity; uniform float flash;
+        varying vec2 vUv; varying vec4 vData; varying float vFogDepth;
+        #include <logdepthbuf_pars_fragment>
+        void main() {
+          #include <logdepthbuf_fragment>
+          float tex = texture2D(map, vUv).a;
+          float a = tex * vData.x;
+          a *= smoothstep(2.0, 10.0, vFogDepth);
+          if (a < 0.003) discard;
+          vec3 col = mix(vec3(0.66, 0.73, 0.82), vec3(0.96, 0.98, 1.0), 0.24 + vData.w * 0.32);
+          col = mix(col, sunColor, 0.08 + flash * 0.22);
+          float fogF = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+          col = mix(col, fogColor, clamp(fogF * 0.62, 0.0, 0.72));
+          gl_FragColor = vec4(col * a, a);
+        }`,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+      side: THREE.DoubleSide,
+    });
+    this.wispMesh = new THREE.Mesh(g, this.wispMaterial);
+    this.wispMesh.name = 'Cloud Fly-Through Wisps';
+    this.wispMesh.frustumCulled = false;
+    this.wispMesh.renderOrder = 5.5;
+    this.scene.add(this.wispMesh);
+    this.wispWind = new THREE.Vector3();
+    this.wispStrength = 0;
+    this.wispParticles = Array.from({ length: count }, () => ({
+      pos: new THREE.Vector3(), age: 99, life: 3, size: 8, aspect: 4,
+      rotation: 0, opacity: 0.4, driftY: 0, initialized: false,
+    }));
+  }
+  respawnCloudWisp(p, center) {
+    const angle = this.r() * Math.PI * 2;
+    const radius = 24 + this.r() * 155;
+    p.pos.set(
+      center.x + Math.cos(angle) * radius,
+      center.y + (this.r() - 0.5) * 84,
+      center.z + Math.sin(angle) * radius,
+    );
+    p.life = 2.0 + this.r() * 3.2;
+    p.age = this.r() * p.life * 0.28;
+    p.size = 4.5 + this.r() * 13.5;
+    p.aspect = 2.4 + this.r() * 5.8;
+    p.rotation = this.r() * Math.PI * 2;
+    p.opacity = 0.24 + this.r() * 0.42;
+    p.driftY = (this.r() - 0.5) * 1.3;
+    p.initialized = true;
+  }
+  updateFlyThroughClouds(center, cameraPos, sky, dt) {
+    const density = this.cloudDensityAt(center);
+    const target = smoothstep(0.035, 0.58, density);
+    const fadeRate = target > this.wispStrength ? 2.8 : 0.95;
+    this.wispStrength += (target - this.wispStrength) * (1 - Math.exp(-dt * fadeRate));
+    this.wispUniforms.fogColor.value.copy(this.scene.fog.color);
+    this.wispUniforms.fogDensity.value = this.scene.fog.density * 0.72;
+    this.wispUniforms.sunColor.value.copy(sky.sun.color).multiplyScalar(lerp(0.12, 1.0, sky.dayFactor));
+    this.wispUniforms.flash.value = this.lightning;
+    const particles = this.wispParticles;
+    const n = particles.length;
+    if (this.wispStrength < 0.004 && density < 0.004) {
+      this.wispMesh.geometry.instanceCount = 0;
+      return;
+    }
+    this.windAt(center.x, center.y, center.z, this.wispWind);
+    const maxRangeSq = 230 * 230;
+    for (let i = 0; i < n; i++) {
+      const p = particles[i];
+      let distSq = p.initialized ? p.pos.distanceToSquared(center) : Infinity;
+      if (!p.initialized || p.age >= p.life || distSq > maxRangeSq) {
+        this.respawnCloudWisp(p, center);
+        distSq = p.pos.distanceToSquared(center);
+      } else {
+        p.age += dt;
+        // Wind moves the suspended droplets; aircraft motion through this field
+        // produces the fast backward flow seen along the wing and windows.
+        p.pos.addScaledVector(this.wispWind, dt);
+        p.pos.y += p.driftY * dt;
+        distSq = p.pos.distanceToSquared(center);
+        if (distSq > maxRangeSq) {
+          this.respawnCloudWisp(p, center);
+          distSq = p.pos.distanceToSquared(center);
+        }
+      }
+      const k = i * 4;
+      const rangeFade = smoothstep(230, 90, Math.sqrt(distSq));
+      const fadeIn = smoothstep(0, 0.38, p.age);
+      const fadeOut = smoothstep(p.life, p.life - 0.72, p.age);
+      const alpha = this.wispStrength * p.opacity * rangeFade * fadeIn * fadeOut;
+      this.wispPos[k] = p.pos.x;
+      this.wispPos[k + 1] = p.pos.y;
+      this.wispPos[k + 2] = p.pos.z;
+      this.wispPos[k + 3] = p.size;
+      this.wispData[k] = alpha;
+      this.wispData[k + 1] = p.rotation;
+      this.wispData[k + 2] = p.aspect;
+      this.wispData[k + 3] = clamp(0.35 + sky.dayFactor * 0.5 + this.lightning * 0.2, 0, 1);
+    }
+    const geometry = this.wispMesh.geometry;
+    geometry.instanceCount = n;
+    geometry.attributes.iPos.needsUpdate = true;
+    geometry.attributes.iData.needsUpdate = true;
+  }
+
   // clusters per cell are deterministic slots; their visibility depends on cell cover
   cellClusters(ci, cj) {
     const key = ci + ',' + cj;
@@ -252,7 +435,7 @@ export class Weather {
     this.clusterCache.set(key, list);
     return list;
   }
-  updateClouds(camPos, sky, dt) {
+  updateClouds(camPos, sky, dt, aircraftPos = null) {
     const U = this.cloudU;
     U.sunDir.value.copy(sky.sunDir);
     const day = sky.dayFactor;
@@ -262,6 +445,7 @@ export class Weather {
     U.fogColor.value.copy(this.scene.fog.color);
     U.fogDensity.value = this.scene.fog.density * 0.55;
     U.flash.value = this.lightning;
+    this.updateFlyThroughClouds(aircraftPos || camPos, camPos, sky, dt);
     // rebuild instance buffer every so often
     this.sortTimer -= dt;
     if (this.sortTimer > 0) return;
