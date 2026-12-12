@@ -319,7 +319,8 @@ export class Weather {
   turbulenceAt(p, agl) {
     const s = this.sample(p.x, p.z);
     const inCloud = this.cloudDensityAt(p);
-    let t = s.turb * (agl < 900 ? 0.6 + s.windSpd / 25 : 0.4);
+    // Even clear air has small-scale bumps and thermal movement.
+    let t = 0.12 + s.turb * (agl < 900 ? 0.6 + s.windSpd / 25 : 0.4);
     t += inCloud * (0.4 + s.turb);
     if (s.type === 'STORM' && p.y < s.base + s.thick) t += 0.6;
     // Shared scale feeds player flight dynamics, autopilot sensing and AI traffic.
