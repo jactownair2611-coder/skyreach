@@ -1285,8 +1285,10 @@ function turbofanDesign(t, e) {
  if(/LEAP/.test(m))return{family:'LEAP',intake:1.145,shoulder:.985,bulge:1.027,aft:.997,lip:.074,fanAt:.18,stators:32,nozzle:.80,inner:.675,swept:true,scale:1.09,composite:true};
  if(/CFM56/.test(m))return{family:'CFM56',intake:1.12,shoulder:.98,bulge:1.014,aft:.985,lip:.066,fanAt:.205,stators:28,nozzle:.785,inner:.655,scale:.96};
  if(/CF34/.test(m))return{family:'CF34',intake:1.105,shoulder:.975,bulge:1.008,aft:.976,lip:.060,fanAt:.215,stators:24,nozzle:.775,inner:.64,scale:.92};
+ if(/AE3007/.test(m))return{family:'AE3007',intake:1.09,shoulder:.975,bulge:1.012,aft:.972,lip:.058,fanAt:.22,stators:24,nozzle:.77,inner:.635,swept:false,scale:.90};
+ if(/BR725|PASSPORT 20|PW306|TFE731|PW535/.test(m))return{family:'business jet',intake:1.105,shoulder:.98,bulge:1.018,aft:.978,lip:.062,fanAt:.21,stators:26,nozzle:.775,inner:.64,swept:false,scale:.92};
  if(/RB211|CF6|PW4000|JT8D|BR715/.test(m))return{family:'classic widebody',intake:1.145,shoulder:.985,bulge:1.028,aft:.994,lip:.071,fanAt:.195,stators:30,nozzle:.80,inner:.67,swept:true,scale:1.04};
- if(/PW1|V2500/.test(m))return{family:'geared / V2500',intake:1.135,shoulder:.982,bulge:1.022,aft:.99,lip:.070,fanAt:.19,stators:30,nozzle:.79,inner:.66,swept:true,scale:1.04,composite:true};
+ if(/PW1|V2500|V2525/.test(m))return{family:'geared / V2500',intake:1.135,shoulder:.982,bulge:1.022,aft:.99,lip:.070,fanAt:.19,stators:30,nozzle:.79,inner:.66,swept:true,scale:1.04,composite:true};
  return{family:'standard',intake:1.13,shoulder:.98,bulge:1.018,aft:.985,lip:.068,fanAt:.20,stators:28,nozzle:.79,inner:.66,scale:1};
 }
 function buildTurbofan(t, M, hi) {
