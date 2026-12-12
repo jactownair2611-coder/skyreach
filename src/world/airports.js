@@ -1076,7 +1076,11 @@ export class Airports {
         }
       }
     }
-    for (const b of this.beacons) b.obj.rotation.y = t * 2.5;
+    const beaconTick = Math.floor(t * 12);
+    if (beaconTick !== this._beaconTick) {
+      this._beaconTick = beaconTick;
+      for (const b of this.beacons) b.obj.rotation.y = t * 2.5;
+    }
   }
 }
 
