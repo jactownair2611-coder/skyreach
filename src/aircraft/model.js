@@ -252,8 +252,10 @@ function wingtipSpec(t, type = t.wingtip) {
       upturn: type === 'raked787' ? 0.48 : 0.24 };
   }
   if (type === 'maxAT') {
-    return { type, height: 2.15, reach: 0.78, sweep: 41, rootChord: 0.96, tipChord: 0.16, tc: 0.082,
-      lower: { height: 0.82, reach: 0.92, sweep: 34, rootChord: 0.66, tipChord: 0.095, tc: 0.064 } };
+    return { type, height: 2.15, reach: 0.78, sweep: 41, trailingSweep: 27,
+      rootChord: 0.96, tipChord: 0.16, tc: 0.082, trailingEdgeBias: 0.025,
+      lower: { height: 0.82, reach: 0.92, sweep: 34, trailingSweep: 21,
+        rootChord: 0.66, tipChord: 0.095, tc: 0.064, trailingEdgeBias: 0.018 } };
   }
   if (type === 'a320fence') {
     return { type, profile: 'a320Fence', height: 1.82, reach: 0.34, cant: 7,
@@ -444,8 +446,12 @@ function maxATUpperStations(tip, side, spec) {
     const rise = spec.height * (0.035 * u + 0.965 * Math.pow(u, 0.94));
     const reach = spec.reach * (0.10 * u + 0.90 * Math.pow(u, 1.18));
     const sweep = spec.height * Math.tan(spec.sweep * DEG) * Math.pow(u, 1.22);
+    const trailingSweep = spec.height * Math.tan((spec.trailingSweep || 27) * DEG) * Math.pow(u, 1.10);
     const chordShape = smoothstep(0, 1, u);
-    const chord = tip.chord * lerp(spec.rootChord, spec.tipChord, chordShape);
+    const chordRatio = lerp(spec.rootChord, spec.tipChord, chordShape)
+      + (trailingSweep - sweep) / Math.max(0.5, tip.chord) * 0.10
+      + (spec.trailingEdgeBias || 0) * Math.sin(Math.PI * u) ** 2;
+    const chord = tip.chord * Math.max(0.06, chordRatio);
     const le = tip.le.clone();
     le.x -= sweep + (tip.chord - chord) * 0.22 * u;
     le.y += rise;
@@ -455,7 +461,7 @@ function maxATUpperStations(tip, side, spec) {
       tc: lerp(tip.tc * 0.94, spec.tc, u),
       // Rotate the airfoil section progressively upright (about 73 degrees).
       // The prior near-zero roll left the supposed vertical blade almost flat.
-      roll: side * (tip.roll * side + lerp(0.08, 1.27, smoothstep(0, 0.28, u))),
+      roll: side * (tip.roll * side + lerp(0.06, 1.27, smoothstep(0, 0.36, u))),
       twist: lerp(tip.twist || 0, -1.2 * DEG, u), v: 1
     });
   }
@@ -470,7 +476,11 @@ function maxATLowerStations(tip, side, spec) {
     const down = spec.height * (0.06 * u + 0.94 * Math.pow(u, 1.12));
     const reach = spec.reach * (0.16 * u + 0.84 * Math.pow(u, 0.92));
     const sweep = spec.height * Math.tan(spec.sweep * DEG) * Math.pow(u, 1.08);
-    const chord = tip.chord * lerp(spec.rootChord, spec.tipChord, smoothstep(0, 1, u));
+    const trailingSweep = spec.height * Math.tan((spec.trailingSweep || 21) * DEG) * Math.pow(u, 0.98);
+    const chordRatio = lerp(spec.rootChord, spec.tipChord, smoothstep(0, 1, u))
+      + (trailingSweep - sweep) / Math.max(0.5, tip.chord) * 0.10
+      + (spec.trailingEdgeBias || 0) * Math.sin(Math.PI * u) ** 2;
+    const chord = tip.chord * Math.max(0.04, chordRatio);
     const le = tip.le.clone();
     le.x -= sweep + (tip.chord - chord) * 0.18 * u;
     le.y -= down;
