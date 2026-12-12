@@ -69,6 +69,7 @@ export class Weather {
     this.globalWindDir = 220;
     this.lockGlobal = null;
     this.time = 0;
+    this.turbulenceIntensity = 35; // user scale: 1 (barely noticeable) to 100 (extreme)
     this.lightning = 0;
     this.lightningLife = 0;
     this.lightningDuration = 0.42;
@@ -321,7 +322,8 @@ export class Weather {
     let t = s.turb * (agl < 900 ? 0.6 + s.windSpd / 25 : 0.4);
     t += inCloud * (0.4 + s.turb);
     if (s.type === 'STORM' && p.y < s.base + s.thick) t += 0.6;
-    return clamp(t, 0, 1.6);
+    // Shared scale feeds player flight dynamics, autopilot sensing and AI traffic.
+    return clamp(t * (clamp(this.turbulenceIntensity || 35, 1, 100) / 35), 0, 3.0);
   }
 
   // ------------- Rain -------------
