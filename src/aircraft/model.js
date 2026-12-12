@@ -214,14 +214,14 @@ function wingtipHeightFor(typeId, variant, baseType) {
     A20N: { sharklet: 2.43, a320fence: 1.82 },
     A21N: { sharklet: 2.43, a320fence: 1.82 },
     A319: { sharklet: 2.43 }, A320: { sharklet: 2.43 },
-    A333: { a330: 2.74 }, A332: { a330: 2.74 }, A343: { a330: 2.74 }, A346: { a330: 2.74 },
-    A388: { a330: 1.8 }, A339: { sharklet: 3.7 },
-    A359: { a350: 4.4 }, A35K: { a350: 4.4 },
+    A333: { a330: 1.2 }, A332: { a330: 1.2 }, A343: { a330: 1.2 }, A346: { a330: 1.2 },
+    A388: { a330: 1.8 }, A339: { sharklet: 1.85 },
+    A359: { a350: 2.3 }, A35K: { a350: 2.3 },
     B737: { blended: 2.44 }, B739: { blended: 2.44 },
-    B752: { blended: 3.4 }, B753: { blended: 3.4 },
+    B752: { blended: 2.5 }, B753: { blended: 2.5 },
     B763: { blended: 3.4 }, B763F: { blended: 3.4 },
-    E170: { canted: 1.6 }, E175: { canted: 1.6 },
-    E190: { canted: 1.35 }, E195: { canted: 1.35 },
+    E170: { canted: 1.25 }, E175: { canted: 1.65 },
+    E190: { canted: 1.35 }, E195: { canted: 1.4 },
     B744: { canted: 1.8 }, BCS3: { canted: 1.75 },
     CRJ2: { crj: 1.1 }, CRJ7: { crj: 1.4 }, CRJ9: { crj: 1.4 }, CRJX: { crj: 1.4 },
     GLF6: { blended: 1.7 }, GL7T: { blended: 1.7 },
@@ -271,18 +271,20 @@ function wingtipSpec(t, type = t.wingtip) {
           cant: 7, sweep: 20, rootChord: 0.48, tipChord: 0.11, tc: 0.062, rootBlend: 0.22,
           trailingEdgeBias: 0.02 } };
     }
-    // A330ceo: one swept-up, angular winglet. The A330neo uses the
-    // separate sharklet profile above; do not give the ceo an A380-style fence.
-    return { type, profile: 'a330ClassicWinglet', height: h || 2.74, reach: 0.30,
-      cant: 7, sweep: 34, rootChord: 0.86, tipChord: 0.095, tc: 0.078,
-      rootBlend: 0.34, rollStart: 0.42, risePower: 1.02, reachPower: 1.08,
-      edgeSweep: 0.26, trailingEdgeBias: 0.045 };
+    // A330ceo/A340: a compact, strongly swept single canted winglet.
+    // It is not the dual-fence configuration used by the A380.
+    return { type, profile: 'a330ClassicWinglet', height: h || 1.2, reach: 0.38,
+      rollDeg: 60, sweep: 47, rootChord: 0.88, tipChord: 0.13, tc: 0.078,
+      rootBlend: 0.28, rollStart: 0.34, risePower: 1.04, reachPower: 1.08,
+      edgeSweep: 0.20, trailingEdgeBias: 0.035 };
   }
   if (type === 'a350') {
-    return { type, profile: 'a350RakedCurve', height: h || 4.4, reach: 1.08,
-      rollDeg: 23, sweep: 47, rootChord: 0.98, tipChord: 0.045, tc: 0.078,
-      riseShape: 'linear', risePower: 1, reachPower: 1.28, sweepPower: 1.32,
-      rootBlend: 0.9, rollStart: 0.95, edgeSweep: 0.16 };
+    // A350: broad blended/raked hybrid, with a gradual upturn rather than a
+    // tall near-vertical fin. Its tip remains appreciably wider than a winglet.
+    return { type, profile: 'a350HybridRaked', height: h || 2.3, reach: 0.95,
+      rollDeg: 58, sweep: 43, trailingSweep: 29, rootChord: 0.98, tipChord: 0.24, tc: 0.078,
+      riseShape: 'soft', risePower: 1.12, reachPower: 1.18, sweepPower: 1.28,
+      rootBlend: 0.76, rollStart: 0.92, edgeSweep: 0.12, trailingEdgeBias: 0.035 };
   }
   if (type === 'scimitar') {
     return { type, profile: '737ScimitarUpper', height: 2.38, reach: 0.42,
@@ -294,8 +296,8 @@ function wingtipSpec(t, type = t.wingtip) {
   }
   if (type === 'sharklet') {
     const neo = t.id === 'A339';
-    const hShark = neo ? 3.70 : (t.id === 'A319' ? 2.32 : 2.43);
-    return { type, profile: 'airbusSharklet', height: hShark, reach: neo ? 0.52 : 0.38,
+    const hShark = neo ? 1.85 : (t.id === 'A319' ? 2.32 : 2.43);
+    return { type, profile: 'airbusSharklet', height: hShark, reach: neo ? 0.72 : 0.38,
       cant: neo ? 13 : 15, sweep: neo ? 41 : 38,
       rootChord: 0.98, tipChord: 0.065, tc: 0.082,
       rootBlend: 0.40, rollStart: 0.44, risePower: 0.94, reachPower: 1.18,
@@ -309,16 +311,16 @@ function wingtipSpec(t, type = t.wingtip) {
         edgeSweep: 0.30, trailingEdgeBias: 0.065 };
     }
     if (['B752', 'B753'].includes(t.id)) {
-      return { type, profile: '757Blended', height: h || 3.4, reach: 0.58,
-        cant: 10, sweep: 36, rootChord: 1.08, tipChord: 0.075, tc: 0.088,
+      return { type, profile: '757Blended', height: h || 2.5, reach: 0.46,
+        cant: 11, sweep: 37, trailingSweep: 25, rootChord: 1.08, tipChord: 0.085, tc: 0.088,
         rootBlend: 0.62, rollStart: 0.66, risePower: 1.14, reachPower: 1.08,
-        edgeSweep: 0.32, trailingEdgeBias: 0.055 };
+        edgeSweep: 0.28, trailingEdgeBias: 0.055 };
     }
     if (['B763', 'B763F'].includes(t.id)) {
       return { type, profile: '767Blended', height: h || 3.4, reach: 0.62,
-        cant: 9, sweep: 34, rootChord: 1.10, tipChord: 0.075, tc: 0.09,
+        cant: 9, sweep: 34, trailingSweep: 23, rootChord: 1.10, tipChord: 0.075, tc: 0.09,
         rootBlend: 0.64, rollStart: 0.68, risePower: 1.12, reachPower: 1.10,
-        edgeSweep: 0.34, trailingEdgeBias: 0.05 };
+        edgeSweep: 0.30, trailingEdgeBias: 0.05 };
     }
     return { type, profile: 'bizjetBlended', height: h || 1.7, reach: 0.28,
       cant: 16, sweep: 36, rootChord: 0.94, tipChord: 0.075, tc: 0.078,
@@ -483,23 +485,63 @@ function maxATLowerStations(tip, side, spec) {
   }
   return out;
 }
+function a350HybridWingtipStations(tip, side, spec) {
+  const out = [], n = spec.segments || 144;
+  const h = spec.height || 2.3, reach = spec.reach || 0.95;
+  const leSweep = (spec.sweep || 43) * DEG;
+  const teSweep = (spec.trailingSweep || 29) * DEG;
+  const rootBlend = clamp(spec.rootBlend ?? 0.76, 0.2, 0.95);
+  for (let i = 1; i <= n; i++) {
+    const u = i / n;
+    const eased = smoothstep(0, 1, u);
+    const rootEase = smoothstep(0, rootBlend, u);
+    const rise = h * (0.08 * u + 0.92 * Math.pow(u, spec.risePower || 1.12));
+    const span = reach * (0.08 * u + 0.92 * Math.pow(u, spec.reachPower || 1.18));
+    const leX = h * Math.tan(leSweep) * Math.pow(u, spec.sweepPower || 1.28);
+    const teX = h * Math.tan(teSweep) * Math.pow(u, 1.08);
+    const chordRatio = lerp(spec.rootChord || 0.98, spec.tipChord || 0.24,
+      Math.pow(smoothstep(0, 1, u), 0.92));
+    const chord = tip.chord * Math.max(0.14, chordRatio + (teX - leX) / Math.max(1, tip.chord) * 0.16
+      + (spec.trailingEdgeBias || 0) * Math.sin(Math.PI * u) ** 2);
+    const le = tip.le.clone();
+    le.x -= leX + (tip.chord - chord) * (spec.edgeSweep ?? 0.12) * u;
+    le.y += rise;
+    le.z += span * side;
+    // Curved upturn: starts nearly coplanar with the wing and progressively
+    // cants upward, ending at an oblique angle rather than a vertical fence.
+    const rollProgress = smoothstep(0.02, 1, u);
+    const roll = (spec.rollDeg || 58) * DEG * (0.10 + 0.90 * rollProgress);
+    out.push({
+      le, chord, tc: lerp(tip.tc * 0.96, spec.tc || 0.078, eased),
+      roll: side * (tip.roll * side + roll * rootEase),
+      twist: lerp(tip.twist || 0, -0.25 * DEG, u), v: 1
+    });
+  }
+  return out;
+}
 function wingtipStations(t, tip, side) {
   const spec = wingtipSpec(t);
   if (!spec || spec.type === 'none') return [];
   if (spec.type === 'maxAT') return maxATUpperStations(tip, side, spec);
+  if (spec.profile === 'a350HybridRaked') return a350HybridWingtipStations(tip, side, spec);
   if (spec.profile) return profiledWingletStations(tip, side, spec);
   if (spec.rake) {
-    const out = [], length = spec.rake, n = 48;
+    const out = [], length = spec.rake, n = 96;
     for (let i = 1; i <= n; i++) {
       const u = i / n;
-      const dz = length * u;
-      const sweep = lerp(t.sweep + 11, t.sweep + 30, u);
-      const chord = tip.chord * lerp(0.98, 0.12, Math.pow(u, 0.84));
+      const spanShape = 0.06 * u + 0.94 * smoothstep(0, 1, u);
+      const dz = length * spanShape;
+      const sweep = lerp(t.sweep + 8, t.sweep + 26, smoothstep(0, 1, u));
+      // Preserve a real wing-like chord near the root; a raked tip is not a
+      // thin vertical blade. Taper it gradually toward the outboard end.
+      const chord = tip.chord * lerp(0.98, 0.34, Math.pow(u, 0.88));
       const le = tip.le.clone();
-      le.x -= dz * Math.tan(sweep * DEG) + (tip.chord - chord) * 0.2 * u;
-      le.y += spec.upturn * Math.pow(u, 2.0);
+      le.x -= dz * Math.tan(sweep * DEG) + (tip.chord - chord) * 0.18 * u;
+      le.y += spec.upturn * Math.pow(u, 1.7);
       le.z += dz * side;
-      out.push({ le, chord, tc: lerp(tip.tc, tip.tc * 0.72, u), roll: side * (tip.roll * side + 0.06 * u), twist: lerp(tip.twist || 0, 0, u), v: 1 });
+      out.push({ le, chord, tc: lerp(tip.tc, tip.tc * 0.78, u),
+        roll: side * (tip.roll * side + 0.045 * u),
+        twist: lerp(tip.twist || 0, -0.15 * DEG, u), v: 1 });
     }
     return out;
   }
