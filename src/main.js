@@ -668,7 +668,11 @@ function simPlayer(dt) {
   P.sim.stickPitch = ax.pitch; P.sim.stickRoll = ax.roll;
   // turbulence & gusts from weather / clouds
   const agl = fm.out.agl ?? 0;
-  const tb = G.weather.turbulenceAt(fm.pos, agl);
+  const baseTb = G.weather.turbulenceAt(fm.pos, agl);
+  const response = P.t.cat === 'ga' ? 1.7 : P.t.cat === 'turboprop' ? 1.3 : P.t.cat === 'regional' ? 1.12 : P.t.cat === 'wide' ? 0.78 : P.t.mass?.mtow > 180000 ? 0.68 : 0.95;
+  const massDamping = clamp(Math.sqrt(78000 / Math.max(900, P.t.mass?.mtow || 78000)), 0.55, 1.8);
+  const shear = G.weather.windShearAt ? G.weather.windShearAt(fm.pos.x, fm.pos.y, fm.pos.z) : 0;
+  const tb = baseTb * response * massDamping + clamp(shear / 12, 0, 1.5) * 0.35;
   gustT -= dt;
   if (gustT <= 0) { gustT = 0.4 + Math.random() * 1.2; const k = tb * 4.5; gustTgt.set((Math.random() - 0.5) * k, (Math.random() - 0.5) * k * 1.3, (Math.random() - 0.5) * k); }
   gust.lerp(gustTgt, 1 - Math.exp(-dt * 2.2));
