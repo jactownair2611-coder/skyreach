@@ -433,11 +433,15 @@ function buildTail(t, M, xN, prof, hi) {
   const sV = vt.s * t.L;
   const yRoot = prof(Math.min(sV + vt.root * 0.85, t.L - 0.5)).yT - 0.06;
   const xR = xN - sV;
-  const sw = Math.tan(vt.sweep * DEG);
+  const b738 = t.id === 'B738';
+  const sw = Math.tan((b738 ? 37.5 : vt.sweep) * DEG);
   const finSt = (u) => {
     const h = vt.h * u;
-    const chord = lerp(vt.root, vt.tip, u);
-    return { le: V(xR - h * sw, yRoot + h, 0), chord, tc: 0.11 - 0.02 * u, roll: Math.PI / 2, twist: 0, v: u };
+    const chord = b738
+      ? lerp(6.45, 1.42, Math.pow(u, 0.78))
+      : lerp(vt.root, vt.tip, u);
+    const sweepCurve = b738 ? 0.18 * Math.sin(u * Math.PI * 0.72) : 0;
+    return { le: V(xR - h * sw - sweepCurve, yRoot + h, 0), chord, tc: b738 ? lerp(0.115, 0.075, u) : 0.11 - 0.02 * u, roll: Math.PI / 2, twist: 0, v: u };
   };
   const finFixed = [];
   const rudA = 0.04, rudB = t.htail.ttail ? 0.88 : 0.97, xr = 0.68;
@@ -480,7 +484,9 @@ function buildTail(t, M, xN, prof, hi) {
   for (const side of [1, -1]) {
     const hst = (u) => {
       const z = hz0 + (hsTip - hz0) * u;
-      return { le: V(hx - (z - hz0) * hsw, hy + (z - hz0) * Math.tan(hG), z * side), chord: lerp(ht.root, ht.tip, u), tc: 0.1, roll: side * hG, twist: 0, v: u };
+      const sweepX = (z - hz0) * Math.tan((b738 ? 32.5 : ht.sweep) * DEG);
+      const chord = b738 ? lerp(3.95, 1.18, Math.pow(u, 0.9)) : lerp(ht.root, ht.tip, u);
+      return { le: V(hx - sweepX, hy + (z - hz0) * Math.tan(hG), z * side), chord, tc: b738 ? lerp(0.105, 0.075, u) : 0.1, roll: side * hG, twist: 0, v: u };
     };
     const eA = ht.ttail ? 0.02 : 0.06, eB = 0.97, xe = 0.7;
     const fu2 = [0, eA, eB, 1];
