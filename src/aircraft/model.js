@@ -825,11 +825,11 @@ function buildWing(t, M, xN, side, hi) {
   const wl = wingtipStations(t, tip, side);
   let tipLE = tip.le.clone(), tipChord = tip.chord;
   if (wl.length) {
-    fixed.push(loftBand([tip, ...wl], 0, 1, { N, capStart: false }));
+    fixed.push(loftBand([tip, ...wl], 0, 1, { N: hi ? 26 : 10, capStart: false }));
     const last = wl[wl.length - 1]; tipLE = last.le.clone(); tipChord = last.chord;
   }
   const lowerTip = wingtipLowerStations(t, tip, side);
-  if (lowerTip.length) fixed.push(loftBand([tip, ...lowerTip], 0, 1, { N, capStart: true }));
+  if (lowerTip.length) fixed.push(loftBand([tip, ...lowerTip], 0, 1, { N: hi ? 26 : 10, capStart: true }));
   const wingGeo = mergeGeometries(fixed.map((x) => x.index ? x : x), false);
   const wm = new THREE.Mesh(wingGeo, M.wing); wm.name = 'wingFixed';
   g.add(wm);
