@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { AircraftVisual } from '../aircraft/model.js';
 import { TYPES, AIRLINES, liveriesFor } from '../aircraft/types.js';
-import { AIRPORTS, surfaceAt } from '../world/geography.js';
+import { AIRPORTS, surfaceAt, cityInfluence } from '../world/geography.js';
 import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js';
 import { bestRunwayEnd } from '../sim/nav.js';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, wrap360, angDiff, headingVec, vecHeading, headingToRotY, rng } from '../core/math.js';
@@ -871,14 +871,21 @@ export class Traffic {
   chooseApproachSide(f, cross = 0) {
     const ap = f.ap;
     if (ap.approachSide === 1 || ap.approachSide === -1) return ap.approachSide;
-    const offsets = ap.size === 'small' ? [4200, 5200, 4200] : [6500, 7600, 6500];
-    const stations = [22000, 16500, 11500];
+    const offsets = ap.approachFeature === 'mountain' || ap.approachFeature === 'cliff' || ap.approachFeature === 'mesa'
+      ? [9000, 8200, 6800, 5200, 3600] : ap.size === 'small' ? [4200, 5200, 4200] : [6500, 7600, 6500];
+    const stations = offsets.length === 5 ? [30000, 22000, 15000, 9000, 5000] : [22000, 16500, 11500];
     const score = (side) => {
       let total = 0;
       for (let i = 0; i < stations.length; i++) {
         const p = this.rwPoint(f, stations[i], side * offsets[i]);
         const terrain = groundY(p.x, p.z);
         total += Math.max(0, terrain - ap.elev - 80);
+        // Prefer a side with a broad, continuously descending corridor, not just
+        // one low point close to the airport.
+        if (i > 0) {
+          const prev = this.rwPoint(f, stations[i - 1], side * offsets[i - 1]);
+          total += Math.max(0, terrain - groundY(prev.x, prev.z) - 180) * 1.8;
+        }
       }
       return total / stations.length;
     };
@@ -898,7 +905,7 @@ export class Traffic {
     f.arrRw = { rw, end, endIdx }; f.rw = rw;
     f.rwU = { x: (end.far.x - end.thr.x) / rw.len, z: (end.far.z - end.thr.z) / rw.len };
     const terrainApproach = ['mountain', 'cliff', 'mesa', 'valley'].includes(ap.approachFeature);
-    const patternFt = terrainApproach ? 3500 : ap.size === 'hub' ? 3000 : ap.size === 'small' ? 2000 : 2500;
+    const patternFt = terrainApproach ? 5200 : ap.size === 'hub' ? 3000 : ap.size === 'small' ? 2000 : 2500;
     f.patAlt = ap.elev + patternFt * FT;
     f.approachSide = this.chooseApproachSide(f, this.rwFrame(f, f.x, f.z).cross);
     f.approachProfile = ap.approachFeature || 'standard';
@@ -908,8 +915,19 @@ export class Traffic {
     const { along, cross } = this.rwFrame(f, f.x, f.z);
     const side = this.chooseApproachSide(f, cross);
     f.approachSide = side;
-    const offset = f.ap.size === 'small' ? 4800 : isHeavy(f.t) ? 8200 : 6800;
+    const mountainProfile = ['mountain', 'cliff', 'mesa', 'valley'].includes(f.approachProfile);
+    const offset = mountainProfile ? (isHeavy(f.t) ? 10500 : 8200) : f.ap.size === 'small' ? 4800 : isHeavy(f.t) ? 8200 : 6800;
     const wps = [];
+    if (mountainProfile) {
+      // Terrain-aware arrival: stay high and wide around the ridge, then make
+      // a deliberate base-to-final turn only after reaching the clear side.
+      wps.push({ ...this.rwPoint(f, 30000, side * offset), name: 'RIDGE-IAF' });
+      wps.push({ ...this.rwPoint(f, 20500, side * offset * 0.92), name: 'RIDGE-DOWNWIND' });
+      wps.push({ ...this.rwPoint(f, 11200, side * offset * 0.78), name: 'MOUNTAIN-BASE' });
+      wps.push({ ...this.rwPoint(f, 6200, side * 2600), name: 'LATE-INTERCEPT' });
+      wps.push({ ...this.rwPoint(f, 3300, 0), name: 'FAF' });
+      f.wps = wps; f.wpi = 0; return;
+    }
 
     // Long, well-aligned arrivals use an extended centreline transition.
     if (along > 30000 && Math.abs(cross) < Math.max(9000, along * 0.34)) {
@@ -1176,11 +1194,51 @@ export class Traffic {
         maxBank = Math.min(maxBank, 22);
       }
     }
-    // terrain: never fly a target below 1,000 ft over the terrain ahead (smoothly - no position jumps)
+    // Predictive obstacle clearance: sample the terrain well ahead, compare
+    // both sides of a ridge, and climb/route around it instead of only reacting
+    // when the aircraft is already close to the slope.
     if (f.state !== 'final' && f.state !== 'flare' && f.state !== 'goAround' && !(f.state === 'climb' && f.y - (f.depAp ? f.depAp.elev : 0) < 1500 * FT)) {
-      const h = headingVec(f.hdg); let ter = 0;
-      for (const d of [0, 2500, 5000]) ter = Math.max(ter, groundY(f.x + h.x * d, f.z + h.z * d));
-      tgtAlt = Math.max(tgtAlt, ter + 300);
+      const h = headingVec(tgtHdg), right = { x: -h.z, z: h.x };
+      let ter = groundY(f.x, f.z), ridge = 0, ridgeAt = 0;
+      for (const d of [1800, 3600, 5400, 7200, 9000, 12000, 15000]) {
+        const eh = groundY(f.x + h.x * d, f.z + h.z * d);
+        if (eh > ter) { ter = eh; ridge = Math.max(ridge, eh); ridgeAt = d; }
+      }
+      const city = cityInfluence(f.x + h.x * 5000, f.z + h.z * 5000);
+      tgtAlt = Math.max(tgtAlt, ter + 430 + city * 190);
+      const predictedClearance = f.y + Math.max(0, f.vs) * Math.max(0, ridgeAt) / Math.max(60, f.v) - ridge;
+      if (ridgeAt > 0 && predictedClearance < 520) {
+        let left = 0, rightScore = 0;
+        for (const d of [2500, 5000, 8000, 11000]) {
+          left += groundY(f.x + h.x * d - right.x * 3200, f.z + h.z * d - right.z * 3200);
+          rightScore += groundY(f.x + h.x * d + right.x * 3200, f.z + h.z * d + right.z * 3200);
+        }
+        const side = left <= rightScore ? -1 : 1;
+        tgtHdg = wrap360(tgtHdg + side * (ridgeAt < 6500 ? 24 : 16));
+        f._terrainAvoidUntil = (this.G.t || f.timer || 0) + 45;
+        f._terrainAvoidSide = side;
+      } else if (f._terrainAvoidUntil > (this.G.t || f.timer || 0)) {
+        tgtHdg = wrap360(tgtHdg + (f._terrainAvoidSide || 1) * 12);
+      }
+    }
+    // Weather-aware routing: detour around nearby convective cells instead of
+    // threading directly through heavy precipitation and strong turbulence.
+    if (!['final', 'flare', 'goAround'].includes(f.state) && this.G.weather?.sample) {
+      const h = headingVec(tgtHdg), sideVec = { x: -h.z, z: h.x };
+      let stormAhead = false;
+      for (const d of [4500, 9000, 14000]) {
+        const x = f.x + h.x * d, z = f.z + h.z * d;
+        const wx = this.G.weather.sample(x, z);
+        const cloud = this.G.weather.cloudDensityAt?.({ x, y: f.y, z }) || 0;
+        if (wx.type === 'STORM' || (wx.precip > 0.72 && wx.turb > 0.55) || (cloud > 0.68 && wx.turb > 0.5)) { stormAhead = true; break; }
+      }
+      if (stormAhead) {
+        const left = this.G.weather.sample(f.x + h.x * 7000 - sideVec.x * 5000, f.z + h.z * 7000 - sideVec.z * 5000);
+        const right = this.G.weather.sample(f.x + h.x * 7000 + sideVec.x * 5000, f.z + h.z * 7000 + sideVec.z * 5000);
+        const leftRisk = left.precip * 1.2 + left.turb + (left.type === 'STORM' ? 1 : 0);
+        const rightRisk = right.precip * 1.2 + right.turb + (right.type === 'STORM' ? 1 : 0);
+        tgtHdg = wrap360(tgtHdg + (leftRisk <= rightRisk ? -1 : 1) * 18);
+      }
     }
     // Use an air-relative heading that cancels the local crosswind while holding the requested ground track.
     const wind = this.G.weather?.windAt
