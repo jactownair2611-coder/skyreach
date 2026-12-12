@@ -204,6 +204,7 @@ export const TYPES = {
     windows: { s0: 4.0, s1: 16.8, pitch: 0.72, skip: [], big: true },
     mass: { empty: 8600, mtow: 13155, fuel: 2700 }, thrust: 28000, prop: true, vr: 105, vref: 105, ceiling: 25000, vmo: 270, mmo: 0.52,
     cg: 0.42, lnav: true, vnav: false,
+    flight: { liftSlope: 0.94, stallAoA: -0.8, maxLift: 0.94, drag: 1.08, rollAuthority: 0.78, pitchAuthority: 0.9, yawAuthority: 1.08, damping: 1.18, propSpool: 0.72 },
   },
   S2000: {
     name: 'Saab 2000', maker: 'Saab', icao: 'SB20', cat: 'turboprop', cockpit: 'dash8',
@@ -219,6 +220,7 @@ export const TYPES = {
     windows: { s0: 4.4, s1: 23.6, pitch: 0.76, skip: [], big: true },
     mass: { empty: 14500, mtow: 22800, fuel: 5300 }, thrust: 43000, prop: true, vr: 120, vref: 125, ceiling: 31000, vmo: 360, mmo: 0.63,
     cg: 0.43, lnav: true, vnav: false,
+    flight: { liftSlope: 1.02, stallAoA: 0.5, maxLift: 1.02, drag: 0.96, rollAuthority: 0.92, pitchAuthority: 0.96, yawAuthority: 0.98, damping: 1.05, propSpool: 0.86 },
   },
   DH8D: {
     name: 'De Havilland Dash 8-400', maker: 'De Havilland', icao: 'DH8D', cat: 'turboprop', cockpit: 'dash8',
