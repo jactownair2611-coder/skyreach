@@ -79,18 +79,6 @@ export function fuselageProfile(t) {
     if (s < nl) {
       const u = clamp(s / nl, 0, 1);
       const b = 1 - (1 - u) * (1 - u);
-      if (t.nose.style === 'saab340' || t.nose.style === 'saab2000') {
-        // Saab noses are shorter and rounder on the 340, longer and more tapered
-        // on the high-speed 2000; keep this separate from the Dash 8 profile.
-        const is2000 = t.nose.style === 'saab2000';
-        const deckRise = is2000 ? 0.62 : 0.54;
-        const lowerRise = is2000 ? 0.46 : 0.42;
-        yT = -d + (Hh + d) * Math.pow(b, is2000 ? 0.64 : 0.56);
-        yT += Hh * 0.025 * smoothstep(0.5, 0.96, u) * deckRise;
-        yB = -d - (Hh - d) * Math.pow(b, is2000 ? 0.48 : 0.44) * lowerRise / 0.46;
-        hw = R * Math.pow(b, is2000 ? 0.54 : 0.49);
-        return { yT, yB, hw, yM: (yT + yB) / 2 };
-      }
       if (t.nose.style === 'ga') {
         // piston/turboprop cowling: blunt front behind the spinner, then a raked windshield up to the cabin roof
         const uC = t.nose.cowl || 0.55;
@@ -601,28 +589,15 @@ function buildTurboprop(t, M, hi, side) {
   const seg = hi ? 40 : 14;
   const g = new THREE.Group(); g.name = 'engine';
   // nacelle body: front spinner area -> top cowl -> long aft section containing gear
-  const isSaab340 = t.id === 'SF34';
-  const isSaab2000 = t.id === 'S2000';
-  const k = Ln / (isSaab340 ? 3.0 : isSaab2000 ? 3.45 : 7.4);
-  // Compact GE CT7 nacelle for the 340 and the slimmer, longer AE2100 installation
-  // for the 2000. The Q400 keeps its original long PW150A nacelle profile.
-  const nacProfile = isSaab340
-    ? [[0.34 * Rm, 0.05 * Ln], [0.72 * Rm, 0.015 * Ln], [0.98 * Rm, -0.08 * Ln], [1.03 * Rm, -0.24 * Ln], [0.98 * Rm, -0.56 * Ln], [0.78 * Rm, -0.86 * Ln], [0.34 * Rm, -Ln]]
-    : isSaab2000
-      ? [[0.3 * Rm, 0.06 * Ln], [0.7 * Rm, 0.015 * Ln], [0.98 * Rm, -0.1 * Ln], [1.02 * Rm, -0.3 * Ln], [0.96 * Rm, -0.66 * Ln], [0.72 * Rm, -0.94 * Ln], [0.3 * Rm, -1.06 * Ln]]
-      : [[0.42 * Rm, -0.25 * k], [0.8 * Rm, -0.5 * k], [Rm, -1.2 * k], [Rm * 1.02, -2.6 * k], [Rm * 0.98, -4.4 * k], [Rm * 0.8, -6.0 * k], [Rm * 0.35, -Ln]];
-  const nac = latheX(nacProfile.reverse(), seg);
-  // The Saab nacelles are rounder and shorter than the Q400's elongated powerplants.
+  const k = Ln / 7.4; // nacelle stations scale with nacelle length (Q400 = 7.4 m)
+  const prof = [[0.42 * Rm, -0.25 * k], [0.8 * Rm, -0.5 * k], [Rm, -1.2 * k], [Rm * 1.02, -2.6 * k], [Rm * 0.98, -4.4 * k], [Rm * 0.8, -6.0 * k], [Rm * 0.35, -Ln]];
+  const nac = latheX(prof.reverse(), seg);
+  // make nacelle taller (oval) & intake scoop below
   const p = nac.attributes.position;
-  const ovalY = isSaab340 ? 1.08 : isSaab2000 ? 1.1 : 1.35;
-  for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setY(i, y * (y < 0 ? ovalY : (isSaab340 || isSaab2000 ? 1.04 : 1.15))); }
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setY(i, y * (y < 0 ? 1.35 : 1.15)); }
   nac.computeVertexNormals();
   g.add(new THREE.Mesh(nac, M.cowl));
-  const scoop = new THREE.SphereGeometry(1, 16, 10);
-  const scoopLen = isSaab340 ? 0.42 : isSaab2000 ? 0.5 : 0.9 * k;
-  scoop.scale(scoopLen, (isSaab340 || isSaab2000 ? 0.16 : 0.22) * Math.min(1, Rm / 0.6), 0.32 * Math.min(1, Rm / 0.6));
-  scoop.translate(-(isSaab340 || isSaab2000 ? 0.72 : 1.1) * k, -Rm * (isSaab340 || isSaab2000 ? 0.95 : 1.1), 0);
-  g.add(new THREE.Mesh(scoop, M.cowl));
+  const scoop = new THREE.SphereGeometry(1, 16, 10); scoop.scale(0.9 * k, 0.22 * Math.min(1, Rm / 0.6), 0.32 * Math.min(1, Rm / 0.6)); scoop.translate(-1.1 * k, -Rm * 1.1, 0);
   const scoopHole = new THREE.CircleGeometry(0.2, 12); scoopHole.rotateY(Math.PI / 2); scoopHole.scale(1, 0.6, 1); scoopHole.scale(Math.min(1, Rm / 0.6), Math.min(1, Rm / 0.6), 1); scoopHole.translate(-0.25 * k, -Rm * 1.1, 0);
   g.add(new THREE.Mesh(scoopHole, M.dark));
   // exhaust stub (outboard side)
@@ -638,10 +613,9 @@ function buildTurboprop(t, M, hi, side) {
     const pos = [], idx = []; const nS = 8, nC = 4;
     for (let i = 0; i <= nS; i++) {
       const u = i / nS, r = lerp(Math.min(0.3, R * 0.2), R, u);
-      const bladeScale = isSaab340 ? 0.88 : isSaab2000 ? 1.12 : 1;
-      const chord = lerp(0.24, 0.34, Math.sin(u * Math.PI * 0.7)) * bladeScale * (1 - 0.6 * u * u) * clamp(e.propD / 4.11, 0.55, 1.1);
-      const beta = lerp(isSaab2000 ? 59 : isSaab340 ? 49 : 55, isSaab2000 ? 14 : isSaab340 ? 20 : 18, u) * DEG;
-      const sweepT = (isSaab2000 ? 0.5 : isSaab340 ? 0.08 : 0.25) * u * u * u;
+      const chord = lerp(0.24, 0.34, Math.sin(u * Math.PI * 0.7)) * (1 - 0.6 * u * u) * clamp(e.propD / 4.11, 0.55, 1.1);
+      const beta = lerp(55, 18, u) * DEG;
+      const sweepT = 0.25 * u * u * u;
       for (let j = 0; j <= nC; j++) {
         const xi = (j / nC - 0.5) * chord;
         const q = rad.clone().multiplyScalar(r);
@@ -657,9 +631,7 @@ function buildTurboprop(t, M, hi, side) {
     bg.setIndex(idx); bg.computeVertexNormals(); blades.push(bg);
   }
   const bm = new THREE.Mesh(mergeGeometries(blades), M.propBlade); prop.add(bm);
-  const sp = [];
-  const spinnerRadius = Rm * (isSaab2000 ? 0.48 : isSaab340 ? 0.44 : 0.42);
-  for (let i = 0; i <= 12; i++) { const u = i / 12; sp.push([spinnerRadius * Math.sin((u * Math.PI) / 2) ** 0.7, 1.0 - u * 1.25]); }
+  const sp = []; for (let i = 0; i <= 12; i++) { const u = i / 12; sp.push([0.42 * Rm * Math.sin((u * Math.PI) / 2) ** 0.7, 1.0 - u * 1.25]); }
   prop.add(new THREE.Mesh(latheX(sp, seg), M.cowlGrey));
   prop.position.x = 0;
   g.add(prop);
@@ -834,18 +806,7 @@ const templates = new Map();
 
 function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
   const baseType = TYPES[typeId];
-  // Pass an explicit type ID only to the new Saab-specific geometry branches.
-  // This deliberately leaves legacy aircraft paths, including the restored B738,
-  // on their existing configuration behavior.
-  const t = {
-    ...baseType,
-    ...(typeId === 'SF34' || typeId === 'S2000' ? { id: typeId } : {}),
-    ...(wingtipOverride ? {
-      wingtip: wingtipOverride,
-      wingtipH: wingtipOverride === 'none' || wingtipOverride === 'raked' || wingtipOverride === 'raked787'
-        ? 0 : (baseType.wingtipH || 1.5),
-    } : {}),
-  };
+  const t = wingtipOverride ? { ...baseType, wingtip: wingtipOverride, wingtipH: wingtipOverride === 'none' || wingtipOverride === 'raked' || wingtipOverride === 'raked787' ? 0 : (baseType.wingtipH || 1.5) } : baseType;
   const al = AIRLINES.find((a) => a.id === airlineId) || AIRLINES[0];
   const M = materials(t, al);
   const root = new THREE.Group(); root.name = typeId;
