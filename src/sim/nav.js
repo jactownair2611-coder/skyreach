@@ -70,7 +70,27 @@ export function bestRunwayEnd(ap, windDir = 270, windSpd = 0, aircraft = null, o
     const mtow = type.mass?.mtow || 0;
     if (mtow >= 300000) requiredLength = Math.max(requiredLength, 3300);
     else if (mtow >= 200000) requiredLength = Math.max(requiredLength, 2800);
-    if (operation === 'arrival') requiredLength *= 0.82;
+
+    if (operation === 'departure') {
+      // Estimate takeoff distance from rated thrust across all engines. The
+      // aircraft database stores thrust per engine, not aircraft-wide thrust.
+      // Include a conservative low-performance case and clear runway margins.
+      const engineCount = Math.max(1, Number(type.engines?.n) || (type.prop ? 1 : 2));
+      const thrust = Math.max(8000, Number(type.thrust) || 30000) * engineCount;
+      const weight = Math.max(1800, Number(mtow) || 18000);
+      const categoryFactor = category === 'ga' ? 1.08 : category === 'turboprop' ? 0.92
+        : category === 'wide' || category === 'jumbo' ? 0.86 : 1;
+      const acceleration = clamp((thrust / weight) * 0.88 * categoryFactor * 0.94, 0.72, 2.8);
+      const drag = category === 'wide' || category === 'jumbo' ? 0.0032 : 0.0038;
+      const vr = (Number(type.vr) || (Number(type.vref) || 110) + 5) + 8;
+      const targetSpeed = vr * 0.514444;
+      const groundRoll = targetSpeed * drag < acceleration
+        ? (acceleration / (drag * drag)) * -Math.log(1 - drag * targetSpeed / acceleration) - targetSpeed / drag
+        : targetSpeed * targetSpeed / (2 * acceleration);
+      requiredLength = Math.max(requiredLength, groundRoll * 1.12 + 300);
+    } else {
+      requiredLength *= 0.82;
+    }
   }
 
   const minWidth = category === 'jumbo' ? 55 : category === 'wide' ? 45 : 30;
@@ -97,7 +117,9 @@ export function bestRunwayEnd(ap, windDir = 270, windSpd = 0, aircraft = null, o
         - excessCrosswind * 2.2
         - excessCrosswind * excessCrosswind * 0.12
         - tailwind * tailwind * 0.08
-        - (shortfall > 0 ? 12 + shortfall * 0.04 : 0)
+        // A real length shortfall outweighs a modest wind preference so
+        // heavy aircraft do not select an obviously short crossing runway.
+        - (shortfall > 0 ? 24 + shortfall * 0.14 : 0)
         - widthShortfall * 1.6;
 
       // When wind is light, use airport-designated approach ends as a tie-breaker.
