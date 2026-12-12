@@ -484,7 +484,7 @@ function maxATUpperStations(tip, side, spec) {
 
     out.push({
       le, chord,
-      tc: Math.max(0.045, tip.tc * (0.98 + 0.02 * thicknessScale)),
+      tc: Math.max(0.045, lerp(tip.tc * 0.98, spec.tc || 0.086, smoothstep(0, 1, u)) * thicknessScale),
       camber,
       roll: side * (tip.roll * side + 72 * DEG * rollProgress),
       twist: (tip.twist || 0) + twistDeg * DEG,
