@@ -151,15 +151,19 @@ export class Autopilot {
         if (n) { const nc = vecHeading(n.x - a.x, n.z - a.z); const dA = Math.abs(angDiff(crs, nc)); const R = tas * tas / (G * Math.tan(bl * DEG)); antic = Math.min(R * Math.tan(dA * DEG / 2), 8000) + tas * 1.5; }
         if (toGo < antic && r.active < r.legs.length - 1) { r.active++; }
         else if (toGo < 0 && r.active >= r.legs.length - 1) { /* end of route */ }
+        const wxTurb = this.weather?.turbulenceAt ? this.weather.turbulenceAt(fm.pos, agl * FT) : 0;
+        const trackGain = 1.6 + Math.min(0.55, wxTurb * 0.18);
         const trkT = wrap360(crs - clamp(xte * 0.012, -40, 40));
-        phiT = clamp(angDiff(o.trk, trkT) * 1.6, -bl, bl);
+        phiT = clamp(angDiff(o.trk, trkT) * trackGain, -bl, bl);
         this.xte = xte;
       }
     } else if (this.lat === 'LOC' && this.ils) {
       const xte = dev.xte;
       const gain = clamp(dev.dist / 8000, 0.3, 1.2);
+      const wxTurb = this.weather?.turbulenceAt ? this.weather.turbulenceAt(fm.pos, agl * FT) : 0;
+      const locGain = 1.5 + Math.min(0.65, wxTurb * 0.22);
       const trkT = wrap360(this.ils.course - clamp(xte * 0.06 / gain, -30, 30));
-      phiT = clamp(angDiff(o.trk, trkT) * 1.5, -bl, bl);
+      phiT = clamp(angDiff(o.trk, trkT) * locGain, -bl, bl);
       if (agl < 200) phiT = clamp(phiT, -5, 5);
     } else if (this.lat === 'ROLLOUT') phiT = 0;
     else if (this.lat === 'RWY') phiT = 0;
@@ -246,7 +250,10 @@ export class Autopilot {
 
     // ---- inner loops / control law
     const qd = fm.w.z * RAD, pd = fm.w.x * RAD;
-    const kq = clamp(Math.pow(150 / Math.max(ias, 60), 2), 0.25, 2.5) * Math.sqrt(clamp(this.t.mass.mtow / 78000, 1, 5));
+    const apTurbulence = this.weather?.turbulenceAt ? this.weather.turbulenceAt(fm.pos, agl * FT) : 0;
+    // Slightly firmer attitude damping in turbulence helps the AP recover deviations
+    // without pretending the aircraft is immune to the gusts.
+    const kq = clamp(Math.pow(150 / Math.max(ias, 60), 2), 0.25, 2.5) * Math.sqrt(clamp(this.t.mass.mtow / 78000, 1, 5)) * (1 + Math.min(0.22, apTurbulence * 0.07));
     if (fm.onGround) {
       // direct law on ground
       ctl.elev = input.pitch;
@@ -300,7 +307,7 @@ export class Autopilot {
           phiCmd = this.manPhi;
         }
       }
-      if (phiCmd !== null && phiCmd !== undefined) { const kr = clamp(Math.pow(150 / Math.max(ias, 60), 1.5), 0.3, 2.2); ctl.ail = clamp(kr * (0.045 * (phiCmd - phi) - 0.12 * pd), -1, 1); }
+      if (phiCmd !== null && phiCmd !== undefined) { const kr = clamp(Math.pow(150 / Math.max(ias, 60), 1.5), 0.3, 2.2) * (1 + Math.min(0.3, apTurbulence * 0.1)); ctl.ail = clamp(kr * (0.045 * (phiCmd - phi) - 0.12 * pd), -1, 1); }
       else if (this.law === 'direct' || active) ctl.ail = input.roll;
       if (active) this.manPhi = phi;
     }
