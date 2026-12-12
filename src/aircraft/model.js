@@ -270,8 +270,8 @@ function wingtipSpec(t, type = t.wingtip) {
     // 737 MAX Advanced Technology dual-feather device. The two blades use
     // independent planforms and curved root transitions rather than mirrored
     // generic canted winglets. Heights are modeled blade rises, not ground clearances.
-    return { type, height: 2.52, reach: 0.78, sweep: 41, rootChord: 0.94, tipChord: 0.035, tc: 0.075,
-      lower: { height: 1.35, reach: 0.76, sweep: 34, rootChord: 0.62, tipChord: 0.025, tc: 0.058 } };
+    return { type, height: 2.15, reach: 0.78, sweep: 41, rootChord: 0.94, tipChord: 0.15, tc: 0.075,
+      lower: { height: 0.78, reach: 0.92, sweep: 34, rootChord: 0.62, tipChord: 0.075, tc: 0.058 } };
   }
   if (type === 'crj') {
     return { type, height: h || 1.4, cant: 16, radius: 0.18, sweep: 36, rootChord: 0.86, tipChord: 0.13, tc: 0.08 };
@@ -367,7 +367,9 @@ function maxATUpperStations(tip, side, spec) {
     out.push({
       le, chord,
       tc: lerp(tip.tc * 0.94, spec.tc, u),
-      roll: side * (tip.roll * side + lerp(0.10, 0.035, u)),
+      // Rotate the airfoil section progressively upright (about 73 degrees).
+      // The prior near-zero roll left the supposed vertical blade almost flat.
+      roll: side * (tip.roll * side + lerp(0.08, 1.27, smoothstep(0, 0.28, u))),
       twist: lerp(tip.twist || 0, -1.2 * DEG, u), v: 1
     });
   }
@@ -390,7 +392,8 @@ function maxATLowerStations(tip, side, spec) {
     out.push({
       le, chord,
       tc: lerp(tip.tc * 0.82, spec.tc, u),
-      roll: side * (tip.roll * side - lerp(0.08, 0.025, u)),
+      // Lower feather remains shallow relative to the wing plane.
+      roll: side * (tip.roll * side - lerp(0.06, 0.20, u)),
       twist: 0, v: 1
     });
   }
