@@ -38,9 +38,16 @@ export function syncVisual(ac, fm, sys, { night = 0, humidity = 0.5, dt = 0.016 
   const alt = fm.pos.y;
   st.vapor += (clamp(vap * (alt < 6000 ? 0.68 : 0.5), 0, 0.62) - st.vapor) * Math.min(1, dt * 3.5);
 
-  // Approximate elastic wingtip deflection from the aircraft's current load factor.
-  // Deflection is shared by player and nearby AI aircraft through the common visual pipeline.
-  const load = fm.onGround ? 0 : Math.sqrt(clamp(g, 0.08, 3.2));
-  const flexTarget = fm.onGround ? 0 : fm.t.span * 0.012 * load;
-  st.wingFlex += (flexTarget - (st.wingFlex || 0)) * Math.min(1, dt * 2.2);
+  // Structural wing bend follows the measured normal load factor. Long-span
+  // widebodies are more elastic than short-wing aircraft; negative G can flex
+  // the wing downward. Turbulence is already present in fm.out.nz from the FDM.
+  const wingElasticity =
+    t.cat === 'wide' || t.cat === 'jumbo' ? 0.022 :
+    t.cat === 'narrow' ? 0.018 :
+    t.cat === 'regional' ? 0.016 :
+    t.cat === 'turboprop' ? 0.014 :
+    t.cat === 'bizjet' ? 0.016 : 0.012;
+  const loadFactor = fm.onGround ? 0 : clamp(g, -0.45, 3.4);
+  const flexTarget = fm.onGround ? 0 : t.span * wingElasticity * loadFactor;
+  st.wingFlex += (flexTarget - (st.wingFlex || 0)) * (1 - Math.exp(-dt * 4.2));
 }
