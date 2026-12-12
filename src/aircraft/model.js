@@ -1901,34 +1901,49 @@ export class AircraftVisual {
     }
 
     const P = this.parts;
-    // flight controls
+    // Aircraft-specific flap element travel and deflection. Multi-element systems
+    // move their fore/aft panels by different amounts to preserve visible slot gaps.
     for (const f of P.flaps) {
-      const ang = st.flaps * (f.eta < this.type.kink ? 35 : 32) * DEG;
+      const flap = clamp(st.flaps || 0, 0, 1);
+      const ang = flap * (f.angleDeg ?? 34) * DEG;
       _q.setFromAxisAngle(flexedHingeAxis(f, flexNow, this.wingFlexHalfSpan), ang * f.side);
       f.piv.quaternion.copy(_q);
-      f.piv.position.copy(f.base)
-        .add(V(-f.chord * 0.16 * st.flaps, -f.chord * 0.03 * st.flaps + flexNow * wingFlexWeight(f.base.z, this.wingFlexHalfSpan), 0));
+      f.piv.position.copy(f.base).add(V(
+        -f.chord * (f.travel ?? 0.15) * flap,
+        -f.chord * (f.drop ?? 0.03) * flap + flexNow * wingFlexWeight(f.base.z, this.wingFlexHalfSpan),
+        0
+      ));
     }
     for (const s of P.slats) {
-      _q.setFromAxisAngle(flexedHingeAxis(s, flexNow, this.wingFlexHalfSpan), -s.side * st.slats * 22 * DEG);
+      _q.setFromAxisAngle(flexedHingeAxis(s, flexNow, this.wingFlexHalfSpan), -s.side * st.slats * (s.angleDeg ?? 22) * DEG);
       s.piv.quaternion.copy(_q);
       s.piv.position.copy(s.base).addScaledVector(s.move, st.slats);
       s.piv.position.y += flexNow * wingFlexWeight(s.base.z, this.wingFlexHalfSpan);
     }
     for (const a of P.ailerons) {
       const v = a.side > 0 ? st.ailR : st.ailL;
-      _q.setFromAxisAngle(flexedHingeAxis(a, flexNow, this.wingFlexHalfSpan), v * 22 * DEG * a.side + st.flaps * 5 * DEG * a.side);
+      const droop = st.flaps * (a.droopDeg || 0);
+      _q.setFromAxisAngle(flexedHingeAxis(a, flexNow, this.wingFlexHalfSpan), v * 22 * DEG * a.side + droop * DEG * a.side);
       a.piv.quaternion.copy(_q);
       a.piv.position.copy(a.base);
       a.piv.position.y += flexNow * wingFlexWeight(a.base.z, this.wingFlexHalfSpan);
     }
     for (const s of P.spoilers) {
-      let up = st.speedbrake * (s.eta < 0.2 ? 1 : 0.8);
-      if (st.groundSpoilers) up = 1;
-      const rollUp = s.side > 0 ? Math.max(0, -st.ailR) : Math.max(0, -st.ailL);
-      if (s.eta > 0.3) up = Math.max(up, rollUp * 0.8);
-      const cur = s.cur || 0; s.cur = cur + clamp(up - cur, -dt * 1.5, dt * 1.5);
-      _q.setFromAxisAngle(flexedHingeAxis(s, flexNow, this.wingFlexHalfSpan), -s.side * s.cur * 50 * DEG);
+      const speedInput = s.flight && s.speed ? clamp(st.speedbrake || 0, 0, 1) : 0;
+      const rollUp = s.roll
+        ? (s.side > 0 ? Math.max(0, -st.ailR) : Math.max(0, -st.ailL))
+        : 0;
+      const rollInput = s.roll ? smoothstep(s.rollThreshold ?? 0.18, 0.88, rollUp) : 0;
+      const groundInput = s.ground
+        ? clamp(typeof st.groundSpoilers === 'number' ? st.groundSpoilers : (st.groundSpoilers ? 1 : 0), 0, 1)
+        : 0;
+      let targetAngle = speedInput * (s.speedAngleDeg ?? 30);
+      targetAngle = Math.max(targetAngle, rollInput * (s.rollAngleDeg ?? 24));
+      targetAngle = Math.max(targetAngle, groundInput * (s.groundAngleDeg ?? 48));
+      const rate = s.rateDegPerSec ?? 105;
+      const current = s.curAngle || 0;
+      s.curAngle = current + clamp(targetAngle - current, -dt * rate, dt * rate);
+      _q.setFromAxisAngle(flexedHingeAxis(s, flexNow, this.wingFlexHalfSpan), -s.side * s.curAngle * DEG);
       s.piv.quaternion.copy(_q);
       s.piv.position.copy(s.base);
       s.piv.position.y += flexNow * wingFlexWeight(s.base.z, this.wingFlexHalfSpan);
@@ -2016,7 +2031,7 @@ export class AircraftVisual {
 export function defaultVisualState(t) {
   const n = engineCount(t);
   return {
-    flaps: 0, slats: 0, ailL: 0, ailR: 0, elev: 0, rudder: 0, speedbrake: 0, groundSpoilers: false,
+    flaps: 0, slats: 0, ailL: 0, ailR: 0, elev: 0, rudder: 0, speedbrake: 0, groundSpoilers: 0,
     gear: 1, n1: new Array(n).fill(0), rev: new Array(n).fill(0), steer: 0, wheelRot: [0, 0], compress: [0, 0, 0, 0, 0],
     lights: { nav: false, beacon: false, strobe: false, landing: false, taxi: false, turnoff: false, logo: false, wing: false },
     doors: {}, doorPos: {}, vapor: 0, wingFlex: 0, night: 0,
