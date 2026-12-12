@@ -28,6 +28,7 @@ export class Engine {
     this.running = false; this.starter = false; this.fuel = false; this.ign = false;
     this.thrust = 0; this.rev = 0; this.revCmd = false; this.fire = false; this.failed = false;
     this.tMax = type.thrust; // per engine (N)
+    this.spoolFactor = type.flight?.propSpool ?? 1;
   }
   setRunning() { this.running = true; this.fuel = true; this.n2 = 62; this.n1 = 21; this.egt = 420; this.oilP = 45; }
   update(dt, thr, env, bleed, fuelAvail, starterPower = bleed) {
@@ -61,7 +62,7 @@ export class Engine {
     if (this.rev < 0.02) this.rev = 0;
     const cmd = rev ? lerp(idleN1, 78, thr) : lerp(idleN1, 100, thr);
     const up = cmd > this.n1;
-    const rate = up ? (this.n1 < 40 ? 0.18 : 0.5) : 0.45;
+    const rate = (up ? (this.n1 < 40 ? 0.18 : 0.5) : 0.45) * (this.prop ? this.spoolFactor : 1);
     this.n1 += (cmd - this.n1) * Math.min(1, dt * rate);
     this.n2 = lerp(60, 100, (this.n1 - 20) / 80);
     const sigma = env.rho / 1.225;
@@ -201,13 +202,14 @@ export class FlightModel {
     const S = this.S, b = this.b, c = this.c;
     // ---- aero coefficients
     const flapE = s.flap, slatE = s.slat;
-    const aStall = (13.5 + slatE * 3.5 - flapE * 2 - this.ice * 4) * DEG;
-    const CLa = 5.6 / (1 + 0.9 * Math.max(0, mach - 0.6));
+    const profile = t.flight || {};
+    const aStall = (13.5 + (profile.stallAoA || 0) + slatE * 3.5 - flapE * 2 - this.ice * 4) * DEG;
+    const CLa = 5.6 * (profile.liftSlope ?? 1) / (1 + 0.9 * Math.max(0, mach - 0.6));
     const CL0 = 0.22 + flapE * 0.78 + slatE * 0.05;
     let CL;
     const aEff = alpha;
     const CLlin = CL0 + CLa * aEff;
-    const CLmax = CL0 + CLa * aStall;
+    const CLmax = (CL0 + CLa * aStall) * (profile.maxLift ?? 1);
     if (aEff < aStall) CL = CLlin;
     else { const over = aEff - aStall; CL = CLmax - over * 3.2; CL = Math.max(CL, 0.7 * CLmax * Math.cos(aEff)); }
     if (aEff < -12 * DEG) CL = Math.max(CL, -0.9);
@@ -220,7 +222,7 @@ export class FlightModel {
     const ge = agl < b ? Math.pow(1 - agl / b, 2) : 0;
     CL *= 1 + 0.08 * ge;
     const e = 0.78;
-    let CD = 0.0195 + (CL * CL) / (Math.PI * e * this.AR) * (1 - 0.4 * ge) + flapE * flapE * 0.065 + slatE * 0.008 + s.gear * 0.021 + spl * 0.06 + this.ice * 0.015;
+    let CD = (0.0195 + (CL * CL) / (Math.PI * e * this.AR) * (1 - 0.4 * ge) + flapE * flapE * 0.065 + slatE * 0.008 + s.gear * 0.021 + spl * 0.06 + this.ice * 0.015) * (profile.drag ?? 1);
     const mcrit = t.mmo - 0.04;
     if (mach > mcrit) CD += 0.4 * (mach - mcrit) * (mach - mcrit) * 10;
     if (this.stall) CD += this.stall * 0.25;
@@ -230,13 +232,13 @@ export class FlightModel {
     const p = this.w.x, r = -this.w.y, qp = this.w.z;
     const ph = p * b / (2 * vn), rh = r * b / (2 * vn), qh = qp * c / (2 * vn);
     const auth = clamp(V / 45, 0.15, 1);
-    let Cl = 0.115 * s.ail - 0.48 * ph - 0.09 * beta + 0.08 * rh;
+    let Cl = (0.115 * s.ail * (profile.rollAuthority ?? 1) - 0.48 * ph * (profile.damping ?? 1) - 0.09 * beta + 0.08 * rh) ;
     Cl += (Math.random() - 0.5) * this.stall * 0.04;
     // roll spoilers
     Cl += 0.05 * s.ail * clamp(Math.abs(s.ail) * 2 - 0.3, 0, 1);
-    let Cn = 0.13 * beta - 0.19 * rh + 0.085 * s.rud - 0.012 * s.ail - 0.03 * ph;
+    let Cn = (0.13 * beta - 0.19 * rh * (profile.damping ?? 1) + 0.085 * s.rud * (profile.yawAuthority ?? 1) - 0.012 * s.ail - 0.03 * ph);
     const Cm0 = 0.04 - flapE * 0.12;
-    let Cm = Cm0 - 1.15 * aEff - 17 * qh + 1.45 * (s.elev * 0.35 + ctl.trim * 0.12) - this.stall * 0.12;
+    let Cm = Cm0 - 1.15 * aEff - 17 * qh * (profile.damping ?? 1) + 1.45 * (s.elev * 0.35 + ctl.trim * 0.12) * (profile.pitchAuthority ?? 1) - this.stall * 0.12;
     // thrust pitching (underslung engines)
     // forces body
     const L = CL * qbar * S, D = CD * qbar * S, Y = CY * qbar * S;
