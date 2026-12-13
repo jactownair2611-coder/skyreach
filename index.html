@@ -5,19 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Skyreach Flight Simulator</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="src/ui/style.css?v=restore-02">
-<link rel="stylesheet" href="src/ui/mobile.css?v=mobile-02">
+<link rel="stylesheet" href="src/ui/style.css?v=restore-03">
+<link rel="stylesheet" href="src/ui/mobile.css?v=mobile-03">
 <script>
-// Startup guard: show any loading problem on screen instead of hanging on "Starting..."
 (function () {
   function show(msg) { var t = document.getElementById('loadText'); if (t && !window.__skyStarted) { t.textContent = msg; t.style.color = '#ffb4a8'; t.style.whiteSpace = 'pre-wrap'; t.style.maxWidth = '640px'; t.style.margin = '12px auto'; } }
   window.__skyShow = show;
   window.addEventListener('error', function (e) { show('Error while loading: ' + (e.message || (e.target && e.target.src) || 'unknown') + (e.filename ? '\n' + e.filename.split('/').pop() + ':' + e.lineno : '')); }, true);
   window.addEventListener('unhandledrejection', function (e) { show('Error while loading: ' + (e.reason && e.reason.message || e.reason)); });
   var c = document.createElement('canvas');
-  if (!(c.getContext('webgl2') || c.getContext('webgl'))) setTimeout(function () { show('WebGL is not available in this browser. Enable hardware acceleration (Chrome: Settings > System > Use graphics acceleration) or try a recent Chrome, Edge or Firefox on a computer.'); }, 0);
-  if (!(HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) setTimeout(function () { show('This browser is too old to run Skyreach. Please update it or use a recent Chrome, Edge, Firefox or Safari.'); }, 0);
-  setTimeout(function () { var t = document.getElementById('loadText'); if (t && t.textContent === 'Starting...') show('Still starting... if this does not change, refresh the page. A slow connection can take a while to download the game files.'); }, 25000);
+  if (!(c.getContext('webgl2') || c.getContext('webgl'))) setTimeout(function () { show('WebGL is not available in this browser.'); }, 0);
+  if (!(HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) setTimeout(function () { show('This browser is too old to run Skyreach.'); }, 0);
+  setTimeout(function () { var t = document.getElementById('loadText'); if (t && t.textContent === 'Starting...') show('Still starting... refresh if this does not change.'); }, 25000);
 })();
 </script>
 <script type="importmap">{"imports":{"three":"./src/vendor/three.module.min.js","three/addons/":"./src/vendor/addons/"}}</script>
@@ -39,7 +38,7 @@
       <div class="menuVersion">FLIGHT SIMULATOR</div>
     </div>
     <section class="menuSection"><div class="sectionTitle"><span>01</span> Aircraft</div><div class="grid">
-      <label style="grid-column:1/-1">Find aircraft<input id="mAircraftSearch" type="search" placeholder="Search name, manufacturer, or code (e.g. Saab, Boeing, SF34)"></label><label>Aircraft<select id="mType"></select></label><label>Airline / livery<select id="mAirline"></select></label><label id="mWingtipLabel">Wingtip configuration<select id="mWingtip"></select></label>
+      <label style="grid-column:1/-1">Find aircraft<input id="mAircraftSearch" type="search" placeholder="Search name, manufacturer, or code"></label><label>Aircraft<select id="mType"></select></label><label>Airline / livery<select id="mAirline"></select></label><label id="mWingtipLabel">Wingtip configuration<select id="mWingtip"></select></label>
     </div></section>
     <section class="menuSection"><div class="sectionTitle"><span>02</span> Route & position</div><div class="grid">
       <label>Departure airport<select id="mDep"></select></label><label>Destination airport<select id="mDest"></select></label>
@@ -63,10 +62,10 @@
   <div id="hudTop">
     <div id="hudData"></div>
     <div id="hudBtns">
-      <button data-k="atc">ATC <kbd>T</kbd></button>
-      <button data-k="ground">Ground <kbd>Y</kbd></button>
-      <button data-k="help">Help <kbd>H</kbd></button>
-      <button data-k="pause">Menu <kbd>Esc</kbd></button>
+      <button data-k="atc">ATC</button>
+      <button data-k="ground">Ground</button>
+      <button data-k="help">Help</button>
+      <button data-k="pause">Menu</button>
     </div>
   </div>
   <div id="viewBar"></div>
@@ -86,7 +85,7 @@
   </div>
   <div id="crash" class="panel hidden"></div>
 </div>
-<script type="module" src="src/main.js?v=restore-02"></script>
-<script type="module" src="src/mobileBoot.js?v=mobile-02"></script>
+<script type="module" src="src/main.js?v=restore-03"></script>
+<script type="module" src="src/mobileBoot.js?v=mobile-03"></script>
 </body>
 </html>
