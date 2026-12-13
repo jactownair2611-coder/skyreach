@@ -8,12 +8,15 @@
   #hudBtns button { padding: 4px 7px; font-size: 11px; min-height: 28px; }
   #hudBtns kbd { display: none; }
   #atcPanel, #groundPanel {
-    left: 8px; right: 8px; top: auto; bottom: 130px;
-    width: auto; max-height: 34vh; overflow: auto;
+    left: 8px; right: 8px;
+    top: 52px; bottom: auto;
+    width: auto; max-height: min(48vh, 360px);
+    overflow: auto;
+    z-index: 55;
   }
   #atcOpts button, #groundOpts button { padding: 8px; font-size: 13px; margin: 3px 0; }
-  #helpPanel { columns: 1; width: 96vw; max-height: 78vh; font-size: 13px; }
-  #pausePanel { width: min(360px, 94vw); }
+  #helpPanel { columns: 1; width: 96vw; max-height: 78vh; font-size: 13px; z-index: 55; }
+  #pausePanel { width: min(360px, 94vw); z-index: 55; }
   #msgs { width: min(420px, 68vw); bottom: 120px; left: 6px; font-size: 11px; }
   #tip { bottom: 120px; }
   #viewBar {
@@ -22,6 +25,25 @@
   }
   #viewBar button { padding: 4px 6px; min-height: 26px; font-size: 10px; }
   #viewBar kbd { display: none; }
+}
+
+/* Visible close control on panels */
+.mctl-panel-close {
+  flex: none;
+  margin-left: auto;
+  background: rgba(255, 100, 90, 0.2) !important;
+  border: 1px solid rgba(255, 140, 120, 0.45) !important;
+  color: #ffd0c8 !important;
+  border-radius: 6px !important;
+  padding: 4px 10px !important;
+  font: 600 12px system-ui, -apple-system, sans-serif !important;
+  min-height: 28px !important;
+  min-width: auto !important;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+.mctl-panel-close:active {
+  background: rgba(255, 100, 90, 0.4) !important;
 }
 
 #app canvas { touch-action: none; }
@@ -68,7 +90,6 @@
   100% { opacity: 0; }
 }
 
-/* Smaller joysticks */
 .mctl-stick {
   position: absolute; bottom: 8px;
   width: 72px; height: 72px;
@@ -97,7 +118,6 @@
 }
 .mctl-label { display: none; }
 
-/* Compact action buttons */
 .mctl-actions {
   position: absolute;
   left: 50%; bottom: 6px; transform: translateX(-50%);
@@ -152,6 +172,7 @@ body.mobile-controls-on #viewBar { top: 40px; max-width: 48vw; }
   .mctl-more button { min-height: 24px; min-width: 32px; font-size: 9px; padding: 3px 5px; }
   .mctl-lookzone { left: 16vw; right: 16vw; top: 14vh; bottom: 18vh; }
   #mctlToggle { top: 4px; right: 4px; height: 26px; font-size: 11px; }
+  #atcPanel, #groundPanel { top: 48px; max-height: min(46vh, 320px); }
 }
 
 @supports (padding: max(0px)) {
