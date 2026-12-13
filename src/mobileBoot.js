@@ -1,5 +1,19 @@
-// Mobile controls bootstrap - works with restored main.js (loaded from last good commit).
+// Mobile controls bootstrap - works with restored main.js.
 import { MobileControls } from './ui/mobileControls.js';
+
+function key(code, key, mods = {}) {
+  document.dispatchEvent(new KeyboardEvent('keydown', {
+    code, key, bubbles: true, cancelable: true,
+    shiftKey: !!mods.shift, ctrlKey: !!mods.ctrl, altKey: !!mods.alt,
+  }));
+  // also keyup so holds don't stick for one-shot keys
+  setTimeout(() => {
+    document.dispatchEvent(new KeyboardEvent('keyup', {
+      code, key, bubbles: true, cancelable: true,
+      shiftKey: !!mods.shift, ctrlKey: !!mods.ctrl, altKey: !!mods.alt,
+    }));
+  }, 40);
+}
 
 function tryHook() {
   const G = window.G;
@@ -9,15 +23,25 @@ function tryHook() {
   const input = G.input;
   const mobileCtl = new MobileControls(input, {
     onEvent: (act) => {
-      // Synthesize keyboard events for actions the stock main already handles
-      const map = {
-        pause: { code: 'Escape', key: 'Escape' },
-        help: { code: 'KeyH', key: 'h' },
-        ground: { code: 'KeyY', key: 'y' },
-        atc: { code: 'KeyT', key: 't' },
-      };
-      const k = map[act];
-      if (k) document.dispatchEvent(new KeyboardEvent('keydown', { ...k, bubbles: true }));
+      // Prefer keyboard paths the stock main already handles reliably
+      switch (act) {
+        case 'pause': key('Escape', 'Escape'); break;
+        case 'help': key('KeyH', 'h'); break;
+        case 'ground': key('KeyY', 'y'); break;
+        case 'atc': key('KeyT', 't'); break;
+        case 'gear': key('KeyG', 'g'); break;
+        case 'flapsDn': key('BracketRight', ']'); break;
+        case 'flapsUp': key('BracketLeft', '['); break;
+        case 'spdbrk': key('Slash', '/'); break;
+        case 'armSpl': key('Slash', '/', { shift: true }); break;
+        case 'park': key('KeyP', 'p'); break;
+        case 'apToggle': key('KeyZ', 'z'); break;
+        case 'atToggle': key('KeyZ', 'z', { shift: true }); break;
+        case 'apDisc': key('KeyZ', 'z'); break;
+        case 'view': key('KeyC', 'c'); break;
+        case 'toga': key('Home', 'Home'); break;
+        default: break;
+      }
     },
     onToggle: (on) => {
       if (G.say && G.started) {
@@ -27,7 +51,7 @@ function tryHook() {
   });
   G.mobileCtl = mobileCtl;
 
-  // Stock input.js does not know about mobile sticks; wrap update so axes still drive the aircraft.
+  // Axes + holds must be applied AFTER stock joy.update (which clears events/held).
   const origUpdate = input.update.bind(input);
   input.update = function (dt) {
     const ax = origUpdate(dt);
@@ -36,6 +60,17 @@ function tryHook() {
       if (Math.abs(M.pitch) > 0.01) ax.pitch = M.pitch;
       if (Math.abs(M.roll) > 0.01) ax.roll = M.roll;
       if (Math.abs(M.yaw) > 0.01) ax.yaw = M.yaw;
+      // holds for brakes / reverse / trim / look
+      if (input.joy) {
+        if (M.brakes) input.joy.held.brakes = true;
+        if (M.reverse) input.joy.held.reverse = true;
+        if (M.trimUp) input.joy.held.trimUp = true;
+        if (M.trimDn) input.joy.held.trimDn = true;
+        if (M.lookL) input.joy.held.lookL = true;
+        if (M.lookR) input.joy.held.lookR = true;
+        if (M.lookU) input.joy.held.lookU = true;
+        if (M.lookD) input.joy.held.lookD = true;
+      }
     }
     return ax;
   };
@@ -43,7 +78,6 @@ function tryHook() {
   const _raf = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = function (cb) {
     return _raf(function (t) {
-      if (G.mobileCtl && G.input && G.input.joy) G.mobileCtl.drainEvents(G.input.joy);
       const P = G.player;
       if (P && G.mobileCtl?.enabled && G.input.mobile) {
         const M = G.input.mobile;
