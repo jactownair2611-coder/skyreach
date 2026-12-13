@@ -14,10 +14,53 @@ function key(code, keyName, mods = {}) {
   }, 40);
 }
 
+function ensurePanelClose(panelId, closeFn) {
+  const panel = document.getElementById(panelId);
+  if (!panel || panel.querySelector('.mctl-panel-close')) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'mctl-panel-close';
+  btn.setAttribute('aria-label', 'Close');
+  btn.textContent = '✕ Close';
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    closeFn();
+  });
+  const title = panel.querySelector('.ptitle');
+  if (title) {
+    title.style.display = 'flex';
+    title.style.alignItems = 'center';
+    title.style.justifyContent = 'space-between';
+    title.style.gap = '8px';
+    title.appendChild(btn);
+  } else {
+    panel.insertBefore(btn, panel.firstChild);
+  }
+}
+
+function installPanelCloses() {
+  const G = window.G;
+  ensurePanelClose('atcPanel', () => {
+    if (G.atc?.closePanel) G.atc.closePanel();
+    else document.getElementById('atcPanel')?.classList.add('hidden');
+  });
+  ensurePanelClose('groundPanel', () => {
+    if (G.ground?.closePanel) G.ground.closePanel();
+    else document.getElementById('groundPanel')?.classList.add('hidden');
+  });
+  ensurePanelClose('helpPanel', () => {
+    document.getElementById('helpPanel')?.classList.add('hidden');
+  });
+}
+
 function tryHook() {
   const G = window.G;
   if (!G || !G.input) { requestAnimationFrame(tryHook); return; }
   if (G.mobileCtl) return;
+
+  // Keep trying until panels exist in the DOM (they are in index.html already)
+  installPanelCloses();
 
   const input = G.input;
   const mobileCtl = new MobileControls(input, {
@@ -38,7 +81,6 @@ function tryHook() {
         case 'apDisc': key('KeyZ', 'z'); break;
         case 'view': key('KeyC', 'c'); break;
         case 'toga': key('Home', 'Home'); break;
-        // B = cycle AI aircraft (nearest first); Shift+B = return to player
         case 'aiNext': key('KeyB', 'b'); break;
         case 'aiBack': key('KeyB', 'b', { shift: true }); break;
         default: break;
