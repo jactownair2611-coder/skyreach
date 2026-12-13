@@ -31,6 +31,7 @@ export class MobileControls {
     };
     this._active = new Map();
     this._throttle = 0.25;
+    this._look = null; // pointerId for look drag
     this._build();
     this.setEnabled(this.enabled, true);
     input.mobile = this.state;
@@ -41,7 +42,6 @@ export class MobileControls {
     const root = document.createElement('div');
     root.id = 'mobileControls';
     root.className = 'mctl hidden';
-    // Primary row: only the essentials so the view stays clear
     root.innerHTML = `
       <div class="mctl-stick mctl-left" data-zone="stickL">
         <div class="mctl-base"><div class="mctl-knob" data-knob="L"></div></div>
@@ -55,9 +55,11 @@ export class MobileControls {
         <button type="button" data-act="flapsDn">Flaps−</button>
         <button type="button" data-act="flapsUp">Flaps+</button>
         <button type="button" data-act="view">View</button>
+        <button type="button" data-act="aiNext">AI →</button>
         <button type="button" data-act="more">More</button>
       </div>
       <div class="mctl-more hidden" id="mctlMore">
+        <button type="button" data-act="aiBack">AI ← Me</button>
         <button type="button" data-act="spdbrk">Spoiler</button>
         <button type="button" data-act="apToggle">A/P</button>
         <button type="button" data-act="atToggle">A/T</button>
@@ -72,6 +74,7 @@ export class MobileControls {
         <button type="button" data-act="help">Help</button>
         <button type="button" data-act="desktop">Desktop</button>
       </div>
+      <div class="mctl-lookhint" id="mctlLookHint">Drag center to look</div>
     `;
     document.body.appendChild(root);
     this.el = root;
@@ -95,9 +98,17 @@ export class MobileControls {
     root.querySelectorAll('[data-zone]').forEach((zone) => {
       zone.addEventListener('pointerdown', (e) => this._onStickDown(e, zone), { passive: false });
     });
-    addEventListener('pointermove', (e) => this._onStickMove(e), { passive: false });
-    addEventListener('pointerup', (e) => this._onStickUp(e));
-    addEventListener('pointercancel', (e) => this._onStickUp(e));
+    addEventListener('pointermove', (e) => this._onPointerMove(e), { passive: false });
+    addEventListener('pointerup', (e) => this._onPointerUp(e));
+    addEventListener('pointercancel', (e) => this._onPointerUp(e));
+
+    // Drag on empty center of screen to look around (cockpit / wing views)
+    const lookZone = document.createElement('div');
+    lookZone.id = 'mctlLookZone';
+    lookZone.className = 'mctl-lookzone';
+    document.body.appendChild(lookZone);
+    this.lookZone = lookZone;
+    lookZone.addEventListener('pointerdown', (e) => this._onLookDown(e), { passive: false });
 
     root.addEventListener('pointerdown', (e) => {
       const btn = e.target.closest('[data-act]');
@@ -148,6 +159,21 @@ export class MobileControls {
     if (act === 'trimDn') this.state.trimDn = !!on;
   }
 
+  _onLookDown(e) {
+    if (!this.enabled || !this.el || this.el.classList.contains('flight-hidden')) return;
+    // Don't steal touches from sticks/buttons (those have their own handlers)
+    if (e.target.closest('#mobileControls, #mctlToggle, #hud, button, select, input, .panel')) return;
+    e.preventDefault();
+    this._look = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      lookL: false, lookR: false, lookU: false, lookD: false,
+    };
+    this.lookZone.setPointerCapture?.(e.pointerId);
+    this.lookZone.classList.add('active');
+  }
+
   _onStickDown(e, zone) {
     if (!this.enabled) return;
     e.preventDefault();
@@ -166,13 +192,35 @@ export class MobileControls {
     this._applyStick(e.pointerId, e.clientX, e.clientY);
   }
 
-  _onStickMove(e) {
+  _onPointerMove(e) {
+    if (this._look && this._look.id === e.pointerId) {
+      e.preventDefault();
+      const dx = e.clientX - this._look.x;
+      const dy = e.clientY - this._look.y;
+      const dead = 12;
+      this.state.lookL = dx < -dead;
+      this.state.lookR = dx > dead;
+      this.state.lookU = dy < -dead;
+      this.state.lookD = dy > dead;
+      // refresh origin so continuous drag keeps looking
+      if (Math.abs(dx) > dead || Math.abs(dy) > dead) {
+        this._look.x = e.clientX;
+        this._look.y = e.clientY;
+      }
+      return;
+    }
     if (!this._active.has(e.pointerId)) return;
     e.preventDefault();
     this._applyStick(e.pointerId, e.clientX, e.clientY);
   }
 
-  _onStickUp(e) {
+  _onPointerUp(e) {
+    if (this._look && this._look.id === e.pointerId) {
+      this._look = null;
+      this.state.lookL = this.state.lookR = this.state.lookU = this.state.lookD = false;
+      this.lookZone?.classList.remove('active');
+      return;
+    }
     const a = this._active.get(e.pointerId);
     if (!a) return;
     this._active.delete(e.pointerId);
@@ -213,6 +261,7 @@ export class MobileControls {
   setEnabled(on, silent = false) {
     this.enabled = !!on;
     this.el.classList.toggle('hidden', !this.enabled);
+    this.lookZone?.classList.toggle('hidden', !this.enabled);
     this.toggleBtn.classList.toggle('on', this.enabled);
     this.toggleBtn.textContent = this.enabled ? '📱 ON' : '📱';
     document.body.classList.toggle('mobile-controls-on', this.enabled);
@@ -221,7 +270,9 @@ export class MobileControls {
       this.state.throttle = undefined;
       this.state.brakes = 0;
       this.state.reverse = false;
+      this.state.lookL = this.state.lookR = this.state.lookU = this.state.lookD = false;
       this._active.clear();
+      this._look = null;
       this.more?.classList.add('hidden');
     } else {
       this._setKnob(this.knobR, 0, 1 - 2 * this._throttle);
@@ -240,9 +291,14 @@ export class MobileControls {
     if (this.state.trimDn) H.trimDn = true;
     if (this.state.reverse) H.reverse = true;
     if (this.state.brakes) H.brakes = true;
+    if (this.state.lookL) H.lookL = true;
+    if (this.state.lookR) H.lookR = true;
+    if (this.state.lookU) H.lookU = true;
+    if (this.state.lookD) H.lookD = true;
   }
 
   showDuringFlight(show) {
     this.el.classList.toggle('flight-hidden', !show);
+    this.lookZone?.classList.toggle('flight-hidden', !show);
   }
 }
