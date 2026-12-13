@@ -1,23 +1,24 @@
 {
+  "id": "/skyreach/",
   "name": "Skyreach Flight Simulator",
   "short_name": "Skyreach",
   "description": "Flight simulator with mobile-friendly controls",
-  "start_url": "./?source=pwa",
-  "scope": "./",
+  "start_url": "/skyreach/?source=pwa",
+  "scope": "/skyreach/",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#070b12",
   "theme_color": "#0c1118",
   "icons": [
     {
-      "src": "icons/icon.svg",
+      "src": "/skyreach/icons/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "icons/icon.svg",
-      "sizes": "any",
+      "src": "/skyreach/icons/icon.svg",
+      "sizes": "512x512",
       "type": "image/svg+xml",
       "purpose": "maskable"
     }
