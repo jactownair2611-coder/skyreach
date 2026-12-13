@@ -41,9 +41,36 @@
 }
 #mobileControls.flight-hidden .mctl-stick,
 #mobileControls.flight-hidden .mctl-actions,
-#mobileControls.flight-hidden .mctl-more { display: none !important; }
+#mobileControls.flight-hidden .mctl-more,
+#mobileControls.flight-hidden .mctl-lookhint { display: none !important; }
 
-/* Sticks sit in the bottom corners and stay out of the center view */
+/* Invisible look-drag layer in the center of the screen */
+.mctl-lookzone {
+  position: fixed;
+  left: 18vw; right: 18vw; top: 18vh; bottom: 22vh;
+  z-index: 35;
+  pointer-events: auto;
+  touch-action: none;
+  background: transparent;
+}
+.mctl-lookzone.hidden,
+.mctl-lookzone.flight-hidden { display: none !important; }
+.mctl-lookzone.active {
+  background: rgba(79,179,255,0.04);
+}
+.mctl-lookhint {
+  position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%);
+  pointer-events: none; opacity: 0.35;
+  font-size: 11px; color: #cfe3f5; letter-spacing: 0.04em;
+  text-shadow: 0 1px 4px #000;
+  animation: mctlHint 4s ease-in 1s forwards;
+}
+@keyframes mctlHint {
+  0% { opacity: 0.4; }
+  70% { opacity: 0.35; }
+  100% { opacity: 0; }
+}
+
 .mctl-stick {
   position: absolute; bottom: 12px;
   width: 96px; height: 96px;
@@ -72,12 +99,11 @@
 }
 .mctl-label { display: none; }
 
-/* Compact action strip above the bottom edge, between the sticks */
 .mctl-actions {
   position: absolute;
   left: 50%; bottom: 10px; transform: translateX(-50%);
   display: flex; flex-wrap: wrap; gap: 4px; justify-content: center;
-  max-width: min(280px, calc(100vw - 220px));
+  max-width: min(300px, calc(100vw - 220px));
   pointer-events: auto;
 }
 .mctl-actions button, .mctl-more button {
@@ -106,7 +132,6 @@
   pointer-events: auto;
 }
 
-/* When mobile controls are on, keep stock HUD buttons smaller */
 body.mobile-controls-on #hudBtns { max-width: 55vw; }
 body.mobile-controls-on #hudData { max-width: min(40vw, 180px); }
 body.mobile-controls-on #msgs { bottom: 120px; }
@@ -124,6 +149,7 @@ body.mobile-controls-on #viewBar { top: 46px; max-width: 50vw; }
   .mctl-actions button {
     min-width: 40px; min-height: 32px; padding: 5px 6px; font-size: 10px;
   }
+  .mctl-lookzone { left: 14vw; right: 14vw; top: 16vh; bottom: 24vh; }
   #mctlToggle { top: 6px; right: 6px; height: 32px; font-size: 12px; }
 }
 
