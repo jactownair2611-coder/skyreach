@@ -1,15 +1,14 @@
 // Mobile controls bootstrap - works with restored main.js.
 import { MobileControls } from './ui/mobileControls.js';
 
-function key(code, key, mods = {}) {
+function key(code, keyName, mods = {}) {
   document.dispatchEvent(new KeyboardEvent('keydown', {
-    code, key, bubbles: true, cancelable: true,
+    code, key: keyName, bubbles: true, cancelable: true,
     shiftKey: !!mods.shift, ctrlKey: !!mods.ctrl, altKey: !!mods.alt,
   }));
-  // also keyup so holds don't stick for one-shot keys
   setTimeout(() => {
     document.dispatchEvent(new KeyboardEvent('keyup', {
-      code, key, bubbles: true, cancelable: true,
+      code, key: keyName, bubbles: true, cancelable: true,
       shiftKey: !!mods.shift, ctrlKey: !!mods.ctrl, altKey: !!mods.alt,
     }));
   }, 40);
@@ -23,7 +22,6 @@ function tryHook() {
   const input = G.input;
   const mobileCtl = new MobileControls(input, {
     onEvent: (act) => {
-      // Prefer keyboard paths the stock main already handles reliably
       switch (act) {
         case 'pause': key('Escape', 'Escape'); break;
         case 'help': key('KeyH', 'h'); break;
@@ -40,18 +38,20 @@ function tryHook() {
         case 'apDisc': key('KeyZ', 'z'); break;
         case 'view': key('KeyC', 'c'); break;
         case 'toga': key('Home', 'Home'); break;
+        // B = cycle AI aircraft (nearest first); Shift+B = return to player
+        case 'aiNext': key('KeyB', 'b'); break;
+        case 'aiBack': key('KeyB', 'b', { shift: true }); break;
         default: break;
       }
     },
     onToggle: (on) => {
       if (G.say && G.started) {
-        G.say(on ? 'Mobile controls on. Tap 📱 for desktop mode.' : 'Desktop controls on.', 'pilot');
+        G.say(on ? 'Mobile controls on. Drag center of screen to look around.' : 'Desktop controls on.', 'pilot');
       }
     },
   });
   G.mobileCtl = mobileCtl;
 
-  // Axes + holds must be applied AFTER stock joy.update (which clears events/held).
   const origUpdate = input.update.bind(input);
   input.update = function (dt) {
     const ax = origUpdate(dt);
@@ -60,16 +60,16 @@ function tryHook() {
       if (Math.abs(M.pitch) > 0.01) ax.pitch = M.pitch;
       if (Math.abs(M.roll) > 0.01) ax.roll = M.roll;
       if (Math.abs(M.yaw) > 0.01) ax.yaw = M.yaw;
-      // holds for brakes / reverse / trim / look
       if (input.joy) {
-        if (M.brakes) input.joy.held.brakes = true;
-        if (M.reverse) input.joy.held.reverse = true;
-        if (M.trimUp) input.joy.held.trimUp = true;
-        if (M.trimDn) input.joy.held.trimDn = true;
-        if (M.lookL) input.joy.held.lookL = true;
-        if (M.lookR) input.joy.held.lookR = true;
-        if (M.lookU) input.joy.held.lookU = true;
-        if (M.lookD) input.joy.held.lookD = true;
+        const H = input.joy.held;
+        if (M.brakes) H.brakes = true;
+        if (M.reverse) H.reverse = true;
+        if (M.trimUp) H.trimUp = true;
+        if (M.trimDn) H.trimDn = true;
+        if (M.lookL) H.lookL = true;
+        if (M.lookR) H.lookR = true;
+        if (M.lookU) H.lookU = true;
+        if (M.lookD) H.lookD = true;
       }
     }
     return ax;
