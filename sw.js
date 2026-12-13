@@ -1,5 +1,5 @@
-/* Skyreach service worker — enables Add to Home Screen / Install app */
-const CACHE = 'skyreach-shell-v1';
+/* Skyreach service worker — installable app + live updates from GitHub Pages */
+const CACHE = 'skyreach-shell-v2';
 const SHELL = [
   './',
   './index.html',
@@ -21,15 +21,21 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Network-first for app code so updates show up; fall back to cache when offline.
+// Always prefer network when online so pushes to GitHub show up in the app.
+// Fall back to cache only if offline.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   event.respondWith(
     fetch(req).then((res) => {
-      const copy = res.clone();
-      caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+      // Cache a copy of successful same-origin responses for offline fallback
+      if (res.ok && req.url.startsWith(self.location.origin)) {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+      }
       return res;
-    }).catch(() => caches.match(req).then((r) => r || caches.match('./index.html')))
+    }).catch(() =>
+      caches.match(req).then((r) => r || caches.match('./index.html'))
+    )
   );
 });
