@@ -1,1 +1,5 @@
-PLACEHOLDER
+:root { --bg: rgba(12, 17, 24, 0.82); --line: rgba(160, 190, 220, 0.18); --text: #e6edf3; --mut: #9fb0c0; --acc: #4fb3ff; --warn: #ffb347; --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: var(--text); font: 14px/1.4 var(--font); }
+#app canvas { display: block; }
+.hidden { display: none !important; }
