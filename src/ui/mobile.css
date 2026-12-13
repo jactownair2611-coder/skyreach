@@ -1,38 +1,38 @@
 /* Narrow-screen HUD / panel tweaks */
 @media (max-width: 900px) {
   #hudData {
-    font-size: 10px; padding: 4px 6px; max-width: min(42vw, 200px);
-    max-height: 28vh; overflow: hidden;
+    font-size: 9px; padding: 3px 5px; max-width: min(38vw, 170px);
+    max-height: 26vh; overflow: hidden;
   }
-  #hudBtns { gap: 4px; }
-  #hudBtns button { padding: 6px 8px; font-size: 12px; min-height: 34px; }
+  #hudBtns { gap: 3px; }
+  #hudBtns button { padding: 4px 7px; font-size: 11px; min-height: 28px; }
   #hudBtns kbd { display: none; }
   #atcPanel, #groundPanel {
-    left: 8px; right: 8px; top: auto; bottom: 160px;
-    width: auto; max-height: 36vh; overflow: auto;
+    left: 8px; right: 8px; top: auto; bottom: 130px;
+    width: auto; max-height: 34vh; overflow: auto;
   }
-  #atcOpts button, #groundOpts button { padding: 10px; font-size: 14px; margin: 4px 0; }
-  #helpPanel { columns: 1; width: 96vw; max-height: 78vh; font-size: 14px; }
+  #atcOpts button, #groundOpts button { padding: 8px; font-size: 13px; margin: 3px 0; }
+  #helpPanel { columns: 1; width: 96vw; max-height: 78vh; font-size: 13px; }
   #pausePanel { width: min(360px, 94vw); }
-  #msgs { width: min(480px, 70vw); bottom: 150px; left: 8px; font-size: 12px; }
-  #tip { bottom: 150px; }
+  #msgs { width: min(420px, 68vw); bottom: 120px; left: 6px; font-size: 11px; }
+  #tip { bottom: 120px; }
   #viewBar {
-    top: 48px; bottom: auto; right: 8px; max-width: 55vw;
+    top: 42px; bottom: auto; right: 6px; max-width: 50vw;
     justify-content: flex-end;
   }
-  #viewBar button { padding: 5px 8px; min-height: 30px; font-size: 11px; }
+  #viewBar button { padding: 4px 6px; min-height: 26px; font-size: 10px; }
   #viewBar kbd { display: none; }
 }
 
 #app canvas { touch-action: none; }
 
-/* ========== Mobile on-screen controls ========== */
+/* ========== Mobile on-screen controls (compact) ========== */
 #mctlToggle {
-  position: fixed; top: 8px; right: 8px; z-index: 70;
-  min-width: 40px; height: 36px; padding: 0 10px;
-  border-radius: 18px; background: rgba(8,12,18,0.75);
+  position: fixed; top: 6px; right: 6px; z-index: 70;
+  min-width: 34px; height: 28px; padding: 0 8px;
+  border-radius: 14px; background: rgba(8,12,18,0.75);
   border: 1px solid rgba(160,190,220,0.25); color: #e6edf3;
-  font-size: 13px; pointer-events: auto; touch-action: manipulation;
+  font-size: 11px; pointer-events: auto; touch-action: manipulation;
 }
 #mctlToggle.on { background: #4fb3ff; color: #04121f; border-color: #4fb3ff; }
 
@@ -44,10 +44,9 @@
 #mobileControls.flight-hidden .mctl-more,
 #mobileControls.flight-hidden .mctl-lookhint { display: none !important; }
 
-/* Invisible look-drag layer in the center of the screen */
 .mctl-lookzone {
   position: fixed;
-  left: 18vw; right: 18vw; top: 18vh; bottom: 22vh;
+  left: 20vw; right: 20vw; top: 16vh; bottom: 20vh;
   z-index: 35;
   pointer-events: auto;
   touch-action: none;
@@ -55,65 +54,65 @@
 }
 .mctl-lookzone.hidden,
 .mctl-lookzone.flight-hidden { display: none !important; }
-.mctl-lookzone.active {
-  background: rgba(79,179,255,0.04);
-}
+.mctl-lookzone.active { background: rgba(79,179,255,0.04); }
 .mctl-lookhint {
   position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%);
-  pointer-events: none; opacity: 0.35;
-  font-size: 11px; color: #cfe3f5; letter-spacing: 0.04em;
+  pointer-events: none; opacity: 0.3;
+  font-size: 10px; color: #cfe3f5; letter-spacing: 0.04em;
   text-shadow: 0 1px 4px #000;
-  animation: mctlHint 4s ease-in 1s forwards;
+  animation: mctlHint 3.5s ease-in 0.8s forwards;
 }
 @keyframes mctlHint {
-  0% { opacity: 0.4; }
-  70% { opacity: 0.35; }
+  0% { opacity: 0.35; }
+  70% { opacity: 0.3; }
   100% { opacity: 0; }
 }
 
+/* Smaller joysticks */
 .mctl-stick {
-  position: absolute; bottom: 12px;
-  width: 96px; height: 96px;
+  position: absolute; bottom: 8px;
+  width: 72px; height: 72px;
   pointer-events: auto; touch-action: none; user-select: none;
-  opacity: 0.92;
+  opacity: 0.9;
 }
-.mctl-left { left: 10px; }
-.mctl-right { right: 10px; }
+.mctl-left { left: 8px; }
+.mctl-right { right: 8px; }
 .mctl-base {
   width: 100%; height: 100%; border-radius: 50%;
-  background: rgba(8, 12, 18, 0.35);
-  border: 1.5px solid rgba(160,190,220,0.3);
+  background: rgba(8, 12, 18, 0.32);
+  border: 1.5px solid rgba(160,190,220,0.28);
   position: relative;
 }
 .mctl-stick.active .mctl-base {
-  border-color: #4fb3ff; background: rgba(8,12,18,0.5);
+  border-color: #4fb3ff; background: rgba(8,12,18,0.48);
 }
 .mctl-knob {
   position: absolute; left: 50%; top: 50%;
-  width: 38px; height: 38px; margin: 0; border-radius: 50%;
+  width: 28px; height: 28px; margin: 0; border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #9ad4ff, #2a7ab8 65%, #163a58);
-  border: 2px solid rgba(255,255,255,0.35);
-  box-shadow: 0 3px 10px rgba(0,0,0,0.4);
+  border: 1.5px solid rgba(255,255,255,0.35);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.4);
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
 .mctl-label { display: none; }
 
+/* Compact action buttons */
 .mctl-actions {
   position: absolute;
-  left: 50%; bottom: 10px; transform: translateX(-50%);
-  display: flex; flex-wrap: wrap; gap: 4px; justify-content: center;
-  max-width: min(300px, calc(100vw - 220px));
+  left: 50%; bottom: 6px; transform: translateX(-50%);
+  display: flex; flex-wrap: wrap; gap: 3px; justify-content: center;
+  max-width: min(260px, calc(100vw - 170px));
   pointer-events: auto;
 }
 .mctl-actions button, .mctl-more button {
-  background: rgba(8,12,18,0.72);
-  border: 1px solid rgba(160,190,220,0.22);
+  background: rgba(8,12,18,0.7);
+  border: 1px solid rgba(160,190,220,0.2);
   color: #e6edf3;
-  border-radius: 8px;
-  padding: 6px 8px;
-  font: 600 11px system-ui, -apple-system, sans-serif;
-  min-height: 34px; min-width: 44px;
+  border-radius: 6px;
+  padding: 4px 6px;
+  font: 600 10px system-ui, -apple-system, sans-serif;
+  min-height: 26px; min-width: 36px;
   touch-action: manipulation;
 }
 .mctl-actions button.on, .mctl-actions button.flash,
@@ -123,38 +122,40 @@
 
 .mctl-more {
   position: absolute;
-  left: 50%; bottom: 52px; transform: translateX(-50%);
-  display: flex; flex-wrap: wrap; gap: 4px; justify-content: center;
-  max-width: min(320px, 90vw); padding: 8px;
+  left: 50%; bottom: 40px; transform: translateX(-50%);
+  display: flex; flex-wrap: wrap; gap: 3px; justify-content: center;
+  max-width: min(280px, 88vw); padding: 6px;
   background: rgba(8,12,18,0.9);
   border: 1px solid rgba(160,190,220,0.25);
-  border-radius: 10px;
+  border-radius: 8px;
   pointer-events: auto;
 }
 
-body.mobile-controls-on #hudBtns { max-width: 55vw; }
-body.mobile-controls-on #hudData { max-width: min(40vw, 180px); }
-body.mobile-controls-on #msgs { bottom: 120px; }
-body.mobile-controls-on #viewBar { top: 46px; max-width: 50vw; }
+body.mobile-controls-on #hudBtns { max-width: 52vw; }
+body.mobile-controls-on #hudData { max-width: min(36vw, 160px); }
+body.mobile-controls-on #msgs { bottom: 95px; }
+body.mobile-controls-on #viewBar { top: 40px; max-width: 48vw; }
 
 @media (max-width: 420px) {
-  .mctl-stick { width: 88px; height: 88px; bottom: 8px; }
-  .mctl-left { left: 6px; }
-  .mctl-right { right: 6px; }
-  .mctl-knob { width: 34px; height: 34px; }
+  .mctl-stick { width: 64px; height: 64px; bottom: 6px; }
+  .mctl-left { left: 4px; }
+  .mctl-right { right: 4px; }
+  .mctl-knob { width: 24px; height: 24px; }
   .mctl-actions {
-    max-width: calc(100vw - 190px);
-    bottom: 6px; gap: 3px;
+    max-width: calc(100vw - 150px);
+    bottom: 4px; gap: 2px;
   }
   .mctl-actions button {
-    min-width: 40px; min-height: 32px; padding: 5px 6px; font-size: 10px;
+    min-width: 32px; min-height: 24px; padding: 3px 5px; font-size: 9px;
   }
-  .mctl-lookzone { left: 14vw; right: 14vw; top: 16vh; bottom: 24vh; }
-  #mctlToggle { top: 6px; right: 6px; height: 32px; font-size: 12px; }
+  .mctl-more { bottom: 34px; padding: 5px; gap: 2px; }
+  .mctl-more button { min-height: 24px; min-width: 32px; font-size: 9px; padding: 3px 5px; }
+  .mctl-lookzone { left: 16vw; right: 16vw; top: 14vh; bottom: 18vh; }
+  #mctlToggle { top: 4px; right: 4px; height: 26px; font-size: 11px; }
 }
 
 @supports (padding: max(0px)) {
-  .mctl-left { left: max(10px, env(safe-area-inset-left)); }
-  .mctl-right { right: max(10px, env(safe-area-inset-right)); }
-  #mctlToggle { top: max(8px, env(safe-area-inset-top)); }
+  .mctl-left { left: max(8px, env(safe-area-inset-left)); }
+  .mctl-right { right: max(8px, env(safe-area-inset-right)); }
+  #mctlToggle { top: max(6px, env(safe-area-inset-top)); }
 }
