@@ -1,5 +1,5 @@
 /* Skyreach service worker — installable app + live updates from GitHub Pages */
-const CACHE = 'skyreach-shell-v2';
+const CACHE = 'skyreach-shell-v3';
 const SHELL = [
   './',
   './index.html',
