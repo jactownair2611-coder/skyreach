@@ -13,8 +13,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon.svg">
-<link rel="stylesheet" href="src/ui/style.css?v=restore-12">
-<link rel="stylesheet" href="src/ui/mobile.css?v=mobile-12">
+<link rel="stylesheet" href="src/ui/style.css?v=restore-13">
+<link rel="stylesheet" href="src/ui/mobile.css?v=mobile-13">
 <script>
 (function () {
   function show(msg) { var t = document.getElementById('loadText'); if (t && !window.__skyStarted) { t.textContent = msg; t.style.color = '#ffb4a8'; t.style.whiteSpace = 'pre-wrap'; t.style.maxWidth = '640px'; t.style.margin = '12px auto'; } }
@@ -25,9 +25,20 @@
   if (!(c.getContext('webgl2') || c.getContext('webgl'))) setTimeout(function () { show('WebGL is not available in this browser.'); }, 0);
   if (!(HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) setTimeout(function () { show('This browser is too old to run Skyreach.'); }, 0);
   setTimeout(function () { var t = document.getElementById('loadText'); if (t && t.textContent === 'Starting...') show('Still starting... refresh if this does not change.'); }, 25000);
+  // Clear stale service workers + old quality preference that can force Ultra on weak PCs
+  try {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(function (regs) {
+        regs.forEach(function (r) { r.unregister(); });
+      });
+    }
+    if (window.caches && caches.keys) {
+      caches.keys().then(function (keys) { keys.forEach(function (k) { caches.delete(k); }); });
+    }
+  } catch (e) {}
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('./sw.js').catch(function () {});
+      navigator.serviceWorker.register('./sw.js?v=13').catch(function () {});
     });
   }
 })();
@@ -63,8 +74,8 @@
       <label>Time of day <span id="mTimeV"></span><input id="mTime" type="range" min="0" max="24" step="0.25" value="9.5"></label>
       <label>Weather<select id="mWx"><option value="DYNAMIC">Dynamic regional weather</option><option>CLEAR</option><option>FEW</option><option>SCATTERED</option><option>BROKEN</option><option>OVERCAST</option><option>RAIN</option><option>STORM</option><option>FOG</option></select></label>
       <label>Turbulence <span id="mTurbV">35 / 100</span><input id="mTurb" type="range" min="1" max="100" step="1" value="35"></label>
-      <label>AI traffic<select id="mTraffic"><option value="0">Off</option><option value="1">Light</option><option value="2" selected>Normal</option><option value="3">Busy</option></select></label>
-      <label class="graphicsField">Graphics quality<select id="mGfx"><option value="3">Ultra</option><option value="2">High</option><option value="1" selected>Balanced</option><option value="0">Performance (best for laptops)</option></select></label>
+      <label>AI traffic<select id="mTraffic"><option value="0" selected>Off</option><option value="1">Light</option><option value="2">Normal</option><option value="3">Busy</option></select></label>
+      <label class="graphicsField">Graphics quality<select id="mGfx"><option value="3">Ultra</option><option value="2">High</option><option value="1">Balanced</option><option value="0" selected>Performance (best for laptops)</option></select></label>
     </div></section>
     <div id="mInfo" class="info"></div>
     <div class="menuActions"><button id="mHelp">Controls</button><button id="mJoy">Joystick setup</button><button id="mFly" class="primary">Start flight <span>→</span></button></div>
@@ -98,7 +109,7 @@
   </div>
   <div id="crash" class="panel hidden"></div>
 </div>
-<script type="module" src="src/main.js?v=restore-12"></script>
-<script type="module" src="src/mobileBoot.js?v=mobile-12"></script>
+<script type="module" src="src/main.js?v=restore-13"></script>
+<script type="module" src="src/mobileBoot.js?v=mobile-13"></script>
 </body>
 </html>

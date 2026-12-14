@@ -1,5 +1,5 @@
 /* Skyreach service worker — installable app + live updates from GitHub Pages */
-const CACHE = 'skyreach-shell-v3';
+const CACHE = 'skyreach-shell-v13';
 const SHELL = [
   './',
   './index.html',
@@ -22,13 +22,11 @@ self.addEventListener('activate', (event) => {
 });
 
 // Always prefer network when online so pushes to GitHub show up in the app.
-// Fall back to cache only if offline.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   event.respondWith(
     fetch(req).then((res) => {
-      // Cache a copy of successful same-origin responses for offline fallback
       if (res.ok && req.url.startsWith(self.location.origin)) {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
