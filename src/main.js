@@ -1,9 +1,20 @@
-// Skyreach main — fully local, no CDN. Modules load from GitHub Pages origin.
+// Skyreach main — fully local, no CDN
 import { P0 } from './main.data.0.js';
 import { P1 } from './main.data.1.js';
 import { P2 } from './main.data.2.js';
+import { P3 } from './main.data.3.js';
+import { P4 } from './main.data.4.js';
+import { P5 } from './main.data.5.js';
+import { P6 } from './main.data.6.js';
+import { P7 } from './main.data.7.js';
+import { P8 } from './main.data.8.js';
+import { P9 } from './main.data.9.js';
+import { P10 } from './main.data.10.js';
+import { P11 } from './main.data.11.js';
+import { P12 } from './main.data.12.js';
+import { P13 } from './main.data.13.js';
 
-const B64 = (P0 + P1 + P2).replace(/\s+/g, '');
+const B64 = (P0 + P1 + P2 + P3 + P4 + P5 + P6 + P7 + P8 + P9 + P10 + P11 + P12 + P13).replace(/\s+/g, '');
 
 async function start() {
   const show = (m) => {
@@ -16,17 +27,12 @@ async function start() {
     const bin = atob(B64);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    if (typeof DecompressionStream === 'undefined') {
-      throw new Error('Browser too old (no DecompressionStream)');
-    }
+    if (typeof DecompressionStream === 'undefined') throw new Error('Browser too old (no DecompressionStream)');
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
     let code = await new Response(stream).text();
     const base = new URL('./', import.meta.url).href;
-    code = code.replace(/(from\s+|import\s+)(['"])(\.\/[^'"]+)\2/g, (m, pref, q, path) => {
-      return pref + q + new URL(path, base).href + q;
-    });
-    const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
-    await import(url);
+    code = code.replace(/(from\s+|import\s+)(['"])(\.\/[^'"]+)\2/g, (m, pref, q, path) => pref + q + new URL(path, base).href + q);
+    await import(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
   } catch (err) {
     show('Error while loading: ' + (err && err.message || err));
     console.error(err);
