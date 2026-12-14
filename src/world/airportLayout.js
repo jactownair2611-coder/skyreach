@@ -22,9 +22,6 @@ export function buildLayout(spec) {
   const terminalStyle = spec.terminalStyle || (spec.island ? 'island' : spec.solaria ? 'tropical' : hub ? 'hub' : (spec.cargo || 0) >= 4 ? 'cargo' : regional ? 'regional' : 'field');
   const L = spec.len;
   const rwW = hub ? 60 : regional ? 45 : 30;
-  // Keep every runway's connector endpoints on the same taxiway spine.
-  // Previously this varied by airport size while runway connectors used
-  // runwayWidth / 2 + 165, creating long diagonal links and zig-zag taxi lanes.
   const twyOff = rwW / 2 + 165;
   const laneOff = twyOff + (hub ? 75 : 60);
   const faceOff = laneOff + (hub ? 108 : regional ? 82 : 60);
@@ -43,9 +40,6 @@ export function buildLayout(spec) {
   };
 
   const runways = [];
-  // Runway definitions are expressed in the airport's main-runway frame.
-  // Additional runways can be parallel or intersecting without changing the
-  // terminal/apron coordinate system.
   const rwyDefs = [{ v: 0, u: 0, hdg: H, len: L, w: rwW, twy: 'A', twyV: twyOff }];
   if (spec.runwayLayout === 'intersecting') {
     rwyDefs.push({
@@ -131,10 +125,8 @@ export function buildLayout(spec) {
     runways.push(rw);
   });
 
-  // taxiway A nodes list for main runway (we will insert apron connectors)
   const twyA = runways[0].twyNodes.slice();
 
-  // Terminal + gates
   const nG = spec.gates;
   const spacing = hub ? 80 : regional ? 58 : 48;
   const termLen = nG * spacing + 40;
@@ -145,14 +137,11 @@ export function buildLayout(spec) {
   const remoteN = spec.remote ?? (hub ? 3 : regional ? 2 : 0);
   const remoteSpacing = hub ? 88 : 68;
   const remoteCenterU = -termLen / 2 - 200 - (remoteN - 1) * remoteSpacing / 2;
-  // Remote parking sits on its own outer apron, away from the terminal frontage.
-  const remoteLaneOff = laneOff + (hub ? 155 : 125);
+  const remoteLaneOff = laneOff + (hub ? 155 : 125) + (spec.runwayLayout === 'intersecting' ? 90 : 0);
   const remoteNoseOff = remoteLaneOff + (hub ? 82 : 65);
   const remoteFaceOff = remoteNoseOff + 22;
-  const jbCount = hub ? nG - 2 : regional ? Math.ceil(nG / 2) : 0;
+  const jbCount = hub ? nG - 1 : regional ? Math.max(2, Math.ceil(nG * 0.7)) : (spec.superGates ? Math.min(nG, spec.superGates) : 0);
 
-  // Each apron is an independent taxi-lane group with its own connectors to taxiway A.
-  // That keeps remote stands and freight parking out of the passenger concourse flow.
   const addStandGroup = ({ kind, count, centerU, spacing: standSpacing, laneV, noseV, faceV, jetbridges = 0 }) => {
     if (!count) return [];
     const groupGates = [];
@@ -163,13 +152,19 @@ export function buildLayout(spec) {
       laneNodes.push(ln);
       const nose = W(u, noseV);
       const st = addNode(u, noseV - 8, 'stand', { apron: kind });
+      const wantSuper = (kind === 'terminal') && (
+        (hub && (i % 5 === 0 || i === 0 || i === count - 1)) ||
+        (regional && (i === 0 || i === Math.floor(count / 2))) ||
+        (!!spec.superGates && i < (spec.superGates | 0))
+      );
       const maxSpan = kind === 'cargo'
-        ? (hub ? 82 : regional ? 54 : 38)
+        ? (hub ? 82 : regional ? 68 : 42)
         : kind === 'remote'
-          ? (hub ? 76 : regional ? 44 : 36)
-          : hub ? (i % 4 === 0 ? 88 : i % 2 === 0 ? 76 : 48)
-            : regional ? 44 : 36;
-      const gateClass = kind === 'cargo' ? 'cargo' : maxSpan >= 88 ? 'super' : maxSpan >= 70 ? 'wide' : 'standard';
+          ? (hub ? 80 : regional ? 62 : 40)
+          : wantSuper ? 90
+            : hub ? (i % 3 === 0 ? 80 : i % 2 === 0 ? 72 : 52)
+              : regional ? (i % 2 === 0 ? 68 : 52) : 40;
+      const gateClass = kind === 'cargo' ? 'cargo' : maxSpan >= 88 ? 'super' : maxSpan >= 68 ? 'wide' : 'standard';
       const id = kind === 'cargo' ? `C${i + 1}` : kind === 'remote' ? `R${i + 1}` : `G${i + 1}`;
       const gate = {
         id, idx: gates.length, u, nose, hdg: wrap360(H + 90),
@@ -214,8 +209,8 @@ export function buildLayout(spec) {
     kind: 'remote', count: remoteN, centerU: remoteCenterU, spacing: remoteSpacing,
     laneV: remoteLaneOff, noseV: remoteNoseOff, faceV: remoteFaceOff,
   });
-  // Freight operations are pushed farther out again to create a separate cargo ramp.
-  const cargoLaneOff = laneOff + (hub ? 360 : 300);
+  const intersectPush = spec.runwayLayout === 'intersecting' ? 220 : 0;
+  const cargoLaneOff = laneOff + (hub ? 360 : 300) + intersectPush;
   const cargoNoseOff = cargoLaneOff + (hub ? 88 : 68);
   const cargoFaceOff = cargoNoseOff + 24;
   const cargoGates = addStandGroup({
@@ -231,7 +226,6 @@ export function buildLayout(spec) {
   twyA.sort((a, b) => a.u - b.u);
   for (let i = 0; i < twyA.length - 1; i++) link(twyA[i], twyA[i + 1], 'A');
   if (runways.length > 1) {
-    // Every secondary parallel runway gets its own continuous taxi lane.
     for (let ri = 1; ri < runways.length; ri++) {
       const secondaryNodes = runways[ri].twyNodes;
       for (let i = 0; i < secondaryNodes.length - 1; i++) {
@@ -240,9 +234,6 @@ export function buildLayout(spec) {
     }
 
     if (spec.runwayLayout === 'intersecting') {
-      const tb = runways[1].twyNodes;
-      // Join the taxiway systems where their actual centerline segments meet.
-      // Runway-local U values cannot be compared across two different headings.
       const aEdges = edges.filter((e) => e.name === 'A' && e.kind === 'twy');
       const bEdges = edges.filter((e) => e.name === 'B' && e.kind === 'twy');
       const cross2 = (ax, az, bx, bz) => ax * bz - az * bx;
@@ -291,10 +282,6 @@ export function buildLayout(spec) {
         splitTaxiEdge(junctionHit.eb, 'B');
       }
     } else {
-      // Parallel runways use end-around taxiway connectors. Each runway has
-      // its own parallel taxi lane; the connecting taxiways join those lanes
-      // beyond the runway thresholds so no long diagonal connector cuts across
-      // a runway, apron or the gap between runway pavement.
       const outerHalf = Math.max(...runways.map((rw) => rw.len / 2));
       const endLinks = [-1, 1].map((side) => {
         const u = side * (outerHalf + 110);
@@ -315,9 +302,6 @@ export function buildLayout(spec) {
         });
       });
 
-      // Join adjacent lanes at both ends. For the bridge airport, flag the
-      // ground-to-deck link so its pavement and aircraft wheel contact follow
-      // the same gradual transition profile used by the elevated taxi lane.
       for (let ri = 1; ri < runways.length; ri++) {
         for (let end = 0; end < endLinks.length; end++) {
           const groundSide = endLinks[end][ri - 1];
@@ -342,8 +326,6 @@ export function buildLayout(spec) {
     vmin: Math.min(...rwyDefs.map((r) => r.v)) - 300,
     vmax: Math.max(faceOff + 260, cargoFaceOff + (cargoN ? 180 : 0)),
   };
-  // Include rotated runway footprints in the main airport frame so terrain
-  // flattening and airport bounds cover intersecting-runway fields as well.
   for (const rw of runways) {
     const RU = headingVec(rw.hdg), RV = headingVec(rw.hdg + 90);
     for (const along of [-rw.len / 2 - 60, rw.len / 2 + 60]) {
@@ -359,8 +341,6 @@ export function buildLayout(spec) {
     }
   }
 
-  // Cover every generated taxiway, hold point and apron connector in the
-  // flattened airport footprint, including nodes belonging to rotated runways.
   for (const n of nodes) {
     const dx = n.x - C.x, dz = n.z - C.z;
     const u = dx * U.x + dz * U.z, v = dx * V.x + dz * V.z;
@@ -384,7 +364,6 @@ export function buildLayout(spec) {
     v0: cargoFaceOff + 6, v1: cargoFaceOff + 70, height: 18,
   } : null;
 
-  // adjacency
   const adj = nodes.map(() => []);
   edges.forEach((e, i) => { adj[e.a].push({ to: e.b, e: i }); adj[e.b].push({ to: e.a, e: i }); });
 
@@ -395,7 +374,6 @@ export function buildLayout(spec) {
   };
 }
 
-// Dijkstra over taxi graph. avoidRunway: don't traverse runway edges (only cross)
 export function taxiPath(lay, fromId, toId, { allowRunway = false } = {}) {
   const N = lay.nodes.length;
   const dist = new Float64Array(N).fill(Infinity);
@@ -411,7 +389,7 @@ export function taxiPath(lay, fromId, toId, { allowRunway = false } = {}) {
     for (const { to, e } of lay.adj[u]) {
       const ed = lay.edges[e];
       let w = ed.len;
-      if (ed.kind === 'runway' && !allowRunway) w *= 50; // strongly discourage taxiing along runways
+      if (ed.kind === 'runway' && !allowRunway) w *= 50;
       if (dist[u] + w < dist[to]) { dist[to] = dist[u] + w; prev[to] = u; prevE[to] = e; }
     }
   }
@@ -424,21 +402,15 @@ export function taxiPath(lay, fromId, toId, { allowRunway = false } = {}) {
     if (prevE[c] >= 0) names.unshift(lay.edges[prevE[c]].name);
     c = prev[c];
   }
-  // compress taxiway names
-  const route = [];
-  for (const n of names) if (route[route.length - 1] !== n) route.push(n);
-  return { path, route };
+  return { path, names, dist: dist[toId] };
 }
 
-// Choose the hold-short node for a runway end (closest to threshold)
-export function holdNodeForEnd(lay, rw, endIdx) {
-  const holds = lay.nodes.filter((n) => n.kind === 'hold' && n.rwy === rw.id);
-  // prefer holds on terminal side (graph reachable) closest to threshold u
-  const thrU = rw.ends[endIdx].u;
+export function holdNodeForEnd(lay, end) {
+  const thr = end.thr;
+  const thrU = (thr.x - lay.C.x) * lay.U.x + (thr.z - lay.C.z) * lay.U.z;
   let best = null, bd = Infinity;
-  for (const h of holds) {
-    // ignore crossing holds on the far side for main runway
-    if (rw === lay.runways[0] && h.v < 0) continue;
+  for (const h of lay.nodes) {
+    if (h.kind !== 'hold') continue;
     const d = Math.abs(h.u - thrU);
     if (d < bd) { bd = d; best = h; }
   }
