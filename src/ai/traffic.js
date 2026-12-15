@@ -316,7 +316,7 @@ export class Traffic {
     const gates = ap.gates.filter((g) => !g.occupied);
     // Every active hub gets one scheduled A380 on a genuine super-heavy,
     // jetbridge-equipped stand. Remaining stands use gate-width-weighted fleets.
-    const a380Gate = initial && this.level > 0 && ap.size === 'hub'
+    const a380Gate = this.level > 0 && ap.size === 'hub'
       ? gates.find((gate) => !gate.cargo && gate.jetbridge && fitsGate(gate, ap, 'A388'))
       : null;
     let n = 0;
