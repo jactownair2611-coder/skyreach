@@ -8,15 +8,26 @@
 <title>Skyreach</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="src/ui/style.css?v=plain-23">
-<link rel="stylesheet" href="src/ui/mobile.css?v=plain-23">
-<script type="importmap">{"imports":{"three":"./src/vendor/three.module.min.js","three/addons/":"./src/vendor/addons/"}}</script>
+<link rel="stylesheet" href="src/ui/style.css?v=plain-24">
+<link rel="stylesheet" href="src/ui/mobile.css?v=plain-24">
+<script type="importmap">{
+  "imports": {
+    "three": "./src/vendor/three.module.min.js",
+    "three/addons/": "./src/vendor/addons/",
+    "https://cdn.jsdelivr.net/gh/jactownair2611-coder/skyreach@19cadc1c35/src/world/geography.js": "./src/world/geography.js",
+    "https://cdn.jsdelivr.net/gh/jactownair2611-coder/skyreach@19cadc1c35/src/world/airportLayout.js": "./src/world/airportLayout.js",
+    "https://cdn.jsdelivr.net/gh/jactownair2611-coder/skyreach@19cadc1c35/src/world/airports.js": "./src/world/airports.js",
+    "https://cdn.jsdelivr.net/gh/jactownair2611-coder/skyreach@19cadc1c35/src/ai/traffic.js": "./src/ai/traffic.js",
+    "https://cdn.jsdelivr.net/gh/jactownair2611-coder/skyreach@19cadc1c35/src/aircraft/model.js": "./src/aircraft/model.js",
+    "https://cdn.jsdelivr.net/gh/jactownair2611-coder/skyreach@49d135d80a/src/aircraft/model.js": "./src/aircraft/model.js"
+  }
+}</script>
 </head>
 <body>
 <div id="app"></div>
 <div id="loadScreen"><div id="loadText">Loading Skyreach…</div></div>
 <div id="msgs"></div>
-<script type="module" src="src/main.js?v=plain-23"></script>
-<script type="module" src="src/mobileBoot.js?v=plain-23"></script>
+<script type="module" src="src/main.js?v=plain-24"></script>
+<script type="module" src="src/mobileBoot.js?v=plain-24"></script>
 </body>
 </html>
