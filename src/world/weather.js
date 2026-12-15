@@ -228,6 +228,8 @@ export class Weather {
     this.cloudU = {
       map: { value: this.puffTex }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunColor: { value: new THREE.Color(1, 1, 1) },
       ambient: { value: new THREE.Color(0.6, 0.65, 0.7) }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0.00002 },
+      horizonTint: { value: new THREE.Color(0xf2a1af) }, coldTint: { value: new THREE.Color(0x627895) },
+      warmFactor: { value: 0 }, coldFactor: { value: 0 }, winter: { value: 0 },
       flash: { value: 0 },
     };
     this.cloudMat = new THREE.ShaderMaterial({
@@ -250,7 +252,9 @@ export class Weather {
           #include <logdepthbuf_vertex>
         }`,
       fragmentShader: `
-        uniform sampler2D map; uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 ambient; uniform vec3 fogColor; uniform float fogDensity; uniform float flash;
+        uniform sampler2D map; uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 ambient;
+        uniform vec3 fogColor; uniform vec3 horizonTint; uniform vec3 coldTint;
+        uniform float fogDensity; uniform float flash; uniform float warmFactor; uniform float coldFactor; uniform float winter;
         varying vec2 vUv; varying vec4 vData; varying float vFogDepth; varying vec3 vWorld; varying vec3 vView;
         #include <logdepthbuf_pars_fragment>
         void main(){
@@ -267,8 +271,11 @@ export class Weather {
           float fwd = pow(clamp(dot(vView, sunDir), 0.0, 1.0), 6.0); // forward scatter / silver lining
           float lit = clamp(0.35 + h * 0.75 + q.y * 0.35, 0.0, 1.0);
           vec3 shadowC = ambient * mix(0.55, 0.9, h) * (1.0 - vData.w * 0.55);
+          shadowC = mix(shadowC, coldTint * (0.62 + h * 0.14), coldFactor * (0.3 + winter * 0.42));
           vec3 col = mix(shadowC, sunColor * 1.05 + ambient * 0.25, lit * sunUp * (1.0 - vData.w * 0.6));
           col += sunColor * fwd * (1.0 - t.a) * 1.6 * sunUp;
+          float litRim = smoothstep(0.28, 0.9, edge) * smoothstep(0.2, 0.82, lit);
+          col = mix(col, horizonTint, warmFactor * litRim * 0.72);
           col += vec3(0.8, 0.85, 1.0) * flash * (1.0 - h * 0.5);
           float fogF = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
           col = mix(col, fogColor, clamp(fogF, 0.0, 1.0));
@@ -467,6 +474,12 @@ export class Weather {
     U.sunColor.value.copy(sky.sun.color).multiplyScalar(lerp(0.06, 1.0, day));
     U.ambient.value.setRGB(0.58, 0.64, 0.72).multiplyScalar(lerp(0.05, 1.0, day));
     if (sky.state.golden > 0) U.sunColor.value.lerp(new THREE.Color(1.0, 0.55, 0.3), sky.state.golden * 0.6);
+    U.horizonTint.value.copy(sky.horizonTint);
+    U.coldTint.value.copy(sky.coldTint);
+    U.warmFactor.value = sky.state.warmFactor || 0;
+    U.coldFactor.value = sky.state.coldFactor || 0;
+    U.winter.value = sky.state.winter || 0;
+    U.ambient.value.lerp(U.coldTint.value, U.coldFactor.value * U.winter.value * 0.26);
     U.fogColor.value.copy(this.scene.fog.color);
     U.fogDensity.value = this.scene.fog.density * 0.55;
     U.flash.value = this.lightning;
