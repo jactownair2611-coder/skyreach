@@ -1,4 +1,4 @@
-// Geography loader: fetch last good continent data, then patch airport terminal variety.
+// Geography loader: last good continent data + airport terminal variety overrides.
 const SRC = 'https://raw.githubusercontent.com/jactownair2611-coder/skyreach/9a629e1d4cd7d85057994535acb13f31a907e5fc/src/world/geography.js';
 
 const OVERRIDES = {
@@ -46,14 +46,14 @@ const OVERRIDES = {
 
 function patchSpecs(code) {
   for (const [id, ov] of Object.entries(OVERRIDES)) {
-    const re = new RegExp(\"(\\{[^}]*id:\\s*'\" + id + \"'[^}]*)(})\", 'm');
+    const re = new RegExp('(\\{[^}]*id:\\s*\'' + id + '\'[^}]*)(})', 'm');
     code = code.replace(re, (full, body, close) => {
       let b = body;
       for (const [k, v] of Object.entries(ov)) {
-        const val = typeof v === 'string' ? \"'\" + v + \"'\" : Array.isArray(v) ? JSON.stringify(v) : String(v);
-        const kr = new RegExp(k + '\\s*:\\s*[^,}+]+');
+        const val = typeof v === 'string' ? "'" + v + "'" : Array.isArray(v) ? JSON.stringify(v) : String(v);
+        const kr = new RegExp(k + '\\s*:\\s*[^,}]+');
         if (kr.test(b)) b = b.replace(kr, k + ': ' + val);
-        else b = b.replace(/\\s*$/, '') + ', ' + k + ': ' + val;
+        else b = b.replace(/\s*$/, '') + ', ' + k + ': ' + val;
       }
       return b + close;
     });
@@ -67,30 +67,31 @@ async function load() {
   let code = await res.text();
   code = patchSpecs(code);
   const base = new URL('./', import.meta.url).href;
-  code = code.replace(/(from\\s+|import\\s+)(['\"])(\\.\/?[^'\"]+)\\2/g, (m, pref, q, path) => {
+  code = code.replace(/(from\s+|import\s+)(['"])(\.\/?[^'"]+)\2/g, (m, pref, q, path) => {
     try { return pref + q + new URL(path, base).href + q; } catch (e) { return m; }
   });
-  const blob = new Blob([code], { type: 'text/javascript' });
-  return import(URL.createObjectURL(blob));
+  return import(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
 }
 
 const mod = await load();
 export const MAP_HALF = mod.MAP_HALF;
-export const AIRPORTS = mod.AIRPORTS;
+export const WORLD = mod.WORLD;
+export const SOLARIA = mod.SOLARIA;
 export const CITIES = mod.CITIES;
-export const heightAt = mod.heightAt;
-export const surfaceAt = mod.surfaceAt;
-export const airportLocal = mod.airportLocal;
-export const rawHeight = mod.rawHeight;
-// re-export anything else consumers may need
-for (const k of Object.keys(mod)) {
-  if (!(k in globalThis) && k !== 'default') {
-    try { if (!(k in { MAP_HALF:1, AIRPORTS:1, CITIES:1, heightAt:1, surfaceAt:1, airportLocal:1, rawHeight:1 })) {
-      // skip - static exports only for tree-shaking
-    } } catch (e) {}
-  }
-}
+export const AIRPORT_SPECS = mod.AIRPORT_SPECS;
+export const ISLANDS = mod.ISLANDS;
 export const RIVERS = mod.RIVERS;
 export const LAKES = mod.LAKES;
-export const COAST = mod.COAST;
-export const BIOMES = mod.BIOMES;
+export const AIRPORTS = mod.AIRPORTS;
+export const coastDist = mod.coastDist;
+export const airportLocal = mod.airportLocal;
+export const heightAt = mod.heightAt;
+export const surfaceAt = mod.surfaceAt;
+export const nearestCity = mod.nearestCity;
+export const cityInfluence = mod.cityInfluence;
+export const airportById = mod.airportById;
+export const nearestAirport = mod.nearestAirport;
+export const inAirportBounds = mod.inAirportBounds;
+export const noiseA = mod.noiseA;
+export const noiseB = mod.noiseB;
+export const clamp = mod.clamp;
