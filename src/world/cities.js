@@ -6,16 +6,19 @@ import { CITIES, AIRPORTS, heightAt, inAirportBounds, surfaceAt } from './geogra
 import { rng, clamp, smoothstep } from '../core/math.js';
 
 // Building material with procedural windows (per-instance size via instanceColor channel tricks)
-function makeBuildingMaterial(nightU) {
+function makeBuildingMaterial(nightU, winterU) {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.25 });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uNight = nightU;
+    sh.uniforms.uWinter = winterU;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aInfo; varying vec4 vInfo; varying vec3 vLocal; varying vec3 vNrm;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo; vLocal = position * vec3(aInfo.x, aInfo.y, aInfo.x * aInfo.w); vNrm = normal;');
+      .replace('#include <common>', '#include <common>\nattribute vec4 aInfo; varying vec4 vInfo; varying vec3 vLocal; varying vec3 vNrm; varying vec3 vWinterWorld;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo; vLocal = position * vec3(aInfo.x, aInfo.y, aInfo.x * aInfo.w); vNrm = normal;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWinterWorld = worldPosition.xyz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float uNight; varying vec4 vInfo; varying vec3 vLocal; varying vec3 vNrm;
+        uniform float uNight; uniform float uWinter;
+        varying vec4 vInfo; varying vec3 vLocal; varying vec3 vNrm; varying vec3 vWinterWorld;
         float hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float isWall = 1.0 - step(0.9, abs(vNrm.y));
@@ -32,6 +35,9 @@ function makeBuildingMaterial(nightU) {
         diffuseColor.rgb = mix(diffuseColor.rgb, glass, win * 0.9);
         float lit = step(0.55, hsh(cell * 1.7 + vInfo.yx)) * win;
         vWinLit = lit;
+        float temperate = 1.0 - smoothstep(76000.0, 102000.0, vWinterWorld.x);
+        float snowTop = smoothstep(0.18, 0.82, vNrm.y) * uWinter * temperate * 0.86;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.87, 0.96), snowTop);
       `)
       .replace('#include <common>', '#include <common>\nfloat vWinLit = 0.0;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -45,6 +51,39 @@ function boxUnit() {
   const g = new THREE.BoxGeometry(1, 1, 1);
   g.translate(0, 0.5, 0);
   return g;
+}
+function makeHouseSnowMaterial(winterU) {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWinter = winterU;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vSnowFacing; varying vec3 vSnowWorld;')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvSnowFacing = objectNormal.y;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSnowWorld = worldPosition.xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vSnowFacing; varying vec3 vSnowWorld; uniform float uWinter;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float temperate = 1.0 - smoothstep(76000.0, 102000.0, vSnowWorld.x);
+        float snowTop = smoothstep(0.12, 0.78, vSnowFacing) * uWinter * temperate * 0.88;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.87, 0.96), snowTop);
+      `);
+  };
+  return mat;
+}
+function addSeasonalRoadSnow(mat, winterU) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWinter = winterU;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRoadWorld;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvRoadWorld = worldPosition.xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRoadWorld; uniform float uWinter;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float temperate = 1.0 - smoothstep(76000.0, 102000.0, vRoadWorld.x);
+        float frost = uWinter * temperate * 0.16;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.65, 0.77), frost);
+      `);
+  };
 }
 function houseGeom() {
   const body = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
@@ -111,7 +150,8 @@ export class Cities {
   constructor(scene) {
     this.scene = scene;
     this.nightU = { value: 0 };
-    this.bmat = makeBuildingMaterial(this.nightU);
+    this.winterU = { value: 0 };
+    this.bmat = makeBuildingMaterial(this.nightU, this.winterU);
     this.group = new THREE.Group();
     scene.add(this.group);
     this.lightPts = [];
@@ -119,6 +159,7 @@ export class Cities {
     this.build();
     this.cars = new CityCars(this.group, this.paths);
   }
+  setSeason(winter) { this.winterU.value = clamp(winter, 0, 1); }
   setQuality(q) {
     this.q = q;
     for (const t of this.towerSets) { t.mesh.castShadow = q.towerShadow; }
@@ -235,7 +276,7 @@ export class Cities {
 
     // houses instanced, bucketed into 3 km cells so they can be frustum + distance culled (LOD)
     const hg = houseGeom(), hgLo = houseGeomLo();
-    const hmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+    const hmat = makeHouseSnowMaterial(this.winterU);
     const palette = [0xe8dcc4, 0xd9c7a7, 0xf1ede4, 0xc9d3d8, 0xe3c8a4, 0xbfc9b0, 0xdcb9a0];
     const CELL = 3000; const cells = new Map();
     houses.forEach((h, i) => {
@@ -325,6 +366,7 @@ export class Cities {
     const rn = rg.attributes.normal;
     for (let i = 0; i < rn.count; i++) if (rn.getY(i) < 0) rn.setXYZ(i, -rn.getX(i), -rn.getY(i), -rn.getZ(i));
     const roadMat = new THREE.MeshStandardMaterial({ color: 0x3b3c3e, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide });
+    addSeasonalRoadSnow(roadMat, this.winterU);
     this.roads = new THREE.Mesh(rg, roadMat);
     this.roads.receiveShadow = true;
     this.group.add(this.roads);
