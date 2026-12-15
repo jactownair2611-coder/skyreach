@@ -3,7 +3,7 @@
 // belt loaders/container loaders with baggage trains, chocks & cones, walkaround inspections, and
 // pushback with a tug + towbar along a realistic main-gear arc in the direction requested.
 import * as THREE from 'three';
-import { AIRPORTS, surfaceAt } from '../world/geography.js';
+import { AIRPORTS, surfaceAt } from '../world/geography.js?airport-gate-frame-01';
 import { DEG, clamp, lerp, headingVec, headingToRotY, angDiff, wrap360, vecHeading } from '../core/math.js';
 import {
   mats, makeTug, makeTowbar, makeBagTractor, makeBagCart, makeBeltLoader, makeCateringTruck, makeFuelTruck,
@@ -380,7 +380,12 @@ class Client {
 }
 
 // service road spawn points (aircraft-local)
-function roadPt(c, side) { const toFace = c.gate ? (c.ap.faceOff - c.ap.noseOff) : 20; return { lx: c.xN + 1.2 + toFace - 6, lz: side * 48 }; }
+function roadPt(c, side) {
+  const toFace = c.gate
+    ? (c.gate.faceOff ?? c.ap.faceOff) - (c.gate.noseOff ?? c.ap.noseOff)
+    : 20;
+  return { lx: c.xN + 1.2 + toFace - 6, lz: side * 48 };
+}
 
 export class GroundOps {
   constructor(G) {
