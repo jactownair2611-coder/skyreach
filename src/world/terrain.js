@@ -46,13 +46,16 @@ function makeDetailTexture() {
 export function makeTerrainMaterial() {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 });
   const detail = makeDetailTexture();
+  const winterUniform = { value: 0 };
+  mat.userData.winterUniform = winterUniform;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.detailTex = { value: detail };
+    sh.uniforms.uWinter = winterUniform;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed,1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\\nvarying vec3 vWPos;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\\nvWPos = (modelMatrix * vec4(transformed,1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nuniform sampler2D detailTex;')
+      .replace('#include <common>', '#include <common>\\nvarying vec3 vWPos;\\nuniform sampler2D detailTex;\\nuniform float uWinter;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         float dd = length(vWPos - cameraPosition);
         vec4 d1 = texture2D(detailTex, vWPos.xz / 23.0);
@@ -61,13 +64,19 @@ export function makeTerrainMaterial() {
         float nearK = 1.0 - smoothstep(300.0, 2500.0, dd);
         float det = mix(1.0, 0.78 + 0.44 * d1.r, nearK) * (0.84 + 0.32 * d2.r) * (0.9 + 0.2 * d3.g);
         diffuseColor.rgb *= det;
-        // subtle hue variation
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 1.0, 0.86), d3.r * 0.5);
+        // A continuous snow blanket with fine natural mottling. Tropical islands
+        // and Solaria retain a warm climate instead of receiving winter snow.
+        float temperate = 1.0 - smoothstep(76000.0, 102000.0, vWPos.x);
+        float snowMottle = texture2D(detailTex, vWPos.xz / 430.0).g;
+        float snowCover = clamp(uWinter * temperate * (0.84 + snowMottle * 0.13), 0.0, 0.96);
+        vec3 snowColor = vec3(0.76, 0.84, 0.94);
+        diffuseColor.rgb = mix(diffuseColor.rgb, snowColor, snowCover);
+        diffuseColor.rgb *= 1.0 + snowCover * (snowMottle - 0.5) * 0.06;
       `);
   };
   return mat;
 }
-
 export function terrainColor(x, z, h, slope, out) {
   heightAt(x, z, tmpOut);
   const coast = tmpOut.coast;
@@ -181,6 +190,9 @@ export class Terrain {
     this.lastUpdateTime = 0;
     this.lastUpdateCam = null;
     this.buildFar();
+  }
+  setSeason(winter) {
+    if (this.mat.userData.winterUniform) this.mat.userData.winterUniform.value = clamp(winter, 0, 1);
   }
   buildFar() {
     // low-res backdrops (below detailed tiles): one for Aerisia, one for Solaria
