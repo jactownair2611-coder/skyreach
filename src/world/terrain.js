@@ -52,10 +52,10 @@ export function makeTerrainMaterial() {
     sh.uniforms.detailTex = { value: detail };
     sh.uniforms.uWinter = winterUniform;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\\nvarying vec3 vWPos;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\\nvWPos = (modelMatrix * vec4(transformed,1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed,1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\\nvarying vec3 vWPos;\\nuniform sampler2D detailTex;\\nuniform float uWinter;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nuniform sampler2D detailTex;\nuniform float uWinter;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         float dd = length(vWPos - cameraPosition);
         vec4 d1 = texture2D(detailTex, vWPos.xz / 23.0);
