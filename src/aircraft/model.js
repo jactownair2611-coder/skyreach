@@ -96,6 +96,7 @@ export class AircraftVisual {
     ];
 
     this.info = {
+      xN: L * 0.48,
       gearH: this.gearH,
       contacts: this.contacts,
       engines: engPositions,
