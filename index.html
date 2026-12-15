@@ -2,14 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b1220">
-<meta name="description" content="Skyreach Flight Simulator — mobile-friendly flight sim">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Skyreach Flight Simulator</title>
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="src/ui/style.css?v=plain-26">
-<link rel="stylesheet" href="src/ui/mobile.css?v=plain-26">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="src/ui/style.css?v=runtime-restore-01">
+<link rel="stylesheet" href="src/ui/mobile.css?v=runtime-restore-01">
 <script>
 // Startup guard: show any loading problem on screen instead of hanging on "Starting..."
 (function () {
@@ -23,17 +20,7 @@
   setTimeout(function () { var t = document.getElementById('loadText'); if (t && t.textContent === 'Starting...') show('Still starting... if this does not change, refresh the page. A slow connection can take a while to download the game files.'); }, 25000);
 })();
 </script>
-<script type="importmap">{
-  "imports": {
-    "three": "./src/vendor/three.module.min.js",
-    "three/addons/": "./src/vendor/addons/",
-    "https://cdn.jsdelivr.net/gh/jactownair2611-coder/skyreach@19cadc1c35/src/world/geography.js": "./src/world/geography.js",
-    "https://cdn.jsdelivr.net/gh/jactownair2611-coder/skyreach@19cadc1c35/src/world/airportLayout.js": "./src/world/airportLayout.js",
-    "https://cdn.jsdelivr.net/gh/jactownair2611-coder/skyreach@19cadc1c35/src/world/airports.js": "./src/world/airports.js",
-    "https://cdn.jsdelivr.net/gh/jactownair2611-coder/skyreach@19cadc1c35/src/ai/traffic.js": "./src/ai/traffic.js",
-    "https://cdn.jsdelivr.net/gh/jactownair2611-coder/skyreach@19cadc1c35/src/aircraft/model.js": "./src/aircraft/model.js"
-  }
-}</script>
+<script type="importmap">{"imports":{"three":"./src/vendor/three.module.min.js","three/addons/":"./src/vendor/addons/"}}</script>
 </head>
 <body>
 <div id="app"></div>
@@ -47,31 +34,28 @@
 
 <div id="menu" class="screen hidden">
   <div class="menuCard">
-    <div class="brand small"><span class="logo"></span>SKYREACH</div>
-    <div class="grid">
-      <label>Aircraft<select id="mType"></select></label>
-      <label>Airline<select id="mAirline"></select></label>
-      <label>Departure<select id="mDep"></select></label>
-      <label>Start position<select id="mStand"></select></label>
-      <label>Destination<select id="mDest"></select></label>
-      <label>Start state<select id="mState">
-        <option value="ready">Ready to taxi (engines off, power on)</option>
-        <option value="running">Engines running</option>
-        <option value="cold">Cold and dark</option>
-        <option value="runway">Lined up on runway</option>
-        <option value="final">10 nm final, ILS</option>
-      </select></label>
-      <label>Time of day <span id="mTimeV"></span><input id="mTime" type="range" min="0" max="24" step="0.25" value="9.5"></label>
-      <label>Weather<select id="mWx">
-        <option value="DYNAMIC">Dynamic (regional, changes on its own)</option>
-        <option>CLEAR</option><option>FEW</option><option>SCATTERED</option><option>BROKEN</option>
-        <option>OVERCAST</option><option>RAIN</option><option>STORM</option><option>FOG</option>
-      </select></label>
-      <label>AI traffic<select id="mTraffic"><option value="0">Off</option><option value="1">Light</option><option value="2" selected>Normal</option><option value="3">Busy</option></select></label>
-      <label>Graphics<select id="mGfx"><option value="2" selected>Ultra</option><option value="1">High</option><option value="0">Balanced</option></select></label>
+    <div class="menuHead">
+      <div><div class="brand small"><span class="logo"></span>SKYREACH</div><div class="menuKicker">FLIGHT CONFIGURATION</div></div>
+      <div class="menuVersion">FLIGHT SIMULATOR</div>
     </div>
+    <section class="menuSection"><div class="sectionTitle"><span>01</span> Aircraft</div><div class="grid">
+      <label style="grid-column:1/-1">Find aircraft<input id="mAircraftSearch" type="search" placeholder="Search name, manufacturer, or code (e.g. Saab, Boeing, SF34)"></label><label>Aircraft<select id="mType"></select></label><label>Airline / livery<select id="mAirline"></select></label><label id="mWingtipLabel">Wingtip configuration<select id="mWingtip"></select></label>
+    </div></section>
+    <section class="menuSection"><div class="sectionTitle"><span>02</span> Route & position</div><div class="grid">
+      <label>Departure airport<select id="mDep"></select></label><label>Destination airport<select id="mDest"></select></label>
+      <label>Starting stand<select id="mStand"></select></label>
+      <label>Start condition<select id="mState"><option value="ready">Ready to taxi</option><option value="running">Engines running</option><option value="cold">Cold & dark</option><option value="runway">Runway lineup</option><option value="final">10 nm final (ILS)</option></select></label>
+      <label>Departure runway<select id="mDepRwy"></select></label><label>Arrival runway<select id="mArrRwy"></select></label>
+    </div><div class="menuHint">Runway selections apply when starting on the runway or on 10 nm final.</div></section>
+    <section class="menuSection"><div class="sectionTitle"><span>03</span> Environment</div><div class="grid">
+      <label>Time of day <span id="mTimeV"></span><input id="mTime" type="range" min="0" max="24" step="0.25" value="9.5"></label>
+      <label>Weather<select id="mWx"><option value="DYNAMIC">Dynamic regional weather</option><option>CLEAR</option><option>FEW</option><option>SCATTERED</option><option>BROKEN</option><option>OVERCAST</option><option>RAIN</option><option>STORM</option><option>FOG</option></select></label>
+      <label>Turbulence <span id="mTurbV">35 / 100</span><input id="mTurb" type="range" min="1" max="100" step="1" value="35"></label>
+      <label>AI traffic<select id="mTraffic"><option value="0">Off</option><option value="1">Light</option><option value="2" selected>Normal</option><option value="3">Busy</option></select></label>
+      <label class="graphicsField">Graphics quality<select id="mGfx"><option value="3">Ultra</option><option value="2">High</option><option value="1" selected>Balanced</option><option value="0">Performance (best for laptops)</option></select></label>
+    </div></section>
     <div id="mInfo" class="info"></div>
-    <div class="row"><button id="mFly" class="primary">Fly</button><button id="mHelp">Controls</button><button id="mJoy">Joystick setup</button></div>
+    <div class="menuActions"><button id="mHelp">Controls</button><button id="mJoy">Joystick setup</button><button id="mFly" class="primary">Start flight <span>→</span></button></div>
   </div>
 </div>
 
@@ -81,11 +65,11 @@
     <div id="hudBtns">
       <button data-k="atc">ATC <kbd>T</kbd></button>
       <button data-k="ground">Ground <kbd>Y</kbd></button>
-      <button data-k="view">View <kbd>C</kbd></button>
       <button data-k="help">Help <kbd>H</kbd></button>
       <button data-k="pause">Menu <kbd>Esc</kbd></button>
     </div>
   </div>
+  <div id="viewBar"></div>
   <div id="tip"></div>
   <div id="msgs"></div>
   <div id="atcPanel" class="panel hidden"><div class="ptitle"><span id="atcTitle">ATC</span><span id="atcFreq"></span></div><div id="atcOpts"></div></div>
@@ -97,11 +81,12 @@
     <label>Time speed<select id="pTimeScale"><option value="1">1x real time</option><option value="10">10x</option><option value="60">60x</option><option value="240">240x</option></select></label>
     <label>Sim rate<select id="pSimRate"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
     <label>Weather<select id="pWx"><option value="DYNAMIC">Dynamic</option><option>CLEAR</option><option>FEW</option><option>SCATTERED</option><option>BROKEN</option><option>OVERCAST</option><option>RAIN</option><option>STORM</option><option>FOG</option></select></label>
+    <label>Turbulence intensity <span id="pTurbV">35 / 100</span><input id="pTurb" type="range" min="1" max="100" step="1" value="35"></label>
     <div class="row"><button id="pResume" class="primary">Resume</button><button id="pJoy">Joystick setup</button><button id="pMenu">Main menu</button></div>
   </div>
   <div id="crash" class="panel hidden"></div>
 </div>
-<script type="module" src="src/main.js?v=plain-26"></script>
-<script type="module" src="src/mobileBoot.js?v=plain-26"></script>
+<script type="module" src="src/main.js?v=runtime-restore-01"></script>
+<script type="module" src="src/mobileBoot.js?v=runtime-restore-01"></script>
 </body>
 </html>
