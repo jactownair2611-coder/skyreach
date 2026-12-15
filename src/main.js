@@ -1,3 +1,2 @@
-// Skyreach main — plain ES module entry (no atob, no base64, no blobs).
-// Full application body lives in ./app.js (plain source).
+// Skyreach plain entry — no atob, no base64, no blobs.
 import './app.js';
