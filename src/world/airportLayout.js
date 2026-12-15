@@ -19,6 +19,9 @@ export function buildLayout(spec) {
 
   const hub = spec.size === 'hub';
   const regional = spec.size === 'regional';
+  // Code-F / A380-capable fields need hub-scale pavement and apron clearances
+  // without inheriting a hub terminal or hub traffic volume.
+  const largeAircraft = hub || !!spec.superHeavyCapable;
   const terminalStyle = spec.terminalStyle || (spec.island ? 'island' : spec.solaria ? 'tropical' : hub ? 'hub' : (spec.cargo || 0) >= 4 ? 'cargo' : regional ? 'regional' : 'field');
   const terminalHash = String(spec.id || spec.name || 'airport').split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
   const majorTerminalShapes = { SPMI: 'satellite', SHBY: 'pier', SNGT: 'arc', SOLM: 'cross' };
@@ -34,7 +37,7 @@ export function buildLayout(spec) {
             : ['compact', 'field'][terminalHash % 2]
   );
   const L = spec.len;
-  const rwW = hub ? 60 : regional ? 45 : 30;
+  const rwW = largeAircraft ? 60 : regional ? 45 : 30;
   // Keep every runway's connector endpoints on the same taxiway spine.
   // Previously this varied by airport size while runway connectors used
   // runwayWidth / 2 + 165, creating long diagonal links and zig-zag taxi lanes.
@@ -43,8 +46,8 @@ export function buildLayout(spec) {
   // parked aircraft tails. Stand noses sit farther out on a deep apron so a
   // taxiing aircraft's wingtip envelope stays clear of parked fuselages.
   // Parallel taxi lanes need aircraft-width separation, not just pavement-width separation.
-  const laneOff = twyOff + (hub ? 115 : regional ? 75 : 65);
-  const faceOff = laneOff + (hub ? 190 : regional ? 155 : 125);
+  const laneOff = twyOff + (largeAircraft ? 115 : regional ? 75 : 65);
+  const faceOff = laneOff + (largeAircraft ? 190 : regional ? 155 : 125);
   const noseOff = faceOff - (hub ? 14 : 12);
 
   const nodes = [];
@@ -163,11 +166,11 @@ export function buildLayout(spec) {
   const cargoStart = termLen / 2 + 140;
   const cargoSpacing = 108;
   const remoteN = spec.remote ?? (hub ? 3 : regional ? 2 : 0);
-  const remoteSpacing = hub ? 100 : 68;
+  const remoteSpacing = largeAircraft ? 100 : 68;
   const remoteCenterU = -termLen / 2 - 200 - (remoteN - 1) * remoteSpacing / 2;
   // Remote parking sits on its own outer apron, away from the terminal frontage.
-  const remoteLaneOff = laneOff + (hub ? 155 : 125);
-  const remoteNoseOff = remoteLaneOff + (hub ? 165 : regional ? 125 : 105);
+  const remoteLaneOff = laneOff + (largeAircraft ? 155 : 125);
+  const remoteNoseOff = remoteLaneOff + (largeAircraft ? 165 : regional ? 125 : 105);
   const remoteFaceOff = remoteNoseOff + 22;
   const jbCount = hub ? nG - 2 : regional ? Math.ceil(nG / 2) : 0;
   const hubSectionCount = !hub ? 1
