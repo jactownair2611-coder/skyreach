@@ -1,5 +1,5 @@
 /* Skyreach service worker */
-const CACHE = 'skyreach-shell-v20';
+const CACHE = 'skyreach-shell-v21';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg'];
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
