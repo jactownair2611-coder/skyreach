@@ -273,7 +273,7 @@ class Bridge {
     this.ops = ops; this.ap = ap; this.gate = gate; this.idx = idx;
     const hub = ap.size === 'hub';
     const f = headingVec(gate.hdg), l = headingVec(gate.hdg - 90);
-    const toFace = ap.faceOff - ap.noseOff; // nose → terminal face
+    const toFace = (gate.faceOff ?? ap.faceOff) - (gate.noseOff ?? ap.noseOff); // nose → this gate's terminal section
     const lat = idx === 0 ? 7 : 20;
     const along = toFace - 4.5;
     this.pos = { x: gate.nose.x + f.x * along + l.x * lat, z: gate.nose.z + f.z * along + l.z * lat };
