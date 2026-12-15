@@ -7,10 +7,10 @@ import { AIRPORTS, CITIES, airportById, surfaceAt, heightAt, nearestAirport, MAP
 import { Terrain } from './world/terrain.js?winter-ground-snow-01';
 import { Water } from './world/water.js?winter-water-tint-01';
 import { SkySystem } from './world/sky.js?winter-blue-dawn-01';
-import { Vegetation } from './world/vegetation.js?winter-tree-snow-01';
-import { Cities } from './world/cities.js?winter-city-snow-01';
-import { Airports } from './world/airports.js?winter-airport-snow-01';
-import { Weather } from './world/weather.js?winter-snowfall-cloud-light-01';
+import { Vegetation } from './world/vegetation.js?winter-tree-snow-02';
+import { Cities } from './world/cities.js?winter-city-snow-02';
+import { Airports } from './world/airports.js?winter-airport-snow-02';
+import { Weather } from './world/weather.js?winter-snowfall-cloud-light-02';
 import { AircraftVisual } from './aircraft/model.js?v=stable-flex-response-01';
 import { TYPES, AIRLINES, liveriesFor } from './aircraft/types.js?v=restore-reference-winglets-02';
 import { FlightModel, flapDetents } from './sim/flight.js';
