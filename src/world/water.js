@@ -65,6 +65,11 @@ export class Water {
     this.oceanMat = mk(0x0b3a55, 1 / 90, 0.93);
     this.lakeMat = mk(0x1d4a4a, 1 / 60, 0.9);
     this.riverMat = mk(0x2b5348, 1 / 40, 0.9);
+    this.seasonColors = {
+      oceanWarm: new THREE.Color(0x0b3a55), oceanCold: new THREE.Color(0x172f43),
+      lakeWarm: new THREE.Color(0x1d4a4a), lakeCold: new THREE.Color(0x91aabd),
+      riverWarm: new THREE.Color(0x2b5348), riverCold: new THREE.Color(0x526f81),
+    };
     // ocean
     const og = new THREE.PlaneGeometry(700000, 700000, 1, 1);
     og.rotateX(-Math.PI / 2);
@@ -127,6 +132,14 @@ export class Water {
         scene.add(m);
       }
     }
+  }
+  setSeason(winter) {
+    const k = Math.max(0, Math.min(1, winter));
+    this.oceanMat.color.copy(this.seasonColors.oceanWarm).lerp(this.seasonColors.oceanCold, k * 0.76);
+    this.lakeMat.color.copy(this.seasonColors.lakeWarm).lerp(this.seasonColors.lakeCold, k * 0.9);
+    this.riverMat.color.copy(this.seasonColors.riverWarm).lerp(this.seasonColors.riverCold, k * 0.55);
+    this.lakeMat.roughness = 0.06 + k * 0.2;
+    this.riverMat.roughness = 0.06 + k * 0.08;
   }
   update(t, camPos, waveK = 1) {
     for (const m of [this.oceanMat, this.lakeMat, this.riverMat]) {
