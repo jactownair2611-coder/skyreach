@@ -98,8 +98,8 @@ export class SkySystem {
   }
 
   // hours: 0..24, cover: 0..1 local cloud cover, vis: visibility meters, precip 0..1
-  update(hours, camPos, focus, { cover = 0.2, vis = 40000, precip = 0, inCloud = 0 } = {}) {
-    const { alt, az } = sunPosition(hours);
+  update(hours, camPos, focus, { dayOfYear = 172, cover = 0.2, vis = 40000, precip = 0, inCloud = 0 } = {}) {
+    const { alt, az } = sunPosition(hours, dayOfYear);
     dirFromAltAz(alt, az, this.sunDir);
     const elev = alt / DEG;
     const day = smoothstep(-6, 8, elev);
@@ -120,7 +120,8 @@ export class SkySystem {
     u.mieDirectionalG.value = 0.82 + horizonGlow * 0.07;
     this.sky.position.copy(camPos); this.dome.position.copy(camPos); this.stars.position.copy(camPos);
     this.stars.material.opacity = this.nightFactor * (1 - cover * 0.9);
-    this.stars.rotation.y = hours * 15 * DEG * 0.2;
+    // Celestial sphere rotation follows the full local sidereal day rather than a slow drift.
+    this.stars.rotation.y = hours * 15 * DEG;
 
     // moon roughly opposite the sun, offset
     const malt = -alt * 0.9 + 0.25, maz = az + Math.PI * 0.92;
