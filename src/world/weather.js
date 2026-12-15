@@ -2,7 +2,7 @@
 // instanced volumetric-style cloud clusters lit by the sun, in-cloud fog & turbulence,
 // rain streaks and lightning.
 import * as THREE from 'three';
-import { WORLD, heightAt } from '../world/geography.js';
+import { WORLD, heightAt } from '../world/geography.js?airport-gate-frame-01';
 import { rng, hash2, clamp, lerp, smoothstep, DEG, makeNoise } from '../core/math.js';
 
 const CELL = 20000;
