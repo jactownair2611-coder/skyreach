@@ -3,7 +3,7 @@
 // right frequency (COM1). AI aircraft make their own calls; you hear them when tuned to the same frequency.
 // Handoffs happen when you leave a facility's area ("contact Departure on 118.875").
 import { AIRPORTS, airportById } from '../world/geography.js?airport-gate-frame-01';
-import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js?v=airport-gate-frame-01';
+import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js?v=gate-nose-bridge-alignment-02';
 import { freqsFor, CENTER, bestRunwayEnd } from '../sim/nav.js?airport-gate-frame-01';
 import { KT, FT, NM, DEG, clamp, angDiff, vecHeading, wrap360, headingVec } from '../core/math.js';
 
