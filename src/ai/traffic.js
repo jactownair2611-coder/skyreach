@@ -148,6 +148,36 @@ function typesFor(ap, cargo) {
   const fleet = ap.island ? ISLAND_FLEET : PAX_BY_SIZE;
   return fleet[ap.size] || fleet.small;
 }
+const HUB_SUPER_PRIORITY = [
+  'A388', 'A388', 'A388', 'B748', 'B748', 'B744', 'B744', 'A346',
+  'A35K', 'A359', 'A333', 'A332', 'A339', 'B77W', 'B77L', 'B772',
+  'B763', 'B764', 'B788', 'B789', 'B78X',
+];
+const HUB_WIDE_PRIORITY = [
+  'B748', 'B744', 'A346', 'A35K', 'A359', 'A333', 'A332', 'A339',
+  'B77W', 'B77L', 'B772', 'B763', 'B764', 'B788', 'B789', 'B78X',
+];
+function pickGateType(ap, gate, cargo = false) {
+  const pool = typesFor(ap, cargo).filter((id) => TYPES[id] && fitsGate(gate, ap, id));
+  if (!pool.length) return null;
+  if (ap.size === 'hub' && cargo && gate.cargo && (gate.maxSpan || 0) >= 76) {
+    const freightHeavy = pool.filter((id) => isHeavy(TYPES[id]));
+    if (freightHeavy.length && R() < 0.72) {
+      const preferred = ['B748F', 'B748F', 'B77F', 'B77F', 'B763F'].filter((id) => pool.includes(id));
+      return preferred.length ? pick(preferred) : pick(freightHeavy);
+    }
+  }
+  if (ap.size === 'hub' && !cargo && gate.jetbridge && (gate.maxSpan || 0) >= 76) {
+    const heavy = pool.filter((id) => isHeavy(TYPES[id]));
+    const heavyChance = (gate.maxSpan || 0) >= 88 ? 0.78 : 0.62;
+    if (heavy.length && R() < heavyChance) {
+      const preferredIds = (gate.maxSpan >= 88 ? HUB_SUPER_PRIORITY : HUB_WIDE_PRIORITY);
+      const preferred = preferredIds.filter((id) => pool.includes(id));
+      return preferred.length ? pick(preferred) : pick(heavy);
+    }
+  }
+  return pick(pool);
+}
 function gateOriginFor(g, vis) { const f = headingVec(g.hdg); return { x: g.nose.x - f.x * (vis.info.xN + 1.2), z: g.nose.z - f.z * (vis.info.xN + 1.2) }; }
 function groundY(x, z) { return surfaceAt(x, z).h; }
 const smooth01 = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -237,8 +267,23 @@ export class Traffic {
   }
   // ---- spawning
   newFlight(ap, dest, cargo = R() < 0.18) {
-    const types = typesFor(ap, cargo).filter((id) => TYPES[id]);
-    const typeId = pick(types);
+    let types = typesFor(ap, cargo).filter((id) => TYPES[id]);
+    if (dest) {
+      const destinationFits = types.filter((id) => dest.gates.some((gate) => fitsGate(gate, dest, id)));
+      if (destinationFits.length) types = destinationFits;
+    }
+    if (!types.length) return null;
+    const heavy = types.filter((id) => isHeavy(TYPES[id]));
+    let typeId;
+    if (ap.size === 'hub' && dest?.size === 'hub' && heavy.length && R() < 0.72) {
+      const preferred = HUB_SUPER_PRIORITY.filter((id) => heavy.includes(id));
+      typeId = preferred.length ? pick(preferred) : pick(heavy);
+    } else if (ap.size === 'hub' && !dest && heavy.length && R() < 0.34) {
+      const preferred = HUB_WIDE_PRIORITY.filter((id) => heavy.includes(id));
+      typeId = preferred.length ? pick(preferred) : pick(heavy);
+    } else {
+      typeId = pick(types);
+    }
     const airline = airlineFor(TYPES[typeId], ap, isCargoType(typeId));
     if (!dest) dest = this.pickDest(ap, typeId, airline);
     const f = new AIFlight(this, { typeId, airline, ap, dest });
@@ -249,7 +294,8 @@ export class Traffic {
     const t = TYPES[typeId];
     const ok = AIRPORTS.filter((a) => a !== ap && apDist(a, ap) > 25000
       && (!isHeavy(t) || a.size === 'hub') && (a.size !== 'small' || SMALL_OK.includes(t.cat))
-      && apDist(a, ap) < maxRange(t) && (!isCargoType(typeId) || a.gates.some((g) => g.cargo)));
+      && apDist(a, ap) < maxRange(t)
+      && a.gates.some((gate) => fitsGate(gate, a, typeId)));
     if (!ok.length) return AIRPORTS.find((a) => a !== ap);
     const key = (airline?.id || 'GEN') + ':' + ap.id;
     const recent = this.routeHistory.get(key) || [];
@@ -268,13 +314,19 @@ export class Traffic {
     this.populated.add(ap.id);
     const frac = [0, 0.35, 0.55, 0.75][this.level] || 0.5;
     const gates = ap.gates.filter((g) => !g.occupied);
+    // Every active hub gets one scheduled A380 on a genuine super-heavy,
+    // jetbridge-equipped stand. Remaining stands use gate-width-weighted fleets.
+    const a380Gate = initial && this.level > 0 && ap.size === 'hub'
+      ? gates.find((gate) => !gate.cargo && gate.jetbridge && fitsGate(gate, ap, 'A388'))
+      : null;
     let n = 0;
     for (const g of gates) {
-      if (R() > frac || this.flights.length >= this.maxFlights()) continue;
+      const guaranteedA380 = g === a380Gate && this.flights.length < this.maxFlights();
+      if (!guaranteedA380 && R() > frac) continue;
+      if (this.flights.length >= this.maxFlights()) continue;
       const cargo = g.cargo;
-      const types = typesFor(ap, cargo).filter((id) => TYPES[id] && fitsGate(g, ap, id));
-      if (!types.length) continue;
-      const typeId = pick(types);
+      const typeId = guaranteedA380 ? 'A388' : pickGateType(ap, g, cargo);
+      if (!typeId || !fitsGate(g, ap, typeId)) continue;
       const airline = airlineFor(TYPES[typeId], ap, cargo);
       const f = new AIFlight(this, { typeId, airline, ap, dest: this.pickDest(ap, typeId, airline) });
       this.flights.push(f);
@@ -288,8 +340,11 @@ export class Traffic {
   spawnInbound(ap, dist) {
     if (this.flights.length >= this.maxFlights()) return null;
     const from = AIRPORTS.filter((a) => a !== ap && apDist(a, ap) > 30000);
-    const origin = from.length ? pick(from) : AIRPORTS[0];
+    const hubOrigins = from.filter((airport) => airport.size === 'hub');
+    const origin = ap.size === 'hub' && hubOrigins.length && R() < 0.72
+      ? pick(hubOrigins) : (from.length ? pick(from) : AIRPORTS[0]);
     const f = this.newFlight(origin, ap, ap.gates.some((g) => g.cargo) && R() < 0.2);
+    if (!f) return null;
     if ((isHeavy(f.t) && ap.size !== 'hub') || apDist(origin, ap) > maxRange(f.t) || (ap.size === 'small' && !SMALL_OK.includes(f.t.cat))) { this.remove(f); return null; }
     const brg = vecHeading(origin.x - ap.x, origin.z - ap.z);
     const d = headingVec(brg);
@@ -526,15 +581,35 @@ export class Traffic {
     const gustFlex = Math.sin((this.G.t || 0) * 3.2 + idSeed * 0.61) * clamp(turbulence * 0.32, 0, 0.38);
     const gustLoad = !f.onGround ? clamp(turbulence * 0.12 + Math.abs(f.vs || 0) * 0.014, 0, 0.42) + gustFlex : gustFlex * 0.55;
     const wingElasticity =
-      f.t.cat === 'wide' || f.t.cat === 'jumbo' ? 0.022 :
-      f.t.cat === 'narrow' ? 0.018 :
-      f.t.cat === 'regional' ? 0.016 :
-      f.t.cat === 'turboprop' ? 0.014 :
-      f.t.cat === 'bizjet' ? 0.016 : 0.012;
-    const groundRoll = f.onGround ? smooth01((f.v - 3) / 24) * 0.14 : 0;
+      f.t.cat === 'wide' || f.t.cat === 'jumbo' ? 0.048 :
+      f.t.cat === 'narrow' ? 0.036 :
+      f.t.cat === 'regional' ? 0.030 :
+      f.t.cat === 'turboprop' ? 0.026 :
+      f.t.cat === 'bizjet' ? 0.028 : 0.020;
+    const groundRoll = f.onGround ? smooth01((f.v - 3) / 24) * 0.16 : 0;
     const loadFactor = f.onGround ? groundRoll : clamp(bankLoad + gustLoad, -0.45, 3.4);
     const flexTarget = f.t.span * wingElasticity * (loadFactor + gustFlex * (f.onGround ? 0.6 : 0));
-    st.wingFlex = lerp(st.wingFlex || 0, flexTarget, 1 - Math.exp(-visualDt * 3.6));
+    st.wingFlex = lerp(st.wingFlex || 0, flexTarget, 1 - Math.exp(-visualDt * 4.8));
+
+    // AI now drives the same condensation state used by the player's aircraft:
+    // high angle of attack / turn load, moisture, cold air and cloud proximity.
+    const iasKt = Math.max(0, f.v / KT);
+    const flightPathAngle = Math.atan2(f.vs || 0, Math.max(25, f.v)) / DEG;
+    const alpha = Math.max(0, (f.pitch || 0) - flightPathAngle);
+    const highAoA = smooth01(clamp((alpha - 6.5) / 6.5, 0, 1)) * smooth01(clamp((iasKt - 55) / 30, 0, 1));
+    const highLoad = smooth01(clamp((loadFactor - 1.15) / 0.65, 0, 1)) * 0.7;
+    const humidity = 0.4 + (wx?.cover || 0) * 0.5 + (wx?.precip || 0) * 0.3;
+    const coldMoisture = clamp((f.y - 6000 * FT) / (24000 * FT), 0, 1);
+    const vaporTarget = (highAoA + highLoad) * humidity * (0.48 + coldMoisture * 0.52);
+    st.vapor = (st.vapor || 0) + (clamp(vaporTarget * (f.y < 6000 ? 0.68 : 0.5), 0, 0.62) - (st.vapor || 0)) * Math.min(1, visualDt * 3.5);
+    const cloudDensity = this.G.weather?.cloudDensityAt ? this.G.weather.cloudDensityAt(f) : 0;
+    st.cloudFade = (st.cloudFade || 0) + (clamp(cloudDensity * 1.1, 0, 1) - (st.cloudFade || 0)) * (1 - Math.exp(-visualDt * 2.5));
+
+    const aileronCommand = clamp((f.roll || 0) / 34, -1, 1);
+    st.ailL = -aileronCommand * 0.58;
+    st.ailR = aileronCommand * 0.58;
+    st.elev = clamp(-(f.pitch || 0) / 24, -1, 1);
+    st.rudder = clamp((f.yawRate || 0) / 22, -1, 1);
     for (const k of Object.keys(st.lights)) st.lights[k] = !!f.lights[k];
     const visualSteps = Math.max(1, Math.ceil(visualDt / (1 / 30)));
     const visualStep = visualDt / visualSteps;
