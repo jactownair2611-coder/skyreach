@@ -178,6 +178,8 @@ export class Vegetation {
     this.cells = new Map();
     this.meshes = {};
     this.cap = { hi: 26000, lo: 50000 };
+    this.density = 0.5;
+    this.baseQuality = null;
     for (const sp of SPECIES) {
       const mh = new THREE.InstancedMesh(this.hi[sp], this.mat, this.cap.hi);
       const ml = new THREE.InstancedMesh(this.lo[sp], this.matLo, this.cap.lo);
@@ -198,10 +200,25 @@ export class Vegetation {
   setSeason(winter) { this.winterU.value = clamp(winter, 0, 1); }
   /** Apply a graphics quality tier (see core/quality.js). */
   setQuality(q) {
-    this.radius = q.treeR; this.hiRadius = q.treeHi;
-    this.cap = { hi: Math.min(26000, q.treeCap.hi), lo: Math.min(50000, q.treeCap.lo) };
-    this.buildBudgetMs = q.treeBuildBudgetMs || 8;
+    this.baseQuality = q;
     for (const sp of SPECIES) { this.meshes[sp].hi.castShadow = q.treeShadow; }
+    this.applyDensity();
+  }
+  setDensity(value) {
+    this.density = clamp(Number(value) || 0.5, 0.25, 1);
+    this.applyDensity();
+  }
+  applyDensity() {
+    const q = this.baseQuality;
+    if (!q) { this.center = null; return; }
+    const radiusScale = Math.sqrt(this.density);
+    this.radius = Math.round(q.treeR * radiusScale);
+    this.hiRadius = Math.round(q.treeHi * radiusScale);
+    this.cap = {
+      hi: Math.floor(Math.min(26000, q.treeCap.hi) * this.density),
+      lo: Math.floor(Math.min(50000, q.treeCap.lo) * this.density),
+    };
+    this.buildBudgetMs = Math.max(1, (q.treeBuildBudgetMs || 8) * radiusScale);
     this.center = null;
   }
   genCell(cx, cz) {
