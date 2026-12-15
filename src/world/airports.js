@@ -944,6 +944,59 @@ export class Airports {
           grp.add(loadingCanopy);
         }
       }
+      // Airport-specific concourses add visibly different footprints from above.
+      // Every extension grows landside (+X / +V); the gate-facing airside facade
+      // at local -X stays straight, clear and aligned with every jetbridge.
+      const shape = ap.terminalShape || t.shape || 'linear';
+      const addWing = (uOffset, depth, width, yaw = 0, startX = dep / 2 - 2) => {
+        const wing = new THREE.Group();
+        wing.position.set(startX, 0, -uOffset);
+        wing.rotation.y = yaw;
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(depth, h * 0.78, width),
+          [this.mats.wall, this.mats.wall, this.mats.roof, this.mats.roof, this.mats.wall, this.mats.wall]
+        );
+        body.position.set(depth / 2, h * 0.39, 0);
+        wing.add(body);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(depth + 5, 1.1, width + 5), this.mats.roof);
+        roof.position.set(depth / 2, h * 0.8 + 0.55, 0);
+        wing.add(roof);
+        const glassBand = new THREE.Mesh(new THREE.BoxGeometry(depth * 0.88, h * 0.22, 0.35), fac);
+        glassBand.position.set(depth * 0.53, h * 0.47, width / 2 + 0.18);
+        wing.add(glassBand);
+        grp.add(wing);
+      };
+      const addConnector = (uOffset, length, width = 13) => {
+        const link = new THREE.Mesh(new THREE.BoxGeometry(length, 5.2, width), this.mats.glass);
+        link.position.set(dep / 2 + length / 2 - 2, h * 0.33, -uOffset);
+        grp.add(link);
+        const linkRoof = new THREE.Mesh(new THREE.BoxGeometry(length + 2, 0.8, width + 2), this.mats.roof);
+        linkRoof.position.set(dep / 2 + length / 2 - 2, h * 0.33 + 2.9, -uOffset);
+        grp.add(linkRoof);
+      };
+      if (shape === 'satellite') {
+        for (const u of [-len * 0.23, len * 0.23]) {
+          addConnector(u, 104, 14);
+          addWing(u, 58, 54, 0, dep / 2 + 100);
+        }
+      } else if (shape === 'pier' || shape === 'island') {
+        const depth = shape === 'island' ? 62 : 88;
+        const width = shape === 'island' ? 28 : 34;
+        for (const u of [-len * 0.23, len * 0.23]) addWing(u, depth, width);
+      } else if (shape === 'cross') {
+        addWing(0, 96, 38);
+        for (const u of [-len * 0.24, len * 0.24]) addWing(u, 58, 24);
+      } else if (shape === 'arc') {
+        addWing(-len * 0.22, 78, 30, 0.2);
+        addWing(len * 0.22, 78, 30, -0.2);
+      } else if (shape === 'compact') {
+        addWing(0, 54, 28);
+      } else if (shape === 'industrial') {
+        for (const u of [-len * 0.2, len * 0.2]) addWing(u, 66, 46);
+      } else if (shape === 'linear') {
+        // Long linear terminal with a shallow central landside concourse.
+        addWing(0, 48, 24);
+      }
       // HVAC units on roof
       for (let k = 0; k < len / 50; k++) { const b = new THREE.Mesh(new THREE.BoxGeometry(6, 2.5, 8), this.mats.metal); b.position.set(dep * 0.25, h + 2.6, -len / 2 + 25 + k * 50); grp.add(b); }
       // landside canopy / road
