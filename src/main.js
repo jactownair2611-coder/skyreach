@@ -3,25 +3,25 @@ import * as THREE from 'three';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, smoothstep, wrap360, angDiff, headingVec, pad } from './core/math.js';
 import { Input } from './core/input.js';
 import { Audio } from './core/audio.js?v=ai-focused-engine-audio-01';
-import { AIRPORTS, CITIES, airportById, surfaceAt, heightAt, nearestAirport, MAP_HALF } from './world/geography.js?hub-concourse-sections-05';
-import { Terrain } from './world/terrain.js';
-import { Water } from './world/water.js';
+import { AIRPORTS, CITIES, airportById, surfaceAt, heightAt, nearestAirport, MAP_HALF } from './world/geography.js?airport-gate-frame-01';
+import { Terrain } from './world/terrain.js?airport-gate-frame-01';
+import { Water } from './world/water.js?airport-gate-frame-01';
 import { SkySystem } from './world/sky.js';
-import { Vegetation } from './world/vegetation.js';
-import { Cities } from './world/cities.js';
-import { Airports } from './world/airports.js?hub-concourse-sections-03';
-import { Weather } from './world/weather.js?v=atmospheric-turbulence-02';
+import { Vegetation } from './world/vegetation.js?airport-gate-frame-01';
+import { Cities } from './world/cities.js?airport-gate-frame-01';
+import { Airports } from './world/airports.js?airport-gate-frame-01';
+import { Weather } from './world/weather.js?airport-gate-frame-01';
 import { AircraftVisual } from './aircraft/model.js?v=stable-flex-response-01';
 import { TYPES, AIRLINES, liveriesFor } from './aircraft/types.js?v=restore-reference-winglets-02';
 import { FlightModel, flapDetents } from './sim/flight.js';
 import { Systems } from './sim/systems.js';
 import { Autopilot } from './sim/autopilot.js';
-import { bestRunwayEnd, ilsFor, freqsFor, FIXES } from './sim/nav.js?v=takeoff-performance-runway-selection-01';
+import { bestRunwayEnd, ilsFor, freqsFor, FIXES } from './sim/nav.js?airport-gate-frame-01';
 import { syncVisual } from './sim/visualSync.js?v=turbulence-and-ground-flex-01';
 import { CDU } from './cockpit/cdu.js';
 import { Cockpit } from './cockpit/cockpit.js';
-import { GroundOps } from './ground/ground.js?hub-concourse-jetbridge-03';
-import { Traffic } from './ai/traffic.js?v=airport-ground-clearance-03';
+import { GroundOps } from './ground/ground.js?airport-gate-frame-01';
+import { Traffic } from './ai/traffic.js?airport-gate-frame-01';
 import { ATC } from './atc/atc.js';
 import { JoystickPanel } from './ui/joystickPanel.js';
 import { QUALITY, detectTier, gpuName, DynamicResolution } from './core/quality.js';
@@ -29,7 +29,8 @@ import { QUALITY, detectTier, gpuName, DynamicResolution } from './core/quality.
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
 const G = window.G = {
-  hours: 9.5, timeScale: 1, simRate: 1, paused: false, started: false, t: 0, view: 'cockpit',
+  hours: 9.5, dayOfYear: clamp(Math.round(Number(q.get('day')) || 172), 1, 365),
+  timeScale: 1, simRate: 1, paused: false, started: false, t: 0, view: 'cockpit',
   gfx: 1, wxMode: 'DYNAMIC', trafficLevel: 2, msgs: [], menuCam: { ang: 0 },
 };
 
@@ -958,7 +959,9 @@ function updateWorld(dt) {
   const inCloud = G.weather.cloudDensityAt(cp);
   G.inCloud = lerp(G.inCloud || 0, inCloud, 1 - Math.exp(-dt * 3));
   const vis = Math.min(wx.vis, lerp(wx.vis, 45, smoothstep(0, 0.8, G.inCloud)));
-  const st = G.sky.update(G.hours, cp, focus, { cover: wx.cover, vis, precip: wx.precip, inCloud: G.inCloud });
+  const st = G.sky.update(G.hours, cp, focus, {
+    dayOfYear: G.dayOfYear, cover: wx.cover, vis, precip: wx.precip, inCloud: G.inCloud,
+  });
   G.night = st.night; G.day = st.day;
   G.weather.update(dt, G.timeScale);
   G.weather.updateClouds(cp, G.sky, dt, P ? P.fm.pos : null);
@@ -982,7 +985,10 @@ function frame(dt) {
   const P = G.player;
   handleKeys(P);
   if (G.started && !G.paused) {
-    G.hours = (G.hours + dt * G.timeScale / 3600) % 24;
+    const advancedHours = G.hours + dt * G.timeScale / 3600;
+    const daysAdvanced = Math.floor(advancedHours / 24);
+    if (daysAdvanced > 0) G.dayOfYear = ((G.dayOfYear - 1 + daysAdvanced) % 365) + 1;
+    G.hours = ((advancedHours % 24) + 24) % 24;
     const n = Math.max(1, Math.round(G.simRate * Math.ceil(dt / (1 / 60))));
     const sdt = (dt * G.simRate) / n;
     for (let i = 0; i < n; i++) simPlayer(sdt);
