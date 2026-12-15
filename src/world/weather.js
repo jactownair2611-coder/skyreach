@@ -656,10 +656,12 @@ export class Weather {
     for (let i = 0; i < shown; i++) {
       const k = i * 3;
       const sx = this.snowSeeds[k], sy = this.snowSeeds[k + 1], sz = this.snowSeeds[k + 2];
-      const fall = ((sy * box - this.snowT * fallRate * (0.75 + sx * 0.45)) % box + box) % box - box * 0.5;
+      const fall = ((sy * box - this.snowT * fallRate * (0.75 + sx * 0.45)) % box + box) % box;
       const sway = Math.sin(this.snowT * 1.1 + i * 0.37) * (0.8 + sx * 1.6);
       pos[k] = camPos.x + (sx - 0.5) * box + wind.x * 0.22 + sway;
-      pos[k + 1] = camPos.y + fall;
+      // Keep flakes above a ground-level camera while allowing them to fall
+      // through the same camera-relative volume during flight.
+      pos[k + 1] = camPos.y + 5 + fall;
       pos[k + 2] = camPos.z + (sz - 0.5) * box + wind.z * 0.22 + Math.cos(this.snowT * 0.9 + i * 0.21) * 1.2;
     }
     this.snow.geometry.setDrawRange(0, shown);
