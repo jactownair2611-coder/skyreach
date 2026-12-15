@@ -197,6 +197,27 @@ const SODIUM = [1, 0.78, 0.48], LED = [0.92, 0.95, 1];
 
 const WHITE = [1, 0.95, 0.85], YEL = [1, 0.75, 0.2], GRN = [0.2, 1, 0.4], RED = [1, 0.1, 0.06], BLU = [0.2, 0.4, 1], TGRN = [0.1, 0.9, 0.3];
 
+function addSeasonalSnow(mat, strength) {
+  const winter = { value: 0 }, amount = { value: strength };
+  mat.userData.seasonSnow = { winter, amount };
+  const previous = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    if (previous) previous.call(mat, shader, renderer);
+    shader.uniforms.uWinter = winter;
+    shader.uniforms.uSnowAmount = amount;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSeasonWorld;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSeasonWorld = worldPosition.xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSeasonWorld; uniform float uWinter; uniform float uSnowAmount;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float climateCold = 1.0 - smoothstep(76000.0, 102000.0, vSeasonWorld.x);
+        float frostNoise = 0.5 + 0.5 * sin(vSeasonWorld.x * 0.018 + sin(vSeasonWorld.z * 0.014) * 2.0);
+        float snowCover = clamp(uWinter * uSnowAmount * climateCold * (0.84 + frostNoise * 0.16), 0.0, 0.96);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.84, 0.94), snowCover);
+      `);
+  };
+}
 export class Airports {
   constructor(scene) {
     this.scene = scene;
@@ -221,6 +242,11 @@ export class Airports {
         color: 0xffe7c0, emissive: 0xffb85c, emissiveIntensity: 0, roughness: 0.35,
       }),
     };
+    // Runways stay mostly plowed; terminal aprons and roofs receive a deeper frost layer.
+    for (const [key, strength] of Object.entries({
+      asphalt: 0.055, taxi: 0.16, concrete: 0.34, roof: 0.82,
+      hangar: 0.24, wall: 0.075, metal: 0.045,
+    })) addSeasonalSnow(this.mats[key], strength);
     this.lightMat = makeGlowPointsMaterial(1.75);
     this.lightMat.vertexShader = this.lightMat.vertexShader.replace('attribute vec3 color;', 'attribute vec3 color; attribute float aFlash; varying float vF;').replace('vC = color;', 'vC = color; vF = aFlash;');
     this.lightMat.fragmentShader = this.lightMat.fragmentShader
@@ -1250,6 +1276,12 @@ export class Airports {
   }
 
   setQuality(q) { this.q = q; this._cullT = 99; }
+  setSeason(winter) {
+    const value = clamp(winter, 0, 1);
+    for (const mat of Object.values(this.mats)) {
+      if (mat.userData.seasonSnow) mat.userData.seasonSnow.winter.value = value;
+    }
+  }
   setStopBar(ap, nodeId, active) {
     const apId = typeof ap === 'string' ? ap : ap?.id;
     if (!apId || nodeId == null) return;
