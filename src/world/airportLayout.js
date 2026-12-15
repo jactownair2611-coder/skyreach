@@ -197,8 +197,6 @@ export function buildLayout(spec) {
       const u = centerU - count * standSpacing / 2 + standSpacing * (i + 0.5);
       const ln = addNode(u, laneV, 'lane', { apron: kind });
       laneNodes.push(ln);
-      const nose = W(u, noseV);
-      const st = addNode(u, noseV - 8, 'stand', { apron: kind });
       const maxSpan = kind === 'cargo'
         ? (hub ? 82 : regional ? 54 : 38)
         : kind === 'remote'
@@ -210,6 +208,11 @@ export function buildLayout(spec) {
       const terminalSection = kind === 'terminal' && hub
         ? Math.min(hubSectionCount - 1, Math.floor(i / hubSectionSize)) : -1;
       const gateFaceOff = kind === 'terminal' && hub ? hubGateFace(i, u) : faceV;
+      // Match each parked aircraft to the concourse section that owns its bridge.
+      // Previously the bridge face moved outward but the aircraft kept the old nose line.
+      const gateNoseOff = kind === 'terminal' && hub ? gateFaceOff - 14 : noseV;
+      const nose = W(u, gateNoseOff);
+      const st = addNode(u, gateNoseOff - 8, 'stand', { apron: kind });
       const gate = {
         id, idx: gates.length, u, nose, hdg: wrap360(H + 90),
         laneNode: ln.id, standNode: st.id,
@@ -217,7 +220,7 @@ export function buildLayout(spec) {
         cargo: kind === 'cargo', remote: kind === 'remote',
         heavy: hub || kind === 'cargo',
         apron: kind, gateClass, maxSpan,
-        laneOff: laneV, noseOff: noseV, faceOff: gateFaceOff, terminalSection,
+        laneOff: laneV, noseOff: gateNoseOff, faceOff: gateFaceOff, terminalSection,
         occupied: null,
       };
       st.gate = id;
