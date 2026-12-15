@@ -950,9 +950,13 @@ export class Airports {
       group.sort((a, b) => a.u - b.u);
       const minU = group[0].u, maxU = group[group.length - 1].u;
       const centerU = (minU + maxU) / 2;
-      const width = Math.max(86, maxU - minU + 88);
+      // Leave a deliberate gap between neighbouring concourses, including
+      // their roof overhangs. Arc modules are single-gate sections.
+      const width = Math.max(78, maxU - minU + (shape === 'arc' ? 78 : 70));
       const frontV = group.reduce((sum, gate) => sum + gate.faceOff, 0) / group.length;
-      const module = addBlock(centerU, frontV, depth, width, h, `terminal-${ap.id}-concourse-${sectionId + 1}`);
+      const module = addBlock(centerU, frontV, depth, width, h, `terminal-${ap.id}-concourse-${sectionId + 1}`, {
+        overhang: shape === 'arc' ? 2 : 10,
+      });
       modules.push({ ...module, frontV, sectionId });
 
       if (shape === 'satellite') {
