@@ -13,8 +13,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon.svg">
-<link rel="stylesheet" href="src/ui/style.css?v=restore-14">
-<link rel="stylesheet" href="src/ui/mobile.css?v=mobile-14">
+<link rel="stylesheet" href="src/ui/style.css?v=restore-15">
+<link rel="stylesheet" href="src/ui/mobile.css?v=mobile-15">
 <script>
 (function () {
   function show(msg) { var t = document.getElementById('loadText'); if (t && !window.__skyStarted) { t.textContent = msg; t.style.color = '#ffb4a8'; t.style.whiteSpace = 'pre-wrap'; t.style.maxWidth = '640px'; t.style.margin = '12px auto'; } }
@@ -38,7 +38,7 @@
   } catch (e) {}
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('./sw.js?v=14').catch(function () {});
+      navigator.serviceWorker.register('./sw.js?v=15').catch(function () {});
     });
   }
 })();
@@ -109,7 +109,7 @@
   </div>
   <div id="crash" class="panel hidden"></div>
 </div>
-<script type="module" src="src/main.js?v=restore-14"></script>
-<script type="module" src="src/mobileBoot.js?v=mobile-14"></script>
+<script type="module" src="src/main.js?v=restore-15"></script>
+<script type="module" src="src/mobileBoot.js?v=mobile-15"></script>
 </body>
 </html>
