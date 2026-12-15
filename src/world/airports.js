@@ -496,7 +496,7 @@ export class Airports {
       }
     }
 
-    const twyW = hub ? 23 : 18;
+    const twyW = (hub || ap.superHeavyCapable) ? 25 : 18;
     // Westhaven's dedicated road passes beneath the raised secondary runway
     // and its parallel taxi lane, then curves around the end of the main runway.
     if (bridgeRw) {
