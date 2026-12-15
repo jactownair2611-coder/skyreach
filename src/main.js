@@ -214,9 +214,15 @@ function buildMenu() {
   mDep.onchange = () => { fillStands(); fillRunways(airportById(mDep.value), $('mDepRwy')); info(); };
   mDest.onchange = () => { fillRunways(airportById(mDest.value), $('mArrRwy')); info(); };
   const mTime = $('mTime');
-  mTime.value = q.get('time') || 9.5;
+  mTime.value = q.has('time') ? q.get('time') : 9.5;
   const tv = () => { const h = +mTime.value; $('mTimeV').textContent = `${pad(Math.floor(h), 2)}:${pad(Math.round((h % 1) * 60), 2)}`; G.hours = h; };
   mTime.oninput = tv; tv();
+  const seasonForDay = (day) => day < 80 || day >= 355 ? 'winter' : day < 172 ? 'spring' : day < 265 ? 'summer' : 'autumn';
+  const mSeason = $('mSeason');
+  mSeason.value = seasonForDay(G.dayOfYear);
+  mSeason.onchange = () => {
+    G.dayOfYear = ({ winter: 15, spring: 105, summer: 172, autumn: 265 })[mSeason.value] || 172;
+  };
   setTurbulenceIntensity(q.get('turb') || 35);
   $('mTurb').oninput = () => setTurbulenceIntensity($('mTurb').value);
   if (q.get('wx')) $('mWx').value = q.get('wx');
@@ -987,7 +993,12 @@ function frame(dt) {
   if (G.started && !G.paused) {
     const advancedHours = G.hours + dt * G.timeScale / 3600;
     const daysAdvanced = Math.floor(advancedHours / 24);
-    if (daysAdvanced > 0) G.dayOfYear = ((G.dayOfYear - 1 + daysAdvanced) % 365) + 1;
+    if (daysAdvanced > 0) {
+      G.dayOfYear = ((G.dayOfYear - 1 + daysAdvanced) % 365) + 1;
+      const seasonControl = $('mSeason');
+      if (seasonControl) seasonControl.value = G.dayOfYear < 80 || G.dayOfYear >= 355 ? 'winter'
+        : G.dayOfYear < 172 ? 'spring' : G.dayOfYear < 265 ? 'summer' : 'autumn';
+    }
     G.hours = ((advancedHours % 24) + 24) % 24;
     const n = Math.max(1, Math.round(G.simRate * Math.ceil(dt / (1 / 60))));
     const sdt = (dt * G.simRate) / n;
