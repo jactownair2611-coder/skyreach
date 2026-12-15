@@ -136,7 +136,7 @@ function fitsGate(g, ap, typeId) {
     return !!g.cargo && (!g.maxSpan || span + 4 <= g.maxSpan);
   }
   if (g.cargo) return false;
-  if (isHeavy(t) && ap.size !== 'hub') return false;
+  if (isHeavy(t) && ap.size !== 'hub' && !ap.superHeavyCapable) return false;
   // Keep a minimum wingtip margin; the A380 is limited to marked super-heavy stands.
   const clearance = typeId === 'A388' ? 7 : isHeavy(t) ? 4 : 3;
   if (g.maxSpan && span + clearance > g.maxSpan) return false;
@@ -146,7 +146,8 @@ function fitsGate(g, ap, typeId) {
 function typesFor(ap, cargo) {
   if (cargo) return ap.size === 'hub' ? CARGO_TYPES : ['B763F'];
   const fleet = ap.island ? ISLAND_FLEET : PAX_BY_SIZE;
-  return fleet[ap.size] || fleet.small;
+  const selected = fleet[ap.size] || fleet.small;
+  return ap.superHeavyCapable && !cargo ? [...selected, 'A388'] : selected;
 }
 const HUB_SUPER_PRIORITY = [
   'A388', 'A388', 'A388', 'B748', 'B748', 'B744', 'B744', 'A346',
@@ -167,7 +168,7 @@ function pickGateType(ap, gate, cargo = false) {
       return preferred.length ? pick(preferred) : pick(freightHeavy);
     }
   }
-  if (ap.size === 'hub' && !cargo && gate.jetbridge && (gate.maxSpan || 0) >= 76) {
+  if ((ap.size === 'hub' || ap.superHeavyCapable) && !cargo && gate.jetbridge && (gate.maxSpan || 0) >= 76) {
     const heavy = pool.filter((id) => isHeavy(TYPES[id]));
     const heavyChance = (gate.maxSpan || 0) >= 88 ? 0.78 : 0.62;
     if (heavy.length && R() < heavyChance) {
