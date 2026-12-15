@@ -269,6 +269,8 @@ export function buildLayout(spec) {
   });
   const terminalApronFaceOff = terminalGates.length
     ? Math.max(faceOff, ...terminalGates.map((gate) => gate.faceOff)) : faceOff;
+  const terminalMinFace = terminalGates.length ? Math.min(...terminalGates.map((gate) => gate.faceOff)) : faceOff;
+  const terminalMaxFace = terminalGates.length ? Math.max(...terminalGates.map((gate) => gate.faceOff)) : faceOff;
   const apronZones = [
     { kind: 'terminal', gates: terminalGates, laneOff, noseOff, faceOff: terminalApronFaceOff },
     { kind: 'remote', gates: remoteGates, laneOff: remoteLaneOff, noseOff: remoteNoseOff, faceOff: remoteFaceOff },
@@ -418,8 +420,6 @@ export function buildLayout(spec) {
   }
 
   const tower = W(-termLen / 2 - 70, faceOff + 90);
-  const terminalMinFace = terminalGates.length ? Math.min(...terminalGates.map((gate) => gate.faceOff)) : faceOff;
-  const terminalMaxFace = terminalGates.length ? Math.max(...terminalGates.map((gate) => gate.faceOff)) : faceOff;
   const terminal = {
     u0: -termLen / 2, u1: termLen / 2, v0: terminalMinFace,
     v1: terminalMaxFace + (hub ? 360 : 45),
