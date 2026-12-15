@@ -21,13 +21,14 @@ export function buildLayout(spec) {
   const regional = spec.size === 'regional';
   const terminalStyle = spec.terminalStyle || (spec.island ? 'island' : spec.solaria ? 'tropical' : hub ? 'hub' : (spec.cargo || 0) >= 4 ? 'cargo' : regional ? 'regional' : 'field');
   const terminalHash = String(spec.id || spec.name || 'airport').split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
-  const terminalShape = spec.terminalShape || (
+  const majorTerminalShapes = { SPMI: 'satellite', SHBY: 'pier', SNGT: 'arc', SOLM: 'cross' };
+  const terminalShape = spec.terminalShape || majorTerminalShapes[spec.id] || (
     terminalStyle === 'island' || terminalStyle === 'tropical'
       ? ['island', 'pier', 'arc'][terminalHash % 3]
       : terminalStyle === 'cargo'
         ? 'industrial'
         : hub
-          ? ['pier', 'satellite', 'arc'][terminalHash % 3]
+          ? ['pier', 'satellite', 'arc', 'cross'][(terminalHash >>> 8) % 4]
           : regional
             ? ['linear', 'cross', 'pier', 'arc'][terminalHash % 4]
             : ['compact', 'field'][terminalHash % 2]
@@ -41,7 +42,8 @@ export function buildLayout(spec) {
   // Keep the apron taxilane close to its runway-parallel taxiway, not beneath
   // parked aircraft tails. Stand noses sit farther out on a deep apron so a
   // taxiing aircraft's wingtip envelope stays clear of parked fuselages.
-  const laneOff = twyOff + (hub ? 35 : regional ? 30 : 25);
+  // Parallel taxi lanes need aircraft-width separation, not just pavement-width separation.
+  const laneOff = twyOff + (hub ? 115 : regional ? 75 : 65);
   const faceOff = laneOff + (hub ? 190 : regional ? 155 : 125);
   const noseOff = faceOff - (hub ? 14 : 12);
 
@@ -215,8 +217,14 @@ export function buildLayout(spec) {
       : laneNodes.length === 2 ? [minU, maxU] : [uValues[0]];
     const prefix = kind === 'terminal' ? 'K' : kind === 'remote' ? 'R' : 'F';
     connectU.forEach((u, ci) => {
-      const taxiNode = addNode(u, twyOff, 'twy', { apron: kind });
-      twyA.push(taxiNode);
+      const p = W(u, twyOff);
+      // Reuse a runway-parallel taxiway node when the connector lands exactly
+      // on it. This avoids duplicate coincident nodes and zero-length graph edges.
+      let taxiNode = twyA.find((existing) => Math.hypot(existing.x - p.x, existing.z - p.z) < 0.5);
+      if (!taxiNode) {
+        taxiNode = addNodeAt(u, twyOff, p, 'twy', { apron: kind });
+        twyA.push(taxiNode);
+      }
       let nearest = laneNodes[0];
       for (const node of laneNodes) if (Math.abs(node.u - u) < Math.abs(nearest.u - u)) nearest = node;
       link(taxiNode, nearest, `${prefix}${ci + 1}`, 'conn');
@@ -426,11 +434,13 @@ export function buildLayout(spec) {
       if (ordered[i].u - ordered[i - 1].u < required) standClearanceOK = false;
     }
   }
+  const taxiwaySeparationOK = laneOff - twyOff >= (hub ? 108 : regional ? 64 : 56);
   const validation = {
     connected: queue.length === nodes.length,
     disconnectedNodes: nodes.length - queue.length,
     invalidEdges,
     standClearanceOK,
+    taxiwaySeparationOK,
     runwayCount: runways.length,
     gateCount: gates.length,
   };
