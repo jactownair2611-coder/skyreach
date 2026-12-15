@@ -1,0 +1,1 @@
+export const P1 = ";\n        yB = -Hh * (0.42 + 0.58 * Math.pow(b, 0.45));\n        hw = R * (0.5 + 0.5 * Math.pow(b, 0.4));\n        const yM = (yT + yB) / 2;\n        return { yT, yB, hw, yM };\n      }\n      if (t.nose.style ===\n";
