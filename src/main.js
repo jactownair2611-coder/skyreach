@@ -287,6 +287,27 @@ function applyQuality(tier) {
   if (G.traffic) for (const f of G.traffic.flights || []) if (f.vis) f.vis.lodDist = Q.aiLod;
 }
 G.applyQuality = applyQuality;
+
+// Recover cleanly from GPU resets instead of continuing to render into a lost WebGL context.
+renderer.domElement.addEventListener('webglcontextlost', (event) => {
+  event.preventDefault();
+  G.contextLost = true;
+  G.wasPausedBeforeContextLoss = G.paused;
+  G.paused = true;
+  console.warn('[Skyreach] WebGL context lost; simulation paused while the graphics device recovers.');
+});
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  G.contextLost = false;
+  try {
+    applyQuality(0); // Return to the safest graphics tier after a GPU reset.
+    G.paused = !!G.wasPausedBeforeContextLoss;
+    last = performance.now();
+    console.info('[Skyreach] WebGL context restored; running in Performance graphics mode.');
+  } catch (error) {
+    console.error('[Skyreach] Graphics recovery failed:', error);
+    G.paused = true;
+  }
+});
 function applySceneryDensity(value) {
   const density = clamp(Number(value) || 0.5, 0.25, 1);
   G.sceneryDensity = density;
@@ -1104,6 +1125,7 @@ function frame(dt) {
   if (!G.noRender) renderer.render(scene, camera);
 }
 function loop() {
+  if (G.contextLost) { requestAnimationFrame(loop); return; }
   const now = performance.now();
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (!G.manualTime) { try { frame(dt); } catch (e) { console.error(e); G.lastError = e.stack; } }
