@@ -22,4 +22,3 @@ async function load() {
 
 const mod = await load();
 export const Traffic = mod.Traffic;
-export default mod.default;

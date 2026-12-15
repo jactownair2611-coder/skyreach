@@ -21,8 +21,4 @@ async function load() {
 }
 
 const mod = await load();
-export const AirportLayer = mod.AirportLayer;
-export default mod.default;
-for (const k of Object.keys(mod)) {
-  // no-op: named exports above cover the public API
-}
+export const Airports = mod.Airports;
