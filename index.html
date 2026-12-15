@@ -54,6 +54,7 @@
       <label>Turbulence <span id="mTurbV">35 / 100</span><input id="mTurb" type="range" min="1" max="100" step="1" value="35"></label>
       <label>AI traffic<select id="mTraffic"><option value="0">Off</option><option value="1">Light</option><option value="2" selected>Normal</option><option value="3">Busy</option></select></label>
       <label class="graphicsField">Graphics quality<select id="mGfx"><option value="3">Ultra</option><option value="2">High</option><option value="1" selected>Balanced</option><option value="0">Performance (best for laptops)</option></select></label>
+      <label>Trees & buildings<select id="mDensity"><option value="0.25">Low — 25%</option><option value="0.5" selected>Reduced — 50%</option><option value="0.75">Normal — 75%</option><option value="1">Full — 100%</option></select></label>
     </div></section>
     <div id="mInfo" class="info"></div>
     <div class="menuActions"><button id="mHelp">Controls</button><button id="mJoy">Joystick setup</button><button id="mFly" class="primary">Start flight <span>→</span></button></div>
@@ -79,6 +80,7 @@
   <div id="pausePanel" class="panel hidden">
     <div class="ptitle">Paused</div>
     <label>Time of day <span id="pTimeV"></span><input id="pTime" type="range" min="0" max="24" step="0.1"></label>
+    <label>Trees & buildings<select id="pDensity"><option value="0.25">Low — 25%</option><option value="0.5">Reduced — 50%</option><option value="0.75">Normal — 75%</option><option value="1">Full — 100%</option></select></label>
     <label>Time speed<select id="pTimeScale"><option value="1">1x real time</option><option value="10">10x</option><option value="60">60x</option><option value="240">240x</option></select></label>
     <label>Sim rate<select id="pSimRate"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
     <label>Weather<select id="pWx"><option value="DYNAMIC">Dynamic</option><option>CLEAR</option><option>FEW</option><option>SCATTERED</option><option>BROKEN</option><option>OVERCAST</option><option>RAIN</option><option>STORM</option><option>FOG</option></select></label>
@@ -87,7 +89,7 @@
   </div>
   <div id="crash" class="panel hidden"></div>
 </div>
-<script type="module" src="src/main.js?v=ground-and-gate-alignment-fix-01"></script>
+<script type="module" src="src/main.js?v=ai-widebody-density-camera-01"></script>
 <script type="module" src="src/mobileBoot.js?v=runtime-restore-01"></script>
 </body>
 </html>
