@@ -269,7 +269,10 @@ export class Airports {
       return spot;
     });
     this.stopBars = new Map();
-    for (const ap of AIRPORTS) this.build(ap);
+    // Airport geometry is expensive. Build only fields near the camera as they are approached,
+    // rather than allocating every airport's runway, terminal, markings and lights at startup.
+    this._nextAirportBuild = 0;
+    this._airportBuildRange = 75000;
   }
 
   build(ap) {
@@ -1293,6 +1296,20 @@ export class Airports {
     color.needsUpdate = true;
   }
   update(t, camPos, night, lowVis, wind) {
+    // Stream one nearby airport into the scene at a time. Airport data (runways/gates)
+    // remains globally available to ATC and AI; only its heavy visual meshes are lazy-built.
+    if (t >= this._nextAirportBuild) {
+      let nearest = null, nearestD = Infinity;
+      for (const ap of AIRPORTS) {
+        if (this.groups.has(ap.id)) continue;
+        const d = Math.hypot(ap.C.x - camPos.x, ap.C.z - camPos.z);
+        if (d < nearestD) { nearest = ap; nearestD = d; }
+      }
+      if (nearest && nearestD <= this._airportBuildRange) {
+        this.build(nearest);
+        this._nextAirportBuild = t + 1.1;
+      } else this._nextAirportBuild = t + 4;
+    }
     this.lightMat.uniforms.uTime.value = t;
     const visualTick = Math.floor(t * 8);
     const refreshDetails = visualTick !== this._visualTick;
