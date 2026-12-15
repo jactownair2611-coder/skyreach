@@ -21,7 +21,7 @@ import { syncVisual } from './sim/visualSync.js?v=turbulence-and-ground-flex-01'
 import { CDU } from './cockpit/cdu.js';
 import { Cockpit } from './cockpit/cockpit.js';
 import { GroundOps } from './ground/ground.js?airport-gate-frame-01';
-import { Traffic } from './ai/traffic.js?ai-ground-life-03';
+import { Traffic } from './ai/traffic.js?ai-solaria-world-bounds-01';
 import { ATC } from './atc/atc.js?airport-gate-frame-01';
 import { JoystickPanel } from './ui/joystickPanel.js';
 import { QUALITY, detectTier, gpuName, DynamicResolution } from './core/quality.js';
