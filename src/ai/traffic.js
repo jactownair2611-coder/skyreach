@@ -686,9 +686,23 @@ export class Traffic {
       return false;
     };
 
+    const ownId = Number(String(f.id || '').replace(/\D/g, '')) || 0;
     for (const other of this.flights) {
       if (other === f || !other.onGround || other.dead) continue;
       const moving = ['taxiOut', 'taxiIn', 'exit', 'lineup', 'holdShort', 'takeoffRoll', 'pushback'].includes(other.state);
+      // At a crossing conflict, only the higher sequence-numbered aircraft
+      // yields. This avoids both aircraft stopping nose-to-nose forever.
+      if (moving) {
+        const dx = other.x - f.x, dz = other.z - f.z;
+        const otherId = Number(String(other.id || '').replace(/\D/g, '')) || 0;
+        const otherHeading = headingVec(other.hdg);
+        const headingDot = otherHeading.x * ownHeading.x + otherHeading.z * ownHeading.z;
+        const forward = dx * ownHeading.x + dz * ownHeading.z;
+        if (headingDot < 0.75 && ownId < otherId) continue;
+        // A same-direction aircraft ahead still has right of way regardless
+        // of its sequence number; followers maintain nose-to-tail spacing.
+        if (headingDot >= 0.75 && forward <= 0) continue;
+      }
       // Parked aircraft, aircraft waiting for clearance and moving traffic all
       // occupy real stand/taxiway space and must be treated as obstacles.
       if (conflictsWith(other, moving)) return true;
