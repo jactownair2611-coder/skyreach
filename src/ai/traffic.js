@@ -1,8 +1,14 @@
 import { C0 } from './traffic.b64.0.js';
-import { C1 } from './traffic.b64.1.js';
-import { C2 } from './traffic.b64.2.js';
+import { C1a } from './traffic.b64.1a.js';
+import { C1b } from './traffic.b64.1b.js';
+import { C2a } from './traffic.b64.2a.js';
+import { C2b } from './traffic.b64.2b.js';
 import { C3 } from './traffic.b64.3.js';
-import { C4 } from './traffic.b64.4.js';
+import { C4a } from './traffic.b64.4a.js';
+import { C4b } from './traffic.b64.4b.js';
+const C1 = C1a + C1b;
+const C2 = C2a + C2b;
+const C4 = C4a + C4b;
 const b64 = (C0+C1+C2+C3+C4).replace(/\s+/g,'');
 function decode(){const bin=atob(b64);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u;}
 async function load(){
