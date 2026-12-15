@@ -156,7 +156,7 @@ export function buildLayout(spec) {
   // Hub stands are wide-body capable: 100 m pitch leaves clearance even
   // between the largest neighbouring wingspans. Regional and small fields
   // retain aircraft-appropriate stand spacing.
-  const spacing = hub ? 100 : regional ? 58 : 48;
+  const spacing = spec.standSpacing || (hub ? 100 : regional ? 58 : 48);
   const termLen = nG * spacing + 40;
   const gates = [];
   const cargoN = spec.cargo || 0;
@@ -197,7 +197,8 @@ export function buildLayout(spec) {
       const u = centerU - count * standSpacing / 2 + standSpacing * (i + 0.5);
       const ln = addNode(u, laneV, 'lane', { apron: kind });
       laneNodes.push(ln);
-      const maxSpan = kind === 'cargo'
+      const dedicatedSuperStand = kind === 'terminal' && spec.superHeavyCapable && i === (spec.superGateIndex ?? 0);
+      const maxSpan = dedicatedSuperStand ? 88 : kind === 'cargo'
         ? (hub ? 82 : regional ? 54 : 38)
         : kind === 'remote'
           ? (hub ? 76 : regional ? 44 : 36)
@@ -216,7 +217,7 @@ export function buildLayout(spec) {
       const gate = {
         id, idx: gates.length, u, nose, hdg: wrap360(H + 90),
         laneNode: ln.id, standNode: st.id,
-        jetbridge: kind === 'terminal' && i < jetbridges,
+        jetbridge: kind === 'terminal' && (i < jetbridges || dedicatedSuperStand),
         cargo: kind === 'cargo', remote: kind === 'remote',
         heavy: hub || kind === 'cargo',
         apron: kind, gateClass, maxSpan,
