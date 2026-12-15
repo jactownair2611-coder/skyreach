@@ -20,6 +20,14 @@ async function load() {
 }
 const mod = await load();
 export const rwyNumber = mod.rwyNumber;
-export const buildLayout = mod.buildLayout;
 export const taxiPath = mod.taxiPath;
 export const holdNodeForEnd = mod.holdNodeForEnd;
+export function buildLayout(spec) {
+  const lay = mod.buildLayout(spec);
+  for (const g of lay.gates || []) {
+    if (!g.nose && Number.isFinite(g.x) && Number.isFinite(g.z)) {
+      g.nose = { x: g.x, z: g.z };
+    }
+  }
+  return lay;
+}
