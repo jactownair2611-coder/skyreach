@@ -170,6 +170,22 @@ export function buildLayout(spec) {
   const remoteNoseOff = remoteLaneOff + (hub ? 165 : regional ? 125 : 105);
   const remoteFaceOff = remoteNoseOff + 22;
   const jbCount = hub ? nG - 2 : regional ? Math.ceil(nG / 2) : 0;
+  const hubSectionCount = !hub ? 1
+    : terminalShape === 'arc' ? nG
+      : terminalShape === 'pier' ? 3 : 4;
+  const hubSectionSize = terminalShape === 'arc' ? 1 : Math.ceil(nG / hubSectionCount);
+  const hubGateFace = (index, u) => {
+    if (!hub) return faceOff;
+    const section = Math.min(hubSectionCount - 1, Math.floor(index / hubSectionSize));
+    if (terminalShape === 'arc') {
+      const along = u / Math.max(1, termLen * 0.5);
+      return faceOff + Math.round(82 * Math.max(0, 1 - along * along));
+    }
+    if (terminalShape === 'satellite') return faceOff + (section % 2 ? 72 : 0);
+    if (terminalShape === 'pier') return faceOff + ([62, 0, 62][section] || 0);
+    if (terminalShape === 'cross') return faceOff + (section % 2 ? 54 : 0);
+    return faceOff;
+  };
 
   // Each apron is an independent taxi-lane group with its own connectors to taxiway A.
   // That keeps remote stands and freight parking out of the passenger concourse flow.
@@ -191,6 +207,9 @@ export function buildLayout(spec) {
             : regional ? 44 : 36;
       const gateClass = kind === 'cargo' ? 'cargo' : maxSpan >= 88 ? 'super' : maxSpan >= 70 ? 'wide' : 'standard';
       const id = kind === 'cargo' ? `C${i + 1}` : kind === 'remote' ? `R${i + 1}` : `G${i + 1}`;
+      const terminalSection = kind === 'terminal' && hub
+        ? Math.min(hubSectionCount - 1, Math.floor(i / hubSectionSize)) : -1;
+      const gateFaceOff = kind === 'terminal' && hub ? hubGateFace(i, u) : faceV;
       const gate = {
         id, idx: gates.length, u, nose, hdg: wrap360(H + 90),
         laneNode: ln.id, standNode: st.id,
@@ -198,7 +217,7 @@ export function buildLayout(spec) {
         cargo: kind === 'cargo', remote: kind === 'remote',
         heavy: hub || kind === 'cargo',
         apron: kind, gateClass, maxSpan,
-        laneOff: laneV, noseOff: noseV, faceOff: faceV,
+        laneOff: laneV, noseOff: noseV, faceOff: gateFaceOff, terminalSection,
         occupied: null,
       };
       st.gate = id;
@@ -248,8 +267,10 @@ export function buildLayout(spec) {
     kind: 'cargo', count: cargoN, centerU: cargoStart + cargoN * cargoSpacing / 2,
     spacing: cargoSpacing, laneV: cargoLaneOff, noseV: cargoNoseOff, faceV: cargoFaceOff,
   });
+  const terminalApronFaceOff = terminalGates.length
+    ? Math.max(faceOff, ...terminalGates.map((gate) => gate.faceOff)) : faceOff;
   const apronZones = [
-    { kind: 'terminal', gates: terminalGates, laneOff, noseOff, faceOff },
+    { kind: 'terminal', gates: terminalGates, laneOff, noseOff, faceOff: terminalApronFaceOff },
     { kind: 'remote', gates: remoteGates, laneOff: remoteLaneOff, noseOff: remoteNoseOff, faceOff: remoteFaceOff },
     { kind: 'cargo', gates: cargoGates, laneOff: cargoLaneOff, noseOff: cargoNoseOff, faceOff: cargoFaceOff },
   ].filter((zone) => zone.gates.length);
@@ -366,7 +387,7 @@ export function buildLayout(spec) {
     umin: Math.min(-L / 2 - 350, remoteMinU - 120),
     umax: Math.max(L / 2 + 350, cargoStart + cargoN * cargoSpacing + 120),
     vmin: Math.min(...rwyDefs.map((r) => r.v)) - 300,
-    vmax: Math.max(faceOff + 260, cargoFaceOff + (cargoN ? 180 : 0)),
+    vmax: Math.max(terminalMaxFace + (hub ? 390 : 260), cargoFaceOff + (cargoN ? 180 : 0)),
   };
   // Include rotated runway footprints in the main airport frame so terrain
   // flattening and airport bounds cover intersecting-runway fields as well.
@@ -397,9 +418,13 @@ export function buildLayout(spec) {
   }
 
   const tower = W(-termLen / 2 - 70, faceOff + 90);
+  const terminalMinFace = terminalGates.length ? Math.min(...terminalGates.map((gate) => gate.faceOff)) : faceOff;
+  const terminalMaxFace = terminalGates.length ? Math.max(...terminalGates.map((gate) => gate.faceOff)) : faceOff;
   const terminal = {
-    u0: -termLen / 2, u1: termLen / 2, v0: faceOff, v1: faceOff + (hub ? 70 : 45),
+    u0: -termLen / 2, u1: termLen / 2, v0: terminalMinFace,
+    v1: terminalMaxFace + (hub ? 360 : 45),
     height: hub ? 24 : regional ? 14 : 10, style: terminalStyle, shape: terminalShape,
+    sectionCount: hubSectionCount,
   };
   const remoteBldg = remoteN ? {
     u0: remoteCenterU - 42, u1: remoteCenterU + 42,
