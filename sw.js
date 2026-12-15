@@ -1,5 +1,5 @@
 /* Skyreach service worker — installable app + live updates from GitHub Pages */
-const CACHE = 'skyreach-shell-v18';
+const CACHE = 'skyreach-shell-v19';
 const SHELL = [
   './',
   './index.html',
@@ -21,7 +21,6 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Always prefer network when online so pushes to GitHub show up in the app.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
