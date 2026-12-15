@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { AircraftVisual } from '../aircraft/model.js?v=engine-wing-flex-03';
 import { TYPES, AIRLINES, liveriesFor } from '../aircraft/types.js';
-import { AIRPORTS, surfaceAt, cityInfluence } from '../world/geography.js?airport-gate-frame-01';
+import { AIRPORTS, WORLD, surfaceAt, cityInfluence } from '../world/geography.js?airport-gate-frame-01';
 import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js?v=gate-nose-bridge-alignment-02';
 import { bestRunwayEnd } from '../sim/nav.js?airport-gate-frame-01';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, wrap360, angDiff, headingVec, vecHeading, headingToRotY, rng } from '../core/math.js';
@@ -1582,7 +1582,11 @@ export class Traffic {
     f.z += (h.z * hs + wind.z + side.z * gustSide) * dt;
     const climbing = f.state === 'climb' || f.state === 'goAround';
     f.n1T = climbing && f.vs > 2 ? 90 : clamp(52 + (tgtSpd - f.v) * 2.5 + f.vs * 3 + f.flaps * 8 + (f.gear ? 5 : 0), 24, 96);
-    if (Math.abs(f.x) > 140000 || Math.abs(f.z) > 140000) f.dead = true;
+    // Solaria lies far east of Aerisia (the world extends to x=492 km).
+    // The old +/-140 km guard silently deleted long-haul AI flights over the ocean.
+    const worldMargin = 12000;
+    if (f.x < WORLD.x0 - worldMargin || f.x > WORLD.x1 + worldMargin
+      || f.z < WORLD.z0 - worldMargin || f.z > WORLD.z1 + worldMargin) f.dead = true;
   }
   // distance to the preceding arrival on the same runway (Infinity when none)
   gapAhead(f, along) {
