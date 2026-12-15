@@ -4,7 +4,7 @@ import { DEG, RAD, KT, FT, NM, clamp, lerp, smoothstep, wrap360, angDiff, headin
 import { Input } from './core/input.js';
 import { Audio } from './core/audio.js?v=ai-focused-engine-audio-01';
 import { AIRPORTS, CITIES, airportById, surfaceAt, heightAt, nearestAirport, MAP_HALF } from './world/geography.js?airport-gate-frame-01';
-import { Terrain } from './world/terrain.js?winter-ground-snow-01';
+import { Terrain } from './world/terrain.js?winter-ground-snow-fix-02';
 import { Water } from './world/water.js?winter-water-tint-01';
 import { SkySystem } from './world/sky.js?winter-blue-dawn-01';
 import { Vegetation } from './world/vegetation.js?winter-tree-snow-02';
