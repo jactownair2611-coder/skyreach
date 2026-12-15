@@ -762,9 +762,11 @@ export class Airports {
         pools.add(pm.x, E + 0.2, pm.z, 62, SODIUM, 0.3, 1.0, ap.H);
       }
     }
-    // terminal frontage glow
-    { const tt = ap.terminal; const n = Math.max(2, Math.round((tt.u1 - tt.u0) / 60));
-      for (let k = 0; k < n; k++) { const u = tt.u0 + (k + 0.5) * (tt.u1 - tt.u0) / n; const p = W(u, tt.v0 - 10); pools.add(p.x, E + 0.2, p.z, 34, [1, 0.88, 0.66], 0.4, 1.0, ap.H); } }
+    // Terminal frontage glow follows the actual stepped/curved gate-facing edges.
+    for (const gt of ap.gates.filter((gate) => gate.apron === 'terminal')) {
+      const p = W(gt.u, (gt.faceOff ?? ap.faceOff) - 10);
+      pools.add(p.x, E + 0.2, p.z, 34, [1, 0.88, 0.66], 0.4, 1.0, ap.H);
+    }
     // stand markings
     for (const gt of ap.gates) {
       const ln = ap.nodes[gt.laneNode];
@@ -881,7 +883,161 @@ export class Airports {
     g.add(grp);
   }
 
+  addHubTerminal(g, ap, bounds) {
+    const E = ap.elev;
+    const H = ap.H;
+    const shape = ap.terminalShape || bounds.shape || 'pier';
+    const gates = ap.gates.filter((gate) => gate.apron === 'terminal');
+    const sections = new Map();
+    for (const gate of gates) {
+      const key = gate.terminalSection >= 0 ? gate.terminalSection : 0;
+      if (!sections.has(key)) sections.set(key, []);
+      sections.get(key).push(gate);
+    }
+    const root = new THREE.Group();
+    root.name = `hub-terminal-${ap.id}-${shape}`;
+    root.position.set(ap.C.x, E, ap.C.z);
+    root.rotation.y = -H * DEG;
+    const h = bounds.height || 24;
+    const depth = shape === 'pier' ? 152 : shape === 'cross' ? 132 : shape === 'satellite' ? 124 : 112;
+    const wallMats = [this.mats.wall, this.mats.wall, this.mats.roof, this.mats.roof, this.mats.wall, this.mats.wall];
+
+    // Local X points landside (+V); the -X edge is kept clear for jetbridges.
+    const addBlock = (uCenter, frontV, dep, width, height, name, options = {}) => {
+      const x = frontV + dep / 2;
+      const z = -uCenter;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(dep, height, width), wallMats);
+      body.position.set(x, height / 2, z);
+      body.name = name;
+      body.castShadow = true; body.receiveShadow = true;
+      root.add(body);
+
+      const roof = new THREE.Mesh(
+        new THREE.BoxGeometry(dep + (options.overhang || 10), 1.4, width + (options.overhang || 10)),
+        options.roofMaterial || this.mats.roof
+      );
+      roof.position.set(x, height + 0.7, z);
+      roof.castShadow = true; roof.receiveShadow = true;
+      root.add(roof);
+
+      const facade = this.mats.facade.clone();
+      facade.map = this.mats.facade.map.clone();
+      facade.map.needsUpdate = true;
+      facade.map.repeat.set(Math.max(1, width / 44), Math.max(1, height / 18));
+      facade.emissiveMap = this.mats.facade.emissiveMap.clone();
+      facade.emissiveMap.needsUpdate = true;
+      facade.emissiveMap.repeat.set(Math.max(1, width / 44), Math.max(1, height / 18));
+      this.facades = this.facades || [];
+      this.facades.push(facade);
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(width - 8, height * 0.74), facade);
+      glass.rotation.y = -Math.PI / 2;
+      glass.position.set(frontV - 0.08, height * 0.46, z);
+      glass.receiveShadow = true;
+      root.add(glass);
+
+      const skylight = new THREE.Mesh(
+        new THREE.BoxGeometry(Math.max(10, dep * 0.26), 1.0, width * 0.72),
+        this.mats.glass
+      );
+      skylight.position.set(frontV + dep * 0.57, height + 1.55, z);
+      root.add(skylight);
+      return { backV: frontV + dep, centerU: uCenter, width, depth: dep };
+    };
+
+    const modules = [];
+    const orderedSections = [...sections.entries()].sort((a, b) => a[0] - b[0]);
+    for (const [sectionId, group] of orderedSections) {
+      group.sort((a, b) => a.u - b.u);
+      const minU = group[0].u, maxU = group[group.length - 1].u;
+      const centerU = (minU + maxU) / 2;
+      const width = Math.max(86, maxU - minU + 88);
+      const frontV = group.reduce((sum, gate) => sum + gate.faceOff, 0) / group.length;
+      const module = addBlock(centerU, frontV, depth, width, h, `terminal-${ap.id}-concourse-${sectionId + 1}`);
+      modules.push({ ...module, frontV, sectionId });
+
+      if (shape === 'satellite') {
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(depth * 0.74, 1.2, 26), this.mats.dark);
+        cap.position.set(frontV + depth * 0.52, h + 2.1, -centerU);
+        root.add(cap);
+      } else if (shape === 'pier') {
+        const finger = new THREE.Mesh(new THREE.BoxGeometry(depth + 34, 1.0, 14), this.mats.metal);
+        finger.position.set(frontV + depth * 0.58, h + 2.0, -centerU);
+        root.add(finger);
+      } else if (shape === 'arc') {
+        const crown = new THREE.Mesh(new THREE.BoxGeometry(depth + 18, 1.2, width + 10), this.mats.roof);
+        crown.position.set(frontV + depth * 0.55, h + 2.0, -centerU);
+        root.add(crown);
+      }
+    }
+
+    const maxBack = Math.max(...modules.map((module) => module.backV));
+    const spineFront = maxBack + 20;
+    const spineDepth = 26;
+    const spineHeight = Math.max(12, h * 0.72);
+    const terminalLength = bounds.u1 - bounds.u0;
+    // Narrow landside spine joins independent concourses; no full-depth bar.
+    addBlock(0, spineFront, spineDepth, terminalLength + 78, spineHeight, `terminal-${ap.id}-landside-spine`, { overhang: 6 });
+    for (const module of modules) {
+      const connectorDepth = Math.max(8, spineFront - module.backV);
+      const connector = new THREE.Mesh(new THREE.BoxGeometry(connectorDepth, 6.2, 18), this.mats.glass);
+      connector.position.set(module.backV + connectorDepth / 2, 7.2, -module.centerU);
+      connector.name = `terminal-${ap.id}-concourse-link-${module.sectionId + 1}`;
+      root.add(connector);
+      const connectorRoof = new THREE.Mesh(new THREE.BoxGeometry(connectorDepth + 3, 0.8, 21), this.mats.roof);
+      connectorRoof.position.set(module.backV + connectorDepth / 2, 10.6, -module.centerU);
+      root.add(connectorRoof);
+    }
+
+    const coreWidth = shape === 'cross' ? 270 : shape === 'satellite' ? 210 : 190;
+    const coreDepth = shape === 'cross' ? 112 : 96;
+    const coreFront = spineFront + spineDepth + 22;
+    addBlock(0, coreFront, coreDepth, coreWidth, h + 4, `terminal-${ap.id}-central-hall`, { overhang: 16 });
+    const coreLink = new THREE.Mesh(new THREE.BoxGeometry(24, 7, 26), this.mats.glass);
+    coreLink.position.set(coreFront - 12, 7.5, 0);
+    root.add(coreLink);
+
+    if (shape === 'cross') {
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(64, h * 0.8, 235), this.mats.wall);
+      wing.position.set(coreFront + coreDepth - 12, h * 0.4, 0);
+      wing.castShadow = true; wing.receiveShadow = true;
+      root.add(wing);
+      const wingRoof = new THREE.Mesh(new THREE.BoxGeometry(72, 1.4, 245), this.mats.roof);
+      wingRoof.position.set(coreFront + coreDepth - 12, h * 0.8 + 0.7, 0);
+      root.add(wingRoof);
+    }
+
+    const landsideCanopy = new THREE.Mesh(new THREE.BoxGeometry(18, 0.9, terminalLength * 0.48), this.mats.roof);
+    landsideCanopy.position.set(coreFront + coreDepth + 10, 7, 0);
+    root.add(landsideCanopy);
+    const entranceColumns = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.45, 0.45, 7, 8), this.mats.metal, 8);
+    const transform = new THREE.Object3D();
+    for (let i = 0; i < 8; i++) {
+      transform.position.set(coreFront + coreDepth + 18, 3.5, -terminalLength * 0.24 + i * terminalLength * 0.48 / 7);
+      transform.updateMatrix();
+      entranceColumns.setMatrixAt(i, transform.matrix);
+    }
+    entranceColumns.instanceMatrix.needsUpdate = true;
+    root.add(entranceColumns);
+
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(Math.min(150, terminalLength * 0.24), 8),
+      new THREE.MeshBasicMaterial({ map: signTex(ap.name), transparent: true, toneMapped: false })
+    );
+    sign.position.set(coreFront + coreDepth + 18, h + 8, 0);
+    sign.rotation.y = Math.PI / 2;
+    root.add(sign);
+
+    root.traverse((object) => {
+      if (object.isMesh) { object.castShadow = true; object.receiveShadow = true; }
+    });
+    g.add(root);
+ 
+  }
   addBuilding(g, ap, u0, u1, v0, v1, h, kind) {
+    if (kind === 'terminal' && ap.size === 'hub' && ap.gates?.length) {
+      this.addHubTerminal(g, ap, { ...ap.terminal, height: h });
+      return;
+    }
     const E = ap.elev;
     const len = u1 - u0, dep = v1 - v0;
     const c = ap.W((u0 + u1) / 2, (v0 + v1) / 2);
