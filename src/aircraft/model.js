@@ -1401,7 +1401,10 @@ export class AircraftVisual {
       for (const l of info.lights) if (l.kind === 'landing' || l.kind === 'taxi') {
         const s = new THREE.SpotLight(0xfff4e0, 0, l.kind === 'taxi' ? 260 : 900, l.kind === 'taxi' ? 0.5 : 0.22, 0.5, 1.2);
         s.position.copy(l.pos); s.target.position.copy(l.pos).add(V(60, l.kind === 'taxi' ? -l.pos.y - this.gearH : -6, 0));
-        this.root.add(s, s.target); this.spots.push({ s, kind: l.kind, base: l.kind === 'taxi' ? 60 : 900 });
+        this.root.add(s, s.target); this.spots.push({
+          s, kind: l.kind, base: l.kind === 'taxi' ? 60 : 900,
+          baseY: l.pos.y, flexWeight: wingFlexWeight(l.pos.z, Math.max(1, this.type.span * 0.5)),
+        });
       }
     }
   }
@@ -1691,6 +1694,9 @@ export class AircraftVisual {
     });
     col.needsUpdate = true;
     for (const s of this.spots) {
+      const flexY = (this.wingFlexCurrent || 0) * (s.flexWeight || 0);
+      s.s.position.y = s.baseY + flexY;
+      s.s.target.position.y += flexY;
       const on = s.kind === 'taxi' ? lt.taxi : lt.landing;
       s.s.intensity = on && st.gear > 0.9 ? (s.kind === 'taxi' ? 60 : 400) * (0.3 + st.night) : 0;
     }
