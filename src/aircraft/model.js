@@ -1403,7 +1403,8 @@ export class AircraftVisual {
         s.position.copy(l.pos); s.target.position.copy(l.pos).add(V(60, l.kind === 'taxi' ? -l.pos.y - this.gearH : -6, 0));
         this.root.add(s, s.target); this.spots.push({
           s, kind: l.kind, base: l.kind === 'taxi' ? 60 : 900,
-          baseY: l.pos.y, flexWeight: wingFlexWeight(l.pos.z, Math.max(1, this.type.span * 0.5)),
+          baseY: l.pos.y, baseTargetY: s.target.position.y,
+          flexWeight: wingFlexWeight(l.pos.z, Math.max(1, this.type.span * 0.5)),
         });
       }
     }
@@ -1696,7 +1697,7 @@ export class AircraftVisual {
     for (const s of this.spots) {
       const flexY = (this.wingFlexCurrent || 0) * (s.flexWeight || 0);
       s.s.position.y = s.baseY + flexY;
-      s.s.target.position.y += flexY;
+      s.s.target.position.y = s.baseTargetY + flexY;
       const on = s.kind === 'taxi' ? lt.taxi : lt.landing;
       s.s.intensity = on && st.gear > 0.9 ? (s.kind === 'taxi' ? 60 : 400) * (0.3 + st.night) : 0;
     }
