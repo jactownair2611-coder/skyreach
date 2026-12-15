@@ -9,7 +9,7 @@ import { Water } from './world/water.js';
 import { SkySystem } from './world/sky.js';
 import { Vegetation } from './world/vegetation.js';
 import { Cities } from './world/cities.js';
-import { Airports } from './world/airports.js?terminal-shapes-clearance-01';
+import { Airports } from './world/airports.js?terminal-shapes-clearance-02';
 import { Weather } from './world/weather.js?v=atmospheric-turbulence-02';
 import { AircraftVisual } from './aircraft/model.js?v=stable-flex-response-01';
 import { TYPES, AIRLINES, liveriesFor } from './aircraft/types.js?v=restore-reference-winglets-02';
@@ -21,7 +21,7 @@ import { syncVisual } from './sim/visualSync.js?v=turbulence-and-ground-flex-01'
 import { CDU } from './cockpit/cdu.js';
 import { Cockpit } from './cockpit/cockpit.js';
 import { GroundOps } from './ground/ground.js';
-import { Traffic } from './ai/traffic.js?v=airport-ground-clearance-01';
+import { Traffic } from './ai/traffic.js?v=airport-ground-clearance-02';
 import { ATC } from './atc/atc.js';
 import { JoystickPanel } from './ui/joystickPanel.js';
 import { QUALITY, detectTier, gpuName, DynamicResolution } from './core/quality.js';
