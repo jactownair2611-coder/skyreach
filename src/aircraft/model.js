@@ -1388,6 +1388,10 @@ export class AircraftVisual {
     const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
     info.lights.forEach((l, i) => { pos[i * 3] = l.pos.x; pos[i * 3 + 1] = l.pos.y; pos[i * 3 + 2] = l.pos.z; });
     const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); gg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    this.lightBasePositions = pos.slice();
+    this.lightFlexWeights = new Float32Array(n);
+    const lightHalfSpan = Math.max(1, this.type.span * 0.5);
+    for (let i = 0; i < n; i++) this.lightFlexWeights[i] = wingFlexWeight(pos[i * 3 + 2], lightHalfSpan);
     this.glow = new THREE.Points(gg, glowMat); this.glow.frustumCulled = false; this.glow.renderOrder = 10;
     this.root.add(this.glow);
     this.state = defaultVisualState(this.type);
@@ -1465,6 +1469,11 @@ export class AircraftVisual {
       surface.flexAxis = surface.axis.clone();
       this.wingFlexSurfaceMeshes.push({ geometry: mesh.geometry, original, deltas });
     }
+    // Engine nacelles and pylons are attached to the flexible wing, not a rigid fuselage frame.
+    for (const e of this.parts.engines) {
+      e.flexBaseY = e.group.position.y;
+      e.flexWeight = wingFlexWeight(e.group.position.z, halfSpan);
+    }
     // per-instance blur materials
     for (const e of this.parts.engines) if (e.blur) e.blur.material = e.blur.material.clone();
     if (this.parts.vapor.length) { const vm = this.parts.vapor[0].material.clone(); for (const v of this.parts.vapor) v.material = vm; this.vaporMat = vm; }
@@ -1497,7 +1506,7 @@ export class AircraftVisual {
   update(dt, camPos, time) {
     const st = this.state;
     const dist = camPos ? camPos.distanceTo(this.root.position) : 0;
-    const useHi = this.player || dist < this.lodDist;
+    const useHi = this.player || this.forceHi || dist < this.lodDist;
     if (useHi) this._ensureHi();
     if (this.hi) this.hi.visible = useHi;
     this.lo.visible = !useHi;
@@ -1607,6 +1616,10 @@ export class AircraftVisual {
     }
     for (const e of P.elevators) { _q.setFromAxisAngle(e.axis, e.side * st.elev * 25 * DEG); e.piv.quaternion.copy(_q); }
     _q.setFromAxisAngle(P.rudder.axis, st.rudder * 27 * DEG); P.rudder.piv.quaternion.copy(_q);
+    // Engines, nacelles and their pylons follow the same elastic wing displacement.
+    P.engines.forEach((e) => {
+      if (Number.isFinite(e.flexBaseY)) e.group.position.y = e.flexBaseY + flexNow * (e.flexWeight || 0);
+    });
     // engines
     P.engines.forEach((e, i) => {
       const n1 = st.n1[i] ?? 0;
@@ -1655,6 +1668,12 @@ export class AircraftVisual {
     const beaconT = (time * 1.0 + this.beaconPhase) % 1.0;
     const beaconK = lt.beacon ? Math.max(0, Math.sin(beaconT * Math.PI * 2)) ** 6 : 0;
     const vis = 0.35 + 0.65 * st.night; // lights visible less in daylight
+    const lightPosition = this.glow.geometry.attributes.position;
+    for (let i = 0; i < Ls.length; i++) {
+      const k = i * 3;
+      lightPosition.setY(i, this.lightBasePositions[k + 1] + (this.wingFlexCurrent || 0) * (this.lightFlexWeights[i] || 0));
+    }
+    lightPosition.needsUpdate = true;
     Ls.forEach((l, i) => {
       let k = 0;
       switch (l.kind) {
