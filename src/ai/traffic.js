@@ -6,9 +6,9 @@
 import * as THREE from 'three';
 import { AircraftVisual } from '../aircraft/model.js?stable-flex-response-01';
 import { TYPES, AIRLINES, liveriesFor } from '../aircraft/types.js';
-import { AIRPORTS, surfaceAt, cityInfluence } from '../world/geography.js';
-import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js?v=hub-concourse-sections-05';
-import { bestRunwayEnd } from '../sim/nav.js?takeoff-performance-runway-selection-01';
+import { AIRPORTS, surfaceAt, cityInfluence } from '../world/geography.js?airport-gate-frame-01';
+import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js?v=airport-gate-frame-01';
+import { bestRunwayEnd } from '../sim/nav.js?airport-gate-frame-01';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, wrap360, angDiff, headingVec, vecHeading, headingToRotY, rng } from '../core/math.js';
 
 const R = rng(7771);
