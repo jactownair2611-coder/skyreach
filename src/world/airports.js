@@ -200,6 +200,7 @@ const WHITE = [1, 0.95, 0.85], YEL = [1, 0.75, 0.2], GRN = [0.2, 1, 0.4], RED = 
 function addSeasonalSnow(mat, strength) {
   const winter = { value: 0 }, amount = { value: strength };
   mat.userData.seasonSnow = { winter, amount };
+  mat.customProgramCacheKey = () => `skyreach-season-snow-${strength}`;
   const previous = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     if (previous) previous.call(mat, shader, renderer);
