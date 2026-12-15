@@ -1,5 +1,5 @@
-// Full procedural aircraft model from last known-good plain revision.
-// Re-export only — no base64, no atob, no blobs.
+// Full procedural aircraft from last known-good plain model (commit 49d135d80a).
+// No base64, no atob, no Blob — pure module re-export.
 export {
   AircraftVisual,
   TYPES,
