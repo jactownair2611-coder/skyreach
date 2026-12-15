@@ -3,7 +3,7 @@
 // rivers, lakes, beaches. Provides the authoritative height function used by terrain,
 // vegetation, buildings, aircraft ground contact and the AI.
 import { makeNoise, smoothstep, clamp, lerp, distToSegment, rng, headingVec } from '../core/math.js';
-import { buildLayout } from './airportLayout.js?v=gate-nose-bridge-alignment-02';
+import { buildLayout } from './airportLayout.js?v=code-f-superheavy-03';
 
 export const MAP_HALF = 100000; // Aerisia spans -100km..100km
 // Whole world: Aerisia in the west, open ocean with island chains, and the tropical continent of Solaria in the east
