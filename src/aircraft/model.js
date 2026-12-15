@@ -1476,7 +1476,8 @@ export class AircraftVisual {
     // Engine nacelles and pylons are attached to the flexible wing, not a rigid fuselage frame.
     for (const e of this.parts.engines) {
       e.flexBaseY = e.group.position.y;
-      e.flexWeight = wingFlexWeight(e.group.position.z, halfSpan);
+      // Rear-fuselage-mounted engines stay with the fuselage; only wing-mounted nacelles flex.
+      e.flexWeight = this.type.engines.type === 'rear' ? 0 : wingFlexWeight(e.group.position.z, halfSpan);
     }
     // per-instance blur materials
     for (const e of this.parts.engines) if (e.blur) e.blur.material = e.blur.material.clone();
