@@ -24,7 +24,6 @@ export function buildLayout(spec) {
   const regional = spec.size === 'regional';
   const terminalStyle = spec.terminalStyle || (spec.island ? 'island' : spec.solaria ? 'tropical' : hub ? 'hub' : (spec.cargo || 0) >= 4 ? 'cargo' : regional ? 'regional' : 'field');
   const L = spec.len;
-  // Wider runway/taxi/gate spacing so large jets (span ~80m) clear buildings and each other
   const rwW = hub ? 60 : regional ? 45 : 30;
   const twyOff = rwW / 2 + 230;
   const laneOff = twyOff + (hub ? 110 : 90);
@@ -59,10 +58,10 @@ export function buildLayout(spec) {
     const holdA = addNodeAt(-half + 80, (rd.v || 0) + termSide * (rd.w / 2 + 40), point(-half + 80, termSide * (rd.w / 2 + 40)), 'hold', { runway: `${nA}/${nB}`, end: nA });
     const holdB = addNodeAt(half - 80, (rd.v || 0) + termSide * (rd.w / 2 + 40), point(half - 80, termSide * (rd.w / 2 + 40)), 'hold', { runway: `${nA}/${nB}`, end: nB });
     runways.push({
-      id: `${nA}/${nB}`, v: rd.v || 0, u: rd.u || 0, len: rd.len, width: rd.w, hdg: RH, center, point,
+      id: `${nA}/${nB}`, name: `${nA}/${nB}`, v: rd.v || 0, u: rd.u || 0, len: rd.len, width: rd.w, hdg: RH, center, point,
       ends: [
-        { id: nA, hdg: RH, thr: thrA, hold: holdA.id, elev: spec.elev || 0 },
-        { id: nB, hdg: wrap360(RH + 180), thr: thrB, hold: holdB.id, elev: spec.elev || 0 },
+        { id: nA, name: nA, hdg: RH, thr: thrA, far: thrB, hold: holdA.id, elev: spec.elev || 0, u: -half },
+        { id: nB, name: nB, hdg: wrap360(RH + 180), thr: thrB, far: thrA, hold: holdB.id, elev: spec.elev || 0, u: half },
       ],
       holds: [holdA, holdB],
     });
@@ -123,7 +122,6 @@ export function buildLayout(spec) {
       gates.push(g); list.push(g);
       stand.gate = id;
     }
-    // Connect stand lanes along the apron
     for (let i = 0; i < list.length - 1; i++) {
       const a = nodes[list[i].laneNode], b = nodes[list[i + 1].laneNode];
       if (a && b) link(a, b, `${kind}-apron`, 'apron');
@@ -131,7 +129,6 @@ export function buildLayout(spec) {
     return list;
   };
 
-  // Parallel taxiway A along main runway
   const twyA = [];
   const twyV = termSide * twyOff;
   for (let s = -L / 2; s <= L / 2 + 1; s += Math.max(180, L / 12)) {
@@ -139,7 +136,6 @@ export function buildLayout(spec) {
     twyA.push(addNode(u, twyV, 'twy', { name: 'A' }));
   }
   for (let i = 0; i < twyA.length - 1; i++) link(twyA[i], twyA[i + 1], 'A', 'twy');
-  // Connect holds to taxiway
   for (const rw of runways) {
     for (const h of rw.holds) {
       let best = null, bd = Infinity;
@@ -187,7 +183,6 @@ export function buildLayout(spec) {
   const cargoFaceOff = cargoNoseOff + termSide * 24;
   const cargoGates = addStandGroup({ kind: 'cargo', count: cargoN, centerU: cargoStart + (cargoN > 0 ? (cargoN - 1) * cargoSpacing / 2 : 0), spacing: cargoSpacing, laneV: cargoLaneOff, noseV: cargoNoseOff, faceV: cargoFaceOff });
 
-  // Link apron lanes to main taxiway A
   for (const g of gates) {
     const lane = nodes[g.laneNode];
     if (!lane) continue;
@@ -210,7 +205,6 @@ export function buildLayout(spec) {
     piers,
   };
 
-  // Bounds
   const allU = gates.map((g) => g.u).concat([-L / 2, L / 2, remoteCenterU, cargoStart]);
   const allV = [0, laneV, noseV, faceV, twyV, remoteLaneOff, cargoLaneOff];
   const padU = 200, padV = 200;
@@ -274,7 +268,7 @@ export function holdNodeForEnd(lay, end) {
   if (!lay || !end) return null;
   for (const rw of lay.runways || []) {
     for (const e of rw.ends || []) {
-      if (e.id === end || e === end) return e.hold;
+      if (e.id === end || e.name === end || e === end) return e.hold;
     }
   }
   return null;
