@@ -7,8 +7,8 @@ import { AIRPORTS, CITIES, airportById, surfaceAt, heightAt, nearestAirport, MAP
 import { Terrain } from './world/terrain.js?winter-ground-snow-fix-02';
 import { Water } from './world/water.js?winter-water-tint-01';
 import { SkySystem } from './world/sky.js?winter-blue-dawn-01';
-import { Vegetation } from './world/vegetation.js?winter-tree-snow-02';
-import { Cities } from './world/cities.js?winter-city-snow-02';
+import { Vegetation } from './world/vegetation.js?scenery-density-01';
+import { Cities } from './world/cities.js?scenery-density-01';
 import { Airports } from './world/airports.js?winter-airport-snow-02';
 import { Weather } from './world/weather.js?winter-snowfall-cloud-light-02';
 import { AircraftVisual } from './aircraft/model.js?v=stable-flex-response-01';
@@ -21,7 +21,7 @@ import { syncVisual } from './sim/visualSync.js?v=turbulence-and-ground-flex-01'
 import { CDU } from './cockpit/cdu.js';
 import { Cockpit } from './cockpit/cockpit.js';
 import { GroundOps } from './ground/ground.js?airport-gate-frame-01';
-import { Traffic } from './ai/traffic.js?airport-gate-frame-01';
+import { Traffic } from './ai/traffic.js?ai-widebody-effects-01';
 import { ATC } from './atc/atc.js?airport-gate-frame-01';
 import { JoystickPanel } from './ui/joystickPanel.js';
 import { QUALITY, detectTier, gpuName, DynamicResolution } from './core/quality.js';
