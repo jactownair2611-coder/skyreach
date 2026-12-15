@@ -193,12 +193,21 @@ export class Weather {
     const flashFade = this.lightningLife > 0
       ? clamp(this.lightningLife / this.lightningDuration, 0, 1)
       : 0;
-    const flicker = flashFade > 0.55 ? 1 : (0.35 + 0.65 * Math.max(0, Math.sin(this.time * 58)));
-    this.lightning = flashFade * flicker;
-    if (this.lightningBoltMaterial) this.lightningBoltMaterial.opacity = flashFade;
-    if (this.lightningAmbient) this.lightningAmbient.intensity = this.lightning * 1.35;
-    if (this.lightningPoint) this.lightningPoint.intensity = this.lightning * 180000;
-    if (this.lightningBoltGroup) this.lightningBoltGroup.visible = flashFade > 0;
+    // Realistic multi-pulse flash: a strong strike, a short re-strike, then
+    // a softer decay. The same envelope lights clouds and the surrounding scene.
+    const elapsed = clamp(this.lightningDuration - this.lightningLife, 0, this.lightningDuration);
+    const pulse = (at, width) => Math.exp(-Math.pow((elapsed - at) / width, 2));
+    const peak = Math.max(
+      pulse(0.035, 0.025),
+      pulse(0.15, 0.032) * 0.78,
+      pulse(0.30, 0.045) * 0.48,
+    );
+    const flash = this.lightningLife > 0 ? clamp(Math.max(peak, flashFade * 0.12), 0, 1) : 0;
+    this.lightning = flash;
+    if (this.lightningBoltMaterial) this.lightningBoltMaterial.opacity = flash;
+    if (this.lightningAmbient) this.lightningAmbient.intensity = flash * 1.7;
+    if (this.lightningPoint) this.lightningPoint.intensity = flash * 220000;
+    if (this.lightningBoltGroup) this.lightningBoltGroup.visible = flash > 0.015;
   }
 
   // ------------- Clouds -------------
