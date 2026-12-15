@@ -1,8 +1,8 @@
 // Instanced vegetation: 8 species with hi/lo LOD, deterministic per-cell placement.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { heightAt, inAirportBounds, cityInfluence } from './geography.js';
-import { forestDensity, speciesAt, moisture } from './biomes.js';
+import { heightAt, inAirportBounds, cityInfluence } from './geography.js?airport-gate-frame-01';
+import { forestDensity, speciesAt, moisture } from './biomes.js?airport-gate-frame-01';
 import { hash2, rng, clamp } from '../core/math.js';
 
 function colorize(g, hex, jitter = 0.08, seed = 1) {
