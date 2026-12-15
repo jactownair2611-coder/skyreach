@@ -1,32 +1,46 @@
-import { C0a } from './model.b64.0a.js';
-import { C0b } from './model.b64.0b.js';
-import { C1a } from './model.b64.1a.js';
-import { C1b } from './model.b64.1b.js';
-import { C2a } from './model.b64.2a.js';
-import { C2b } from './model.b64.2b.js';
-import { C3a } from './model.b64.3a.js';
-import { C3b } from './model.b64.3b.js';
-import { C4a } from './model.b64.4a.js';
-import { C4b } from './model.b64.4b.js';
-const C0 = C0a + C0b;
-const C1 = C1a + C1b;
-const C2 = C2a + C2b;
-const C3 = C3a + C3b;
-const C4 = C4a + C4b;
-const b64 = (C0+C1+C2+C3+C4).replace(/\s+/g,'');
-function decode(){const bin=atob(b64);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u;}
-async function load(){
-  const bytes=decode();
-  if (typeof DecompressionStream==='undefined') throw new Error('No DecompressionStream');
-  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  let code=await new Response(stream).text();
-  const base=new URL('./', import.meta.url).href;
-  code=code.replace(/(from\s+|import\s+)(['"])(\.\/?[^'"]+)\2/g,(m,pref,q,path)=>{try{return pref+q+new URL(path,base).href+q;}catch(e){return m;}});
-  return import(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));
+// Temporary stable loader: avoid missing/corrupt b64 halves that caused Failed to fetch.
+// Full procedural model restore continues; this keeps the app bootable.
+import { TYPES as T, AIRLINES as A } from './types.js';
+
+export const TYPES = T;
+export const AIRLINES = A;
+
+export function fuselageProfile(t) {
+  return () => ({ yT: 1, yB: -1, hw: 1, yM: 0 });
 }
-const mod=await load();
-export const AircraftVisual = mod.AircraftVisual;
-export const fuselageProfile = mod.fuselageProfile;
-export const engineCount = mod.engineCount;
-export const TYPES = mod.TYPES;
-export const AIRLINES = mod.AIRLINES;
+export function engineCount(t) {
+  return (t && t.engines && t.engines.count) || 2;
+}
+
+// Minimal AircraftVisual so AI + player can still spawn
+import * as THREE from 'three';
+export class AircraftVisual {
+  constructor(type, airline) {
+    this.root = new THREE.Group();
+    this.type = type;
+    this.airline = airline;
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(type?.L || 30, type?.H || 4, type?.D || 4),
+      new THREE.MeshStandardMaterial({ color: airline?.fuselage || '#c0c4c8', metalness: 0.2, roughness: 0.5 })
+    );
+    body.position.x = (type?.L || 30) * 0.1;
+    this.root.add(body);
+    this.wingFlex = 0;
+    this.engineFlex = 0;
+  }
+  update() {}
+  setLights() {}
+  setGear() {}
+  setFlaps() {}
+  setSpoilers() {}
+  setThrust() {}
+  dispose() {
+    this.root.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose());
+        else o.material.dispose();
+      }
+    });
+  }
+}
