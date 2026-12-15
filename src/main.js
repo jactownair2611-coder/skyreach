@@ -4,13 +4,13 @@ import { DEG, RAD, KT, FT, NM, clamp, lerp, smoothstep, wrap360, angDiff, headin
 import { Input } from './core/input.js';
 import { Audio } from './core/audio.js?v=ai-focused-engine-audio-01';
 import { AIRPORTS, CITIES, airportById, surfaceAt, heightAt, nearestAirport, MAP_HALF } from './world/geography.js?airport-gate-frame-01';
-import { Terrain } from './world/terrain.js?airport-gate-frame-01';
-import { Water } from './world/water.js?airport-gate-frame-01';
-import { SkySystem } from './world/sky.js';
-import { Vegetation } from './world/vegetation.js?airport-gate-frame-01';
-import { Cities } from './world/cities.js?airport-gate-frame-01';
-import { Airports } from './world/airports.js?airport-gate-frame-01';
-import { Weather } from './world/weather.js?airport-gate-frame-01';
+import { Terrain } from './world/terrain.js?winter-ground-snow-01';
+import { Water } from './world/water.js?winter-water-tint-01';
+import { SkySystem } from './world/sky.js?winter-blue-dawn-01';
+import { Vegetation } from './world/vegetation.js?winter-tree-snow-01';
+import { Cities } from './world/cities.js?winter-city-snow-01';
+import { Airports } from './world/airports.js?winter-airport-snow-01';
+import { Weather } from './world/weather.js?winter-snowfall-cloud-light-01';
 import { AircraftVisual } from './aircraft/model.js?v=stable-flex-response-01';
 import { TYPES, AIRLINES, liveriesFor } from './aircraft/types.js?v=restore-reference-winglets-02';
 import { FlightModel, flapDetents } from './sim/flight.js';
@@ -969,9 +969,19 @@ function updateWorld(dt) {
     dayOfYear: G.dayOfYear, cover: wx.cover, vis, precip: wx.precip, inCloud: G.inCloud,
   });
   G.night = st.night; G.day = st.day;
+  if (G._winterApplied == null || Math.abs(G._winterApplied - st.winter) > 0.001) {
+    G._winterApplied = st.winter;
+    G.terrain.setSeason(st.winter);
+    G.veg.setSeason(st.winter);
+    G.cities.setSeason(st.winter);
+    G.airports.setSeason(st.winter);
+    G.water.setSeason(st.winter);
+  }
   G.weather.update(dt, G.timeScale);
   G.weather.updateClouds(cp, G.sky, dt, P ? P.fm.pos : null);
-  G.weather.updateRain(cp, cam.vel, wx.precip, dt, cp.y < wx.base);
+  const belowCloudBase = cp.y < wx.base;
+  G.weather.updateSnow(cp, cam.vel, st.winter, wx.precip, wx.cover, belowCloudBase, dt);
+  G.weather.updateRain(cp, cam.vel, wx.precip, dt, belowCloudBase, st.winter);
   if (G.weather.maybeLightning(cp, dt)) setTimeout(() => audio.beep(40, 1.2, 'sawtooth', 0.15), 600 + Math.random() * 2500);
   G.terrain.update(cp, G.quality.terrainBudget);
   G.water.update(G.t, cp, 0.6 + wx.windSpd / 12);
