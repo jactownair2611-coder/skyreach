@@ -1,5 +1,5 @@
 // Biome helpers shared by terrain coloring and vegetation placement.
-import { noiseA as N, noiseB as N2, cityInfluence, inAirportBounds, coastDist, ISLANDS } from './geography.js';
+import { noiseA as N, noiseB as N2, cityInfluence, inAirportBounds, coastDist, ISLANDS } from './geography.js?airport-gate-frame-01';
 import { smoothstep } from '../core/math.js';
 
 export function moisture(x, z) {
