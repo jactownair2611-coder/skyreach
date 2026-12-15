@@ -82,7 +82,7 @@ export const AIRPORT_SPECS = [
   // Tropical island airports are aligned individually so the selected approach arrives from
   // offshore, crosses the island's natural beach fringe, and then reaches the runway threshold.
   { id: 'SPLC', name: 'Palmera Cay', city: 'Palmera Cay', x: 92000, z: 8000, hdg: 143, len: 2200, size: 'small', gates: 4, island: true, approachFeature: 'beach', approachLength: 3000 },
-  { id: 'SAZL', name: 'Isla Azul Intl', city: 'Isla Azul', x: 94000, z: 72000, hdg: 153, len: 2800, size: 'regional', gates: 8, cargo: 1, island: true, approachFeature: 'lagoon', approachLength: 3400 },
+  { id: 'SAZL', name: 'Isla Azul Intl', city: 'Isla Azul', x: 94000, z: 72000, hdg: 153, len: 3400, size: 'regional', gates: 8, cargo: 1, island: true, superHeavyCapable: true, superGateIndex: 0, standSpacing: 100, approachFeature: 'lagoon', approachLength: 3900 },
   { id: 'SMGO', name: 'Mango Cay', city: 'Mango Cay', x: 76000, z: 92000, hdg: 156, len: 2000, size: 'small', gates: 4, island: true, approachFeature: 'lagoon', approachLength: 2600 },
   { id: 'SHBS', name: 'Hibiscus Harbour', city: 'Hibiscus Harbour', x: 50000, z: 95000, hdg: 162, len: 2100, size: 'small', gates: 4, island: true, approachFeature: 'harbor', approachLength: 2600 },
   { id: 'SBRZ', name: 'Brisa Cay', city: 'Brisa Cay', x: 150000, z: 20000, hdg: 135, len: 2300, size: 'small', gates: 4, island: true, approachFeature: 'reef', approachLength: 3000 },
@@ -92,7 +92,7 @@ export const AIRPORT_SPECS = [
   { id: 'SCOC', name: 'Coconut Island', city: 'Coconut Island', x: 254000, z: 35000, hdg: 143, len: 2600, size: 'regional', gates: 6, island: true, approachFeature: 'reef', approachLength: 3000 },
   { id: 'SLGA', name: 'Laguna Azul', city: 'Laguna Azul', x: 299000, z: -45000, hdg: 142, len: 2400, size: 'small', gates: 4, island: true, approachFeature: 'lagoon', approachLength: 2800 },
   { id: 'SPNA', name: 'Pina Islet', city: 'Pina Islet', x: 324000, z: 75000, hdg: 151, len: 1900, size: 'small', gates: 3, island: true, approachFeature: 'beach', approachLength: 2700 },
-  { id: 'SKAI', name: 'Kailani', city: 'Kailani', x: 469000, z: 95000, hdg: 127, len: 2200, size: 'small', gates: 4, island: true, approachFeature: 'cliff', approachLength: 2900 },
+  { id: 'SKAI', name: 'Kailani', city: 'Kailani', x: 469000, z: 95000, hdg: 127, len: 3400, size: 'regional', gates: 4, island: true, superHeavyCapable: true, superGateIndex: 0, standSpacing: 100, approachFeature: 'cliff', approachLength: 3900 },
   { id: 'SOLM', name: 'Solmara Intl', city: 'Solmara', x: 356000, z: 15000, hdg: 95, len: 3800, size: 'hub', gates: 16, cargo: 4, solaria: true, runwayLayout: 'triple-parallel', parallelOffsets: [-1550, -3100], approachFeature: 'coastal', approachLength: 1700 },
   { id: 'SPBR', name: 'Puerto Brisa', city: 'Puerto Brisa', x: 362000, z: 49000, hdg: 130, len: 2900, size: 'regional', gates: 8, cargo: 1, solaria: true, approachFeature: 'beach', approachLength: 2600 },
   { id: 'SVRD', name: 'Verdemar Regional', city: 'Verdemar', x: 439000, z: -37000, hdg: 40, len: 2700, size: 'regional', gates: 6, solaria: true, approachFeature: 'mountain', approachLength: 2000 },
@@ -124,7 +124,7 @@ for (const ca of CITY_AIRPORTS) {
 export const ISLANDS = [
   { name: 'Coral Key', x: 87000, z: 43000, r: 7500, wob: 1500 },
   { name: 'Palmera Cay', x: 92600, z: 8800, r: 5200, wob: 700, peak: { x: 89400, z: 10600, r: 2200, h: 340 } },
-  { name: 'Isla Azul', x: 94600, z: 73200, r: 6400, wob: 800, peak: { x: 96800, z: 68500, r: 2400, h: 260 } },
+  { name: 'Isla Azul', x: 94600, z: 73200, r: 8200, wob: 800, peak: { x: 98000, z: 66500, r: 2100, h: 220 } },
   { name: 'Mango Cay', x: 76400, z: 92900, r: 4600, wob: 600 },
   { name: 'Hibiscus Harbour', x: 50300, z: 95900, r: 4800, wob: 600, peak: { x: 52800, z: 92600, r: 1800, h: 180 } },
   { name: 'Brisa Cay', x: 150800, z: 20800, r: 4800, wob: 600 },
@@ -134,7 +134,7 @@ export const ISLANDS = [
   { name: 'Coconut Island', x: 254600, z: 35800, r: 5600, wob: 700, peak: { x: 258800, z: 33200, r: 1800, h: 220 } },
   { name: 'Laguna Azul', x: 299700, z: -44100, r: 5000, wob: 650 },
   { name: 'Pina Islet', x: 324500, z: 75900, r: 4300, wob: 500 },
-  { name: 'Kailani', x: 469800, z: 95600, r: 4800, wob: 600, peak: { x: 472600, z: 99400, r: 1700, h: 300 } },
+  { name: 'Kailani', x: 469800, z: 95600, r: 7600, wob: 600, peak: { x: 475000, z: 101500, r: 1500, h: 220 } },
 ];
 
 // ---------------- Rivers & Lakes ----------------
