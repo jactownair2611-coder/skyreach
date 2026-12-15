@@ -1,19 +1,18 @@
-import { P0 } from './traffic.s0.js';
-import { P1 } from './traffic.s1.js';
-import { P2 } from './traffic.s2.js';
-import { P3 } from './traffic.s3.js';
-import { P4 } from './traffic.s4.js';
-import { P5 } from './traffic.s5.js';
-import { P6 } from './traffic.s6.js';
-import { P7 } from './traffic.s7.js';
-import { P8 } from './traffic.s8.js';
-import { P9 } from './traffic.s9.js';
-import { P10 } from './traffic.s10.js';
-import { P11 } from './traffic.s11.js';
-const code = P0 + P1 + P2 + P3 + P4 + P5 + P6 + P7 + P8 + P9 + P10 + P11;
-const base = new URL('./', import.meta.url).href;
-const fixed = code.replace(/(from\s+|import\s+)(['"])(\.\/?[^'"]+)\2/g, (m, pref, q, path) => {
-  try { return pref + q + new URL(path, base).href + q; } catch (e) { return m; }
-});
-const mod = await import(URL.createObjectURL(new Blob([fixed], { type: 'text/javascript' })));
+import { C0 } from './traffic.b64.0.js';
+import { C1 } from './traffic.b64.1.js';
+import { C2 } from './traffic.b64.2.js';
+import { C3 } from './traffic.b64.3.js';
+import { C4 } from './traffic.b64.4.js';
+const b64 = (C0+C1+C2+C3+C4).replace(/\s+/g,'');
+function decode(){const bin=atob(b64);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u;}
+async function load(){
+  const bytes=decode();
+  if (typeof DecompressionStream==='undefined') throw new Error('No DecompressionStream');
+  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  let code=await new Response(stream).text();
+  const base=new URL('./', import.meta.url).href;
+  code=code.replace(/(from\s+|import\s+)(['"])(\.\/?[^'"]+)\2/g,(m,pref,q,path)=>{try{return pref+q+new URL(path,base).href+q;}catch(e){return m;}});
+  return import(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));
+}
+const mod=await load();
 export const Traffic = mod.Traffic;
