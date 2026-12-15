@@ -58,10 +58,9 @@ function patchSpecs(code) {
       let b = body;
       for (const [k, v] of Object.entries(ov)) {
         const val = formatVal(v);
-        // Match full array values: key: [ ... ]  or key: scalar
         const kr = new RegExp(k + '\\s*:\\s*(?:\\[[^\\]]*\\]|[^,}]+)');
         if (kr.test(b)) b = b.replace(kr, k + ': ' + val);
-        else b = b.replace(/\\s*$/, '') + ', ' + k + ': ' + val;
+        else b = b.replace(/\s*$/, '') + ', ' + k + ': ' + val;
       }
       return b + close;
     });
@@ -75,7 +74,7 @@ async function load() {
   let code = await res.text();
   code = patchSpecs(code);
   const base = new URL('./', import.meta.url).href;
-  code = code.replace(/(from\\s+|import\\s+)(['\"])(\\.\/?[^'\"]+)\\2/g, (m, pref, q, path) => {
+  code = code.replace(/(from\s+|import\s+)(['"])(\.\/?[^'"]+)\2/g, (m, pref, q, path) => {
     try { return pref + q + new URL(path, base).href + q; } catch (e) { return m; }
   });
   return import(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
