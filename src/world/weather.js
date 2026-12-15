@@ -116,6 +116,7 @@ export class Weather {
     this.buildClouds();
     this.buildFlyThroughClouds();
     this.buildRain();
+    this.buildSnow();
     this.buildLightning();
   }
   setQuality(q) {
@@ -571,8 +572,8 @@ export class Weather {
     this.scene.add(this.rain);
     this.rainT = 0;
   }
-  updateRain(camPos, camVel, precip, dt, belowBase) {
-    const intensity = clamp(precip, 0, 1);
+  updateRain(camPos, camVel, precip, dt, belowBase, winter = 0) {
+    const intensity = clamp(precip * (1 - clamp(winter, 0, 1)), 0, 1);
     const on = intensity > 0.1 && belowBase;
     this.rain.material.opacity = on ? 0.08 + intensity * 0.42 : 0;
     if (!on) { this.rain.geometry.setDrawRange(0, 0); return; }
@@ -602,6 +603,54 @@ export class Weather {
     }
     this.rain.geometry.setDrawRange(0, cnt * 2);
     this.rain.geometry.attributes.position.needsUpdate = true;
+  }
+  buildSnow() {
+    const count = 1800;
+    this.snowSeeds = new Float32Array(count * 3);
+    const positions = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      this.snowSeeds[i * 3] = Math.random();
+      this.snowSeeds[i * 3 + 1] = Math.random();
+      this.snowSeeds[i * 3 + 2] = Math.random();
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
+    geometry.setDrawRange(0, 0);
+    const material = new THREE.PointsMaterial({
+      color: 0xeaf3ff, size: 2.35, sizeAttenuation: true,
+      transparent: true, opacity: 0, depthWrite: false, fog: true,
+    });
+    this.snow = new THREE.Points(geometry, material);
+    this.snow.frustumCulled = false;
+    this.snow.renderOrder = 7;
+    this.scene.add(this.snow);
+    this.snowT = 0;
+  }
+  updateSnow(camPos, camVel, winter, precip, cover, belowBase, dt) {
+    if (!this.snow) return;
+    const winterK = clamp(winter, 0, 1);
+    const weatherK = clamp(precip * 1.05 + cover * 0.18, 0, 1);
+    const strength = winterK * weatherK * (belowBase ? 1 : 0.035);
+    const count = this.snowSeeds.length / 3;
+    const shown = Math.floor(count * strength);
+    this.snowT += dt;
+    this.snow.material.opacity = shown > 0 ? clamp(0.16 + strength * 0.42, 0, 0.56) : 0;
+    if (!shown) { this.snow.geometry.setDrawRange(0, 0); return; }
+    const wind = this.windAt(camPos.x, camPos.y, camPos.z, this.rainWind);
+    const pos = this.snow.geometry.attributes.position.array;
+    const box = 105;
+    const fallRate = lerp(2.8, 7.8, clamp(precip, 0, 1));
+    for (let i = 0; i < shown; i++) {
+      const k = i * 3;
+      const sx = this.snowSeeds[k], sy = this.snowSeeds[k + 1], sz = this.snowSeeds[k + 2];
+      const fall = ((sy * box - this.snowT * fallRate * (0.75 + sx * 0.45)) % box + box) % box - box * 0.5;
+      const sway = Math.sin(this.snowT * 1.1 + i * 0.37) * (0.8 + sx * 1.6);
+      pos[k] = camPos.x + (sx - 0.5) * box + wind.x * 0.22 + sway;
+      pos[k + 1] = camPos.y + fall;
+      pos[k + 2] = camPos.z + (sz - 0.5) * box + wind.z * 0.22 + Math.cos(this.snowT * 0.9 + i * 0.21) * 1.2;
+    }
+    this.snow.geometry.setDrawRange(0, shown);
+    this.snow.geometry.attributes.position.needsUpdate = true;
   }
   buildLightning() {
     this.lightningBoltGroup = new THREE.Group();
