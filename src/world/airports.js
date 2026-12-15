@@ -2,9 +2,9 @@
 // hangars, lighting systems (edge, centerline, approach w/ sequenced flashers, PAPI), windsocks.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AIRPORTS, surfaceAt, heightAt } from './geography.js';
+import { AIRPORTS, surfaceAt, heightAt } from './geography.js?airport-gate-frame-01';
 import { headingVec, DEG, rng, clamp, wrap360 } from '../core/math.js';
-import { makeGlowPointsMaterial } from './cities.js';
+import { makeGlowPointsMaterial } from './cities.js?airport-gate-frame-01';
 
 function canvasTex(w, h, draw, rep = true) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -217,6 +217,9 @@ export class Airports {
       metal: new THREE.MeshStandardMaterial({ color: 0x8c9095, roughness: 0.4, metalness: 0.8 }),
       red: new THREE.MeshStandardMaterial({ color: 0xc0281e, roughness: 0.6 }),
       orange: new THREE.MeshStandardMaterial({ color: 0xff6a10, roughness: 0.7, side: THREE.DoubleSide }),
+      mastLamp: new THREE.MeshStandardMaterial({
+        color: 0xffe7c0, emissive: 0xffb85c, emissiveIntensity: 0, roughness: 0.35,
+      }),
     };
     this.lightMat = makeGlowPointsMaterial(1.75);
     this.lightMat.vertexShader = this.lightMat.vertexShader.replace('attribute vec3 color;', 'attribute vec3 color; attribute float aFlash; varying float vF;').replace('vC = color;', 'vC = color; vF = aFlash;');
@@ -229,6 +232,15 @@ export class Airports {
     this.windsocks = [];
     this.beacons = [];
     this.groups = new Map();
+    // Three live floodlights are re-positioned over the nearest airport only.
+    // This keeps genuine apron illumination without adding hundreds of lights.
+    this.floodSpots = Array.from({ length: 3 }, () => {
+      const spot = new THREE.SpotLight(0xffe4bf, 0, 360, 0.78, 0.72, 1.45);
+      spot.castShadow = false;
+      spot.visible = true;
+      this.scene.add(spot, spot.target);
+      return spot;
+    });
     this.stopBars = new Map();
     for (const ap of AIRPORTS) this.build(ap);
   }
@@ -1219,7 +1231,11 @@ export class Airports {
   addMast(g, x, E, z, lights, h = 22) {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.35, h, 6), this.mats.metal);
     m.position.set(x, E + h / 2, z); g.add(m);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.6, 1.2), this.mats.dark); head.position.set(x, E + h, z); g.add(head);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.6, 1.2), this.mats.dark);
+    head.position.set(x, E + h, z); g.add(head);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.28, 0.95), this.mats.mastLamp);
+    lamp.position.set(x, E + h - 0.18, z);
+    g.add(lamp);
     for (const o of [-0.8, 0, 0.8]) lights.add(x + o, E + h - 0.4, z, [1, 0.92, 0.75]);
   }
   addWindsock(g, x, E, z) {
@@ -1257,9 +1273,43 @@ export class Airports {
         g.visible = d < this.q.apFar;
         g.userData.detail.visible = d < this.q.apDetail;
       }
-      if (this.facades) for (const f of this.facades) f.emissive.setScalar(night * 1.7);
-      this.poolMat.opacity = clamp(night * 1.15, 0, 1);
-      this.mats.glass.emissive.setRGB(0.35 * night, 0.42 * night, 0.4 * night);
+      const floodLevel = clamp(Math.max(night * 1.08, lowVis * 0.92), 0, 1);
+      if (this.facades) for (const f of this.facades) f.emissive.setScalar(night * 1.7 + lowVis * 0.35);
+      this.poolMat.opacity = clamp(Math.max(night * 1.15, lowVis * 0.88), 0, 1);
+      this.mats.glass.emissive.setRGB(0.35 * night + lowVis * 0.12, 0.42 * night + lowVis * 0.16, 0.4 * night + lowVis * 0.18);
+      this.mats.mastLamp.emissiveIntensity = floodLevel * 3.8;
+
+      // Pick the three stands closest to the camera and aim real spotlights
+      // from the flood masts down across their lead-in lanes.
+      let nearestAp = null, nearestDistance = Infinity;
+      for (const airportGroup of this.groups.values()) {
+        const candidate = airportGroup.userData.ap;
+        if (!candidate) continue;
+        const distance = Math.hypot(candidate.C.x - camPos.x, candidate.C.z - camPos.z);
+        if (distance < nearestDistance) { nearestDistance = distance; nearestAp = candidate; }
+      }
+      if (nearestAp && nearestDistance < 4300 && floodLevel > 0.025) {
+        const dx = camPos.x - nearestAp.C.x, dz = camPos.z - nearestAp.C.z;
+        const cameraU = dx * nearestAp.U.x + dz * nearestAp.U.z;
+        const candidateGates = nearestAp.gates.filter((gate) => !gate.cargo);
+        candidateGates.sort((a, b) => Math.abs(a.u - cameraU) - Math.abs(b.u - cameraU));
+        const selected = candidateGates.slice(0, 3);
+        for (let i = 0; i < this.floodSpots.length; i++) {
+          const spot = this.floodSpots[i], gate = selected[i];
+          if (!gate) { spot.intensity = 0; continue; }
+          const half = (gate.maxSpan || 44) * 0.5;
+          const source = nearestAp.W(gate.u + half, (gate.faceOff ?? nearestAp.faceOff) - 3);
+          const target = nearestAp.W(gate.u, ((gate.laneOff ?? nearestAp.laneOff) + (gate.noseOff ?? nearestAp.noseOff)) * 0.5);
+          spot.position.set(source.x, nearestAp.elev + 22, source.z);
+          spot.target.position.set(target.x, nearestAp.elev + 0.2, target.z);
+          spot.distance = 360;
+          spot.angle = 0.78;
+          spot.penumbra = 0.72;
+          spot.intensity = floodLevel * clamp((4600 - nearestDistance) / 900, 0.15, 1) * 18000;
+        }
+      } else {
+        for (const spot of this.floodSpots) spot.intensity = 0;
+      }
       // PAPI colors are camera-dependent; 8 Hz is ample for approach guidance.
       for (const p of this.papis) {
         const dx = camPos.x - p.thr.x, dz = camPos.z - p.thr.z;
