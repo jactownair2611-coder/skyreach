@@ -156,6 +156,7 @@ export class Cities {
     scene.add(this.group);
     this.lightPts = [];
     this.q = { houseHi: 5500, houseLo: 17000, houseShadow: true, towerDist: 45000, towerShadow: true, cars: 300 };
+    this.density = 0.5;
     this.build();
     this.cars = new CityCars(this.group, this.paths);
   }
@@ -164,7 +165,24 @@ export class Cities {
     this.q = q;
     for (const t of this.towerSets) { t.mesh.castShadow = q.towerShadow; }
     for (const c of this.houseCells) c.hi.castShadow = q.houseShadow;
-    this.cars.setLimit(q.cars);
+    this.setDensity(this.density);
+  }
+  setDensity(value) {
+    this.density = clamp(Number(value) || 0.5, 0.25, 1);
+    for (const t of this.towerSets || []) {
+      t.mesh.count = Math.floor(t.count * this.density);
+      if (t.roof) t.roof.count = Math.floor(t.roofCount * this.density);
+    }
+    for (const c of this.houseCells || []) {
+      c.hi.count = Math.floor(c.count * this.density);
+      c.lo.count = Math.floor(c.count * this.density);
+    }
+    if (this.cars && this.q) this.cars.setLimit(Math.floor(this.q.cars * this.density));
+    if (this.lights?.geometry?.attributes?.position) {
+      const count = this.lights.geometry.attributes.position.count;
+      this.lights.geometry.setDrawRange(0, Math.floor(count * this.density));
+    }
+    this._lodTick = -1;
   }
   build() {
     const towers = [], houses = [], roads = [];
@@ -271,7 +289,7 @@ export class Cities {
         this.group.add(rmesh);
       }
       const c = CITIES[ci];
-      this.towerSets.push({ mesh: tmesh, roof: rmesh, x: c.x, z: c.z, r: c.r });
+      this.towerSets.push({ mesh: tmesh, roof: rmesh, count: list.length, roofCount: tall.length, x: c.x, z: c.z, r: c.r });
     }
 
     // houses instanced, bucketed into 3 km cells so they can be frustum + distance culled (LOD)
@@ -300,7 +318,7 @@ export class Cities {
       hi.castShadow = true; hi.receiveShadow = true; lo.receiveShadow = true;
       hi.visible = false; lo.visible = false;
       this.group.add(hi, lo);
-      this.houseCells.push({ hi, lo, x: cx / list.length, z: cz / list.length });
+      this.houseCells.push({ hi, lo, count: list.length, x: cx / list.length, z: cz / list.length });
     }
     this.counts = { towers: towers.length, houses: houses.length };
 
@@ -394,12 +412,13 @@ export class Cities {
       this._lodTick = lodTick;
       for (const c of this.houseCells) {
         const d = Math.hypot(c.x - cam.x, c.z - cam.z);
-        c.hi.visible = d < this.q.houseHi; c.lo.visible = d >= this.q.houseHi && d < this.q.houseLo;
+        c.hi.visible = d < this.q.houseHi && this.density > 0.25;
+        c.lo.visible = d >= this.q.houseHi && d < this.q.houseLo && this.density > 0.25;
       }
       for (const t of this.towerSets) {
         const d = Math.hypot(t.x - cam.x, t.z - cam.z) - t.r;
-        t.mesh.visible = d < this.q.towerDist;
-        if (t.roof) t.roof.visible = d < Math.min(8000, this.q.towerDist);
+        t.mesh.visible = d < this.q.towerDist && this.density > 0.25;
+        if (t.roof) t.roof.visible = d < Math.min(8000, this.q.towerDist) && this.density >= 0.75;
       }
     }
     this.lights.material.uniforms.uOpacity.value = night;
