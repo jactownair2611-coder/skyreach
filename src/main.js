@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, smoothstep, wrap360, angDiff, headingVec, pad } from './core/math.js';
 import { Input } from './core/input.js';
 import { Audio } from './core/audio.js?v=ai-focused-engine-audio-01';
-import { AIRPORTS, CITIES, airportById, surfaceAt, heightAt, nearestAirport, MAP_HALF } from './world/geography.js?hub-concourse-sections-04';
+import { AIRPORTS, CITIES, airportById, surfaceAt, heightAt, nearestAirport, MAP_HALF } from './world/geography.js?hub-concourse-sections-05';
 import { Terrain } from './world/terrain.js';
 import { Water } from './world/water.js';
 import { SkySystem } from './world/sky.js';
@@ -21,7 +21,7 @@ import { syncVisual } from './sim/visualSync.js?v=turbulence-and-ground-flex-01'
 import { CDU } from './cockpit/cdu.js';
 import { Cockpit } from './cockpit/cockpit.js';
 import { GroundOps } from './ground/ground.js?hub-concourse-jetbridge-03';
-import { Traffic } from './ai/traffic.js?v=airport-ground-clearance-02';
+import { Traffic } from './ai/traffic.js?v=airport-ground-clearance-03';
 import { ATC } from './atc/atc.js';
 import { JoystickPanel } from './ui/joystickPanel.js';
 import { QUALITY, detectTier, gpuName, DynamicResolution } from './core/quality.js';
