@@ -3,7 +3,7 @@ const SRC = 'https://raw.githubusercontent.com/jactownair2611-coder/skyreach/9a6
 
 function injectCenterline(code) {
   const old = "const interceptAngle = Math.atan2(cross, Math.max(900, along)) * RAD;\n      tgtHdg = wrap360(e.hdg - clamp(interceptAngle * (along < 3000 ? 1.45 : 1.25), -28, 28));\n      maxBank = hRw < 60 ? 4 : hRw < 300 ? 12 : 25;";
-  const neu = "const interceptAngle = Math.atan2(cross, Math.max(600, along)) * RAD;\n      const xtkGain = along < 2500 ? 0.085 : along < 6000 ? 0.055 : 0.028;\n      const xtkCorr = clamp(cross * xtkGain, along < 2000 ? -18 : -12, along < 2000 ? 18 : 12);\n      const angCorr = clamp(interceptAngle * (along < 3000 ? 1.8 : 1.35), -32, 32);\n      tgtHdg = wrap360(e.hdg - clamp(angCorr + xtkCorr, -35, 35));\n      if (along < 1800) {\n        const snap = clamp(cross * 0.12, -22, 22);\n        tgtHdg = wrap360(e.hdg - snap);\n      }\n      maxBank = hRw < 60 ? 6 : hRw < 300 ? 16 : 28;";
+  const neu = "const interceptAngle = Math.atan2(cross, Math.max(600, Math.abs(along))) * RAD;\n      const xtkGain = along < 2500 ? 0.09 : along < 6000 ? 0.055 : 0.028;\n      const xtkCorr = clamp(cross * xtkGain, along < 2000 ? -20 : -12, along < 2000 ? 20 : 12);\n      const angCorr = clamp(interceptAngle * (along < 3000 ? 1.85 : 1.35), -34, 34);\n      tgtHdg = wrap360(e.hdg - clamp(angCorr + xtkCorr, -36, 36));\n      // Hard centreline capture on short final only (still airborne, still approaching).\n      if (along > 80 && along < 1800 && hRw > 8) {\n        const snap = clamp(cross * 0.14, -24, 24);\n        tgtHdg = wrap360(e.hdg - snap);\n      }\n      maxBank = hRw < 60 ? 6 : hRw < 300 ? 16 : 28;";
   if (code.includes(old)) code = code.replace(old, neu);
   return code;
 }
