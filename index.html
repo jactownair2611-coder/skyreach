@@ -5,11 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1220">
 <meta name="description" content="Skyreach Flight Simulator — mobile-friendly flight sim">
-<title>Skyreach</title>
+<title>Skyreach Flight Simulator</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="src/ui/style.css?v=plain-25">
-<link rel="stylesheet" href="src/ui/mobile.css?v=plain-25">
+<link rel="stylesheet" href="src/ui/style.css?v=plain-26">
+<link rel="stylesheet" href="src/ui/mobile.css?v=plain-26">
+<script>
+// Startup guard: show any loading problem on screen instead of hanging on "Starting..."
+(function () {
+  function show(msg) { var t = document.getElementById('loadText'); if (t && !window.__skyStarted) { t.textContent = msg; t.style.color = '#ffb4a8'; t.style.whiteSpace = 'pre-wrap'; t.style.maxWidth = '640px'; t.style.margin = '12px auto'; } }
+  window.__skyShow = show;
+  window.addEventListener('error', function (e) { show('Error while loading: ' + (e.message || (e.target && e.target.src) || 'unknown') + (e.filename ? '\n' + e.filename.split('/').pop() + ':' + e.lineno : '')); }, true);
+  window.addEventListener('unhandledrejection', function (e) { show('Error while loading: ' + (e.reason && e.reason.message || e.reason)); });
+  var c = document.createElement('canvas');
+  if (!(c.getContext('webgl2') || c.getContext('webgl'))) setTimeout(function () { show('WebGL is not available in this browser. Enable hardware acceleration (Chrome: Settings > System > Use graphics acceleration) or try a recent Chrome, Edge or Firefox on a computer.'); }, 0);
+  if (!(HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) setTimeout(function () { show('This browser is too old to run Skyreach. Please update it or use a recent Chrome, Edge, Firefox or Safari.'); }, 0);
+  setTimeout(function () { var t = document.getElementById('loadText'); if (t && t.textContent === 'Starting...') show('Still starting... if this does not change, refresh the page. A slow connection can take a while to download the game files.'); }, 25000);
+})();
+</script>
 <script type="importmap">{
   "imports": {
     "three": "./src/vendor/three.module.min.js",
@@ -24,9 +37,71 @@
 </head>
 <body>
 <div id="app"></div>
-<div id="loadScreen"><div id="loadText">Loading Skyreach…</div></div>
-<div id="msgs"></div>
-<script type="module" src="src/main.js?v=plain-25"></script>
-<script type="module" src="src/mobileBoot.js?v=plain-25"></script>
+
+<div id="loading" class="screen">
+  <div class="brand"><span class="logo"></span>SKYREACH</div>
+  <div class="sub">Flight Simulator</div>
+  <div class="bar"><div id="loadBar"></div></div>
+  <div id="loadText">Starting...</div>
+</div>
+
+<div id="menu" class="screen hidden">
+  <div class="menuCard">
+    <div class="brand small"><span class="logo"></span>SKYREACH</div>
+    <div class="grid">
+      <label>Aircraft<select id="mType"></select></label>
+      <label>Airline<select id="mAirline"></select></label>
+      <label>Departure<select id="mDep"></select></label>
+      <label>Start position<select id="mStand"></select></label>
+      <label>Destination<select id="mDest"></select></label>
+      <label>Start state<select id="mState">
+        <option value="ready">Ready to taxi (engines off, power on)</option>
+        <option value="running">Engines running</option>
+        <option value="cold">Cold and dark</option>
+        <option value="runway">Lined up on runway</option>
+        <option value="final">10 nm final, ILS</option>
+      </select></label>
+      <label>Time of day <span id="mTimeV"></span><input id="mTime" type="range" min="0" max="24" step="0.25" value="9.5"></label>
+      <label>Weather<select id="mWx">
+        <option value="DYNAMIC">Dynamic (regional, changes on its own)</option>
+        <option>CLEAR</option><option>FEW</option><option>SCATTERED</option><option>BROKEN</option>
+        <option>OVERCAST</option><option>RAIN</option><option>STORM</option><option>FOG</option>
+      </select></label>
+      <label>AI traffic<select id="mTraffic"><option value="0">Off</option><option value="1">Light</option><option value="2" selected>Normal</option><option value="3">Busy</option></select></label>
+      <label>Graphics<select id="mGfx"><option value="2" selected>Ultra</option><option value="1">High</option><option value="0">Balanced</option></select></label>
+    </div>
+    <div id="mInfo" class="info"></div>
+    <div class="row"><button id="mFly" class="primary">Fly</button><button id="mHelp">Controls</button><button id="mJoy">Joystick setup</button></div>
+  </div>
+</div>
+
+<div id="hud" class="hidden">
+  <div id="hudTop">
+    <div id="hudData"></div>
+    <div id="hudBtns">
+      <button data-k="atc">ATC <kbd>T</kbd></button>
+      <button data-k="ground">Ground <kbd>Y</kbd></button>
+      <button data-k="view">View <kbd>C</kbd></button>
+      <button data-k="help">Help <kbd>H</kbd></button>
+      <button data-k="pause">Menu <kbd>Esc</kbd></button>
+    </div>
+  </div>
+  <div id="tip"></div>
+  <div id="msgs"></div>
+  <div id="atcPanel" class="panel hidden"><div class="ptitle"><span id="atcTitle">ATC</span><span id="atcFreq"></span></div><div id="atcOpts"></div></div>
+  <div id="groundPanel" class="panel hidden"><div class="ptitle">Ground services</div><div id="groundOpts"></div></div>
+  <div id="helpPanel" class="panel hidden"></div>
+  <div id="pausePanel" class="panel hidden">
+    <div class="ptitle">Paused</div>
+    <label>Time of day <span id="pTimeV"></span><input id="pTime" type="range" min="0" max="24" step="0.1"></label>
+    <label>Time speed<select id="pTimeScale"><option value="1">1x real time</option><option value="10">10x</option><option value="60">60x</option><option value="240">240x</option></select></label>
+    <label>Sim rate<select id="pSimRate"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
+    <label>Weather<select id="pWx"><option value="DYNAMIC">Dynamic</option><option>CLEAR</option><option>FEW</option><option>SCATTERED</option><option>BROKEN</option><option>OVERCAST</option><option>RAIN</option><option>STORM</option><option>FOG</option></select></label>
+    <div class="row"><button id="pResume" class="primary">Resume</button><button id="pJoy">Joystick setup</button><button id="pMenu">Main menu</button></div>
+  </div>
+  <div id="crash" class="panel hidden"></div>
+</div>
+<script type="module" src="src/main.js?v=plain-26"></script>
+<script type="module" src="src/mobileBoot.js?v=plain-26"></script>
 </body>
 </html>
