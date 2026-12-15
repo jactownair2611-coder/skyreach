@@ -4,7 +4,7 @@
 // runway exit -> taxi in -> gate (and again). Motion is kinematic but follows real procedures, uses
 // runway occupancy locks and taxi spacing, and always points the nose along the direction of travel.
 import * as THREE from 'three';
-import { AircraftVisual } from '../aircraft/model.js?stable-flex-response-01';
+import { AircraftVisual } from '../aircraft/model.js?v=engine-wing-flex-03';
 import { TYPES, AIRLINES, liveriesFor } from '../aircraft/types.js';
 import { AIRPORTS, surfaceAt, cityInfluence } from '../world/geography.js?airport-gate-frame-01';
 import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js?v=gate-nose-bridge-alignment-02';
@@ -256,8 +256,9 @@ export class Traffic {
     if (!this.level || !P) return;
     this.populate(P.dep, true);
     // arrivals into the departure airport and the destination, plus enroute traffic for the sky
-    const nArr = this.level;
-    for (let i = 0; i < nArr; i++) this.spawnInbound(P.dep, 22000 + i * 14000 + R() * 6000);
+    // Seed a visible arrival stream immediately so the airport is active on first spawn.
+    const nArr = Math.min(5, this.level + 2);
+    for (let i = 0; i < nArr; i++) this.spawnInbound(P.dep, 14500 + i * 8500 + R() * 4500);
     if (P.dest && P.dest !== P.dep) for (let i = 0; i < Math.max(1, nArr - 1); i++) this.spawnInbound(P.dest, 30000 + i * 15000);
     for (let i = 0; i < this.level * 2; i++) this.spawnEnroute();
   }
@@ -333,7 +334,7 @@ export class Traffic {
       // staggered departures: the first couple leave soon so the airport comes alive immediately
       const busy = R() < 0.45;
       f.parkAt(ap, g, { turnaround: busy });
-      f.timer = initial && n < 2 ? 70 + n * 110 + R() * 40 : 180 + R() * 1500;
+      f.timer = initial && n < 3 ? 12 + n * 24 + R() * 18 : 150 + R() * 1050;
       n++;
     }
   }
@@ -548,6 +549,7 @@ export class Traffic {
     root.position.set(f.x, f.y, f.z);
     root.rotation.set(f.roll * DEG, headingToRotY(f.hdg), f.pitch * DEG, 'YZX');
     const focused = f === this.G.camFocus;
+    vis.forceHi = focused;
     const d = cam.distanceTo(root.position);
     const show = focused || d < 32000;
     root.visible = show;
@@ -847,7 +849,11 @@ export class Traffic {
         if (!f.client && f.gate && (f._svcChk = (f._svcChk || 0) - dt) <= 0) { f._svcChk = 5; f.registerGround(false); }
         if (f.client && f.timer > 60 && f.timer < 75 && !f._prep) { f._prep = true; G.ground.aiPrepare(f.id); }
         if (f.timer <= 0) {
-          if (f.client && !G.ground.aiReady(f.id)) { f.timer = 10; break; }
+          if (f.client && !G.ground.aiReady(f.id)) {
+            f._serviceWait = (f._serviceWait || 0) + dt;
+            if (f._serviceWait < 120) { f.timer = 10; break; }
+            G.ground.aiRemove(f.id); f.client = null; f._serviceWait = 0;
+          }
           if (!f.dest || f.dest === f.ap) f.dest = this.pickDest(f.ap, f.typeId, f.al);
           f.state = 'clearance'; f.timer = 6 + R() * 6; f._prep = false;
           f.say('clearance');
@@ -858,7 +864,12 @@ export class Traffic {
         f.timer -= dt;
         if (f.timer <= 0) {
           if (f.client && !f._prepD) { f._prepD = true; G.ground.aiPrepare(f.id); f.timer = 30; break; }
-          if (f.client && !G.ground.aiReady(f.id)) { f.timer = 5; break; }
+          if (f.client && !G.ground.aiReady(f.id)) {
+            f._departureServiceWait = (f._departureServiceWait || 0) + dt;
+            if (f._departureServiceWait < 90) { f.timer = 5; break; }
+            G.ground.aiRemove(f.id); f.client = null; f._departureServiceWait = 0;
+          }
+          f._departureServiceWait = 0;
           f._prepD = false;
           const r = this.selectRunway(f.ap, f.t, 'departure', f); f.depRw = r;
           const position = this.enqueueDeparture(f);
