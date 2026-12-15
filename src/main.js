@@ -11,7 +11,7 @@ import { Vegetation } from './world/vegetation.js?scenery-density-01';
 import { Cities } from './world/cities.js?scenery-density-01';
 import { Airports } from './world/airports.js?winter-airport-snow-02';
 import { Weather } from './world/weather.js?winter-snowfall-cloud-light-02';
-import { AircraftVisual } from './aircraft/model.js?v=stable-flex-response-01';
+import { AircraftVisual } from './aircraft/model.js?v=engine-wing-flex-03';
 import { TYPES, AIRLINES, liveriesFor } from './aircraft/types.js?v=restore-reference-winglets-02';
 import { FlightModel, flapDetents } from './sim/flight.js';
 import { Systems } from './sim/systems.js';
@@ -21,7 +21,7 @@ import { syncVisual } from './sim/visualSync.js?v=turbulence-and-ground-flex-01'
 import { CDU } from './cockpit/cdu.js';
 import { Cockpit } from './cockpit/cockpit.js';
 import { GroundOps } from './ground/ground.js?airport-gate-frame-01';
-import { Traffic } from './ai/traffic.js?ai-widebody-effects-02';
+import { Traffic } from './ai/traffic.js?ai-ground-life-03';
 import { ATC } from './atc/atc.js?airport-gate-frame-01';
 import { JoystickPanel } from './ui/joystickPanel.js';
 import { QUALITY, detectTier, gpuName, DynamicResolution } from './core/quality.js';
