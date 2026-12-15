@@ -932,11 +932,10 @@ export class Airports {
           const postCount = Math.max(4, Math.floor(len / 30));
           for (let k = 0; k <= postCount; k++) {
             const z = -len / 2 + (k / postCount) * len;
-            for (const side of [-1, 1]) {
-              const post = new THREE.Mesh(new THREE.BoxGeometry(0.55, h * 0.72, 0.55), postMat);
-              post.position.set(side * (dep / 2 + 4.5), h * 0.36, z);
-              grp.add(post);
-            }
+            // Keep the airside frontage open for jetbridge approaches.
+            const post = new THREE.Mesh(new THREE.BoxGeometry(0.55, h * 0.72, 0.55), postMat);
+            post.position.set(dep / 2 + 4.5, h * 0.36, z);
+            grp.add(post);
           }
         } else if (style === 'cargo') {
           const loadingCanopy = new THREE.Mesh(new THREE.BoxGeometry(dep + 12, 0.8, len * 0.58), this.mats.dark);
