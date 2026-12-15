@@ -631,57 +631,79 @@ export class Traffic {
     return false;
   }
   blockedAhead(f) {
-    const h = headingVec(f.hdg);
-    const speed = Math.max(0, f.v || 0);
-    const ownId = Number(String(f.id || '').replace(/\D/g, '')) || 0;
-    const check = (x, z, len) => {
-      const dx = x - f.x, dz = z - f.z;
-      const forward = dx * h.x + dz * h.z;
-      const lateral = Math.abs(dx * -h.z + dz * h.x);
-      const safeGap = Math.max(38, (f.t.L + len) * 0.5 + 16);
-      if (forward > 0 && forward < safeGap + speed * 5 && lateral < 18) return true;
+    const ownHeading = headingVec(f.hdg);
+    const ownSpeed = Math.max(0, f.v || 0);
+    const ownHalfLength = Math.max(8, (f.t.L || 20) * 0.5 + 4);
+    const ownHalfSpan = Math.max(8, (f.t.span || 24) * 0.5 + 4);
+
+    // Compare the actual ground footprints as oriented rectangles (nose-tail
+    // and wingtip axes), rather than checking only aircraft centre points.
+    const overlapsAt = (other, ownTime, otherTime = 0) => {
+      const otherHeading = headingVec(other.hdg);
+      const ownPos = {
+        x: f.x + ownHeading.x * ownSpeed * ownTime,
+        z: f.z + ownHeading.z * ownSpeed * ownTime,
+      };
+      const otherSpeed = Math.max(0, other.v || 0);
+      const otherPos = {
+        x: other.x + otherHeading.x * otherSpeed * otherTime,
+        z: other.z + otherHeading.z * otherSpeed * otherTime,
+      };
+      const dx = otherPos.x - ownPos.x, dz = otherPos.z - ownPos.z;
+      const ownSide = { x: -ownHeading.z, z: ownHeading.x };
+      const otherSide = { x: -otherHeading.z, z: otherHeading.x };
+      const otherHalfLength = Math.max(8, (other.t?.L || 20) * 0.5 + 4);
+      const otherHalfSpan = Math.max(8, (other.t?.span || 24) * 0.5 + 4);
+      const axes = [ownHeading, ownSide, otherHeading, otherSide];
+      for (const axis of axes) {
+        const distance = Math.abs(dx * axis.x + dz * axis.z);
+        const ownRadius = ownHalfLength * Math.abs(ownHeading.x * axis.x + ownHeading.z * axis.z)
+          + ownHalfSpan * Math.abs(ownSide.x * axis.x + ownSide.z * axis.z);
+        const otherRadius = otherHalfLength * Math.abs(otherHeading.x * axis.x + otherHeading.z * axis.z)
+          + otherHalfSpan * Math.abs(otherSide.x * axis.x + otherSide.z * axis.z);
+        if (distance > ownRadius + otherRadius) return false;
+      }
+      return true;
+    };
+    const conflictsWith = (other, moving) => {
+      const dx = other.x - f.x, dz = other.z - f.z;
+      const reach = ownHalfLength + ownHalfSpan
+        + Math.max(8, (other.t?.L || 20) * 0.5 + (other.t?.span || 24) * 0.5)
+        + ownSpeed * 8 + (moving ? Math.max(0, other.v || 0) * 8 : 0) + 20;
+      if (dx * dx + dz * dz > reach * reach) return false;
+      const otherHeading = headingVec(other.hdg);
+      const otherSpeed = moving ? Math.max(0, other.v || 0) : 0;
+      const rvx = ownHeading.x * ownSpeed - otherHeading.x * otherSpeed;
+      const rvz = ownHeading.z * ownSpeed - otherHeading.z * otherSpeed;
+      const vv = rvx * rvx + rvz * rvz;
+      const closest = vv > 0.04
+        ? clamp(-((dx * rvx) + (dz * rvz)) / vv, 0, 8)
+        : 0;
+      const times = [0, closest, clamp(closest - 0.6, 0, 8), clamp(closest + 0.6, 0, 8)];
+      for (const time of times) {
+        if (overlapsAt(other, time, moving ? time : 0)) return true;
+      }
       return false;
     };
-    for (const o of this.flights) {
-      if (o === f || !o.onGround) continue;
-      const activeGroundState = ['taxiOut', 'taxiIn', 'exit', 'lineup', 'holdShort', 'takeoffRoll'].includes(o.state)
-        || (o.state === 'pushback' && (o.pushAnim || o.client));
-      if (!activeGroundState) continue;
-      const dx = o.x - f.x, dz = o.z - f.z;
-      const distance = Math.hypot(dx, dz);
-      const safeGap = Math.max(38, (f.t.L + o.t.L) * 0.5 + 16);
-      const oh = headingVec(o.hdg);
-      const dot = oh.x * h.x + oh.z * h.z;
-      // Immediate nose-to-tail or crossing protection.
-      if (check(o.x, o.z, o.t.L)) {
-        if (distance < safeGap && dot > 0.35) return true;
-        if (dot <= 0.35 && ownId > (Number(String(o.id || '').replace(/\D/g, '')) || 0)) return true;
-      }
-      // Predict a short ground-movement window so aircraft approaching a taxiway
-      // intersection yield before their noses reach the conflict point.
-      const ov = Math.max(0, o.v || 0);
-      const rvx = h.x * speed - oh.x * ov;
-      const rvz = h.z * speed - oh.z * ov;
-      const closingSq = rvx * rvx + rvz * rvz;
-      if (closingSq < 0.04) continue;
-      const tClosest = clamp(-(dx * rvx + dz * rvz) / closingSq, 0, 8);
-      if (tClosest < 0.5) continue;
-      const px = dx - rvx * tClosest;
-      const pz = dz - rvz * tClosest;
-      const predictedGap = Math.hypot(px, pz);
-      const crossing = dot < 0.75;
-      const required = crossing ? Math.max(24, (f.t.L + o.t.L) * 0.28 + 12) : safeGap;
-      if (predictedGap < required && ownId > (Number(String(o.id || '').replace(/\D/g, '')) || 0)) return true;
+
+    for (const other of this.flights) {
+      if (other === f || !other.onGround || other.dead) continue;
+      const moving = ['taxiOut', 'taxiIn', 'exit', 'lineup', 'holdShort', 'takeoffRoll', 'pushback'].includes(other.state);
+      // Parked aircraft, aircraft waiting for clearance and moving traffic all
+      // occupy real stand/taxiway space and must be treated as obstacles.
+      if (conflictsWith(other, moving)) return true;
     }
-    const P = this.G.player;
-    if (P && P.fm.onGround) {
-      const px = P.fm.pos.x, pz = P.fm.pos.z;
-      const playerLength = P.t?.L || 18;
-      if (check(px, pz, playerLength)) return true;
-      const dx = px - f.x, dz = pz - f.z;
-      const gap = Math.hypot(dx, dz);
-      const safe = Math.max(35, (f.t.L + playerLength) * 0.5 + 14);
-      if (gap < safe + speed * 4) return true;
+
+    const player = this.G.player;
+    if (player && player.fm?.onGround && player.t) {
+      const obstacle = {
+        x: player.fm.pos.x,
+        z: player.fm.pos.z,
+        hdg: player.fm.heading,
+        v: 0,
+        t: player.t,
+      };
+      if (conflictsWith(obstacle, false)) return true;
     }
     return false;
   }
