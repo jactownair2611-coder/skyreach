@@ -31,7 +31,7 @@ const q = new URLSearchParams(location.search);
 const G = window.G = {
   hours: 9.5, dayOfYear: clamp(Math.round(Number(q.get('day')) || 172), 1, 365),
   timeScale: 1, simRate: 1, paused: false, started: false, t: 0, view: 'cockpit',
-  gfx: 1, wxMode: 'DYNAMIC', trafficLevel: 2, msgs: [], menuCam: { ang: 0 },
+  gfx: 1, wxMode: 'DYNAMIC', trafficLevel: 2, sceneryDensity: 0.5, msgs: [], menuCam: { ang: 0 },
 };
 
 // ------------------------------------------------------------------ renderer / scene
@@ -217,6 +217,9 @@ function buildMenu() {
   mTime.value = q.has('time') ? q.get('time') : 9.5;
   const tv = () => { const h = +mTime.value; $('mTimeV').textContent = `${pad(Math.floor(h), 2)}:${pad(Math.round((h % 1) * 60), 2)}`; G.hours = h; };
   mTime.oninput = tv; tv();
+  const mDensity = $('mDensity');
+  mDensity.value = String(G.sceneryDensity);
+  mDensity.onchange = () => applySceneryDensity(mDensity.value);
   const seasonForDay = (day) => day < 80 || day >= 355 ? 'winter' : day < 172 ? 'spring' : day < 265 ? 'summer' : 'autumn';
   const mSeason = $('mSeason');
   mSeason.value = seasonForDay(G.dayOfYear);
@@ -276,12 +279,22 @@ function applyQuality(tier) {
   }
   G.veg?.setQuality(Q);
   G.cities?.setQuality(Q);
+  G.veg?.setDensity(G.sceneryDensity ?? 0.5);
+  G.cities?.setDensity(G.sceneryDensity ?? 0.5);
   G.airports?.setQuality(Q);
   G.weather?.setQuality(Q);
   if (G.terrain) { G.terrain.detailK = Q.terrainK; G.terrain.range = Q.terrainRange; }
   if (G.traffic) for (const f of G.traffic.flights || []) if (f.vis) f.vis.lodDist = Q.aiLod;
 }
 G.applyQuality = applyQuality;
+function applySceneryDensity(value) {
+  const density = clamp(Number(value) || 0.5, 0.25, 1);
+  G.sceneryDensity = density;
+  G.veg?.setDensity(density);
+  G.cities?.setDensity(density);
+  if ($('mDensity')) $('mDensity').value = String(density);
+  if ($('pDensity')) $('pDensity').value = String(density);
+}
 function startFlight() {
   buildViewBar(); cam.headOff.set(0, 0, 0);
   audio.start();
@@ -289,6 +302,7 @@ function startFlight() {
   const dep = airportById($('mDep').value), dest = airportById($('mDest').value);
   const state = $('mState').value;
   if (+$('mGfx').value !== G.gfx) applyQuality(+$('mGfx').value);
+  applySceneryDensity($('mDensity').value);
   G.trafficLevel = +$('mTraffic').value;
   applyWeather($('mWx').value);
   if (G.player) removePlayer();
@@ -460,30 +474,62 @@ function setView(v) {
 }
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _e = new THREE.Euler();
 const _cameraShakeOffset = new THREE.Vector3(), _cameraShakeQ = new THREE.Quaternion();
-function applyCameraMotion(P, view, dt) {
-  const fm = P.fm, motion = cam.motion;
-  if (motion.player !== P) {
-    motion.player = P;
-    motion.wasOnGround = !!fm.onGround;
-    motion.lastTouch = fm.lastTouch || null;
+function applyCameraMotion(P, view, dt, watchedAI = null) {
+  const ai = watchedAI && !watchedAI.dead ? watchedAI : null;
+  const fm = ai ? null : P.fm;
+  const target = ai || P;
+  const motion = cam.motion;
+  const onGround = ai ? !!ai.onGround : !!fm.onGround;
+  const gsKt = ai ? Math.max(0, ai.v || 0) / KT : (fm.out.gs || 0) / KT;
+  const bank = ai ? (ai.roll || 0) : (fm.bank || 0);
+  const agl = ai
+    ? Math.max(0, ai.y - surfaceAt(ai.x, ai.z).h)
+    : Math.max(0, fm.out.agl || 0);
+  const aiTurbulence = ai && G.weather?.turbulenceAt ? G.weather.turbulenceAt(ai, agl) : 0;
+  const aiSeed = ai ? (Number.parseInt(String(ai.id).replace(/\D/g, ''), 10) || 1) : 0;
+  const aiPhase = (G.t || 0) * 1.7 + aiSeed * 0.43;
+  const gust = ai
+    ? {
+        x: Math.sin(aiPhase) * aiTurbulence * 1.25,
+        y: Math.sin(aiPhase * 1.43 + 1.1) * aiTurbulence * 0.7,
+        z: Math.cos(aiPhase * 0.81 + 0.5) * aiTurbulence * 1.1,
+      }
+    : (G.worldIf?.turb || { x: 0, y: 0, z: 0 });
+  const gustMagnitude = ai ? aiTurbulence * 3.0 : (gust.length ? gust.length() : Math.hypot(gust.x || 0, gust.y || 0, gust.z || 0));
+  const nz = ai
+    ? (onGround ? 1 : 1 / Math.max(0.52, Math.cos(Math.min(86, Math.abs(bank)) * DEG)))
+    : (fm.out.nz ?? 1);
+  const gDeviation = clamp(nz - 1, -0.65, 2.5);
+  const angular = ai
+    ? { x: 0, y: (ai.yawRate || 0) * DEG, z: 0 }
+    : (fm.w || { x: 0, y: 0, z: 0 });
+  const angularRate = Math.hypot(angular.x || 0, angular.y || 0, angular.z || 0);
+  const verticalSpeed = ai ? (ai.vs || 0) : (fm.out.vs || 0);
+
+  if (motion.target !== target) {
+    motion.target = target;
+    motion.wasOnGround = onGround;
+    motion.lastTouch = ai ? null : (fm.lastTouch || null);
     motion.pulse = 0;
     motion.pulseAge = 0;
     motion.time = 0;
   }
   motion.time += dt;
-  const gsKt = (fm.out.gs || 0) / KT;
-  const onGround = !!fm.onGround;
 
-  // A short damped pulse marks the transition from rolling to flying.
+  // Use the same takeoff/touchdown impulses for watched AI as for the player's aircraft.
   if (motion.wasOnGround && !onGround && gsKt > 38) {
     motion.pulse = Math.max(motion.pulse, 0.038 + clamp(gsKt / 190, 0, 0.018));
     motion.pulseAge = 0;
   }
+  if (ai && !motion.wasOnGround && onGround) {
+    const sinkFpm = Math.abs(verticalSpeed) / FT * 60;
+    const firmness = smoothstep(130, 720, sinkFpm);
+    motion.pulse = Math.max(motion.pulse, 0.022 + firmness * 0.052);
+    motion.pulseAge = 0;
+  }
   motion.wasOnGround = onGround;
 
-  // The flight model creates a unique touchdown record only on first wheel contact.
-  // Use the record identity so a multi-frame touchdown never retriggers the camera.
-  if (fm.lastTouch && fm.lastTouch !== motion.lastTouch) {
+  if (!ai && fm.lastTouch && fm.lastTouch !== motion.lastTouch) {
     motion.lastTouch = fm.lastTouch;
     const sinkFpm = Math.abs(fm.lastTouch.vs || 0);
     const firmness = smoothstep(130, 720, sinkFpm);
@@ -493,14 +539,6 @@ function applyCameraMotion(P, view, dt) {
   motion.pulseAge += dt;
   if (motion.pulseAge > 1.35) motion.pulse = 0;
 
-  const nz = fm.out.nz ?? 1;
-  const gDeviation = clamp(nz - 1, -0.65, 2.5);
-  const gust = G.worldIf.turb;
-  const gustMagnitude = gust ? gust.length() : 0;
-  const angular = fm.w || { x: 0, y: 0, z: 0 };
-  const angularRate = Math.hypot(angular.x || 0, angular.y || 0, angular.z || 0);
-
-  // Different inputs are kept separate so smooth turns do not feel like random shake.
   const runway = onGround ? smoothstep(5, 62, gsKt) : 0;
   const turbulence = onGround ? 0 : clamp(gustMagnitude * 0.0065, 0, 0.028);
   const manoeuvre = onGround ? 0 : clamp(Math.abs(gDeviation) * 0.0045 + angularRate * 0.0012, 0, 0.018);
@@ -508,17 +546,20 @@ function applyCameraMotion(P, view, dt) {
     * Math.sin(motion.pulseAge * Math.PI * 2 * 8.2);
   const amplitude = runway * 0.012 + turbulence + manoeuvre + Math.abs(pulse) * 0.55;
 
-  // View-dependent damping: the pilot feels the most motion; exterior cameras remain readable.
-  const gain = view === 'cockpit' ? 1 : view === 'wing' ? 0.72
-    : view === 'chase' ? 0.24 : view === 'orbit' ? 0.08 : 0;
+  // AI-follow cameras retain visible motion in orbit/chase instead of almost
+  // completely damping the aircraft's turbulence and touchdown feedback.
+  const gain = ai
+    ? (view === 'cockpit' ? 1 : view === 'wing' ? 0.72 : view === 'chase' ? 0.42
+      : view === 'orbit' ? 0.30 : view === 'flyby' ? 0.17 : view === 'tower' ? 0.12 : 0)
+    : (view === 'cockpit' ? 1 : view === 'wing' ? 0.72
+      : view === 'chase' ? 0.24 : view === 'orbit' ? 0.08 : 0);
   if (gain <= 0) return;
 
   const t = motion.time;
-  const lateralG = Math.sin((fm.bank || 0) * DEG) * Math.max(0.2, nz);
+  const lateralG = Math.sin(bank * DEG) * Math.max(0.2, nz);
   const headX = clamp(-lateralG * 0.014 - (gust?.x || 0) * 0.0018, -0.035, 0.035);
   const headY = clamp(-gDeviation * 0.009 - (gust?.y || 0) * 0.0015, -0.035, 0.035);
   const headZ = clamp((gust?.z || 0) * 0.0014, -0.018, 0.018);
-
   const px = headX + Math.sin(t * 15.1) * amplitude * 0.52
     + Math.sin(t * 24.7 + 1.2) * amplitude * 0.19;
   const py = headY + Math.sin(t * 18.3 + 0.8) * amplitude * 0.32 + pulse * 0.28;
@@ -634,7 +675,7 @@ function updateCamera(dt) {
   }
   // Motion feedback is applied after the camera has been placed on the aircraft,
   // so it remains local to cockpit / passenger views and does not alter flight physics.
-  applyCameraMotion(P, VW, dt);
+  applyCameraMotion(P, VW, dt, foc);
   // keep external cameras above ground
   if (G.view !== 'cockpit' && VW !== 'wing') {
     const gh = surfaceAt(camera.position.x, camera.position.z).h + 1.6;
@@ -918,6 +959,7 @@ function togglePause(force) {
   if (G.paused) {
     $('pTime').value = G.hours; $('pTimeV').textContent = `${pad(Math.floor(G.hours), 2)}:${pad(Math.round((G.hours % 1) * 60), 2)}`;
     $('pWx').value = G.wxMode; $('pTimeScale').value = G.timeScale; $('pSimRate').value = G.simRate;
+    $('pDensity').value = String(G.sceneryDensity);
     $('pTurb').value = String(G.weather.turbulenceIntensity || 35); $('pTurbV').textContent = $('pTurb').value + ' / 100';
   }
 }
@@ -925,6 +967,7 @@ $('pTime').oninput = () => { G.hours = +$('pTime').value; $('pTimeV').textConten
 $('pTimeScale').onchange = () => { G.timeScale = +$('pTimeScale').value; };
 $('pSimRate').onchange = () => { G.simRate = +$('pSimRate').value; };
 $('pWx').onchange = () => applyWeather($('pWx').value);
+$('pDensity').onchange = () => applySceneryDensity($('pDensity').value);
 $('pTurb').oninput = () => setTurbulenceIntensity($('pTurb').value);
 $('pResume').onclick = () => togglePause(false);
 $('pJoy').onclick = () => joyPanel.toggle(true);
