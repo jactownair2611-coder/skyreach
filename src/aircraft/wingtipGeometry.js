@@ -48,15 +48,24 @@ function curvedAirfoilStations(t, tip, side, shape, direction = 1) {
     const eased = smooth01(u);
     const point = bezier(u, p0, p1, p2, p3);
     const tangent = bezierTangent(u, p0, p1, p2, p3);
-    const tangentLength = Math.hypot(tangent.y, tangent.z) || 1;
     const angle = Math.atan2(tangent.y, tangent.z);
-    const taperU = Math.pow(u, shape.taperPower ?? 0.9);
+    // Preserve the main wing's leading-edge tangent at the root. The previous
+    // zero-slope sweep interpolation made a kink where the winglet joined.
+    const rootZ0 = t.highWing ? 0 : (t.D || 0) * 0.375;
+    const rootSemiSpan = Math.max(0.1, (t.span || 1) / 2 - rootZ0);
+    const rootSweep = Math.atan(
+      Math.tan((t.sweep || 25) * DEG) +
+      0.25 * ((t.rootChord || c0) - (t.tipChord || c0)) / rootSemiSpan
+    );
+    const rootSweepSlope = Math.tan(rootSweep);
+    const taperU = Math.pow(eased, shape.taperPower ?? 0.9);
     const chord = lerp(c0, c0 * (shape.tipChord ?? 0.18), taperU);
     const le = tip.le.clone();
 
-    // Sweep the leading edge independently of the trailing edge. The latter
-    // follows from the narrowing chord, producing the planform seen in photos.
-    le.x -= (shape.sweepBack ?? height * 0.78) * eased;
+    // The first derivative matches the parent wing; the far tip converges on
+    // the measured winglet sweep. Chord contraction also eases in from zero.
+    const targetSweep = shape.sweepBack ?? height * 0.78;
+    le.x -= rootSweepSlope * point.z + (targetSweep - rootSweepSlope * outboard) * eased;
     le.x -= (c0 - chord) * (shape.leadingShift ?? 0.08) * eased;
     le.y += point.y;
     le.z += point.z * side;
@@ -156,6 +165,8 @@ function applyReferenceShape(t, shape, type) {
   }
   if (!fence && Number.isFinite(spec.tipSweepDeg) && out.height > 0) {
     out.sweepBack = Math.max(0, out.height * Math.tan(spec.tipSweepDeg * DEG));
+    // The supplied angle already describes the full leading-edge sweep.
+    out.leadingShift = 0;
   }
   return out;
 }
