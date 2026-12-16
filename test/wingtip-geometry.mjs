@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict';
 import * as THREE from '../src/vendor/three.module.min.js';
 import { TYPES } from '../src/aircraft/types.js';
-import { applyReferenceGeometry } from '../src/aircraft/referenceGeometry.js';
+import {
+  applyReferenceGeometry,
+  A321NEO_SHARKLET,
+  a321NeoMainWingChordAt,
+} from '../src/aircraft/referenceGeometry.js';
 import { loftBand } from '../src/aircraft/geom.js';
-import { wingtipStations, wingtipLowerStations } from '../src/aircraft/wingtipGeometry.js';
+import {
+  wingtipStations,
+  wingtipLowerStations,
+  a321NeoSharkletPath,
+  a321NeoSharkletStations,
+} from '../src/aircraft/wingtipGeometry.js';
 
 const finiteStation = (station, id) => {
   assert.ok(station.le && Number.isFinite(station.le.x) && Number.isFinite(station.le.y) && Number.isFinite(station.le.z), id + ': invalid leading-edge station');
@@ -69,6 +78,75 @@ for (const [id, rawType] of Object.entries(TYPES)) {
   }
   checked++;
 }
+
+// A321neo has a dedicated airfoil-lofted Sharklet with exact dimensional checks.
+const a321neo = applyReferenceGeometry(TYPES.A21N);
+assert.equal(a321neo.span, 35.8);
+assert.equal(a321neo.rootChord, 6.3);
+assert.equal(a321neo.tipChord, 1.45);
+assert.equal(A321NEO_SHARKLET.mainWingTipSpan, 16.8);
+assert.equal(A321NEO_SHARKLET.halfSpanAtWingletRoot, 17.9);
+assert.equal(A321NEO_SHARKLET.transitionStations, 6);
+assert.equal(a321NeoMainWingChordAt(0), 6.3);
+assert.equal(a321NeoMainWingChordAt(1), 1.45);
+assert.ok(Math.abs(a321NeoMainWingChordAt(0.5) - 3.875) < 1e-10,
+  'A321neo main-wing chord must taper linearly');
+
+const path = a321NeoSharkletPath();
+const alpha = 5.1 * Math.PI / 180;
+const rootFirst = { z: 3 * path.p1.z, y: 3 * path.p1.y };
+const rootSecond = {
+  z: 6 * (path.p0.z - 2 * path.p1.z + path.p2.z),
+  y: 6 * (path.p0.y - 2 * path.p1.y + path.p2.y),
+};
+const rootCross = Math.abs(rootFirst.z * rootSecond.y - rootFirst.y * rootSecond.z);
+const rootSpeed = Math.hypot(rootFirst.z, rootFirst.y);
+const rootRadius = Math.pow(rootSpeed, 3) / rootCross;
+assert.ok(Math.abs(rootRadius - 0.85) < 1e-8,
+  'A321neo Sharklet root transition must have 0.85 m initial curvature radius');
+assert.ok(Math.abs(Math.atan2(rootFirst.y, rootFirst.z) - alpha) < 1e-10,
+  'A321neo transition must leave the wing at 5.1 degrees');
+const endTangent = { z: path.p3.z - path.p2.z, y: path.p3.y - path.p2.y };
+assert.ok(Math.abs(Math.atan2(endTangent.y, endTangent.z) - 75 * Math.PI / 180) < 1e-10,
+  'A321neo transition must arrive at 75 degrees');
+
+const a321Tip = {
+  le: new THREE.Vector3(-18, 1.5, 16.8),
+  chord: 1.45,
+  tc: 0.08,
+  roll: 5.1 * Math.PI / 180,
+  twist: 0,
+  v: 1,
+};
+const a321Right = a321NeoSharkletStations(a321neo, a321Tip, 1);
+const a321Left = a321NeoSharkletStations(a321neo, { ...a321Tip, le: new THREE.Vector3(-18, 1.5, -16.8), roll: -a321Tip.roll }, -1);
+assert.equal(a321Right.length, 6, 'A321neo must use exactly six transition airfoil rings');
+assert.equal(a321Left.length, 6, 'A321neo left Sharklet must use the same six rings');
+for (let i = 0; i < a321Right.length; i++) {
+  const right = a321Right[i], left = a321Left[i];
+  assert.equal(right.tc, 0.08, 'all A321neo Sharklet sections must be 8% thick');
+  assert.ok(right.chord < (i === 0 ? 1.45 : a321Right[i - 1].chord),
+    'A321neo Sharklet chord must taper monotonically');
+  assert.ok(Math.abs(right.le.x - left.le.x) < 1e-8, 'A321neo Sharklets must mirror in x');
+  assert.ok(Math.abs(right.le.y - left.le.y) < 1e-8, 'A321neo Sharklets must mirror in y');
+  assert.ok(Math.abs(right.le.z + left.le.z) < 1e-8, 'A321neo Sharklets must mirror in span');
+}
+const a321End = a321Right[a321Right.length - 1];
+assert.ok(Math.abs(a321End.le.z - 17.9) < 1e-8, 'A321neo Sharklet root-to-tip span must reach 17.9 m');
+assert.ok(Math.abs(a321End.le.y - (a321Tip.le.y + 2.4)) < 1e-8,
+  'A321neo Sharklet vertical rise must be exactly 2.40 m');
+assert.ok(Math.abs(a321End.chord - 0.28) < 1e-8, 'A321neo Sharklet tip chord must be 0.28 m');
+assert.ok(Math.abs(a321End.roll - 75 * Math.PI / 180) < 1e-8,
+  'A321neo Sharklet top cant must be 75 degrees');
+assert.ok(Math.abs((a321Tip.le.x - a321End.le.x) / 2.4 - Math.tan(38 * Math.PI / 180)) < 1e-8,
+  'A321neo Sharklet aft sweep must be 38 degrees from vertical');
+
+const a321Loft = loftBand([a321Tip, ...a321Right], 0, 1, {
+  N: 48, capStart: false, profile: 'supercritical', m: (station) => station.camber ?? 0.022,
+});
+assert.ok(a321Loft.attributes.position.count > 0, 'A321neo Sharklet loft must create a full surface');
+for (const value of a321Loft.attributes.position.array) assert.ok(Number.isFinite(value));
+a321Loft.dispose();
 
 const maxTip = { le: new THREE.Vector3(0, 0, 12), chord: 1.2, tc: 0.1, roll: 0.08, twist: 0, v: 1 };
 for (const [variant, expected] of [['scimitar', 22], ['maxAT', 22], ['a320fence', 18], ['a380fence', 20]]) {
