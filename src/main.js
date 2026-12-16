@@ -11,17 +11,17 @@ import { Vegetation } from './world/vegetation.js?scenery-density-01';
 import { Cities } from './world/cities.js?scenery-density-01';
 import { Airports } from './world/airports.js?winter-airport-snow-02';
 import { Weather } from './world/weather.js?winter-snowfall-cloud-light-02';
-import { AircraftVisual } from './aircraft/model.js?v=wing-flex-smooth-02';
+import { AircraftVisual } from './aircraft/model.js?v=wing-cloud-wisps-01';
 import { TYPES, AIRLINES, liveriesFor } from './aircraft/types.js?v=restore-reference-winglets-02';
 import { FlightModel, flapDetents } from './sim/flight.js';
 import { Systems } from './sim/systems.js';
 import { Autopilot } from './sim/autopilot.js';
 import { bestRunwayEnd, ilsFor, freqsFor, FIXES } from './sim/nav.js?airport-gate-frame-01';
-import { syncVisual } from './sim/visualSync.js?v=wing-flex-smooth-02';
+import { syncVisual } from './sim/visualSync.js?v=wing-cloud-wisps-01';
 import { CDU } from './cockpit/cdu.js';
 import { Cockpit } from './cockpit/cockpit.js';
 import { GroundOps } from './ground/ground.js?airport-gate-frame-01';
-import { Traffic } from './ai/traffic.js?ai-wing-flex-smooth-02';
+import { Traffic } from './ai/traffic.js?ai-wing-cloud-wisps-01';
 import { ATC } from './atc/atc.js?airport-gate-frame-01';
 import { JoystickPanel } from './ui/joystickPanel.js';
 import { QUALITY, detectTier, gpuName, DynamicResolution } from './core/quality.js';
@@ -1088,6 +1088,7 @@ function frame(dt) {
       night: G.night || 0,
       humidity: G.wx ? 0.4 + G.wx.cover * 0.5 + G.wx.precip * 0.3 : 0.5,
       turbulenceY: G.worldIf?.turb?.y || 0,
+      cloudDensity: G.weather?.cloudDensityAt ? G.weather.cloudDensityAt(P.fm.pos) : 0,
       dt,
     });
     P.vis.update(dt, camera.position, G.t);
