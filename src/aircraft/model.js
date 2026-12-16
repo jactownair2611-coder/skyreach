@@ -6,7 +6,7 @@ import { TYPES, AIRLINES } from './types.js';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint } from './geom.js';
 import { wingtipStations, wingtipLowerStations } from './wingtipGeometry.js';
-import { applyReferenceGeometry } from './referenceGeometry.js';
+import { applyReferenceGeometry, A321NEO_SHARKLET, a321NeoMainWingChordAt } from './referenceGeometry.js';
 import { makeGlowPointsMaterial } from '../world/cities.js';
 import { DEG, clamp, smoothstep, lerp } from '../core/math.js';
 
@@ -233,8 +233,8 @@ export function wingPlanform(t, side, xN) {
   const rake = raked ? (t.referenceGeometry?.rakedSpan ?? (t.cat === 'regional' ? 1.6 : 3.4)) : 0;
   // A321neo: the physical wing ends at 16.8 m; the 1.1 m curved root
   // transition carries the wingtip device out to the 17.9 m half-span datum.
-  const tipExt = a321NeoSharklet ? 1.1 : ((t.wingtip === 'none' || raked) ? 0 : 0.3);
-  const b0 = a321NeoSharklet ? 16.8 : b - rake - tipExt;
+  const tipExt = a321NeoSharklet ? (b - A321NEO_SHARKLET.mainWingTipSpan) : ((t.wingtip === 'none' || raked) ? 0 : 0.3);
+  const b0 = a321NeoSharklet ? A321NEO_SHARKLET.mainWingTipSpan : b - rake - tipExt;
   const R = t.D / 2, Hh = t.H / 2;
   const z0 = t.highWing ? 0.0 : R * 0.75;
   const xLE0 = xN - t.wingS * t.L;
@@ -243,7 +243,7 @@ export function wingPlanform(t, side, xN) {
   const G = t.dihedral * DEG * (t.highWing ? 1 : 1);
   const flex = t.wingFlex || 0.3;
   const chordAt = a321NeoSharklet
-    ? (eta) => lerp(6.3, 1.45, clamp(eta, 0, 1))
+    ? (eta) => a321NeoMainWingChordAt(eta)
     : (eta) => eta < t.kink ? lerp(t.rootChord, t.kinkChord, eta / t.kink) : lerp(t.kinkChord, t.tipChord, (eta - t.kink) / (1 - t.kink));
   const st = (eta) => {
     const z = z0 + eta * (b0 - z0);
