@@ -52,6 +52,13 @@ kbd { font: 11px ui-monospace, monospace; color: var(--mut); border: 1px solid v
 .ptitle { font-weight: 700; margin-bottom: 8px; display: flex; justify-content: space-between; gap: 16px; }
 #atcPanel { right: 10px; top: 60px; width: 340px; }
 #groundPanel { right: 10px; top: 60px; width: 320px; }
+#flightPlanPanel { right: 10px; top: 60px; width: min(340px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 9px; }
+#flightPlanPanel label { display: block; color: var(--mut); font-size: 12px; }
+#flightPlanPanel select { width: 100%; margin-top: 5px; }
+#flightPlanPanel .row { display: flex; gap: 7px; }
+#flightPlanPanel .row button { flex: 1; }
+#flightPlanStatus { color: var(--mut); font-size: 12px; line-height: 1.4; }
+#aiPilotToggle.on { background: var(--acc); color: #04121f; border-color: var(--acc); }
 #atcOpts button, #groundOpts button { display: block; width: 100%; text-align: left; margin: 4px 0; font-weight: 500; }
 #atcOpts button span, #groundOpts button span { color: var(--mut); margin-right: 8px; }
 #helpPanel { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(760px, 94vw); max-height: 86vh; overflow: auto; columns: 2; column-gap: 28px; font-size: 13px; }
@@ -59,7 +66,7 @@ kbd { font: 11px ui-monospace, monospace; color: var(--mut); border: 1px solid v
 #helpPanel div { break-inside: avoid; margin-bottom: 3px; }
 #pausePanel { left: 50%; top: 50%; transform: translate(-50%, -50%); width: 360px; display: flex; flex-direction: column; gap: 10px; }
 #crash { left: 50%; top: 40%; transform: translate(-50%, -50%); text-align: center; border-color: #ff6b6b; }
-@media (max-width:700px) { #menu{padding:12px}.menuCard{padding:17px;max-height:96vh}.grid{grid-template-columns:1fr}.menuVersion{display:none}.menuActions{flex-wrap:wrap}.menuActions .primary{flex:1 0 100%} }
+@media (max-width:700px) { #flightPlanPanel { left: 8px; right: 8px; top: 104px; width: auto; } #menu{padding:12px}.menuCard{padding:17px;max-height:96vh}.grid{grid-template-columns:1fr}.menuVersion{display:none}.menuActions{flex-wrap:wrap}.menuActions .primary{flex:1 0 100%} }
 /* joystick setup */
 #joyPanel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(980px, 96vw); max-height: 92vh; overflow: auto; z-index: 60; font-size: 13px; pointer-events: auto; }
 #joyPanel h4 { margin: 14px 0 6px; color: var(--acc); }
