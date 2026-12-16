@@ -20,7 +20,7 @@ export class Copilot {
       family: s.family,
       engine: s.engineArchitecture,
       engines: p.fm.eng.length,
-      usesAPU: s.engineArchitecture === 'turbofan' || !s.gpuAvail,
+      usesAPU: (s.engineArchitecture === 'turbofan' && s.family !== 'general-aviation') || (s.family === '787' && !s.gpuAvail),
       needsBleed: s.engineArchitecture === 'turbofan' && s.family !== '787',
       needsIR: !!s.pressurized,
     };
