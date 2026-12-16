@@ -4,7 +4,7 @@
 // runway exit -> taxi in -> gate (and again). Motion is kinematic but follows real procedures, uses
 // runway occupancy locks and taxi spacing, and always points the nose along the direction of travel.
 import * as THREE from 'three';
-import { AircraftVisual } from '../aircraft/model.js?v=wing-flex-smooth-02';
+import { AircraftVisual } from '../aircraft/model.js?v=wing-cloud-wisps-01';
 import { TYPES, AIRLINES, liveriesFor } from '../aircraft/types.js';
 import { AIRPORTS, WORLD, surfaceAt, cityInfluence } from '../world/geography.js?airport-gate-frame-01';
 import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js?v=gate-nose-bridge-alignment-02';
@@ -612,6 +612,7 @@ export class Traffic {
     const vaporTarget = (highAoA + highLoad) * humidity * (0.48 + coldMoisture * 0.52);
     st.vapor = (st.vapor || 0) + (clamp(vaporTarget * (f.y < 6000 ? 0.68 : 0.5), 0, 0.62) - (st.vapor || 0)) * Math.min(1, visualDt * 3.5);
     const cloudDensity = this.G.weather?.cloudDensityAt ? this.G.weather.cloudDensityAt(f) : 0;
+    st.cloudFlowSpeed = Math.max(0, f.v || 0);
     st.cloudFade = (st.cloudFade || 0) + (clamp(cloudDensity * 1.1, 0, 1) - (st.cloudFade || 0)) * (1 - Math.exp(-visualDt * 2.5));
 
     const aileronCommand = clamp((f.roll || 0) / 34, -1, 1);
