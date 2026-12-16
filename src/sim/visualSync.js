@@ -58,7 +58,8 @@ export function syncVisual(ac, fm, sys, { night = 0, humidity = 0.5, turbulenceY
   // A slower input filter prevents rapid target changes from looking twitchy.
   st.wingFlex += (flexTarget - (st.wingFlex || 0)) * (1 - Math.exp(-dt * 2.8));
 
-  const dens = cloudDensity || getCloudDensity() || 0;
+  const dens = Number.isFinite(cloudDensity) ? cloudDensity : getCloudDensity();
+  st.cloudFlowSpeed = Math.max(0, fm.out.tas ?? fm.out.ias ?? fm.out.gs ?? 0);
   const targetFade = clamp(dens * 1.1, 0, 1);
   st.cloudFade = (st.cloudFade || 0) + (targetFade - (st.cloudFade || 0)) * (1 - Math.exp(-dt * 2.5));
 }
