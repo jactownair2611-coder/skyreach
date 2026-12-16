@@ -1,171 +1,201 @@
-// Family-specific wingtip station builders.
-// The returned station data is consumed by the existing loftBand() builder;
-// it deliberately keeps the current wingFixed mesh and AircraftVisual hooks.
+// Parametric, airfoil-section wingtip devices.
+// Each station is a full cambered airfoil section; the spanwise spine is a
+// cubic Bezier curve so cant, sweep, taper and the root transition are smooth.
 import { DEG, lerp } from '../core/math.js';
 
-const smooth01 = (u) => {
-  const x = Math.max(0, Math.min(1, u));
-  return x * x * (3 - 2 * x);
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const smooth01 = (v) => {
+  const u = clamp01(v);
+  return u * u * (3 - 2 * u);
 };
 
-function sweptBladeStations(t, tip, side, shape) {
-  const stations = [];
-  const h = Math.max(0.2, Number(t.wingtipH) || shape.height || 1);
+function bezier(u, p0, p1, p2, p3) {
+  const v = 1 - u;
+  return {
+    y: v * v * v * p0.y + 3 * v * v * u * p1.y + 3 * v * u * u * p2.y + u * u * u * p3.y,
+    z: v * v * v * p0.z + 3 * v * v * u * p1.z + 3 * v * u * u * p2.z + u * u * u * p3.z,
+  };
+}
+
+function bezierTangent(u, p0, p1, p2, p3) {
+  const v = 1 - u;
+  return {
+    y: 3 * v * v * (p1.y - p0.y) + 6 * v * u * (p2.y - p1.y) + 3 * u * u * (p3.y - p2.y),
+    z: 3 * v * v * (p1.z - p0.z) + 6 * v * u * (p2.z - p1.z) + 3 * u * u * (p3.z - p2.z),
+  };
+}
+
+// Build a genuine 3-D winglet loft. The station frame follows the curve tangent,
+// so the airfoil sections turn with the winglet instead of becoming a flat sheet.
+function curvedAirfoilStations(t, tip, side, shape, direction = 1) {
+  const height = Math.max(0.15, shape.height ?? t.wingtipH ?? 1);
+  const outboard = Math.max(0.08, shape.outboard ?? height * 0.28);
+  const rootOut = shape.rootOut ?? 0.22;
+  const dihedral = Math.abs((t.dihedral || 5) * DEG);
+  const p0 = { y: 0, z: 0 };
+  const p1 = {
+    y: direction * (Math.tan(dihedral) * outboard * rootOut + height * (shape.rootRise ?? 0.002)),
+    z: outboard * rootOut,
+  };
+  const p2 = { y: direction * height * (shape.p2Height ?? 0.74), z: outboard * (shape.p2Out ?? 0.76) };
+  const p3 = { y: direction * height, z: outboard };
   const c0 = tip.chord;
-  const n = shape.samples || 18;
-  const cant = shape.cant;
-  const baseDihedral = (tip.roll || 0) * side;
+  const n = shape.samples || 28;
+  const stations = [];
+
   for (let i = 1; i <= n; i++) {
     const u = i / n;
-    const curve = smooth01(u);
-    const rise = h * (0.16 * u + 0.84 * curve);
-    const outward = h * Math.tan(cant * DEG) * (0.38 * u + 0.62 * u * u);
-    const sweep = h * Math.tan(shape.sweep * DEG) * (0.18 * u + 0.82 * curve);
-    const chord = lerp(c0, Math.max(0.12, c0 * shape.tipChord), Math.pow(u, shape.taper || 0.82));
+    const eased = smooth01(u);
+    const point = bezier(u, p0, p1, p2, p3);
+    const tangent = bezierTangent(u, p0, p1, p2, p3);
+    const tangentLength = Math.hypot(tangent.y, tangent.z) || 1;
+    const angle = Math.atan2(tangent.y, tangent.z);
+    const taperU = Math.pow(u, shape.taperPower ?? 0.9);
+    const chord = lerp(c0, c0 * (shape.tipChord ?? 0.18), taperU);
     const le = tip.le.clone();
-    le.x -= sweep + (c0 - chord) * (shape.leadingShift || 0.12) * u;
-    le.y += rise;
-    le.z += side * outward;
+
+    // Sweep the leading edge independently of the trailing edge. The latter
+    // follows from the narrowing chord, producing the planform seen in photos.
+    le.x -= (shape.sweepBack ?? height * 0.78) * eased;
+    le.x -= (c0 - chord) * (shape.leadingShift ?? 0.08) * eased;
+    le.y += point.y;
+    le.z += point.z * side;
+
     stations.push({
       le,
-      chord,
-      tc: lerp(tip.tc || 0.1, shape.tipThickness || 0.055, u),
-      roll: side * (baseDihedral + (90 - cant) * DEG * curve),
-      twist: (tip.twist || 0) * (1 - u),
+      chord: Math.max(0.08, chord),
+      tc: lerp(tip.tc || 0.1, shape.tipThickness ?? 0.055, eased),
+      roll: side * angle,
+      twist: (tip.twist || 0) + (shape.tipTwistDeg || -1.5) * DEG * eased,
+      camber: shape.camber ?? 0.022,
       v: 1,
     });
+    void tangentLength;
   }
   return stations;
 }
 
-// Build the upper wingtip device. +Z is outboard on the right wing.
-export function wingtipStations(t, tip, side) {
-  const stations = [];
-  const type = t.wingtip === 'maxAT' ? 'scimitar' : t.wingtip;
-  const c0 = tip.chord;
-
-  // Swept/raked tips remain a continuation of the wing planform, not a blade.
-  if (type === 'raked' || type === 'raked787') {
-    const rake = t.cat === 'regional' ? 1.6 : 3.4;
-    const n = 10;
-    for (let i = 1; i <= n; i++) {
-      const u = i / n;
-      const dz = rake * u;
-      const le = tip.le.clone();
-      le.x -= dz * Math.tan((t.sweep + 8 + 22 * u * u) * DEG);
-      le.z += dz * side;
-      le.y += dz * Math.tan((tip.roll || 0) * side) + (type === 'raked787' ? 0.6 * u * u : 0.05 * u);
-      const chord = lerp(c0, c0 * 0.22, Math.pow(u, 0.8));
-      le.x -= (c0 - chord) * 0.25 * u;
-      stations.push({ le, chord, tc: (tip.tc || 0.1) * (1 - 0.2 * u), roll: tip.roll, twist: tip.twist, v: 1 });
-    }
-    return stations;
-  }
-
-  if (type === 'none' || !type) return stations;
-
-  // A320-family sharklet: a blended root, swept aft leading edge and a
-  // continuously narrowing, near-vertical blade. Kept separate from fences.
+function shapeFor(t, type) {
+  const height = Number(t.wingtipH) || 1.5;
   if (type === 'sharklet') {
-    return sweptBladeStations(t, tip, side, {
-      height: 2.43, cant: 11, sweep: 39, tipChord: 0.30, taper: 0.78,
-      leadingShift: 0.10, tipThickness: 0.052, samples: 20,
-    });
+    // A330neo uses a broad, low shark-type tip; A320 family uses a taller fin.
+    if (t.id === 'A339') return {
+      height, outboard: 2.4, sweepBack: 1.55, p2Height: 0.72, p2Out: 0.76,
+      tipChord: 0.22, tipThickness: 0.058, tipTwistDeg: -1.2, taperPower: 0.92,
+      leadingShift: 0.07, camber: 0.024, samples: 32,
+    };
+    return {
+      height, outboard: 0.78, sweepBack: 2.0, p2Height: 0.77, p2Out: 0.68,
+      tipChord: 0.18, tipThickness: 0.052, tipTwistDeg: -1.8, taperPower: 0.86,
+      leadingShift: 0.11, camber: 0.026, samples: 32,
+    };
   }
-
-  // Older A320 wingtip fence: shorter upper fence paired with a small lower fence.
-  if (type === 'a320fence') {
-    return sweptBladeStations(t, tip, side, {
-      height: 1.82, cant: 24, sweep: 34, tipChord: 0.23, taper: 0.72,
-      leadingShift: 0.08, tipThickness: 0.06, samples: 14,
-    });
-  }
-
-  // Canted tips on 747s, E-Jets and business aircraft are deliberately lower
-  // and lean farther outboard than the Airbus sharklet.
+  if (type === 'blended') return {
+    height, outboard: t.span > 40 ? 0.92 : 0.76, sweepBack: height * 0.86,
+    p2Height: 0.73, p2Out: 0.77, rootOut: 0.25, rootRise: 0.001,
+    tipChord: 0.16, tipThickness: 0.052, tipTwistDeg: -1.4, taperPower: 0.88,
+    leadingShift: 0.10, camber: 0.027, samples: 34,
+  };
+  if (type === 'scimitar' || type === 'maxAT') return {
+    height, outboard: 0.82, sweepBack: height * 0.92, p2Height: 0.76, p2Out: 0.72,
+    tipChord: 0.13, tipThickness: 0.05, tipTwistDeg: -1.8, taperPower: 0.88,
+    leadingShift: 0.12, camber: 0.024, samples: 32,
+  };
+  if (type === 'a320fence') return {
+    height, outboard: 0.28, sweepBack: height * 0.40, p2Height: 0.80, p2Out: 0.76,
+    rootOut: 0.18, tipChord: 0.20, tipThickness: 0.058, tipTwistDeg: -0.5,
+    taperPower: 0.78, leadingShift: 0.05, camber: 0.018, samples: 24,
+  };
+  if (type === 'a330') return {
+    // Classic A330/A340 60-degree canted style, not an A320-sized sharklet.
+    height, outboard: 0.72, sweepBack: 0.88, p2Height: 0.70, p2Out: 0.70,
+    rootOut: 0.22, tipChord: 0.22, tipThickness: 0.06, tipTwistDeg: -0.8,
+    taperPower: 0.88, leadingShift: 0.06, camber: 0.021, samples: 22,
+  };
+  if (type === 'a380fence') return {
+    height, outboard: 0.32, sweepBack: 0.95, p2Height: 0.82, p2Out: 0.78,
+    rootOut: 0.18, tipChord: 0.22, tipThickness: 0.06, tipTwistDeg: -0.6,
+    taperPower: 0.84, leadingShift: 0.06, camber: 0.02, samples: 26,
+  };
+  if (type === 'a350') return {
+    height, outboard: 1.12, sweepBack: 3.5, p2Height: 0.78, p2Out: 0.68,
+    rootOut: 0.21, tipChord: 0.15, tipThickness: 0.05, tipTwistDeg: -2.0,
+    taperPower: 0.9, leadingShift: 0.12, camber: 0.026, samples: 38,
+  };
+  if (type === 'crj') return {
+    height, outboard: 0.46, sweepBack: height * 0.74, p2Height: 0.69, p2Out: 0.77,
+    rootOut: 0.20, tipChord: 0.24, tipThickness: 0.058, tipTwistDeg: -1.0,
+    taperPower: 0.88, leadingShift: 0.07, camber: 0.022, samples: 22,
+  };
   if (type === 'canted') {
-    return sweptBladeStations(t, tip, side, {
-      height: Number(t.wingtipH) || 1.5, cant: 27, sweep: 43, tipChord: 0.34,
-      taper: 0.86, leadingShift: 0.10, tipThickness: 0.06, samples: 14,
-    });
+    const regional = t.cat === 'regional';
+    const jumbo = t.cat === 'jumbo';
+    const biz = t.cat === 'bizjet';
+    return {
+      height, outboard: jumbo ? 0.90 : regional ? 0.68 : biz ? 0.48 : 0.72,
+      sweepBack: height * (jumbo ? 0.62 : regional ? 0.76 : 0.68),
+      p2Height: jumbo ? 0.70 : 0.70, p2Out: 0.72,
+      rootOut: 0.22, tipChord: 0.24, tipThickness: 0.06, tipTwistDeg: -0.9,
+      taperPower: 0.9, leadingShift: 0.07, camber: 0.021, samples: 24,
+    };
   }
-
-  // CRJ tips are compact and narrower, with a tighter root transition.
-  if (type === 'crj') {
-    return sweptBladeStations(t, tip, side, {
-      height: Number(t.wingtipH) || 1.1, cant: 20, sweep: 37, tipChord: 0.30,
-      taper: 0.92, leadingShift: 0.07, tipThickness: 0.06, samples: 12,
-    });
-  }
-
-  // Preserve the established shapes for the MAX split-scimitar, 737NG blended
-  // winglet, A330/A340 tip and tall A350 device.
-  const profile = {
-    blended: { radius: 1.0, cant: 18, height: t.wingtipH, sweep: 42, tipChord: 0.3 },
-    scimitar: { radius: 0.22, cant: 14, height: t.wingtipH, sweep: 50, tipChord: 0.2 },
-    a350: { radius: 2.4, cant: 22, height: t.wingtipH, sweep: 45, tipChord: 0.3 },
-    a330: { radius: 0.45, cant: 10, height: t.wingtipH, sweep: 40, tipChord: 0.4 },
-  }[type];
-
-  if (!profile) return stations;
-  const psiMax = (90 - profile.cant) * DEG;
-  const nArc = 12;
-  const base = tip.le.clone();
-  const radius = profile.radius;
-  let lastLE = null;
-  let lastPsi = 0;
-  for (let i = 1; i <= nArc; i++) {
-    const psi = psiMax * (i / nArc);
-    const lat = radius * Math.sin(psi);
-    const up = radius * (1 - Math.cos(psi));
-    const le = base.clone();
-    le.z += lat * side;
-    le.y += up;
-    const chord = lerp(c0, c0 * 0.85, i / nArc);
-    le.x -= (c0 - chord) * 0.7 + (radius * psi) * Math.tan(profile.sweep * DEG) * 0.5;
-    stations.push({ le, chord, tc: 0.1, roll: side * ((tip.roll || 0) * side + psi), twist: 0, v: 1 });
-    lastLE = le;
-    lastPsi = psi;
-  }
-  const hStraight = Math.max(0.1, profile.height - radius * (1 - Math.cos(psiMax)));
-  const nStraight = 4;
-  const cA = c0 * 0.85;
-  const cB = c0 * profile.tipChord;
-  for (let i = 1; i <= nStraight; i++) {
-    const u = i / nStraight;
-    const dist = hStraight / Math.sin(psiMax) * u;
-    const le = lastLE.clone();
-    le.z += dist * Math.cos(psiMax) * side;
-    le.y += dist * Math.sin(psiMax);
-    le.x -= dist * Math.tan(profile.sweep * DEG);
-    const chord = lerp(cA, cB, u);
-    le.x -= (cA - chord) * 0.3;
-    stations.push({ le, chord, tc: 0.09, roll: side * lastPsi, twist: 0, v: 1 });
-  }
-  return stations;
+  return null;
 }
 
-// Build a lower blade for split-scimitar and legacy A320 fences.
-export function wingtipLowerStations(t, tip, side) {
-  const type = t.wingtip;
-  if (!['scimitar', 'maxAT', 'a320fence'].includes(type)) return [];
-
-  const out = [];
-  const isFence = type === 'a320fence';
-  const length = isFence ? 0.62 : 1.37;
-  const downAngle = (isFence ? 58 : 60) * DEG;
-  const down = Math.sin(downAngle);
-  const outward = Math.cos(downAngle);
-  const c0 = tip.chord * (isFence ? 0.42 : 0.62);
-  const n = isFence ? 5 : 5;
+// The raked 777/787 wingtip is an extension of the wing planform, not a fin.
+function rakedStations(t, tip, side) {
+  const stations = [];
+  const rake = t.cat === 'regional' ? 1.6 : 3.4;
+  const n = 18;
   for (let i = 1; i <= n; i++) {
     const u = i / n;
+    const eased = smooth01(u);
+    const dz = rake * u;
     const le = tip.le.clone();
-    le.x -= tip.chord * (isFence ? 0.06 : 0.12) + u * length * Math.tan((isFence ? 42 : 48) * DEG) * (isFence ? 0.72 : 0.75);
-    le.y -= u * length * down;
-    le.z += u * length * outward * side;
-    const chord = lerp(c0, c0 * (isFence ? 0.36 : 0.28), Math.pow(u, 0.9));
-    out.push({ le, chord, tc: 0.07, roll: side * (-downAngle), twist: 0, v: 1 });
+    le.x -= dz * Math.tan((t.sweep + 8 + 22 * u * u) * DEG);
+    le.z += dz * side;
+    le.y += dz * Math.tan((tip.roll || 0) * side) + (t.wingtip === 'raked787' ? 0.6 * eased : 0.05 * u);
+    const chord = lerp(tip.chord, tip.chord * 0.20, Math.pow(u, 0.9));
+    le.x -= (tip.chord - chord) * 0.20 * eased;
+    stations.push({
+      le, chord, tc: lerp(tip.tc || 0.1, 0.07, eased),
+      roll: tip.roll, twist: tip.twist || 0, camber: 0.018, v: 1,
+    });
   }
-  return out;
+  return stations;
+}
+
+export function wingtipStations(t, tip, side) {
+  const type = t.wingtip === 'maxAT' ? 'scimitar' : t.wingtip;
+  if (!type || type === 'none') return [];
+  if (type === 'raked' || type === 'raked787') return rakedStations(t, tip, side);
+  const shape = shapeFor(t, type);
+  return shape ? curvedAirfoilStations(t, tip, side, shape, 1) : [];
+}
+
+// Downturned devices are their own cambered airfoil lofts, with separate
+// curvature, sweep and taper. They are not thin triangles attached to the tip.
+export function wingtipLowerStations(t, tip, side) {
+  const type = t.wingtip;
+  let shape = null;
+  if (type === 'scimitar' || type === 'maxAT') {
+    shape = {
+      height: 1.37, outboard: 0.96, sweepBack: 1.15, p2Height: 0.76, p2Out: 0.76,
+      rootOut: 0.20, rootRise: 0.001, tipChord: 0.18, tipThickness: 0.052,
+      tipTwistDeg: -0.8, taperPower: 0.86, leadingShift: 0.08, camber: 0.022, samples: 22,
+    };
+  } else if (type === 'a320fence') {
+    shape = {
+      height: 0.76, outboard: 0.36, sweepBack: 0.55, p2Height: 0.82, p2Out: 0.78,
+      rootOut: 0.18, rootRise: 0.001, tipChord: 0.26, tipThickness: 0.058,
+      tipTwistDeg: -0.2, taperPower: 0.82, leadingShift: 0.05, camber: 0.018, samples: 18,
+    };
+  } else if (type === 'a380fence') {
+    shape = {
+      height: 0.82, outboard: 0.50, sweepBack: 0.72, p2Height: 0.82, p2Out: 0.78,
+      rootOut: 0.18, rootRise: 0.001, tipChord: 0.24, tipThickness: 0.058,
+      tipTwistDeg: -0.2, taperPower: 0.84, leadingShift: 0.06, camber: 0.018, samples: 20,
+    };
+  }
+  return shape ? curvedAirfoilStations(t, tip, side, shape, -1) : [];
 }
