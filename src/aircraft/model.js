@@ -226,7 +226,7 @@ function wingtipHeightFor(typeId, variant, baseType) {
 function rakedWingtipLength(t) {
   return t.cat === 'regional' ? 1.6 : 3.4;
 }
-function wingPlanform(t, side, xN) {
+export function wingPlanform(t, side, xN) {
   const b = t.span / 2;
   const raked = t.wingtip === 'raked' || t.wingtip === 'raked787';
   const a321NeoSharklet = t.id === 'A21N' && t.wingtip === 'sharklet';
