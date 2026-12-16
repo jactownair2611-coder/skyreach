@@ -517,6 +517,9 @@ function buildWing(t, M, xN, side, hi) {
     const wingStations = seamlessA321Sharklet && tipPanel ? [...sts, ...wl] : sts;
     fixed.push(loft(wingStations, (isSlat || isKrueger) ? layout.slatChord : 0, trailingStart, {
       N: seamlessA321Sharklet && tipPanel ? (hi ? 64 : 32) : N,
+      m: seamlessA321Sharklet && tipPanel
+        ? (station) => station.camber ?? 0.015
+        : 0.015,
       // The A321neo outer wing and Sharklet are one continuous loft. Cap only
       // the far end of the device; do not leave a seam at the wingtip joint.
       capEnd: seamlessA321Sharklet && tipPanel
