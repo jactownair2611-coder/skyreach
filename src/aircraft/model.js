@@ -58,7 +58,7 @@ export function fuselageProfile(t) {
   const hump = t.nose.hump;
   const yEnd = t.tail.up * Hh, re = 0.06 * R;
 
-  return (s) => {
+  const profile = (s) => {
     let yT, yB, hw;
     if (s < nl) {
       const u = clamp(s / nl, 0, 1);
@@ -93,12 +93,19 @@ export function fuselageProfile(t) {
     if (hump) yT += hump.h * smoothstep(nl * 0.5, nl * 1.55, s) * (1 - smoothstep(hump.s1, hump.s1 + 10, s));
     return { yT, yB, hw, yM };
   };
+  profile.section = t.fuselageSection || t.referenceGeometry?.section || 'circular';
+  return profile;
 }
 function fusPoint(prof, xN, s, a, k = 1, out = new THREE.Vector3()) {
   const p = prof(s);
-  const c = Math.cos(a);
-  const y = p.yM + (c >= 0 ? (p.yT - p.yM) : (p.yM - p.yB)) * c * k;
-  return out.set(xN - s, y + (k - 1) * 0 , p.hw * Math.sin(a) * k);
+  const c = Math.cos(a), sn = Math.sin(a);
+  const exponent = prof.section === 'double-deck' ? 0.89
+    : prof.section === 'double-bubble' ? 0.94
+    : prof.section === 'oval' ? 0.98 : 1;
+  const cv = Math.sign(c) * Math.pow(Math.abs(c), exponent);
+  const sv = Math.sign(sn) * Math.pow(Math.abs(sn), exponent);
+  const y = p.yM + (c >= 0 ? (p.yT - p.yM) : (p.yM - p.yB)) * cv * k;
+  return out.set(xN - s, y, p.hw * sv * k);
 }
 
 function fuselageGeometry(t, prof, xN, s0, s1, segA = 72) {
@@ -106,7 +113,8 @@ function fuselageGeometry(t, prof, xN, s0, s1, segA = 72) {
   const ss = [];
   const add = (s) => { if (s >= s0 - 1e-6 && s <= s1 + 1e-6) ss.push(s); };
   for (let i = 0; i <= 30; i++) add(nl * (1 - Math.cos((Math.PI / 2) * (i / 30))) );
-  for (let s = nl + 1.2; s < L - tl; s += 1.2) add(s);
+  const bodyStep = segA >= 48 ? 0.62 : 1.25;
+  for (let s = nl + bodyStep; s < L - tl; s += bodyStep) add(s);
   for (let i = 0; i <= 26; i++) add(L - tl + tl * (i / 26));
   add(s0); add(s1);
   ss.sort((a, b) => a - b);
