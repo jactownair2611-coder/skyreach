@@ -1,0 +1,38 @@
+name: Skyreach flight-deck validation
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Link the bundled Three.js module for Node tests
+        run: |
+          mkdir -p node_modules/three
+          printf '{"name":"three","type":"module","exports":"./index.js"}' > node_modules/three/package.json
+          ln -s "$GITHUB_WORKSPACE/src/vendor/three.module.min.js" node_modules/three/index.js
+      - name: Check modified module syntax
+        run: |
+          node --check src/main.js
+          node --check src/sim/systems.js
+          node --check src/cockpit/cockpit.js
+          node --check src/cockpit/copilot.js
+          node --check src/cockpit/tablet.js
+      - name: Test flight deck systems and copilot profiles
+        run: node test/flightdeck.mjs
+      - name: Run flight dynamics regression test
+        run: node test/fdm.mjs A20N
+      - name: Run autopilot / route regression test
+        run: node test/ap.mjs A20N SPMI SBWT
