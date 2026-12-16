@@ -25,6 +25,62 @@ function bezierTangent(u, p0, p1, p2, p3) {
   };
 }
 
+// Dedicated A321neo sharklet. Six shared loft stations trace a curvature-controlled
+// root transition from the wing's 5.1-degree dihedral to the 75-degree cant.
+// The cubic's root radius is solved to 0.85 m while retaining the requested
+// 1.10 m spanwise and 2.40 m vertical endpoints.
+export function a321NeoSharkletStations(t, tip, side) {
+  const alpha = 5.1 * DEG;
+  const beta = 75 * DEG;
+  const endZ = 1.10;
+  const endY = 2.40;
+  const endHandle = 1.50;
+  const rootCross = Math.cos(alpha) * (endY - endHandle * Math.sin(beta))
+    - Math.sin(alpha) * (endZ - endHandle * Math.cos(beta));
+  const startHandle = Math.sqrt(0.85 * rootCross / 1.5);
+  const p0 = { y: 0, z: 0 };
+  const p1 = { y: startHandle * Math.sin(alpha), z: startHandle * Math.cos(alpha) };
+  const p3 = { y: endY, z: endZ };
+  const p2 = { y: endY - endHandle * Math.sin(beta), z: endZ - endHandle * Math.cos(beta) };
+
+  // Match the parent's leading-edge tangent at the root, then blend to 38
+  // degrees of aft sweep measured from the winglet's vertical span axis.
+  const zRoot = t.highWing ? 0 : (t.D || 0) * 0.375;
+  const rootSemiSpan = Math.max(0.1, 16.8 - zRoot);
+  const rootSweep = Math.atan(
+    Math.tan((t.sweep || 25) * DEG) +
+    0.25 * (6.3 - 1.45) / rootSemiSpan
+  );
+  const rootSweepSlope = Math.tan(rootSweep);
+  const sweep38 = Math.tan(38 * DEG);
+
+  const stations = [];
+  for (let i = 1; i <= 6; i++) {
+    const u = i / 6;
+    const ease = smooth01(u);
+    const point = bezier(u, p0, p1, p2, p3);
+    const tangent = bezierTangent(u, p0, p1, p2, p3);
+    const angle = Math.atan2(tangent.y, tangent.z);
+    const xSweep = rootSweepSlope * point.z * (1 - ease) + sweep38 * point.y * ease;
+    const chord = lerp(1.45, 0.28, ease);
+    stations.push({
+      le: tip.le.clone().add({
+        x: -xSweep,
+        y: point.y,
+        z: point.z * side,
+      }),
+      chord,
+      tc: 0.08,
+      roll: side * angle,
+      twist: (tip.twist || 0) - 1.2 * DEG * ease,
+      camber: 0.022,
+      v: u,
+      transition: true,
+    });
+  }
+  return stations;
+}
+
 // Build a genuine 3-D winglet loft. The station frame follows the curve tangent,
 // so the airfoil sections turn with the winglet instead of becoming a flat sheet.
 function curvedAirfoilStations(t, tip, side, shape, direction = 1) {
@@ -208,6 +264,7 @@ function rakedStations(t, tip, side) {
 export function wingtipStations(t, tip, side) {
   const type = t.wingtip === 'maxAT' ? 'scimitar' : t.wingtip;
   if (!type || type === 'none') return [];
+  if (t.id === 'A21N' && type === 'sharklet') return a321NeoSharkletStations(t, tip, side);
   if (type === 'raked' || type === 'raked787') return rakedStations(t, tip, side);
   const shape = shapeFor(t, type);
   return shape ? curvedAirfoilStations(t, tip, side, applyReferenceShape(t, shape, type), 1) : [];
