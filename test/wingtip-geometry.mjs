@@ -112,6 +112,17 @@ assert.ok(Math.abs(Math.atan2(rootFirst.y, rootFirst.z) - alpha) < 1e-10,
 const endTangent = { z: path.p3.z - path.p2.z, y: path.p3.y - path.p2.y };
 assert.ok(Math.abs(Math.atan2(endTangent.y, endTangent.z) - 75 * Math.PI / 180) < 1e-10,
   'A321neo transition must arrive at 75 degrees');
+// The new curve must stay low and outboard through its lower half, rather
+// than becoming an almost-vertical fin halfway through the transition.
+const midPath = (() => {
+  const u = 0.5, v = 1 - u;
+  return {
+    y: v ** 3 * path.p0.y + 3 * v ** 2 * u * path.p1.y + 3 * v * u ** 2 * path.p2.y + u ** 3 * path.p3.y,
+    z: v ** 3 * path.p0.z + 3 * v ** 2 * u * path.p1.z + 3 * v * u ** 2 * path.p2.z + u ** 3 * path.p3.z,
+  };
+})();
+assert.ok(midPath.y > 0.30 && midPath.y < 0.38, 'A321neo root blend must remain gradual through mid-transition');
+assert.ok(midPath.z > 0.35 && midPath.z < 0.40, 'A321neo root blend must retain the lower outboard sweep');
 
 const a321Tip = {
   le: new THREE.Vector3(-18, 1.5, 16.8),
@@ -136,6 +147,8 @@ for (let i = 0; i < a321Right.length; i++) {
     'A321neo Sharklet chord must taper monotonically');
   assert.ok(right.v > (i === 0 ? 1 : a321Right[i - 1].v),
     'A321neo Sharklet texture span must continue smoothly beyond the wingtip');
+  if (i === 17) assert.ok(right.chord > 1.05,
+    'A321neo Sharklet must retain a broad mid-body before tapering near its upper tip');
   assert.ok(Math.abs(right.le.x - left.le.x) < 1e-8, 'A321neo Sharklets must mirror in x');
   assert.ok(Math.abs(right.le.y - left.le.y) < 1e-8, 'A321neo Sharklets must mirror in y');
   assert.ok(Math.abs(right.le.z + left.le.z) < 1e-8, 'A321neo Sharklets must mirror in span');
