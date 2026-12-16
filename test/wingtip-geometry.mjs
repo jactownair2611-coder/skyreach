@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from '../src/vendor/three.module.min.js';
 import { TYPES } from '../src/aircraft/types.js';
+import { applyReferenceGeometry } from '../src/aircraft/referenceGeometry.js';
 import { loftBand } from '../src/aircraft/geom.js';
 import { wingtipStations, wingtipLowerStations } from '../src/aircraft/wingtipGeometry.js';
 
@@ -12,7 +13,8 @@ const finiteStation = (station, id) => {
 };
 
 let checked = 0;
-for (const [id, type] of Object.entries(TYPES)) {
+for (const [id, rawType] of Object.entries(TYPES)) {
+  const type = applyReferenceGeometry(rawType);
   const variant = type.wingtip || 'none';
   const rightTip = {
     le: new THREE.Vector3(-12, 1.2, 20),
