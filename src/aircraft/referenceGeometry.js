@@ -10,7 +10,7 @@ BCS3|38.71|3.50|3.70|11.50|35.10|112.3|26.5|5.0|5.4|1.2|2.1|-|-|72|42|DB|16.41|5
 A319|33.84|3.95|4.14|11.76|35.80|122.6|25.0|5.1|6.1|1.5|2.4|-|-|75|38|-|11.04|7.59|5.75|-|-|-|-|-|-|1.98|-|-
 A320|37.57|3.95|4.14|11.76|34.10|122.6|25.0|5.1|6.1|1.5|-|0.75|0.55|-|-|-|12.64|7.59|5.75|-|-|-|-|-|-|1.73|-|-
 A20N|37.57|3.95|4.14|11.76|35.80|122.6|25.0|5.1|6.1|1.5|2.4|-|-|75|38|-|12.64|7.59|5.75|-|-|-|-|-|-|1.98|-|-
-A21N|44.51|3.95|4.14|11.76|35.80|128.0|25.0|5.1|6.3|1.5|2.4|-|-|75|38|-|16.90|7.59|5.75|-|-|-|-|-|-|1.98|-|-
+A21N|44.51|3.95|4.14|11.76|35.80|128.0|25.0|5.1|6.3|1.45|2.4|-|-|75|38|-|16.90|7.59|5.75|-|-|-|-|-|-|1.98|-|-
 A332|58.82|5.64|5.64|17.39|60.30|361.6|30.0|5.6|10.4|2.1|2.74|-|-|65|35|CI|22.20|10.69|9.3|-|-|-|-|-|-|2.47|-|-
 A333|63.66|5.64|5.64|16.79|60.30|361.6|30.0|5.6|10.4|2.1|2.74|-|-|65|35|-|25.38|10.69|9.3|-|-|-|-|-|-|2.47|-|-
 A339|63.66|5.64|5.64|16.79|64.00|365.0|30.0|5.6|10.4|1.8|3.70|-|-|72|44|-|25.38|10.69|9.5|-|-|-|-|-|-|2.85|-|-
@@ -103,6 +103,27 @@ function parseRows() {
 
 export const REFERENCE_GEOMETRY = parseRows();
 export const REFERENCE_GEOMETRY_COUNT = Object.keys(REFERENCE_GEOMETRY).length;
+
+export const A321NEO_SHARKLET = Object.freeze({
+  mainWingRootChord: 6.30,
+  mainWingTipChord: 1.45,
+  mainWingTipSpan: 16.80,
+  halfSpanAtWingletRoot: 17.90,
+  rootTransitionSpan: 1.10,
+  rootBlendRadius: 0.85,
+  verticalRise: 2.40,
+  cantDeg: 75,
+  aftSweepDeg: 38,
+  transitionStations: 6,
+  airfoilThicknessRatio: 0.08,
+  tipChord: 0.28,
+});
+
+export function a321NeoMainWingChordAt(eta) {
+  const u = Math.max(0, Math.min(1, Number(eta) || 0));
+  return A321NEO_SHARKLET.mainWingRootChord +
+    (A321NEO_SHARKLET.mainWingTipChord - A321NEO_SHARKLET.mainWingRootChord) * u;
+}
 
 // Reference point conversion:
 // source (aft, starboard, up) -> Skyreach (forward, up, starboard).
