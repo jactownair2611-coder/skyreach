@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Skyreach Flight Simulator</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="src/ui/style.css?v=ai-pilot-route-destination-01">
+<link rel="stylesheet" href="src/ui/style.css?v=flight-deck-efb-01">
 <link rel="stylesheet" href="src/ui/mobile.css?v=runtime-restore-01">
 <script>
 // Startup guard: show any loading problem on screen instead of hanging on "Starting..."
@@ -67,6 +67,8 @@
     <div id="hudBtns">
       <button data-k="aiPilot" id="aiPilotToggle">AI Pilot OFF</button>
       <button data-k="flightPlan">Flight plan</button>
+      <button data-k="tablet">Pilot tablet</button>
+      <button data-k="copilot">AI Copilot</button>
       <button data-k="atc">ATC <kbd>T</kbd></button>
       <button data-k="ground">Ground <kbd>Y</kbd></button>
       <button data-k="help">Help <kbd>H</kbd></button>
@@ -74,6 +76,7 @@
     </div>
   </div>
   <div id="viewBar"></div>
+  <div id="tabletPanel" class="panel hidden" aria-label="Pilot electronic flight bag"></div>
   <div id="flightPlanPanel" class="panel hidden">
     <div class="ptitle">Flight plan</div>
     <label for="flightPlanDest">Destination airport</label>
@@ -98,7 +101,7 @@
   </div>
   <div id="crash" class="panel hidden"></div>
 </div>
-<script type="module" src="src/main.js?v=ai-pilot-route-destination-01"></script>
+<script type="module" src="src/main.js?v=flight-deck-efb-01"></script>
 <script type="module" src="src/mobileBoot.js?v=runtime-restore-01"></script>
 </body>
 </html>
