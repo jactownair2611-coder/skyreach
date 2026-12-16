@@ -161,7 +161,7 @@ export function wingtipLowerStations(t, tip, side) {
   for (let i = 1; i <= n; i++) {
     const u = i / n;
     const le = tip.le.clone();
-    le.x -= tip.chord * (isFence ? 0.06 : 0.12) + u * length * Math.tan(isFence ? 42 : 48) * DEG * (isFence ? 0.72 : 0.75);
+    le.x -= tip.chord * (isFence ? 0.06 : 0.12) + u * length * Math.tan((isFence ? 42 : 48) * DEG) * (isFence ? 0.72 : 0.75);
     le.y -= u * length * down;
     le.z += u * length * outward * side;
     const chord = lerp(c0, c0 * (isFence ? 0.36 : 0.28), Math.pow(u, 0.9));
