@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, smoothstep, wrap360, angDiff, headingVec, pad } from './core/math.js';
 import { Input } from './core/input.js';
 import { Audio } from './core/audio.js?v=ai-focused-engine-audio-01';
-import { AIRPORTS, CITIES, airportById, surfaceAt, heightAt, nearestAirport, MAP_HALF } from './world/geography.js?airport-gate-frame-01';
+import { AIRPORTS, CITIES, WORLD, airportById, surfaceAt, heightAt, nearestAirport, MAP_HALF } from './world/geography.js?airport-gate-frame-01';
 import { Terrain } from './world/terrain.js?winter-ground-snow-fix-02';
 import { Water } from './world/water.js?winter-water-tint-01';
 import { SkySystem } from './world/sky.js?winter-blue-dawn-01';
@@ -20,6 +20,8 @@ import { bestRunwayEnd, ilsFor, freqsFor, FIXES, routeDistRemaining } from './si
 import { syncVisual } from './sim/visualSync.js?v=wing-cloud-wisps-01';
 import { CDU } from './cockpit/cdu.js';
 import { Cockpit } from './cockpit/cockpit.js';
+import { Copilot } from './cockpit/copilot.js?flight-deck-copilot-01';
+import { FlightTablet } from './cockpit/tablet.js?flight-deck-tablet-01';
 import { GroundOps } from './ground/ground.js?airport-gate-frame-01';
 import { Traffic } from './ai/traffic.js?ai-wing-cloud-wisps-01';
 import { ATC } from './atc/atc.js?airport-gate-frame-01';
@@ -352,6 +354,20 @@ function startFlight() {
   };
   const cdu = new CDU(sim); sim.cdu = cdu; P.cdu = cdu;
   cdu.orig = dep; cdu.dest = dest; cdu.flt = callsign.split(' ')[0].slice(0, 3) + callsign.split(' ')[1];
+  P.copilot = new Copilot(P, (message, kind) => say(message, kind || 'pilot'));
+  P.tablet = new FlightTablet({
+    container: $('tabletPanel'), aircraft: P, airports: AIRPORTS, cities: CITIES,
+    getWeather: (airport) => G.weather.sample(airport.x, airport.z),
+    isParkedAtGate: () => !!parkedGateAirport(P),
+    onDestinationChange: (id) => {
+      fillFlightPlanPanel();
+      const select = $('flightPlanDest');
+      if (!select) return false;
+      select.value = id;
+      applyFlightPlanDestination();
+      return P.dest?.id === id;
+    },
+  });
   P.cockpit = new Cockpit(vis, sim);
   const wind = sim.wind(dep);
   // placement
@@ -420,6 +436,9 @@ function removePlayer() {
   const P = G.player; if (!P) return;
   if (P.gate) P.gate.occupied = null;
   G.ground?.detachPlayer(P);
+  P.tablet?.destroy();
+  $('tabletPanel')?.classList.add('hidden');
+  $('flightPlanPanel')?.classList.add('hidden');
   P.vis.dispose(); P.cockpit.group.removeFromParent();
   G.player = null;
 }
@@ -1043,24 +1062,11 @@ function handleKeys(P) {
 }
 // Shift+E: automatic engine start sequence (for players who don't want the full procedure)
 function quickStart(P) {
-  const s = P.sys.sw;
-  s.bat = true; P.sys.apuMaster = true; s.apuMaster = true; s.apuBleed = true; s.pumpL = [true, true]; s.pumpR = [true, true];
-  s.lights.beacon = true; s.lights.nav = true; s.ignSel = 'START';
-  P.autoStart = { i: 0, t: 0 };
-  say('Auto start: APU on, beacon on, starting engines in sequence.', 'pilot');
+  const result = P.copilot?.command('Start the ' + P.t.name);
+  if (result) say(result, 'pilot');
 }
 function autoStartTick(P, dt) {
-  const a = P.autoStart; if (!a) return;
-  const s = P.sys.sw, n = P.fm.eng.length;
-  a.t += dt;
-  if (!P.sys.apuAvail && !P.sys.ac) return;
-  const order = n === 2 ? [1, 0] : [...Array(n).keys()].reverse();
-  const i = order[a.i];
-  if (i === undefined) { s.ignSel = 'NORM'; s.apuBleed = false; P.autoStart = null; say('Engines stable.', 'pilot'); return; }
-  s.engMaster[i] = true;
-  if (P.t.cockpit !== 'airbus') s.engStart[i] = true;
-  const e = P.fm.eng[i];
-  if (e.running && e.n2 > 55) { a.i++; a.t = 0; }
+  P.copilot?.update(dt);
 }
 
 // ------------------------------------------------------------------ player simulation
@@ -1303,6 +1309,8 @@ document.querySelectorAll('#hudBtns button').forEach((b) => b.onclick = () => {
   if (k === 'pause') togglePause();
   if (k === 'aiPilot') toggleAiPilot();
   if (k === 'flightPlan') toggleFlightPlanPanel();
+  if (k === 'tablet') P?.tablet?.show('MAP');
+  if (k === 'copilot') P?.tablet?.show('COPILOT');
 });
 const HELP = [
   ['Flight controls', [['W / S', 'Pitch: nose down / nose up'], ['A / D', 'Roll left / right (also steers on the ground)'], ['Q / E  or  Left / Right arrows', 'Rudder and nose-wheel steering'], ['Up / Down arrows  (or PageUp / PageDown)', 'Thrust levers'], ['End', 'Thrust idle'], ['R (hold, levers idle)', 'Reverse thrust'], ['Home', 'TOGA'], ['Period / Space (hold)', 'Brakes'], ['P', 'Parking brake'], ['[ / ]', 'Flaps up / down'], ['G', 'Landing gear'], ['/  (Shift+/ arm)', 'Speedbrake / arm ground spoilers'], ['Joystick / HOTAS', 'Fully supported: Menu (Esc) or main menu > Joystick setup to assign axes and buttons (each axis activates once you move it)']]],
@@ -1404,6 +1412,7 @@ function frame(dt) {
       fm: P.fm, ap: P.ap, sys: P.sys, t: P.t, fam: P.cockpit.fam, wind: { dir: wx.windDir, spd: wx.windSpd / KT }, time: G.hours, hours: G.hours,
       airports: AIRPORTS, fixes: FIXES, traffic: G.traffic ? G.traffic.tcas(P) : [], weather: G.weather, cdu: P.cdu, flapLabel, doors: P.vis.state.doors, baro: 1013,
     });
+    P.tablet?.update(dt);
     const focus = G.camFocus && !G.camFocus.dead && G.traffic?.flights.includes(G.camFocus) ? G.camFocus : null;
     const e0 = P.fm.eng[0];
     const soundWx = focus ? G.weather.sample(focus.x, focus.z) : wx;
