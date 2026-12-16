@@ -1062,8 +1062,7 @@ function handleKeys(P) {
 }
 // Shift+E: automatic engine start sequence (for players who don't want the full procedure)
 function quickStart(P) {
-  const result = P.copilot?.command('Start the ' + P.t.name);
-  if (result && P.copilot?.phase !== 'running') say(result, 'pilot');
+  P.copilot?.command('Start the ' + P.t.name);
 }
 function autoStartTick(P, dt) {
   P.copilot?.update(dt);
