@@ -229,9 +229,12 @@ function rakedWingtipLength(t) {
 function wingPlanform(t, side, xN) {
   const b = t.span / 2;
   const raked = t.wingtip === 'raked' || t.wingtip === 'raked787';
+  const a321NeoSharklet = t.id === 'A21N' && t.wingtip === 'sharklet';
   const rake = raked ? (t.referenceGeometry?.rakedSpan ?? (t.cat === 'regional' ? 1.6 : 3.4)) : 0;
-  const tipExt = (t.wingtip === 'none' || raked) ? 0 : 0.3;
-  const b0 = b - rake - tipExt;
+  // A321neo: the physical wing ends at 16.8 m; the 1.1 m curved root
+  // transition carries the wingtip device out to the 17.9 m half-span datum.
+  const tipExt = a321NeoSharklet ? 1.1 : ((t.wingtip === 'none' || raked) ? 0 : 0.3);
+  const b0 = a321NeoSharklet ? 16.8 : b - rake - tipExt;
   const R = t.D / 2, Hh = t.H / 2;
   const z0 = t.highWing ? 0.0 : R * 0.75;
   const xLE0 = xN - t.wingS * t.L;
@@ -239,11 +242,16 @@ function wingPlanform(t, side, xN) {
   const yRoot = t.highWing ? Hh * 0.92 : t.wingZ * Hh;
   const G = t.dihedral * DEG * (t.highWing ? 1 : 1);
   const flex = t.wingFlex || 0.3;
-  const chordAt = (eta) => eta < t.kink ? lerp(t.rootChord, t.kinkChord, eta / t.kink) : lerp(t.kinkChord, t.tipChord, (eta - t.kink) / (1 - t.kink));
+  const chordAt = a321NeoSharklet
+    ? (eta) => lerp(6.3, 1.45, clamp(eta, 0, 1))
+    : (eta) => eta < t.kink ? lerp(t.rootChord, t.kinkChord, eta / t.kink) : lerp(t.kinkChord, t.tipChord, (eta - t.kink) / (1 - t.kink));
   const st = (eta) => {
     const z = z0 + eta * (b0 - z0);
     const le = V(xLE0 - (z - z0) * Math.tan(sweepLE), yRoot + (z - z0) * Math.tan(G) + flex * eta * eta * 0.5, z * side);
-    return { le, chord: chordAt(eta), tc: lerp(t.tc[0], t.tc[1], Math.min(eta / 0.5, 1)), roll: side * G, twist: eta * 3 * DEG, v: eta, eta };
+    const sectionThickness = a321NeoSharklet
+      ? lerp(t.tc?.[0] ?? 0.13, 0.08, eta)
+      : lerp(t.tc[0], t.tc[1], Math.min(eta / 0.5, 1));
+    return { le, chord: chordAt(eta), tc: sectionThickness, roll: side * G, twist: eta * 3 * DEG, v: eta, eta };
   };
   return { st, b0, z0, rake, xLE0, sweepLE, yRoot, G, chordAt, side };
 }
