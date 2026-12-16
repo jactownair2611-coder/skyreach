@@ -198,6 +198,11 @@ function pivotFor(geom, mat, hinge) {
 }
 
 // ---------------------------------------------------------------- wing
+function wingtipHeightFor(typeId, variant, baseType) {
+  // Keep variant selection, but use the aircraft's original pre-redesign height.
+  return baseType.wingtipH || 1.5;
+}
+
 function wingPlanform(t, side, xN) {
   const b = t.span / 2;
   const raked = t.wingtip === 'raked' || t.wingtip === 'raked787';
