@@ -87,6 +87,9 @@ assert.equal(a321neo.tipChord, 1.45);
 assert.equal(A321NEO_SHARKLET.mainWingTipSpan, 16.8);
 assert.equal(A321NEO_SHARKLET.halfSpanAtWingletRoot, 17.9);
 assert.equal(A321NEO_SHARKLET.transitionStations, 6);
+assert.ok(Math.abs(A321NEO_SHARKLET.mainWingTipSpan + A321NEO_SHARKLET.rootTransitionSpan
+  - A321NEO_SHARKLET.halfSpanAtWingletRoot) < 1e-10,
+  'main wing and curved transition must meet the 17.9 m half-span datum');
 assert.ok(Math.abs(a321NeoMainWingChordAt(0) - 6.3) < 1e-10);
 assert.ok(Math.abs(a321NeoMainWingChordAt(1) - 1.45) < 1e-10);
 assert.ok(Math.abs(a321NeoMainWingChordAt(0.5) - 3.875) < 1e-10,
@@ -120,6 +123,8 @@ const a321Tip = {
 };
 const a321Right = a321NeoSharkletStations(a321neo, a321Tip, 1);
 const a321Left = a321NeoSharkletStations(a321neo, { ...a321Tip, le: new THREE.Vector3(-18, 1.5, -16.8), roll: -a321Tip.roll }, -1);
+const a321Dispatched = wingtipStations({ ...a321neo, wingtip: 'sharklet' }, a321Tip, 1);
+assert.equal(a321Dispatched.length, 6, 'A321neo sharklet type must route through the dedicated six-station loft');
 assert.equal(a321Right.length, 6, 'A321neo must use exactly six transition airfoil rings');
 assert.equal(a321Left.length, 6, 'A321neo left Sharklet must use the same six rings');
 for (let i = 0; i < a321Right.length; i++) {
