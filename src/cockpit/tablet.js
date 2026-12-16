@@ -38,9 +38,12 @@ export class FlightTablet {
       '</div>',
     ].join('');
     this.content = this.container.querySelector('#efbContent');
-    this.container.addEventListener('click', (e) => this._click(e));
-    this.container.addEventListener('submit', (e) => this._submit(e));
-    this.container.addEventListener('change', (e) => this._change(e));
+    this._clickHandler = (e) => this._click(e);
+    this._submitHandler = (e) => this._submit(e);
+    this._changeHandler = (e) => this._change(e);
+    this.container.addEventListener('click', this._clickHandler);
+    this.container.addEventListener('submit', this._submitHandler);
+    this.container.addEventListener('change', this._changeHandler);
     this._render();
   }
   show(page = 'MAP') {
@@ -225,13 +228,13 @@ export class FlightTablet {
     const progress = c?.progress || 0;
     const stepRows = steps.slice(0, 18).map((s, i) => '<div class="efb-step ' + esc(s.state) + '"><span>' + (i + 1) + '. ' + esc(s.name) + '</span><strong>' + esc(s.state.toUpperCase()) + '</strong></div>').join('');
     return '<div class="efb-sectionTitle">AIRCRAFT-AWARE SIMULATOR COPILOT</div>' +
-      '<div class="efb-copilotSummary"><strong>' + esc(this.P.t.name) + '</strong><span>' + esc((c?.phase || 'idle').toUpperCase()) + ' · ' + progress + '%</span></div>' +
-      '<div class="efb-progress"><i style="width:' + progress + '%"></i></div>' +
-      '<div class="efb-copilotCurrent">Current task: ' + esc(c?.currentStep || 'Standby') + '</div>' +
-      '<div class="efb-chat">' + (logs || '<div class="efb-chatline muted">Ask the copilot to start the selected aircraft, check status, or cancel.</div>') + '</div>' +
+      '<div class="efb-copilotSummary"><strong>' + esc(this.P.t.name) + '</strong><span id="efbCopilotPhase">' + esc((c?.phase || 'idle').toUpperCase()) + ' · ' + progress + '%</span></div>' +
+      '<div class="efb-progress"><i id="efbCopilotProgress" style="width:' + progress + '%"></i></div>' +
+      '<div class="efb-copilotCurrent" id="efbCopilotCurrent">Current task: ' + esc(c?.currentStep || 'Standby') + '</div>' +
+      '<div class="efb-chat" id="efbChatLog">' + (logs || '<div class="efb-chatline muted">Ask the copilot to start the selected aircraft, check status, or cancel.</div>') + '</div>' +
       '<form id="efbCopilotForm" class="efb-chatForm"><input id="efbCopilotInput" maxlength="120" autocomplete="off" placeholder="Copilot, start the ' + esc(this.P.t.name) + '"><button type="submit">SEND</button></form>' +
       '<div class="efb-rowActions"><button type="button" data-efb-action="copilot-send">Send command</button><button type="button" data-efb-action="copilot-stop">Cancel sequence</button><button type="button" data-efb-action="reset-copilot">Clear log</button></div>' +
-      '<div class="efb-steps">' + (stepRows || '<div class="efb-note">No active startup sequence.</div>') + '</div>' +
+      '<div class="efb-steps" id="efbSteps">' + (stepRows || '<div class="efb-note">No active startup sequence.</div>') + '</div>' +
       '<p class="efb-note">The copilot is built into Skyreach and follows the loaded aircraft profile. It handles simulated power-up, system checks, alignment and engine sequencing. The player retains route, weather, ATC, taxi and flight-decision responsibilities.</p>';
   }
   _render() {
@@ -248,7 +251,7 @@ export class FlightTablet {
     this.container.querySelectorAll('[data-efb-page]').forEach((b) => b.classList.toggle('active', b.dataset.efbPage === this.page));
     const a = this.container.querySelector('#efbAircraft');
     if (a) a.textContent = this.P.t.name + ' / ' + this.P.typeId;
-    if (this.page === 'MAP') this._drawMap();
+    if (this.page === 'MAP') { this._drawMap(); this._attachMapEvents(); }
   }
   _drawMap() {
     const canvas = this.container?.querySelector('#efbMap');
@@ -357,8 +360,22 @@ export class FlightTablet {
       this._drawMap();
     }, { passive: false });
   }
+  _updateCopilot() {
+    const c = this.P.copilot;
+    if (!c || !this.container) return;
+    const phase = this.container.querySelector('#efbCopilotPhase');
+    const bar = this.container.querySelector('#efbCopilotProgress');
+    const current = this.container.querySelector('#efbCopilotCurrent');
+    const log = this.container.querySelector('#efbChatLog');
+    const stepsEl = this.container.querySelector('#efbSteps');
+    if (phase) phase.textContent = c.phase.toUpperCase() + ' · ' + c.progress + '%';
+    if (bar) bar.style.width = c.progress + '%';
+    if (current) current.textContent = 'Current task: ' + c.currentStep;
+    if (log) log.innerHTML = c.logs.slice(-8).map((x) => '<div class="efb-chatline ' + (x.kind === 'warn' ? 'warning' : '') + '">' + esc(x.message) + '</div>').join('') || '<div class="efb-chatline muted">Ask the copilot to start the selected aircraft, check status, or cancel.</div>';
+    if (stepsEl) stepsEl.innerHTML = c.steps.slice(0, 18).map((x, i) => '<div class="efb-step ' + esc(x.state) + '"><span>' + (i + 1) + '. ' + esc(x.name) + '</span><strong>' + esc(x.state.toUpperCase()) + '</strong></div>').join('') || '<div class="efb-note">No active startup sequence.</div>';
+  }
   update(dt) {
-    if (this.destroyed) return;
+    if (this.destroyed || !this.container || this.container.classList.contains('hidden')) return;
     this.acc += dt || 0;
     if (this.acc < 0.5) return;
     this.acc = 0;
@@ -367,11 +384,17 @@ export class FlightTablet {
     const aircraft = this.container?.querySelector('#efbAircraft');
     if (aircraft) aircraft.textContent = this.P.t.name + ' / ' + this.P.typeId;
     if (this.page === 'MAP') this._drawMap();
+    else if (this.page === 'COPILOT') this._updateCopilot();
     else this._render();
   }
   destroy() {
     this.destroyed = true;
-    if (this.container) { this.container.classList.add('hidden'); this.container.innerHTML = ''; }
+    if (this.container) {
+      this.container.removeEventListener('click', this._clickHandler);
+      this.container.removeEventListener('submit', this._submitHandler);
+      this.container.removeEventListener('change', this._changeHandler);
+      this.container.classList.add('hidden'); this.container.innerHTML = '';
+    }
     this.pointer = null;
   }
 }
