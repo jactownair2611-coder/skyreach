@@ -34,7 +34,7 @@ export function a321NeoSharkletPath() {
   const beta = A321NEO_SHARKLET.cantDeg * DEG;
   const endZ = A321NEO_SHARKLET.rootTransitionSpan;
   const endY = A321NEO_SHARKLET.verticalRise;
-  const endHandle = 1.50;
+  const endHandle = A321NEO_SHARKLET.verticalRise;
   const rootCross = Math.cos(alpha) * (endY - endHandle * Math.sin(beta))
     - Math.sin(alpha) * (endZ - endHandle * Math.cos(beta));
   const startHandle = Math.sqrt(A321NEO_SHARKLET.rootBlendRadius * rootCross / 1.5);
@@ -65,10 +65,10 @@ export function a321NeoSharkletStations(t, tip, side) {
   const segments = A321NEO_SHARKLET.transitionStations * 6;
   for (let i = 1; i <= segments; i++) {
     const u = i / segments;
-    const sweepBlend = smooth01(u);
-    // Start narrowing the planform immediately instead of holding a broad,
-    // nearly constant chord through the lower half of the device.
-    const taper = 1 - Math.pow(1 - u, 1.18);
+    // Keep the lower half of the fin broad and blended. The stronger aft
+    // sweep and chord contraction build progressively toward the upper tip.
+    const sweepBlend = smooth01(Math.pow(u, 1.35));
+    const taper = Math.pow(u, 1.8);
     const point = bezier(u, p0, p1, p2, p3);
     const tangent = bezierTangent(u, p0, p1, p2, p3);
     const angle = Math.atan2(tangent.y, tangent.z);
