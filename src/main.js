@@ -449,8 +449,10 @@ function playerOnDepartureRunway(P) {
     const rx = fm.pos.x - end.thr.x, rz = fm.pos.z - end.thr.z;
     const along = rx * ux + rz * uz;
     const across = Math.abs(rx * -uz + rz * ux);
-    if (along < -35 || along > len - 25 || across > (rw.width || 45) * 0.5 + 12) continue;
-    if (Math.abs(angDiff(fm.heading, end.hdg)) > 16) continue;
+    // Require the aircraft to be physically on the runway, near its centreline,
+    // and already aligned before the AI is allowed to commence the takeoff.
+    if (along < 25 || along > len - 25 || across > Math.max(8, (rw.width || 45) * 0.22)) continue;
+    if (Math.abs(angDiff(fm.heading, end.hdg)) > 8) continue;
     return { rw, end };
   }
   return null;
@@ -1097,6 +1099,14 @@ function simPlayer(dt) {
     inp.yaw = steer;
     inp.tiller = fm.out.gs < 25 ? (J.tiller !== undefined && Math.abs(J.tiller) > 0.02 ? J.tiller : steer) : 0;
   } else inp.tiller = 0;
+  if (aiOwnsControls && P.aiPilotPhase === 'takeoff' && fm.onGround) {
+    const runway = playerOnDepartureRunway(P);
+    if (runway) {
+      const headingError = angDiff(fm.heading, runway.end.hdg);
+      inp.yaw = clamp(headingError * 0.035, -0.28, 0.28);
+      inp.tiller = fm.out.gs < 25 ? inp.yaw * 0.35 : 0;
+    }
+  }
   const brk = input.down('Period', 'NumpadDecimal', 'Space') ? 1 : 0;
   const jb = JH.brakes ? 1 : 0;
   inp.brakeL = aiOwnsControls ? 0 : Math.max(brk, jb, input.down('Comma') ? 1 : 0, J.brakeL || 0); inp.brakeR = aiOwnsControls ? 0 : Math.max(brk, jb, J.brakeR || 0);
