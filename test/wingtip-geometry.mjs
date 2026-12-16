@@ -87,8 +87,8 @@ assert.equal(a321neo.tipChord, 1.45);
 assert.equal(A321NEO_SHARKLET.mainWingTipSpan, 16.8);
 assert.equal(A321NEO_SHARKLET.halfSpanAtWingletRoot, 17.9);
 assert.equal(A321NEO_SHARKLET.transitionStations, 6);
-assert.equal(a321NeoMainWingChordAt(0), 6.3);
-assert.equal(a321NeoMainWingChordAt(1), 1.45);
+assert.ok(Math.abs(a321NeoMainWingChordAt(0) - 6.3) < 1e-10);
+assert.ok(Math.abs(a321NeoMainWingChordAt(1) - 1.45) < 1e-10);
 assert.ok(Math.abs(a321NeoMainWingChordAt(0.5) - 3.875) < 1e-10,
   'A321neo main-wing chord must taper linearly');
 
