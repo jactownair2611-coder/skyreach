@@ -4,7 +4,7 @@
 // runway exit -> taxi in -> gate (and again). Motion is kinematic but follows real procedures, uses
 // runway occupancy locks and taxi spacing, and always points the nose along the direction of travel.
 import * as THREE from 'three';
-import { AircraftVisual } from '../aircraft/model.js?v=engine-wing-flex-03';
+import { AircraftVisual } from '../aircraft/model.js?v=wing-flex-smooth-02';
 import { TYPES, AIRLINES, liveriesFor } from '../aircraft/types.js';
 import { AIRPORTS, WORLD, surfaceAt, cityInfluence } from '../world/geography.js?airport-gate-frame-01';
 import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js?v=gate-nose-bridge-alignment-02';
@@ -581,18 +581,24 @@ export class Traffic {
     const agl = Math.max(0, f.y - groundY(f.x, f.z));
     const turbulence = this.G.weather?.turbulenceAt ? this.G.weather.turbulenceAt(f, agl) : (wx?.turb || 0);
     const idSeed = Number.parseInt(String(f.id).replace(/\\D/g, ''), 10) || 1;
-    const gustFlex = Math.sin((this.G.t || 0) * 3.2 + idSeed * 0.61) * clamp(turbulence * 0.32, 0, 0.38);
-    const gustLoad = !f.onGround ? clamp(turbulence * 0.12 + Math.abs(f.vs || 0) * 0.014, 0, 0.42) + gustFlex : gustFlex * 0.55;
+    // Wind buffeting should not visibly flap an aircraft's wings while it is parked.
+    // Let ground gust response fade in only after the aircraft starts rolling.
+    const groundMotion = f.onGround ? smooth01((f.v - 1.5) / 8) : 1;
+    const gustFlex = Math.sin((this.G.t || 0) * 2.1 + idSeed * 0.61)
+      * clamp(turbulence * 0.22, 0, 0.24) * groundMotion;
+    const gustLoad = !f.onGround
+      ? clamp(turbulence * 0.12 + Math.abs(f.vs || 0) * 0.014, 0, 0.42) + gustFlex
+      : 0;
     const wingElasticity =
       f.t.cat === 'wide' || f.t.cat === 'jumbo' ? 0.048 :
       f.t.cat === 'narrow' ? 0.036 :
       f.t.cat === 'regional' ? 0.030 :
       f.t.cat === 'turboprop' ? 0.026 :
       f.t.cat === 'bizjet' ? 0.028 : 0.020;
-    const groundRoll = f.onGround ? smooth01((f.v - 3) / 24) * 0.16 : 0;
+    const groundRoll = f.onGround ? smooth01((f.v - 3) / 24) * 0.10 : 0;
     const loadFactor = f.onGround ? groundRoll : clamp(bankLoad + gustLoad, -0.45, 3.4);
-    const flexTarget = f.t.span * wingElasticity * (loadFactor + gustFlex * (f.onGround ? 0.6 : 0));
-    st.wingFlex = lerp(st.wingFlex || 0, flexTarget, 1 - Math.exp(-visualDt * 4.8));
+    const flexTarget = f.t.span * wingElasticity * (loadFactor + gustFlex * (f.onGround ? 0.08 : 0));
+    st.wingFlex = lerp(st.wingFlex || 0, flexTarget, 1 - Math.exp(-visualDt * 2.8));
 
     // AI now drives the same condensation state used by the player's aircraft:
     // high angle of attack / turn load, moisture, cold air and cloud proximity.
