@@ -826,6 +826,7 @@ export class Cockpit {
     this.pb(p, -ow / 2 + 0.12, row(2) - 0.005, { id: 'apuStart', label: 'APU START', top: 'AVAIL', bot: 'ON', topCol: GREEN, botCol: BLUE, get: () => ({ top: sys.apuAvail, bot: sys.apuStarting || s.apuStart }), click: () => { if (s.apuMaster) s.apuStart = true; } });
     this.lcd(p, -ow / 2 + 0.2, row(2) - 0.005, 0.05, 0.016, () => `${Math.round(sys.apuN)}%`, { col: '#33ee55' });
     this.pb(p, -ow / 2 + 0.28, row(2) - 0.005, { id: 'apuBleed', label: 'APU BLEED', top: 'FAULT', bot: 'ON', botCol: BLUE, get: () => ({ bot: s.apuBleed }), click: () => { s.apuBleed = !s.apuBleed; } });
+    this.pb(p, -ow / 2 + 0.34, row(2) - 0.005, { id: 'apuGen', label: 'APU GEN', top: 'OFF', bot: 'ON', topCol: AMBER, botCol: BLUE, get: () => ({ top: sys.apuAvail && !s.apuGen, bot: s.apuGen && sys.apuAvail }), click: () => { s.apuGen = !s.apuGen; } });
     sec(ow / 4, row(2) + 0.01, ow / 2 - 0.03, 0.09, 'AIR COND');
     this.pb(p, 0.06, row(2) - 0.005, { id: 'pack1', label: 'PACK 1', top: 'FAULT', bot: 'OFF', get: () => ({ bot: !s.packs[0] }), click: () => { s.packs[0] = !s.packs[0]; } });
     this.pb(p, 0.12, row(2) - 0.005, { id: 'pack2', label: 'PACK 2', top: 'FAULT', bot: 'OFF', get: () => ({ bot: !s.packs[1] }), click: () => { s.packs[1] = !s.packs[1]; } });
@@ -855,9 +856,13 @@ export class Cockpit {
       else this.toggle(p, 0.07 + i * 0.06, row(5) - 0.005, { id: 'start' + i, label: `ENG ${i + 1}`, n: 2, get: () => (s.engStart[i] ? 1 : 0), set: (v) => { s.engStart[i] = !!v; }, labels: ['OFF', 'GRD'] });
       this.annun(p, 0.07 + i * 0.06, row(5) - 0.032, { text: 'START\nVALVE', w: 0.03, h: 0.014, col: BLUE, get: () => e.starter && !e.running });
     });
-    // ---- row 6/7: ADIRS, calls, cockpit voice recorder (non-functional decoration but lit)
+    // ---- row 6/7: real simulated inertial-reference selectors and cabin calls
     sec(0, row(6) + 0.01, ow - 0.03, 0.09, 'ADIRS / CALLS / RCDR');
-    for (let i = 0; i < 3; i++) { const u = -ow / 2 + 0.07 + i * 0.08; this.knob(p, u, row(6) - 0.005, { id: 'adir' + i, label: `IR ${i + 1}`, r: 0.009, tip: 'ADIRS mode (NAV)', get: () => 0.6, click: () => {} }); this.annun(p, u, row(6) - 0.032, { text: 'ON BAT', w: 0.026, h: 0.01, col: AMBER, get: () => s.bat && !sys.ac }); }
+    for (let i = 0; i < 3; i++) {
+      const u = -ow / 2 + 0.07 + i * 0.08;
+      this.knob(p, u, row(6) - 0.005, { id: 'adir' + i, label: `IR ${i + 1}`, r: 0.009, tip: 'IR selector: OFF / ALIGN / NAV', get: () => (s.irMode[i] - 1) * 0.7, click: () => { s.irMode[i] = (s.irMode[i] + 1) % 3; }, rclick: () => { s.irMode[i] = Math.max(0, s.irMode[i] - 1); }, wheel: (d) => { s.irMode[i] = clamp(s.irMode[i] + d, 0, 2); } });
+      this.annun(p, u, row(6) - 0.032, { text: 'ALIGN\nNAV', w: 0.026, h: 0.01, col: GREEN, get: () => sys.irAligned[i] });
+    }
     this.pb(p, 0.1, row(6) - 0.005, { id: 'callFwd', label: 'FWD CALL', top: 'CALL', bot: '', topCol: AMBER, get: () => ({}), click: () => this.sim.onChime && this.sim.onChime() });
     this.pb(p, 0.17, row(6) - 0.005, { id: 'callAft', label: 'AFT CALL', top: 'CALL', bot: '', topCol: AMBER, get: () => ({}), click: () => this.sim.onChime && this.sim.onChime() });
     this.pb(p, 0.24, row(6) - 0.005, { id: 'gndCtl', label: 'GND CTL', top: '', bot: 'ON', botCol: BLUE, get: () => ({ bot: true }), click: () => {} });
