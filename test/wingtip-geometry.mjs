@@ -42,7 +42,7 @@ for (const [id, type] of Object.entries(TYPES)) {
     finiteStation(station, id + ' lower');
     finiteStation(lowerLeft[i], id + ' lower-left');
     assert.ok(station.le.y <= rightTip.le.y + 1e-5, id + ': lower device rises above the wing');
-    assert.ok(station.le.z >= rightTip.le.z - 1e-5, id + ': lower device points inboard');
+    assert.ok(station.le.z >= rightTip.le.z - 1e-5, id + ': lower device does not extend outboard');
     assert.ok(Math.abs(station.le.x - lowerLeft[i].le.x) < 1e-4, id + ': lower mirrored x differs');
     assert.ok(Math.abs(station.le.y - lowerLeft[i].le.y) < 1e-4, id + ': lower mirrored y differs');
     assert.ok(Math.abs(station.le.z + lowerLeft[i].le.z) < 1e-4, id + ': lower mirrored z differs');
