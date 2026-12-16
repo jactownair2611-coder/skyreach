@@ -2,6 +2,7 @@
 // Each station is a full cambered airfoil section; the spanwise spine is a
 // cubic Bezier curve so cant, sweep, taper and the root transition are smooth.
 import { DEG, lerp } from '../core/math.js';
+import { A321NEO_SHARKLET } from './referenceGeometry.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const smooth01 = (v) => {
@@ -30,13 +31,13 @@ function bezierTangent(u, p0, p1, p2, p3) {
 // and 2.40 m vertical endpoint while rotating the section to 75 degrees.
 export function a321NeoSharkletPath() {
   const alpha = 5.1 * DEG;
-  const beta = 75 * DEG;
-  const endZ = 1.10;
-  const endY = 2.40;
+  const beta = A321NEO_SHARKLET.cantDeg * DEG;
+  const endZ = A321NEO_SHARKLET.rootTransitionSpan;
+  const endY = A321NEO_SHARKLET.verticalRise;
   const endHandle = 1.50;
   const rootCross = Math.cos(alpha) * (endY - endHandle * Math.sin(beta))
     - Math.sin(alpha) * (endZ - endHandle * Math.cos(beta));
-  const startHandle = Math.sqrt(0.85 * rootCross / 1.5);
+  const startHandle = Math.sqrt(A321NEO_SHARKLET.rootBlendRadius * rootCross / 1.5);
   const p0 = { y: 0, z: 0 };
   const p1 = { y: startHandle * Math.sin(alpha), z: startHandle * Math.cos(alpha) };
   const p3 = { y: endY, z: endZ };
@@ -49,23 +50,23 @@ export function a321NeoSharkletStations(t, tip, side) {
   // Match the parent's leading-edge tangent at the root, then blend to 38
   // degrees of aft sweep measured from the winglet's vertical span axis.
   const zRoot = t.highWing ? 0 : (t.D || 0) * 0.375;
-  const rootSemiSpan = Math.max(0.1, 16.8 - zRoot);
+  const rootSemiSpan = Math.max(0.1, A321NEO_SHARKLET.mainWingTipSpan - zRoot);
   const rootSweep = Math.atan(
     Math.tan((t.sweep || 25) * DEG) +
-    0.25 * (6.3 - 1.45) / rootSemiSpan
+    0.25 * (A321NEO_SHARKLET.mainWingRootChord - A321NEO_SHARKLET.mainWingTipChord) / rootSemiSpan
   );
   const rootSweepSlope = Math.tan(rootSweep);
-  const sweep38 = Math.tan(38 * DEG);
+  const sweep38 = Math.tan(A321NEO_SHARKLET.aftSweepDeg * DEG);
 
   const stations = [];
-  for (let i = 1; i <= 6; i++) {
-    const u = i / 6;
+  for (let i = 1; i <= A321NEO_SHARKLET.transitionStations; i++) {
+    const u = i / A321NEO_SHARKLET.transitionStations;
     const ease = smooth01(u);
     const point = bezier(u, p0, p1, p2, p3);
     const tangent = bezierTangent(u, p0, p1, p2, p3);
     const angle = Math.atan2(tangent.y, tangent.z);
     const xSweep = rootSweepSlope * point.z * (1 - ease) + sweep38 * point.y * ease;
-    const chord = lerp(1.45, 0.28, ease);
+    const chord = lerp(A321NEO_SHARKLET.mainWingTipChord, A321NEO_SHARKLET.tipChord, ease);
     stations.push({
       le: tip.le.clone().add({
         x: -xSweep,
@@ -73,7 +74,7 @@ export function a321NeoSharkletStations(t, tip, side) {
         z: point.z * side,
       }),
       chord,
-      tc: 0.08,
+      tc: A321NEO_SHARKLET.airfoilThicknessRatio,
       roll: side * angle,
       twist: (tip.twist || 0) - 1.2 * DEG * ease,
       camber: 0.022,
