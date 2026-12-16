@@ -52,14 +52,21 @@ function curvedAirfoilStations(t, tip, side, shape, direction = 1) {
     // Preserve the main wing's leading-edge tangent at the root. The previous
     // zero-slope sweep interpolation made a kink where the winglet joined.
     const rootZ0 = t.highWing ? 0 : (t.D || 0) * 0.375;
-    const rootSemiSpan = Math.max(0.1, (t.span || 1) / 2 - rootZ0);
+    const tipBaseZ = (t.span || 1) / 2 - ((t.wingtip === 'none' || t.wingtip === 'raked' || t.wingtip === 'raked787') ? 0 : 0.3);
+    const rootSemiSpan = Math.max(0.1, tipBaseZ - rootZ0);
     const rootSweep = Math.atan(
       Math.tan((t.sweep || 25) * DEG) +
       0.25 * ((t.rootChord || c0) - (t.tipChord || c0)) / rootSemiSpan
     );
     const rootSweepSlope = Math.tan(rootSweep);
     const taperU = Math.pow(eased, shape.taperPower ?? 0.9);
-    const chord = lerp(c0, c0 * (shape.tipChord ?? 0.18), taperU);
+    const targetChord = c0 * (shape.tipChord ?? 0.18);
+    const parentChordSlope = (
+      ((t.tipChord || c0) - (t.kinkChord || t.tipChord || c0)) /
+      Math.max(0.1, 1 - (t.kink ?? 0.5))
+    ) / rootSemiSpan;
+    const parentChord = Math.max(targetChord, c0 + parentChordSlope * point.z);
+    const chord = lerp(parentChord, targetChord, taperU);
     const le = tip.le.clone();
 
     // The first derivative matches the parent wing; the far tip converges on
