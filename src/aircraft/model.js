@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TYPES, AIRLINES } from './types.js';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint } from './geom.js';
+import { wingtipStations, wingtipLowerStations } from './wingtipGeometry.js';
 import { makeGlowPointsMaterial } from '../world/cities.js';
 import { DEG, clamp, smoothstep, lerp } from '../core/math.js';
 
@@ -235,84 +236,6 @@ function wingPlanform(t, side, xN) {
   };
   return { st, b0, z0, rake, xLE0, sweepLE, yRoot, G, chordAt, side };
 }
-function wingtipStations(t, tip, side) {
-  const out = [];
-  const type = t.wingtip === 'maxAT' ? 'scimitar' : (t.wingtip === 'a320fence' ? 'sharklet' : t.wingtip);
-  const outward = V(0, -Math.sin(tip.roll * side) * 0, side); // unit lateral
-  const c0 = tip.chord;
-  if (type === 'raked' || type === 'raked787') {
-    const rake = t.cat === 'regional' ? 1.6 : 3.4;
-    const n = 10;
-    for (let i = 1; i <= n; i++) {
-      const u = i / n;
-      const dz = rake * u;
-      const sweep = Math.tan(lerp(t.sweep + 8, t.sweep + 30, u) * DEG);
-      const le = tip.le.clone();
-      le.x -= dz * Math.tan((t.sweep + 8 + 22 * u * u) * DEG);
-      le.z += dz * side;
-      le.y += dz * Math.tan(tip.roll * side) + (type === 'raked787' ? 0.6 * u * u : 0.05 * u);
-      const chord = lerp(c0, c0 * 0.22, Math.pow(u, 0.8));
-      le.x -= (c0 - chord) * 0.25 * u;
-      out.push({ le, chord, tc: tip.tc * (1 - 0.2 * u), roll: tip.roll, twist: tip.twist, v: 1 });
-    }
-    return out;
-  }
-  if (type === 'none') return out;
-  const P = {
-    sharklet: { r: 0.55, cant: 8, h: t.wingtipH, sw: 38, ct: 0.42 },
-    blended: { r: 1.0, cant: 18, h: t.wingtipH, sw: 42, ct: 0.3 },
-    // 737 MAX AT winglet: sharp junction (no big blend), 2.5 m upper blade tapering to a point
-    scimitar: { r: 0.22, cant: 14, h: t.wingtipH, sw: 50, ct: 0.2 },
-    a350: { r: 2.4, cant: 22, h: t.wingtipH, sw: 45, ct: 0.3 },
-    a330: { r: 0.45, cant: 10, h: t.wingtipH, sw: 40, ct: 0.4 },
-    canted: { r: 0.6, cant: 28, h: t.wingtipH, sw: 40, ct: 0.4 },
-    crj: { r: 0.55, cant: 15, h: t.wingtipH, sw: 40, ct: 0.42 },
-  }[type] || { r: 0.5, cant: 15, h: 1.5, sw: 40, ct: 0.4 };
-  const psiMax = (90 - P.cant) * DEG;
-  const nArc = 12;
-  const base = tip.le.clone();
-  const r = P.r;
-  let lastLE = null, lastPsi = 0;
-  for (let i = 1; i <= nArc; i++) {
-    const psi = psiMax * (i / nArc);
-    const lat = r * Math.sin(psi), up = r * (1 - Math.cos(psi));
-    const le = base.clone(); le.z += lat * side; le.y += up;
-    const chord = lerp(c0, c0 * 0.85, i / nArc);
-    le.x -= (c0 - chord) * 0.7 + (r * psi) * Math.tan(P.sw * DEG) * 0.5;
-    out.push({ le, chord, tc: 0.1, roll: side * (tip.roll * side + psi), twist: 0, v: 1 });
-    lastLE = le; lastPsi = psi;
-  }
-  const hStraight = Math.max(0.1, P.h - r * (1 - Math.cos(psiMax)));
-  const nS = 4;
-  const cA = c0 * 0.85, cB = c0 * P.ct;
-  for (let i = 1; i <= nS; i++) {
-    const u = i / nS, dist = hStraight / Math.sin(psiMax) * u;
-    const le = lastLE.clone();
-    le.z += dist * Math.cos(psiMax) * side; le.y += dist * Math.sin(psiMax);
-    le.x -= dist * Math.tan(P.sw * DEG);
-    const chord = lerp(cA, cB, u);
-    le.x -= (cA - chord) * 0.3;
-    out.push({ le, chord, tc: 0.09, roll: side * lastPsi, twist: 0, v: 1 });
-  }
-  return out;
-}
-function wingtipLowerStations(t, tip, side) {
-  if (!['scimitar', 'maxAT'].includes(t.wingtip)) return [];
-  // 737 MAX AT winglet lower blade: 1.37 m long, raked down about 60 deg and swept back, tapering to a point
-  const out = [];
-  const L = 1.37, dn = Math.sin(60 * DEG), outw = Math.cos(60 * DEG);
-  const c0 = tip.chord * 0.62;
-  for (let i = 1; i <= 5; i++) {
-    const u = i / 5;
-    const le = tip.le.clone();
-    le.x -= tip.chord * 0.12 + u * L * Math.tan(48 * DEG) * 0.75;
-    le.y -= u * L * dn; le.z += u * L * outw * side;
-    const chord = lerp(c0, c0 * 0.28, Math.pow(u, 0.9));
-    out.push({ le, chord, tc: 0.09, roll: side * (-60 * DEG), twist: 0, v: 1 });
-  }
-  return out;
-}
-
 // Build one wing side. Returns { group, surfaces, tipLE, lightPts, enginePoint(eta) }
 function wingSurfaceProfile(t) {
   const id = t.id;
