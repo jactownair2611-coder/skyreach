@@ -1063,7 +1063,7 @@ function handleKeys(P) {
 // Shift+E: automatic engine start sequence (for players who don't want the full procedure)
 function quickStart(P) {
   const result = P.copilot?.command('Start the ' + P.t.name);
-  if (result) say(result, 'pilot');
+  if (result && P.copilot?.phase !== 'running') say(result, 'pilot');
 }
 function autoStartTick(P, dt) {
   P.copilot?.update(dt);
@@ -1309,8 +1309,8 @@ document.querySelectorAll('#hudBtns button').forEach((b) => b.onclick = () => {
   if (k === 'pause') togglePause();
   if (k === 'aiPilot') toggleAiPilot();
   if (k === 'flightPlan') toggleFlightPlanPanel();
-  if (k === 'tablet') P?.tablet?.show('MAP');
-  if (k === 'copilot') P?.tablet?.show('COPILOT');
+  if (k === 'tablet') G.player?.tablet?.show('MAP');
+  if (k === 'copilot') G.player?.tablet?.show('COPILOT');
 });
 const HELP = [
   ['Flight controls', [['W / S', 'Pitch: nose down / nose up'], ['A / D', 'Roll left / right (also steers on the ground)'], ['Q / E  or  Left / Right arrows', 'Rudder and nose-wheel steering'], ['Up / Down arrows  (or PageUp / PageDown)', 'Thrust levers'], ['End', 'Thrust idle'], ['R (hold, levers idle)', 'Reverse thrust'], ['Home', 'TOGA'], ['Period / Space (hold)', 'Brakes'], ['P', 'Parking brake'], ['[ / ]', 'Flaps up / down'], ['G', 'Landing gear'], ['/  (Shift+/ arm)', 'Speedbrake / arm ground spoilers'], ['Joystick / HOTAS', 'Fully supported: Menu (Esc) or main menu > Joystick setup to assign axes and buttons (each axis activates once you move it)']]],
