@@ -6,6 +6,7 @@ import { TYPES, AIRLINES } from './types.js';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint } from './geom.js';
 import { wingtipStations, wingtipLowerStations } from './wingtipGeometry.js';
+import { applyReferenceGeometry } from './referenceGeometry.js';
 import { makeGlowPointsMaterial } from '../world/cities.js';
 import { DEG, clamp, smoothstep, lerp } from '../core/math.js';
 
@@ -210,6 +211,8 @@ function wingtipHeightFor(typeId, variant, baseType) {
     GLF6: { blended: 1.7 }, GL7T: { blended: 1.7 },
     LJ75: { canted: 1.1 }, E55P: { canted: 0.9 }, E145: { canted: 0.75 }, PC12: { canted: 0.55 },
   };
+  const referenceHeight = baseType.referenceGeometry?.upperH ?? baseType.referenceGeometry?.wingtipH;
+  if (Number.isFinite(referenceHeight)) return referenceHeight;
   return heights[typeId]?.[variant] ?? (baseType.wingtipH || 1.5);
 }
 function rakedWingtipLength(t) {
@@ -218,7 +221,7 @@ function rakedWingtipLength(t) {
 function wingPlanform(t, side, xN) {
   const b = t.span / 2;
   const raked = t.wingtip === 'raked' || t.wingtip === 'raked787';
-  const rake = raked ? (t.cat === 'regional' ? 1.6 : 3.4) : 0;
+  const rake = raked ? (t.referenceGeometry?.rakedSpan ?? (t.cat === 'regional' ? 1.6 : 3.4)) : 0;
   const tipExt = (t.wingtip === 'none' || raked) ? 0 : 0.3;
   const b0 = b - rake - tipExt;
   const R = t.D / 2, Hh = t.H / 2;
@@ -446,7 +449,10 @@ function buildWing(t, M, xN, side, hi) {
   const surfaces = { flaps: [], slats: [], ailerons: [], spoilers: [] };
   const isProp = t.engines.type === 'turboprop';
   const layout = wingSurfaceProfile(t);
-  const N = hi ? 32 : 12;
+  const N = hi ? 48 : 18;
+  const loft = (stations, x0, x1, options = {}) => loftBand(stations, x0, x1, {
+    profile: t.airfoilProfile || 'naca', ...options
+  });
   const bps = new Set([0, 1, t.kink]);
   for (const span of [...layout.slatSpans, ...layout.leadingEdgeFlapSpans, ...layout.flapSpans]) {
     bps.add(span[0]); bps.add(span[1]);
@@ -474,7 +480,7 @@ function buildWing(t, M, xN, side, hi) {
     const trailingStart = inFlap ? elements[0].x0 : (inAil ? layout.aileronStart : 1);
 
     if (isSlat || isKrueger) {
-      const geo = loftBand(sts, 0, layout.slatChord, { N, m: 0.012 });
+      const geo = loft(sts, 0, layout.slatChord, { N, m: 0.012 });
       const hinge = sts[0].le.clone().lerp(sts[sts.length - 1].le, 0.5);
       const piv = pivotFor(geo, M.wing, hinge); g.add(piv);
       const axis = new THREE.Vector3().subVectors(sts[sts.length - 1].le, sts[0].le).normalize();
@@ -488,7 +494,7 @@ function buildWing(t, M, xN, side, hi) {
         role: isKrueger ? 'leading-edge-flap' : 'slat'
       });
     }
-    fixed.push(loftBand(sts, (isSlat || isKrueger) ? layout.slatChord : 0, trailingStart, {
+    fixed.push(loft(sts, (isSlat || isKrueger) ? layout.slatChord : 0, trailingStart, {
       N,
       capEnd: !((t.wingtip || 'none') !== 'none' && eb >= 1 - 1e-6),
     }));
@@ -502,7 +508,7 @@ function buildWing(t, M, xN, side, hi) {
       : (layout.flapElementsOutboard || layout.flapElements);
     for (let j = 0; j < elements.length; j++) {
       const element = elements[j];
-      const geo = loftBand(sts, element.x0, element.x1, { N, m: 0.018 });
+      const geo = loft(sts, element.x0, element.x1, { N, m: 0.018 });
       const hA = hingeAt(sts[0], element.x0), hB = hingeAt(sts[sts.length - 1], element.x0);
       const hinge = hA.clone().lerp(hB, 0.5);
       const piv = pivotFor(geo, M.wing, hinge); g.add(piv);
@@ -532,7 +538,7 @@ function buildWing(t, M, xN, side, hi) {
 
   for (const ail of layout.ailSpans) {
     const sts = spanStations(ail.a, ail.b), x0 = layout.aileronStart;
-    const geo = loftBand(sts, x0, 1, { N, m: 0.016 });
+    const geo = loft(sts, x0, 1, { N, m: 0.016 });
     const hA = hingeAt(sts[0], x0), hB = hingeAt(sts[sts.length - 1], x0);
     const hinge = hA.clone().lerp(hB, 0.5);
     const piv = pivotFor(geo, M.wing, hinge); g.add(piv);
@@ -547,7 +553,7 @@ function buildWing(t, M, xN, side, hi) {
   // Each spoiler's operating roles and travel limits live on the panel itself.
   for (const panel of layout.spoilerPanels) {
     const sts = spanStations(panel.a, panel.b);
-    const geo = loftBand(sts, panel.x0, panel.x1, {
+    const geo = loft(sts, panel.x0, panel.x1, {
       N: hi ? 20 : 8, m: 0.018, thinTop: [0.0015, 0.0055]
     });
     const hA = hingeAt(sts[0], panel.x0), hB = hingeAt(sts[sts.length - 1], panel.x0);
@@ -564,7 +570,7 @@ function buildWing(t, M, xN, side, hi) {
   let tipLE = tip.le.clone(), tipChord = tip.chord;
   const wingletN = hi ? 48 : 16;
   if (wl.length) {
-    fixed.push(loftBand([tip, ...wl], 0, 1, {
+    fixed.push(loft([tip, ...wl], 0, 1, {
       N: wingletN, capStart: false,
       m: (station) => station.camber ?? 0.022,
     }));
@@ -583,7 +589,7 @@ function buildWing(t, M, xN, side, hi) {
       tc: Math.max(0.07, tip.tc || 0.1),
       camber: 0.02,
     };
-    fixed.push(loftBand([lowerBase, ...lowerTip], 0, 1, {
+    fixed.push(loft([lowerBase, ...lowerTip], 0, 1, {
       N: wingletN, capStart: true,
       m: (station) => station.camber ?? 0.02,
     }));
@@ -600,7 +606,10 @@ function buildWing(t, M, xN, side, hi) {
 function buildTail(t, M, xN, prof, hi) {
   const g = new THREE.Group(); g.name = 'tail';
   const surf = { elevators: [], rudder: null };
-  const N = hi ? 22 : 8;
+  const N = hi ? 34 : 12;
+  const loft = (stations, x0, x1, options = {}) => loftBand(stations, x0, x1, {
+    profile: t.airfoilProfile || 'naca', ...options
+  });
   const vt = t.vtail, ht = t.htail;
   const sV = vt.s * t.L;
   const yRoot = prof(Math.min(sV + vt.root * 0.85, t.L - 0.5)).yT - 0.06;
@@ -617,17 +626,17 @@ function buildTail(t, M, xN, prof, hi) {
   for (let i = 0; i < 3; i++) {
     const sts = [finSt(fu[i]), finSt(fu[i + 1])];
     if (i === 1) {
-      finFixed.push(loftBand(sts, 0, xr, { N, m: 0 }));
-      const geo = loftBand(sts, xr + 0.004, 1, { N, m: 0 });
+      finFixed.push(loft(sts, 0, xr, { N, m: 0 }));
+      const geo = loft(sts, xr + 0.004, 1, { N, m: 0 });
       const hA = sts[0].le.clone().add(V(-sts[0].chord * xr, 0, 0)), hB = sts[1].le.clone().add(V(-sts[1].chord * xr, 0, 0));
       const hinge = hA.clone().lerp(hB, 0.5);
       const piv = pivotFor(geo, M.tail, hinge); g.add(piv);
       surf.rudder = { piv, axis: new THREE.Vector3().subVectors(hB, hA).normalize() };
-    } else finFixed.push(loftBand(sts, 0, 1, { N, m: 0 }));
+    } else finFixed.push(loft(sts, 0, 1, { N, m: 0 }));
   }
   // root extension buried in fuselage (down 0.6)
   const r0 = finSt(0); const rb = { ...r0, le: r0.le.clone().add(V(0.2, -0.7, 0)), chord: r0.chord * 1.05, v: 0 };
-  finFixed.push(loftBand([rb, r0], 0, 1, { N, m: 0, capEnd: false }));
+  finFixed.push(loft([rb, r0], 0, 1, { N, m: 0, capEnd: false }));
   // dorsal fin fillet
   if (vt.dorsal) {
     const sD = sV - vt.root * 0.45;
@@ -635,7 +644,7 @@ function buildTail(t, M, xN, prof, hi) {
     const top = finSt(0.28);
     const b0 = { le: V(xN - sD, yD, 0), chord: vt.root * 0.45 + 0.5, tc: 0.06, roll: Math.PI / 2, twist: 0, v: 0 };
     const b1 = { ...top, chord: top.chord * 0.5, tc: 0.06 };
-    finFixed.push(loftBand([b0, b1], 0, 1, { N: 10, m: 0 }));
+    finFixed.push(loft([b0, b1], 0, 1, { N: 10, m: 0 }));
   }
   const finMesh = new THREE.Mesh(mergeGeometries(finFixed), M.tail); finMesh.name = 'fin'; g.add(finMesh);
   const finTip = finSt(1);
@@ -659,15 +668,15 @@ function buildTail(t, M, xN, prof, hi) {
     for (let i = 0; i < 3; i++) {
       const sts = [hst(fu2[i]), hst(fu2[i + 1])];
       if (i === 1) {
-        stabParts.push(loftBand(sts, 0, xe, { N, m: -0.01 }));
-        const geo = loftBand(sts, xe + 0.004, 1, { N, m: -0.01 });
+        stabParts.push(loft(sts, 0, xe, { N, m: -0.01 }));
+        const geo = loft(sts, xe + 0.004, 1, { N, m: -0.01 });
         const hA = sts[0].le.clone().add(V(-sts[0].chord * xe, 0, 0)), hB = sts[1].le.clone().add(V(-sts[1].chord * xe, 0, 0));
         const hinge = hA.clone().lerp(hB, 0.5);
         const piv = pivotFor(geo, M.wing, hinge); g.add(piv);
         surf.elevators.push({ piv, axis: new THREE.Vector3().subVectors(hB, hA).normalize(), side });
-      } else stabParts.push(loftBand(sts, 0, 1, { N, m: -0.01 }));
+      } else stabParts.push(loft(sts, 0, 1, { N, m: -0.01 }));
     }
-    if (!ht.ttail) { const r0 = hst(0); stabParts.push(loftBand([{ ...r0, le: r0.le.clone().add(V(0, 0, -side * 0.6)), v: 0 }, r0], 0, 1, { N, m: -0.01, capEnd: false })); }
+    if (!ht.ttail) { const r0 = hst(0); stabParts.push(loft([{ ...r0, le: r0.le.clone().add(V(0, 0, -side * 0.6)), v: 0 }, r0], 0, 1, { N, m: -0.01, capEnd: false })); }
   }
   const stab = new THREE.Mesh(mergeGeometries(stabParts), M.wing); stab.name = 'stab'; g.add(stab);
   // T-tail bullet fairing
@@ -954,7 +963,8 @@ function buildGearLeg(o, M, hi) {
 const templates = new Map();
 
 function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
-  const baseType = TYPES[typeId];
+  const rawType = TYPES[typeId];
+  const baseType = applyReferenceGeometry(rawType);
   const t = wingtipOverride
     ? { ...baseType, wingtip: wingtipOverride, wingtipH: wingtipHeightFor(typeId, wingtipOverride, baseType) }
     : baseType;
@@ -963,7 +973,12 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
   const root = new THREE.Group(); root.name = typeId;
   const prof = fuselageProfile(t);
   const gr = t.gear;
-  const xNG = gr.wb * (t.cat === 'ga' ? 0.8 : 0.92), xN = xNG + gr.noseS, xMG = xNG - gr.wb;
+  const xNG = gr.wb * (t.cat === 'ga' ? 0.8 : 0.92);
+  const gearRef = t.referenceGeometry;
+  const noseGearStation = Number.isFinite(gearRef?.noseGearX) ? gearRef.noseGearX : gr.noseS;
+  const mainGearStation = Number.isFinite(gearRef?.mainGearX) ? gearRef.mainGearX : noseGearStation + gr.wb;
+  const xN = xNG + noseGearStation;
+  const xMG = xN - mainGearStation;
   const R = t.D / 2, Hh = t.H / 2;
   const segA = hi ? 72 : 24;
   const info = { t, al, xN, xNG, xMG, prof, gearH: gr.gearH, lights: [] };
