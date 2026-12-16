@@ -11,7 +11,7 @@ import { Vegetation } from './world/vegetation.js?scenery-density-01';
 import { Cities } from './world/cities.js?scenery-density-01';
 import { Airports } from './world/airports.js?winter-airport-snow-02';
 import { Weather } from './world/weather.js?winter-snowfall-cloud-light-02';
-import { AircraftVisual } from './aircraft/model.js?v=wing-cloud-wisps-01';
+import { AircraftVisual } from './aircraft/model.js?v=a321neo-sharklet-curvature-03';
 import { TYPES, AIRLINES, liveriesFor } from './aircraft/types.js?v=restore-reference-winglets-02';
 import { FlightModel, flapDetents } from './sim/flight.js';
 import { Systems } from './sim/systems.js';
