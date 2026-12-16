@@ -86,7 +86,6 @@ function curvedAirfoilStations(t, tip, side, shape, direction = 1) {
       camber: shape.camber ?? 0.022,
       v: 1,
     });
-    void tangentLength;
   }
   return stations;
 }
