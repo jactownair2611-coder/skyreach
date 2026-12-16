@@ -124,14 +124,18 @@ const a321Tip = {
 const a321Right = a321NeoSharkletStations(a321neo, a321Tip, 1);
 const a321Left = a321NeoSharkletStations(a321neo, { ...a321Tip, le: new THREE.Vector3(-18, 1.5, -16.8), roll: -a321Tip.roll }, -1);
 const a321Dispatched = wingtipStations({ ...a321neo, wingtip: 'sharklet' }, a321Tip, 1);
-assert.equal(a321Dispatched.length, 6, 'A321neo sharklet type must route through the dedicated six-station loft');
-assert.equal(a321Right.length, 6, 'A321neo must use exactly six transition airfoil rings');
-assert.equal(a321Left.length, 6, 'A321neo left Sharklet must use the same six rings');
+assert.equal(a321Dispatched.length, 36, 'A321neo Sharklet must use a smoothly sampled loft');
+assert.equal(a321Right.length, 36, 'A321neo must subdivide its six design intervals into 36 airfoil rings');
+assert.equal(a321Left.length, 36, 'A321neo left Sharklet must use the same 36 rings');
+assert.equal(a321Right.filter((_, i) => (i + 1) % 6 === 0).length, 6,
+  'the six specified design stations must remain exact loft anchors');
 for (let i = 0; i < a321Right.length; i++) {
   const right = a321Right[i], left = a321Left[i];
   assert.equal(right.tc, 0.08, 'all A321neo Sharklet sections must be 8% thick');
   assert.ok(right.chord < (i === 0 ? 1.45 : a321Right[i - 1].chord),
     'A321neo Sharklet chord must taper monotonically');
+  assert.ok(right.v > (i === 0 ? 1 : a321Right[i - 1].v),
+    'A321neo Sharklet texture span must continue smoothly beyond the wingtip');
   assert.ok(Math.abs(right.le.x - left.le.x) < 1e-8, 'A321neo Sharklets must mirror in x');
   assert.ok(Math.abs(right.le.y - left.le.y) < 1e-8, 'A321neo Sharklets must mirror in y');
   assert.ok(Math.abs(right.le.z + left.le.z) < 1e-8, 'A321neo Sharklets must mirror in span');
