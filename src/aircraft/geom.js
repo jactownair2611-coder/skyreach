@@ -21,18 +21,48 @@ export function chordSamples(x0, x1, N = 26) {
   return out;
 }
 
-// Closed section polygon for a chord band. returns [{x, y, u}] where y is normal offset / chord
-export function bandSection(x0, x1, tc, m, N = 26, thinTop = null) {
+// Supercritical section approximation: flatter upper rear body and aft-loaded camber.
+// This is a smooth profile family, not an OEM coordinate-point reproduction.
+function airfoilOrdinates(x, tc, m, profile = 'naca') {
+  if (profile !== 'supercritical') {
+    const c = camberLine(x, m);
+    const th = naca(x, tc);
+    return { upper: c + th, lower: c - th };
+  }
+  const aft = smoothStep01((x - 0.28) / 0.70);
+  const c = camberLine(x, m * 0.92, 0.43) + 0.0035 * Math.sin(Math.PI * x) * aft;
+  const th = naca(x, tc);
+  return { upper: c + th * (1 - 0.19 * aft), lower: c - th * (1 + 0.018 * aft) };
+}
+function smoothStep01(v) {
+  const u = Math.max(0, Math.min(1, v));
+  return u * u * (3 - 2 * u);
+}
+
+// Closed section polygon for a chord band. Returns [{x, y, u}] with y as normal offset / chord.
+export function bandSection(x0, x1, tc, m, N = 26, thinTop = null, profile = 'naca') {
   const xs = chordSamples(x0, x1, N);
   const pts = [];
   if (thinTop) {
-    // thin plate lying on the upper surface (spoilers)
-    for (let i = xs.length - 1; i >= 0; i--) { const x = xs[i]; pts.push({ x, y: camberLine(x, m) + naca(x, tc) + thinTop[1], u: x * 0.5 }); }
-    for (let i = 0; i < xs.length; i++) { const x = xs[i]; pts.push({ x, y: camberLine(x, m) + naca(x, tc) + thinTop[0], u: x * 0.5 }); }
+    // Thin spoilers sit just above the selected airfoil's upper surface.
+    for (let i = xs.length - 1; i >= 0; i--) {
+      const x = xs[i], shape = airfoilOrdinates(x, tc, m, profile);
+      pts.push({ x, y: shape.upper + thinTop[1], u: x * 0.5 });
+    }
+    for (let i = 0; i < xs.length; i++) {
+      const x = xs[i], shape = airfoilOrdinates(x, tc, m, profile);
+      pts.push({ x, y: shape.upper + thinTop[0], u: x * 0.5 });
+    }
     return pts;
   }
-  for (let i = xs.length - 1; i >= 0; i--) { const x = xs[i]; pts.push({ x, y: camberLine(x, m) + naca(x, tc), u: x * 0.5 }); }
-  for (let i = 0; i < xs.length; i++) { const x = xs[i]; pts.push({ x, y: camberLine(x, m) - naca(x, tc), u: 0.5 + x * 0.5 }); }
+  for (let i = xs.length - 1; i >= 0; i--) {
+    const x = xs[i], shape = airfoilOrdinates(x, tc, m, profile);
+    pts.push({ x, y: shape.upper, u: x * 0.5 });
+  }
+  for (let i = 0; i < xs.length; i++) {
+    const x = xs[i], shape = airfoilOrdinates(x, tc, m, profile);
+    pts.push({ x, y: shape.lower, u: 0.5 + x * 0.5 });
+  }
   return pts;
 }
 
@@ -51,8 +81,10 @@ export function sectionPoint(st, x, y, out = new THREE.Vector3()) {
 }
 
 // Loft a chord band across stations (closed, capped). camber m.
-export function loftBand(stations, x0, x1, { m = 0.015, N = 26, thinTop = null, capStart = true, capEnd = true } = {}) {
-  const secs = stations.map((st, i) => bandSection(x0, x1, st.tc, typeof m === 'function' ? m(st, i) : m, N, thinTop));
+export function loftBand(stations, x0, x1, { m = 0.015, N = 26, thinTop = null, capStart = true, capEnd = true, profile = 'naca' } = {}) {
+  const secs = stations.map((st, i) => bandSection(
+    x0, x1, st.tc, typeof m === 'function' ? m(st, i) : m, N, thinTop, profile
+  ));
   const n = secs[0].length;
   const pos = [], uv = [], idx = [];
   stations.forEach((st, k) => {
