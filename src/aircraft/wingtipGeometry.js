@@ -59,14 +59,21 @@ export function a321NeoSharkletStations(t, tip, side) {
   const sweep38 = Math.tan(A321NEO_SHARKLET.aftSweepDeg * DEG);
 
   const stations = [];
-  for (let i = 1; i <= A321NEO_SHARKLET.transitionStations; i++) {
-    const u = i / A321NEO_SHARKLET.transitionStations;
-    const ease = smooth01(u);
+  // Keep six deliberate design stations, but subdivide each interval six times.
+  // The loft therefore has 36 smoothly sampled airfoil rings instead of six
+  // broad polygon strips. The six original stations remain exact anchors.
+  const segments = A321NEO_SHARKLET.transitionStations * 6;
+  for (let i = 1; i <= segments; i++) {
+    const u = i / segments;
+    const sweepBlend = smooth01(u);
+    // Start narrowing the planform immediately instead of holding a broad,
+    // nearly constant chord through the lower half of the device.
+    const taper = 1 - Math.pow(1 - u, 1.18);
     const point = bezier(u, p0, p1, p2, p3);
     const tangent = bezierTangent(u, p0, p1, p2, p3);
     const angle = Math.atan2(tangent.y, tangent.z);
-    const xSweep = rootSweepSlope * point.z * (1 - ease) + sweep38 * point.y * ease;
-    const chord = lerp(A321NEO_SHARKLET.mainWingTipChord, A321NEO_SHARKLET.tipChord, ease);
+    const xSweep = rootSweepSlope * point.z * (1 - sweepBlend) + sweep38 * point.y * sweepBlend;
+    const chord = lerp(A321NEO_SHARKLET.mainWingTipChord, A321NEO_SHARKLET.tipChord, taper);
     stations.push({
       le: tip.le.clone().add({
         x: -xSweep,
@@ -76,9 +83,10 @@ export function a321NeoSharkletStations(t, tip, side) {
       chord,
       tc: A321NEO_SHARKLET.airfoilThicknessRatio,
       roll: side * angle,
-      twist: (tip.twist || 0) - 1.2 * DEG * ease,
-      camber: 0.022,
-      v: u,
+      twist: (tip.twist || 0) - 1.2 * DEG * sweepBlend,
+      camber: 0.026,
+      // Continue the main-wing span texture coordinate smoothly beyond eta=1.
+      v: 1 + 0.15 * u,
       transition: true,
     });
   }
