@@ -25,11 +25,10 @@ function bezierTangent(u, p0, p1, p2, p3) {
   };
 }
 
-// Dedicated A321neo sharklet. Six shared loft stations trace a curvature-controlled
-// root transition from the wing's 5.1-degree dihedral to the 75-degree cant.
-// The cubic's root radius is solved to 0.85 m while retaining the requested
-// 1.10 m spanwise and 2.40 m vertical endpoints.
-export function a321NeoSharkletStations(t, tip, side) {
+// Dedicated A321neo sharklet path. The 0.85 m radius is enforced at the
+// wing/root tangent; the smooth cubic then reaches the specified 1.10 m spanwise
+// and 2.40 m vertical endpoint while rotating the section to 75 degrees.
+export function a321NeoSharkletPath() {
   const alpha = 5.1 * DEG;
   const beta = 75 * DEG;
   const endZ = 1.10;
@@ -42,7 +41,11 @@ export function a321NeoSharkletStations(t, tip, side) {
   const p1 = { y: startHandle * Math.sin(alpha), z: startHandle * Math.cos(alpha) };
   const p3 = { y: endY, z: endZ };
   const p2 = { y: endY - endHandle * Math.sin(beta), z: endZ - endHandle * Math.cos(beta) };
+  return { p0, p1, p2, p3 };
+}
 
+export function a321NeoSharkletStations(t, tip, side) {
+  const { p0, p1, p2, p3 } = a321NeoSharkletPath();
   // Match the parent's leading-edge tangent at the root, then blend to 38
   // degrees of aft sweep measured from the winglet's vertical span axis.
   const zRoot = t.highWing ? 0 : (t.D || 0) * 0.375;
