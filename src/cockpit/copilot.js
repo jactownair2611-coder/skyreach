@@ -30,12 +30,16 @@ export class Copilot {
     this.logs.push({ message, kind, time: Date.now() });
     if (this.logs.length > 30) this.logs.shift();
     this.notify(message, kind);
+    return message;
   }
   _matchesAircraft(text) {
     const p = this.aircraft;
     const raw = (text || '').toUpperCase();
     const names = [p.typeId, p.t.icao, p.t.name, p.t.maker].filter(Boolean).map((v) => String(v).toUpperCase());
     const codes = raw.match(/\b(?:A\d{3}[A-Z]?|B\d{2,3}[A-Z0-9-]*|E\d{3}[A-Z0-9-]*|737(?:-\d{3})?|747(?:-\d{3})?|757(?:-\d{3})?|767(?:-\d{3})?|777(?:-\d{3})?|787(?:-\d{3})?|A318|A319|A320|A321|A330|A340|A350|A380|CRJ\d{2,3}|DH8[DQ]|SF34|S2000|PC12|C172|C152|AT76)\b/g) || [];
+    const makers = ['AIRBUS', 'BOEING', 'EMBRAER', 'BOMBARDIER', 'CANADAIR', 'DE HAVILLAND', 'SAAB', 'CESSNA', 'PIPER', 'ATR'];
+    const requestedMaker = makers.find((maker) => raw.includes(maker));
+    if (requestedMaker && !names.some((name) => name.includes(requestedMaker))) return false;
     if (!codes.length) return true;
     return codes.some((code) => names.some((name) => name.includes(code) || code.includes(name.replace(/[^A-Z0-9]/g, ''))));
   }
