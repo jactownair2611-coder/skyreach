@@ -938,6 +938,7 @@ export class Cockpit {
   get powered() { return this.sim.sys.dc && (this.sim.sys.ac || this.sim.sys.sw.bat); }
   update(dt, d) {
     const sys = this.sim.sys, fm = this.sim.fm, L = sys.sw.lights;
+    if (this.chrono.running) this.chrono.seconds += Math.max(0, dt || 0);
     this.dispData = d;
     d.powered = this.powered && sys.ac || (this.powered && sys.batV > 22);
     const lit = this.powered ? L.panel : 0;
