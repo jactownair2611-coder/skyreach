@@ -19,7 +19,7 @@ import { Autopilot } from './sim/autopilot.js';
 import { bestRunwayEnd, ilsFor, freqsFor, FIXES, routeDistRemaining } from './sim/nav.js?airport-gate-frame-01';
 import { syncVisual } from './sim/visualSync.js?v=wing-cloud-wisps-01';
 import { CDU } from './cockpit/cdu.js';
-import { Cockpit } from './cockpit/cockpit.js';
+import { Cockpit } from './cockpit/cockpit.js?cockpit-controls-02';
 import { Copilot } from './cockpit/copilot.js?flight-deck-copilot-01';
 import { FlightTablet } from './cockpit/tablet.js?flight-deck-tablet-01';
 import { GroundOps } from './ground/ground.js?airport-gate-frame-01';
