@@ -981,6 +981,14 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
   const root = new THREE.Group(); root.name = typeId;
   const prof = fuselageProfile(t);
   const gr = t.gear;
+  // Reference tail height is measured from the static ground plane. Derive the
+  // fin's exposed height from the actual lofted fuselage crown and gear datum.
+  if (Number.isFinite(t.referenceGeometry?.tailH) && t.vtail) {
+    const finStation = t.vtail.s * t.L;
+    const finRootY = prof(Math.min(finStation + t.vtail.root * 0.85, t.L - 0.5)).yT - 0.06;
+    const exposedFinHeight = t.referenceGeometry.tailH - gr.gearH - finRootY;
+    if (Number.isFinite(exposedFinHeight) && exposedFinHeight > 0.8) t.vtail.h = exposedFinHeight;
+  }
   const xNG = gr.wb * (t.cat === 'ga' ? 0.8 : 0.92);
   const gearRef = t.referenceGeometry;
   const noseGearStation = Number.isFinite(gearRef?.noseGearX) ? gearRef.noseGearX : gr.noseS;
