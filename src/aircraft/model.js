@@ -475,6 +475,9 @@ function buildWing(t, M, xN, side, hi) {
   }
   for (const span of layout.ailSpans) { bps.add(span.a); bps.add(span.b); }
   const etas = [...bps].sort((x, y) => x - y);
+  const tip = pf.st(1);
+  const wl = wingtipStations(t, tip, side);
+  const seamlessA321Sharklet = t.id === 'A21N' && t.wingtip === 'sharklet' && wl.length > 0;
   const fixed = [];
   const hingeAt = (st, x) => {
     const p = st.le.clone();
@@ -510,9 +513,15 @@ function buildWing(t, M, xN, side, hi) {
         role: isKrueger ? 'leading-edge-flap' : 'slat'
       });
     }
-    fixed.push(loft(sts, (isSlat || isKrueger) ? layout.slatChord : 0, trailingStart, {
-      N,
-      capEnd: !((t.wingtip || 'none') !== 'none' && eb >= 1 - 1e-6),
+    const tipPanel = eb >= 1 - 1e-6;
+    const wingStations = seamlessA321Sharklet && tipPanel ? [...sts, ...wl] : sts;
+    fixed.push(loft(wingStations, (isSlat || isKrueger) ? layout.slatChord : 0, trailingStart, {
+      N: seamlessA321Sharklet && tipPanel ? (hi ? 64 : 32) : N,
+      // The A321neo outer wing and Sharklet are one continuous loft. Cap only
+      // the far end of the device; do not leave a seam at the wingtip joint.
+      capEnd: seamlessA321Sharklet && tipPanel
+        ? true
+        : !((t.wingtip || 'none') !== 'none' && eb >= 1 - 1e-6),
     }));
   }
 
@@ -581,15 +590,17 @@ function buildWing(t, M, xN, side, hi) {
     });
   }
   // wingtip device
-  const tip = pf.st(1);
-  const wl = wingtipStations(t, tip, side);
   let tipLE = tip.le.clone(), tipChord = tip.chord;
   const wingletN = hi ? 48 : 16;
   if (wl.length) {
-    fixed.push(loft([tip, ...wl], 0, 1, {
-      N: wingletN, capStart: false,
-      m: (station) => station.camber ?? 0.022,
-    }));
+    // Other aircraft retain their existing separate-device loft. The A321neo
+    // Sharklet was already integrated into its outer wing panel above.
+    if (!seamlessA321Sharklet) {
+      fixed.push(loft([tip, ...wl], 0, 1, {
+        N: wingletN, capStart: false,
+        m: (station) => station.camber ?? 0.022,
+      }));
+    }
     const last = wl[wl.length - 1]; tipLE = last.le.clone(); tipChord = last.chord;
   }
   const lowerTip = wingtipLowerStations(t, tip, side);
