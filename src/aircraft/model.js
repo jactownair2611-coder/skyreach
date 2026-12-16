@@ -1068,14 +1068,23 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
     info.engines.push({ ...eng, side: 0, pos: eng.group.position.clone() });
   } else if (e.type === 'turbofan' || e.type === 'turboprop') {
     const posList = [];
-    for (const f of e.pos) for (const side of [-1, 1]) posList.push({ f, side });
-    posList.sort((a, b) => a.side * a.f - b.side * b.f); // left outboard .. right outboard
-    for (const { f, side } of posList) {
-      const z = e.type === 'turboprop' && gr.type === 'nacelle' ? gr.track / 2 : f * t.span / 2;
+    if (e.referenceStationsM?.length) {
+      for (const distance of e.referenceStationsM) for (const side of [-1, 1]) posList.push({ distance, side });
+    } else {
+      for (const fraction of (e.pos || [])) for (const side of [-1, 1]) posList.push({ distance: fraction * t.span / 2, side });
+    }
+    posList.sort((a, b) => a.side * a.distance - b.side * b.distance); // left outboard .. right outboard
+    for (const { distance, side } of posList) {
+      const z = e.referenceStationsM?.length
+        ? distance
+        : (e.type === 'turboprop' && gr.type === 'nacelle' ? gr.track / 2 : distance);
       const { st } = wingY(z);
       const eng = e.type === 'turbofan' ? buildTurbofan(t, M, hi) : buildTurboprop(t, M, hi, side);
-      const ycl = e.type === 'turbofan' ? st.le.y - Math.max(e.drop, eng.Rm + 0.05) : st.le.y - e.drop;
-      const xf = st.le.x + e.fwd;
+      const mount = e.referenceMount;
+      const ycl = Number.isFinite(mount?.z)
+        ? mount.z
+        : (e.type === 'turbofan' ? st.le.y - Math.max(e.drop, eng.Rm + 0.05) : st.le.y - e.drop);
+      const xf = Number.isFinite(mount?.x) ? xN - mount.x : st.le.x + e.fwd;
       eng.group.position.set(xf, ycl, z * side);
       root.add(eng.group);
       // pylon
@@ -1092,12 +1101,15 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
   } else if (e.type === 'rear') {
     for (const side of [-1, 1]) {
       const eng = buildTurbofan(t, M, hi);
-      const xc = xN - e.s * t.L;
-      eng.group.position.set(xc + eng.Ln * 0.5, -e.drop, side * e.side);
+      const mount = e.referenceMount;
+      const xc = Number.isFinite(mount?.x) ? xN - mount.x : xN - e.s * t.L;
+      const mountY = Number.isFinite(mount?.z) ? mount.z : -e.drop;
+      const lateral = e.referenceStationsM?.[0] ?? e.side;
+      eng.group.position.set(xc + eng.Ln * 0.5, mountY, side * lateral);
       root.add(eng.group);
-      const sp = prof(e.s * t.L);
-      const p0 = { le: V(xc + 0.5, -e.drop, side * sp.hw * 0.7), chord: eng.Ln * 0.55, tc: 0.14, roll: 0, twist: 0, v: 0 };
-      const p1 = { le: V(xc + 0.4, -e.drop, side * (e.side - eng.Rm * 0.7)), chord: eng.Ln * 0.5, tc: 0.12, roll: 0, twist: 0, v: 1 };
+      const sp = prof(Number.isFinite(mount?.x) ? mount.x : e.s * t.L);
+      const p0 = { le: V(xc + 0.5, mountY, side * sp.hw * 0.7), chord: eng.Ln * 0.55, tc: 0.14, roll: 0, twist: 0, v: 0 };
+      const p1 = { le: V(xc + 0.4, mountY, side * (lateral - eng.Rm * 0.7)), chord: eng.Ln * 0.5, tc: 0.12, roll: 0, twist: 0, v: 1 };
       root.add(new THREE.Mesh(loftBand([p0, p1], 0, 1, { N: hi ? 16 : 6, m: 0 }), M.cowlGrey));
       info.engines.push({ ...eng, side, pos: eng.group.position.clone() });
     }
