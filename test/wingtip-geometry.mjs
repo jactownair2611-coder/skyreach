@@ -69,9 +69,22 @@ for (const [id, type] of Object.entries(TYPES)) {
 }
 
 const maxTip = { le: new THREE.Vector3(0, 0, 12), chord: 1.2, tc: 0.1, roll: 0.08, twist: 0, v: 1 };
-for (const variant of ['scimitar', 'maxAT', 'a320fence']) {
-  const lower = wingtipLowerStations({ wingtip: variant }, maxTip, 1);
-  assert.equal(lower.length, 5, variant + ': expected five lower-fence stations');
+for (const [variant, expected] of [['scimitar', 22], ['maxAT', 22], ['a320fence', 18], ['a380fence', 20]]) {
+  const lower = wingtipLowerStations({ id: 'test', cat: 'wide', wingtipH: 1.8, wingtip: variant, dihedral: 5 }, maxTip, 1);
+  assert.equal(lower.length, expected, variant + ': expected high-resolution lower airfoil stations');
   assert.ok(lower[lower.length - 1].le.y < maxTip.le.y, variant + ': lower blade does not descend');
+  assert.ok(lower[lower.length - 1].le.z > maxTip.le.z, variant + ': lower blade must also extend outward');
+  assert.ok(lower[lower.length - 1].chord < lower[0].chord, variant + ': lower blade must taper');
 }
+
+const a320Tip = { le: new THREE.Vector3(0, 0, 15), chord: 1.3, tc: 0.1, roll: 0.09, twist: 0, v: 1 };
+const fence = wingtipStations({ id: 'A320', cat: 'narrow', wingtip: 'a320fence', wingtipH: 1.2, dihedral: 5 }, a320Tip, 1);
+const sharklet = wingtipStations({ id: 'A20N', cat: 'narrow', wingtip: 'sharklet', wingtipH: 2.43, dihedral: 5 }, a320Tip, 1);
+assert.ok(sharklet[sharklet.length - 1].le.y - a320Tip.le.y > fence[fence.length - 1].le.y - a320Tip.le.y,
+  'A320neo sharklet must be significantly taller than the legacy fence');
+assert.ok(sharklet[sharklet.length - 1].chord < sharklet[0].chord, 'sharklet must taper to an aerodynamic tip');
+const maxUpper = wingtipStations({ id: 'B38M', cat: 'narrow', wingtip: 'scimitar', wingtipH: 2.45, dihedral: 6 }, a320Tip, 1);
+assert.ok(maxUpper.length > 24, 'MAX upper split-scimitar needs a curved high-resolution loft');
+assert.ok(maxUpper[maxUpper.length - 1].le.x < maxUpper[0].le.x, 'winglet leading edge must sweep aft');
+console.log('Family-specific airfoil wingtip checks passed.');
 console.log('Wingtip geometry checks passed for ' + checked + ' aircraft types.');
