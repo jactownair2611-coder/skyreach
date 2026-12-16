@@ -160,10 +160,7 @@ export function applyReferenceGeometry(type) {
   }
   if (Number.isFinite(spec.tailH)) t.height = spec.tailH;
   if (spec.section) t.fuselageSection = spec.section;
-  const upperHeight = Number.isFinite(spec.upperH) ? spec.upperH : spec.wingtipH;
-  if (Number.isFinite(upperHeight) && t.wingtip !== 'none' && t.wingtip !== 'raked' && t.wingtip !== 'raked787') {
-    t.wingtipH = upperHeight;
-  }
+  // Wingtip heights remain sourced from the aircraft's original type definition.
 
   // Batch 1 provides wheelbase/track; Batch 2 provides nose/main stations.
   if (Number.isFinite(spec.wheelbase)) gear.wb = spec.wheelbase;
