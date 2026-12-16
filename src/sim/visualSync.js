@@ -45,13 +45,18 @@ export function syncVisual(ac, fm, sys, { night = 0, humidity = 0.5, turbulenceY
     t.cat === 'turboprop' ? 0.026 :
     t.cat === 'bizjet' ? 0.028 : 0.020;
   const groundSpeed = Math.max(0, fm.out.gs || 0);
+  const groundMotion = smoothstep(1.5, 8, groundSpeed);
   const liftLoad = clamp(fm.out.load ?? Math.max(0, g), 0, 2.5);
+  // On the ground, keep the wing settled at a standstill. Only add subtle
+  // aerodynamic response once the aircraft is actually rolling.
   const flightLoad = fm.onGround
-    ? liftLoad * smoothstep(7, 38, groundSpeed) + smoothstep(4, 27, groundSpeed) * 0.16
+    ? liftLoad * smoothstep(10, 40, groundSpeed) + smoothstep(6, 30, groundSpeed) * 0.10
     : clamp(g, -0.5, 3.5);
-  const gustLoad = clamp(turbulenceY / 12, -0.45, 0.45) * (fm.onGround ? 0.7 : 1);
+  const gustLoad = clamp(turbulenceY / 12, -0.45, 0.45)
+    * (fm.onGround ? groundMotion * 0.12 : 1);
   const flexTarget = t.span * wingElasticity * clamp(flightLoad + gustLoad, -0.6, 3.6);
-  st.wingFlex += (flexTarget - (st.wingFlex || 0)) * (1 - Math.exp(-dt * 4.8));
+  // A slower input filter prevents rapid target changes from looking twitchy.
+  st.wingFlex += (flexTarget - (st.wingFlex || 0)) * (1 - Math.exp(-dt * 2.8));
 
   const dens = cloudDensity || getCloudDensity() || 0;
   const targetFade = clamp(dens * 1.1, 0, 1);
