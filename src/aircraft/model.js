@@ -194,11 +194,11 @@ function wingtipHeightFor(typeId, variant, baseType) {
   const heights = {
     B738: { blended: 2.44, scimitar: 2.44 },
     B38M: { scimitar: 2.45, maxAT: 2.45 },
-    A20N: { sharklet: 2.43, a320fence: 1.82 },
-    A21N: { sharklet: 2.43, a320fence: 1.82 },
-    A319: { sharklet: 2.43, a320fence: 1.82 }, A320: { sharklet: 2.43, a320fence: 1.82 },
-    A333: { a330: 2.74 }, A332: { a330: 2.74 }, A343: { a330: 2.74 }, A346: { a330: 2.74 },
-    A388: { a330: 1.8 }, A339: { sharklet: 3.7 },
+    A20N: { sharklet: 2.43, a320fence: 1.2 },
+    A21N: { sharklet: 2.43, a320fence: 1.2 },
+    A319: { sharklet: 2.43, a320fence: 1.2 }, A320: { sharklet: 2.43, a320fence: 1.2 },
+    A333: { a330: 1.2 }, A332: { a330: 1.2 }, A343: { a330: 1.2 }, A346: { a330: 1.2 },
+    A388: { a380fence: 1.8 }, A339: { sharklet: 1.3 },
     A359: { a350: 4.4 }, A35K: { a350: 4.4 },
     B737: { blended: 2.44 }, B739: { blended: 2.44 },
     B752: { blended: 3.4 }, B753: { blended: 3.4 },
@@ -488,7 +488,10 @@ function buildWing(t, M, xN, side, hi) {
         role: isKrueger ? 'leading-edge-flap' : 'slat'
       });
     }
-    fixed.push(loftBand(sts, (isSlat || isKrueger) ? layout.slatChord : 0, trailingStart, { N }));
+    fixed.push(loftBand(sts, (isSlat || isKrueger) ? layout.slatChord : 0, trailingStart, {
+      N,
+      capEnd: !((t.wingtip || 'none') !== 'none' && eb >= 1 - 1e-6),
+    }));
   }
 
   // Independent trailing-edge elements retain visible slot gaps.
@@ -559,19 +562,31 @@ function buildWing(t, M, xN, side, hi) {
   const tip = pf.st(1);
   const wl = wingtipStations(t, tip, side);
   let tipLE = tip.le.clone(), tipChord = tip.chord;
-  const wingletN = hi ? 26 : 10;
+  const wingletN = hi ? 48 : 16;
   if (wl.length) {
-    fixed.push(loftBand([tip, ...wl], 0, 1, { N: wingletN, capStart: false }));
+    fixed.push(loftBand([tip, ...wl], 0, 1, {
+      N: wingletN, capStart: false,
+      m: (station) => station.camber ?? 0.022,
+    }));
     const last = wl[wl.length - 1]; tipLE = last.le.clone(); tipChord = last.chord;
   }
   const lowerTip = wingtipLowerStations(t, tip, side);
   if (lowerTip.length) {
-    const lowerBaseRatio = t.wingtip === 'a320fence' ? 0.42 : 0.62;
-    const lowerBaseSweep = t.wingtip === 'a320fence' ? 0.06 : 0.12;
-    fixed.push(loftBand([
-      { ...tip, le: tip.le.clone().add(V(-tip.chord * lowerBaseSweep, 0, 0)), chord: tip.chord * lowerBaseRatio },
-      ...lowerTip
-    ], 0, 1, { N: wingletN, capStart: true }));
+    const lowerBaseRatio = t.wingtip === 'a320fence' ? 0.42
+      : t.wingtip === 'a380fence' ? 0.38 : 0.58;
+    const lowerBaseSweep = t.wingtip === 'a320fence' ? 0.045
+      : t.wingtip === 'a380fence' ? 0.06 : 0.10;
+    const lowerBase = {
+      ...tip,
+      le: tip.le.clone().add(V(-tip.chord * lowerBaseSweep, -0.025, side * 0.015)),
+      chord: tip.chord * lowerBaseRatio,
+      tc: Math.max(0.07, tip.tc || 0.1),
+      camber: 0.02,
+    };
+    fixed.push(loftBand([lowerBase, ...lowerTip], 0, 1, {
+      N: wingletN, capStart: true,
+      m: (station) => station.camber ?? 0.02,
+    }));
   }
   const wingGeo = mergeGeometries(fixed.map((x) => x.index ? x : x), false);
   const wm = new THREE.Mesh(wingGeo, M.wing); wm.name = 'wingFixed';
