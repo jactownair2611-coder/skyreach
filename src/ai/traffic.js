@@ -10,6 +10,7 @@ import { AIRPORTS, WORLD, surfaceAt, cityInfluence } from '../world/geography.js
 import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js?v=gate-nose-bridge-alignment-02';
 import { bestRunwayEnd } from '../sim/nav.js?airport-gate-frame-01';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, wrap360, angDiff, headingVec, vecHeading, headingToRotY, rng } from '../core/math.js';
+import { choosePatternSide, localizerInterceptHeading, turnLeadDistance } from './approachGuidance.js';
 
 const R = rng(7771);
 const pick = (a) => a[Math.floor(R() * a.length)];
@@ -1143,8 +1144,7 @@ export class Traffic {
       return total / stations.length;
     };
     const left = score(-1), right = score(1);
-    if (Math.abs(left - right) < 35) return Math.abs(cross) > 1200 ? Math.sign(cross) : 1;
-    return left < right ? -1 : 1;
+    return choosePatternSide(left, right, cross, f.id);
   }
 
   // Select the runway from wind, aircraft performance and traffic, then build
@@ -1219,10 +1219,14 @@ export class Traffic {
       // rather than one fixed turn radius for every airframe.
       const next = f.wps[f.wpi + 1];
       const nextBrg = next ? vecHeading(next.x - w.x, next.z - w.z) : f.arrRw.end.hdg;
+      const nextLegDistance = next
+        ? Math.hypot(next.x - w.x, next.z - w.z)
+        : Math.hypot(f.arrRw.end.thr.x - w.x, f.arrRw.end.thr.z - w.z);
       const turnBank = isHeavy(f.t) ? 20 : f.t.cat === 'ga' ? 22 : f.t.cat === 'turboprop' ? 24 : 27;
-      const radius = (f.v * f.v) / (9.81 * Math.tan(turnBank * DEG));
-      const lead = clamp(radius * Math.tan(Math.min(80, Math.abs(angDiff(brg, nextBrg))) * DEG / 2), 450, 6200);
-      if (d < lead || (d < 3200 && Math.abs(angDiff(f.hdg, brg)) > 105)) { f.wpi++; w = f.wps[f.wpi]; continue; }
+      const lead = turnLeadDistance(f.v, turnBank, angDiff(brg, nextBrg), nextLegDistance, w.name);
+      const precisionFix = ['INTERCEPT', 'LATE-INTERCEPT', 'IF', 'FAF'].includes(w.name);
+      const missedFixDistance = precisionFix ? 900 : 3200;
+      if (d < lead || (d < missedFixDistance && Math.abs(angDiff(f.hdg, brg)) > 105)) { f.wpi++; w = f.wps[f.wpi]; continue; }
       return { hdg: brg, done: false };
     }
     return { hdg: f.arrRw.end.hdg, done: true };
@@ -1285,9 +1289,16 @@ export class Traffic {
       const { along, cross } = this.rwFrame(f, f.x, f.z);
       // Capture the localizer while there is still distance to correct the
       // vertical path; being high at the FAF alone should not force a full orbit.
-      const localizerCapture = along > 6500 && along < 24000
-        && Math.abs(cross) < Math.max(1800, f.arrRw.rw.width * 3.2)
-        && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 55;
+      const activeFix = f.wps[f.wpi]?.name;
+      const onInterceptLeg = ['INTERCEPT', 'LATE-INTERCEPT', 'IF', 'FAF'].includes(activeFix);
+      const captureRange = onInterceptLeg ? 36000 : 24000;
+      const captureCrossLimit = onInterceptLeg
+        ? Math.max(7200, f.arrRw.rw.width * 5.5)
+        : Math.max(1800, f.arrRw.rw.width * 3.2);
+      const captureHeadingLimit = onInterceptLeg ? 72 : 55;
+      const localizerCapture = along > 6500 && along < captureRange
+        && Math.abs(cross) < captureCrossLimit
+        && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < captureHeadingLimit;
       if (nav.done || localizerCapture) {
         const aligned = along > 3000 && along < 24000
           && Math.abs(cross) < Math.max(1100, f.arrRw.rw.width * 2.0)
@@ -1302,7 +1313,7 @@ export class Traffic {
         } else if (!aligned) {
           // Continue a controlled localizer intercept rather than declaring final
           // while still significantly displaced from the runway course.
-          tgtHdg = wrap360(f.arrRw.end.hdg - clamp(Math.atan2(cross, Math.max(2500, along)) * RAD * 1.35, -28, 28));
+          tgtHdg = localizerInterceptHeading(f.arrRw.end.hdg, cross, along, 1.35, 2500);
         } else {
           f.state = 'final'; f.gsCap = false; f.timer = 0; f.say('final', { rw: f.arrRw.end.name });
         }
@@ -1355,8 +1366,7 @@ export class Traffic {
       const hRw = f.y - gy;
       // Localizer capture is based on the angular displacement to the centreline.
       // This avoids very aggressive heading swings when the aircraft is still far out.
-      const interceptAngle = Math.atan2(cross, Math.max(900, along)) * RAD;
-      tgtHdg = wrap360(e.hdg - clamp(interceptAngle * (along < 3000 ? 1.45 : 1.25), -28, 28));
+      tgtHdg = localizerInterceptHeading(e.hdg, cross, along, along < 3000 ? 1.45 : 1.25, 900);
       maxBank = hRw < 60 ? 4 : hRw < 300 ? 12 : 25;
       // glideslope: 3 degrees to a 50 ft threshold crossing; captured from below
       const gsAlt = ap.elev + Math.max(0, along) * Math.tan(3 * DEG) + 15;
