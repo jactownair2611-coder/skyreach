@@ -196,7 +196,7 @@ function wingtipHeightFor(typeId, variant, baseType) {
     B38M: { scimitar: 2.45, maxAT: 2.45 },
     A20N: { sharklet: 2.43, a320fence: 1.82 },
     A21N: { sharklet: 2.43, a320fence: 1.82 },
-    A319: { sharklet: 2.43 }, A320: { sharklet: 2.43 },
+    A319: { sharklet: 2.43, a320fence: 1.82 }, A320: { sharklet: 2.43, a320fence: 1.82 },
     A333: { a330: 2.74 }, A332: { a330: 2.74 }, A343: { a330: 2.74 }, A346: { a330: 2.74 },
     A388: { a330: 1.8 }, A339: { sharklet: 3.7 },
     A359: { a350: 4.4 }, A35K: { a350: 4.4 },
@@ -565,10 +565,14 @@ function buildWing(t, M, xN, side, hi) {
     const last = wl[wl.length - 1]; tipLE = last.le.clone(); tipChord = last.chord;
   }
   const lowerTip = wingtipLowerStations(t, tip, side);
-  if (lowerTip.length) fixed.push(loftBand([
-    { ...tip, le: tip.le.clone().add(V(-tip.chord * 0.12, 0, 0)), chord: tip.chord * 0.62 },
-    ...lowerTip
-  ], 0, 1, { N: wingletN, capStart: true }));
+  if (lowerTip.length) {
+    const lowerBaseRatio = t.wingtip === 'a320fence' ? 0.42 : 0.62;
+    const lowerBaseSweep = t.wingtip === 'a320fence' ? 0.06 : 0.12;
+    fixed.push(loftBand([
+      { ...tip, le: tip.le.clone().add(V(-tip.chord * lowerBaseSweep, 0, 0)), chord: tip.chord * lowerBaseRatio },
+      ...lowerTip
+    ], 0, 1, { N: wingletN, capStart: true }));
+  }
   const wingGeo = mergeGeometries(fixed.map((x) => x.index ? x : x), false);
   const wm = new THREE.Mesh(wingGeo, M.wing); wm.name = 'wingFixed';
   g.add(wm);
