@@ -142,24 +142,47 @@ function shapeFor(t, type) {
   return null;
 }
 
-// The raked 777/787 wingtip is an extension of the wing planform, not a fin.
+function applyReferenceShape(t, shape, type) {
+  const spec = t.referenceGeometry;
+  if (!spec) return shape;
+  const out = { ...shape };
+  const height = Number.isFinite(spec.upperH) ? spec.upperH : spec.wingtipH;
+  const fence = type === 'a320fence' || type === 'a380fence';
+  if (Number.isFinite(height)) out.height = height;
+  if (!fence && Number.isFinite(spec.cantDeg) && out.height > 0) {
+    // Cant is measured from the wing plane. This gives the actual sideways
+    // projection instead of an arbitrary generic winglet width.
+    out.outboard = Math.max(0.08, out.height / Math.tan(spec.cantDeg * DEG));
+  }
+  if (!fence && Number.isFinite(spec.tipSweepDeg) && out.height > 0) {
+    out.sweepBack = Math.max(0, out.height * Math.tan(spec.tipSweepDeg * DEG));
+  }
+  return out;
+}
+
+// A raked wingtip is a continuation of the wing, swept in planform rather than a fin.
 function rakedStations(t, tip, side) {
   const stations = [];
-  const rake = t.cat === 'regional' ? 1.6 : 3.4;
-  const n = 18;
+  const spec = t.referenceGeometry || {};
+  const rake = spec.rakedSpan ?? (t.cat === 'regional' ? 1.6 : 3.4);
+  const startSweep = t.sweep || 25;
+  const endSweep = spec.tipSweepDeg ?? (startSweep + 22);
+  const n = 26;
   for (let i = 1; i <= n; i++) {
     const u = i / n;
     const eased = smooth01(u);
     const dz = rake * u;
     const le = tip.le.clone();
-    le.x -= dz * Math.tan((t.sweep + 8 + 22 * u * u) * DEG);
+    const sweep = lerp(startSweep, endSweep, eased);
+    le.x -= dz * Math.tan(sweep * DEG);
     le.z += dz * side;
-    le.y += dz * Math.tan((tip.roll || 0) * side) + (t.wingtip === 'raked787' ? 0.6 * eased : 0.05 * u);
-    const chord = lerp(tip.chord, tip.chord * 0.20, Math.pow(u, 0.9));
-    le.x -= (tip.chord - chord) * 0.20 * eased;
+    // Vertical rise comes only from the wing's actual dihedral; no artificial fin-like kick.
+    le.y += dz * Math.tan((tip.roll || 0) * side) + 0.025 * u;
+    const chord = lerp(tip.chord, tip.chord * 0.20, Math.pow(u, 0.92));
+    le.x -= (tip.chord - chord) * 0.16 * eased;
     stations.push({
-      le, chord, tc: lerp(tip.tc || 0.1, 0.07, eased),
-      roll: tip.roll, twist: tip.twist || 0, camber: 0.018, v: 1,
+      le, chord, tc: lerp(tip.tc || 0.1, 0.065, eased),
+      roll: tip.roll, twist: (tip.twist || 0) - 0.3 * DEG * eased, camber: 0.018, v: 1,
     });
   }
   return stations;
@@ -170,7 +193,7 @@ export function wingtipStations(t, tip, side) {
   if (!type || type === 'none') return [];
   if (type === 'raked' || type === 'raked787') return rakedStations(t, tip, side);
   const shape = shapeFor(t, type);
-  return shape ? curvedAirfoilStations(t, tip, side, shape, 1) : [];
+  return shape ? curvedAirfoilStations(t, tip, side, applyReferenceShape(t, shape, type), 1) : [];
 }
 
 // Downturned devices are their own cambered airfoil lofts, with separate
@@ -196,6 +219,14 @@ export function wingtipLowerStations(t, tip, side) {
       rootOut: 0.18, rootRise: 0.001, tipChord: 0.24, tipThickness: 0.058,
       tipTwistDeg: -0.2, taperPower: 0.84, leadingShift: 0.06, camber: 0.018, samples: 20,
     };
+  }
+  const spec = t.referenceGeometry || {};
+  if (shape && Number.isFinite(spec.lowerH)) {
+    shape = { ...shape, height: spec.lowerH };
+    if (t.id === 'B38M' || t.id === 'B39M') {
+      shape.outboard = Math.max(0.08, spec.lowerH / Math.tan(50 * DEG));
+      shape.sweepBack = spec.lowerH * Math.tan(42 * DEG);
+    }
   }
   return shape ? curvedAirfoilStations(t, tip, side, shape, -1) : [];
 }
