@@ -35,36 +35,36 @@ export class Copilot {
     const p = this.aircraft;
     const raw = (text || '').toUpperCase();
     const names = [p.typeId, p.t.icao, p.t.name, p.t.maker].filter(Boolean).map((v) => String(v).toUpperCase());
-    const codes = raw.match(/\b(?:A\d{3}[A-Z]?|B\d{2,3}[A-Z0-9-]*|E\d{3}[A-Z0-9-]*|CRJ\d{2,3}|DH8[DQ]|SF34|S2000|PC12|C172|C152|AT76)\b/g) || [];
+    const codes = raw.match(/\b(?:A\d{3}[A-Z]?|B\d{2,3}[A-Z0-9-]*|E\d{3}[A-Z0-9-]*|737(?:-\d{3})?|747(?:-\d{3})?|757(?:-\d{3})?|767(?:-\d{3})?|777(?:-\d{3})?|787(?:-\d{3})?|A318|A319|A320|A321|A330|A340|A350|A380|CRJ\d{2,3}|DH8[DQ]|SF34|S2000|PC12|C172|C152|AT76)\b/g) || [];
     if (!codes.length) return true;
     return codes.some((code) => names.some((name) => name.includes(code) || code.includes(name.replace(/[^A-Z0-9]/g, ''))));
   }
   command(text) {
     const cmd = String(text || '').trim();
-    if (!cmd) return 'Enter a request such as “Copilot, start the A320”.';
+    if (!cmd) return this._say('Enter a request such as “Copilot, start the A320”.');
     const low = cmd.toLowerCase();
     if (/\b(stop|cancel|abort|stand down)\b/.test(low)) {
       this.abort('Startup assistance cancelled. The aircraft remains in its current state.');
       return this.status;
     }
     if (/\b(status|progress|where are we)\b/.test(low) && this.phase === 'running') {
-      return 'Startup step ' + (this.index + 1) + ' of ' + this.steps.length + ': ' + this.steps[this.index].name + '.';
+      return this._say('Startup step ' + (this.index + 1) + ' of ' + this.steps.length + ': ' + this.steps[this.index].name + '.');
     }
     if (!/\b(start|startup|start-up|power up|prepare|engine start)\b/.test(low)) {
-      return 'I can run the aircraft-specific simulator startup. Try “Start the ' + this.aircraft.t.name + '”, “status”, or “cancel”.';
+      return this._say('I can run the aircraft-specific simulator startup. Try “Start the ' + this.aircraft.t.name + '”, “status”, or “cancel”.');
     }
     if (!this._matchesAircraft(cmd)) {
-      return 'This flight has the ' + this.aircraft.t.name + ' loaded. Select another aircraft from the flight menu before asking me to start it.';
+      return this._say('This flight has the ' + this.aircraft.t.name + ' loaded. Select another aircraft from the flight menu before asking me to start it.');
     }
-    if (this.phase === 'running') return 'Startup is already in progress. Say “status” or “cancel”.';
+    if (this.phase === 'running') return this._say('Startup is already in progress. Say “status” or “cancel”.');
     const p = this.aircraft, fm = p.fm, sys = p.sys;
     if (!fm.onGround || p.towed || (fm.out.gs || 0) > 0.8 || !fm.ctl.park) {
-      return 'I can only run the startup sequence while the aircraft is stopped on the ground with the parking brake set.';
+      return this._say('I can only run the startup sequence while the aircraft is stopped on the ground with the parking brake set.', 'warn');
     }
     if (!fm.eng.length || fm.eng.some((e) => e.running)) {
-      return 'Startup is not available because one or more engines are already running.';
+      return this._say('Startup is not available because one or more engines are already running.', 'warn');
     }
-    if (sys.fuelTotal() < 1) return 'Startup blocked: no usable fuel is available.';
+    if (sys.fuelTotal() < 1) return this._say('Startup blocked: no usable fuel is available.', 'warn');
     this.profile = this._profile();
     this.steps = [];
     this.index = 0;
@@ -93,7 +93,7 @@ export class Copilot {
       sys.sw.packs = [false, false];
       sys.sw.probeHeat = true;
       sys.sw.yawDamper = true;
-      sys.sw.beacon = true;
+      sys.sw.lights.beacon = true;
     }, () => sys.dc && sys.fuelTotal() > 1, 10);
     if (this.profile.needsIR) {
       this._step('Inertial reference alignment', () => {
