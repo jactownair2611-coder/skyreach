@@ -1537,7 +1537,7 @@ export class AircraftVisual {
       const targetFlex = clamp(st.wingFlex || 0, -maxFlex * 0.45, maxFlex);
       const previousFlex = flexNow;
       const velocity = this.wingFlexVelocity || 0;
-      const omega = 5.4;
+      const omega = 3.8;
       const error = previousFlex - targetFlex;
       const decay = Math.exp(-omega * Math.max(0, dt));
       const coupling = velocity + omega * error;
