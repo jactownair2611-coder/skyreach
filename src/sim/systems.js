@@ -28,7 +28,7 @@ export class Systems {
     this.elecBuses = { ac1: false, ac2: false, dc1: false, dc2: false, hot: false };
     const nE = fm.eng.length;
     this.sw = {
-      bat: false, extPwr: false, apuMaster: false, apuStart: false, apuBleed: false,
+      bat: false, extPwr: false, apuMaster: false, apuStart: false, apuBleed: false, apuGen: false, irMode: [0, 0, 0],
       gen: new Array(nE).fill(true), engMaster: new Array(nE).fill(false), engStart: new Array(nE).fill(false),
       ignSel: 'NORM', pumpL: [false, false], pumpC: [false, false], pumpR: [false, false], xfeed: false,
       hydElec: [false, false], packs: [true, true], wingAI: false, engAI: false, probeHeat: false,
@@ -37,6 +37,7 @@ export class Systems {
       emerLights: 'ARM', wipers: 0, cabinSigns: true, yawDamper: true,
     };
     this.gpuAvail = false;
+    this.irAlignment = [0, 0, 0]; this.irAligned = [false, false, false];
     this.apuN = 0; this.apuAvail = false; this.apuEgt = 20;
     this.ac = false; this.dc = false; this.bleed = false;
     this.hydP = [0, 0, 0];
@@ -57,11 +58,14 @@ export class Systems {
   }
   coldAndDark() {
     const s = this.sw;
-    s.bat = false; s.extPwr = false; s.apuMaster = false; s.apuBleed = false;
-    s.engMaster.fill(false); s.pumpL = [false, false]; s.pumpC = [false, false]; s.pumpR = [false, false];
+    s.bat = false; s.extPwr = false; s.apuMaster = false; s.apuStart = false; s.apuBleed = false; s.apuGen = false;
+    s.engMaster.fill(false); s.engStart.fill(false); s.pumpL = [false, false]; s.pumpC = [false, false]; s.pumpR = [false, false];
+    s.hydElec = [false, false]; s.irMode = [0, 0, 0];
+    this.irAlignment = [0, 0, 0]; this.irAligned = [false, false, false];
     for (const k of Object.keys(s.lights)) if (typeof s.lights[k] === 'boolean') s.lights[k] = false;
     for (const e of this.fm.eng) { e.running = false; e.n1 = 0; e.n2 = 0; e.fuel = false; e.egt = 20; }
-    this.apuN = 0; this.apuAvail = false;
+    this.apuN = 0; this.apuAvail = false; this.apuStarting = false; this.apuEgt = 20;
+    this.hydP = [0, 0, 0];
   }
   // ready for taxi: engines running, lights set
   readyToFly(air = false) {
@@ -73,13 +77,10 @@ export class Systems {
     for (const e of this.fm.eng) e.setRunning();
     this.ac = true; this.dc = true;
   }
-  // at gate: APU running, engines off
+  // At a gate, begin cold and dark. Ground power is available but must be selected by the pilot or copilot.
   atGate() {
     this.coldAndDark();
-    const s = this.sw;
-    s.bat = true; s.apuMaster = true; s.apuBleed = true; this.apuN = 100; this.apuAvail = true;
-    s.lights.nav = true; s.lights.logo = true; s.pumpL = [false, false];
-    this.ac = true; this.dc = true;
+    this.gpuAvail = true;
   }
   fuelTotal() { return this.tanks.L + this.tanks.C + this.tanks.R; }
   update(dt) {
@@ -99,9 +100,16 @@ export class Systems {
     // ---- electrics
     const engGen = fm.eng.some((e, i) => e.running && e.n2 > 55 && s.gen[i]);
     const ext = s.extPwr && this.gpuAvail;
-    const apuGen = this.apuAvail && s.apuMaster;
+    const apuGen = this.apuAvail && s.apuMaster && s.apuGen;
     this.dc = s.bat || engGen || ext || this.apuAvail;
     this.ac = engGen || ext || apuGen;
+    for (let i = 0; i < 3; i++) {
+      if (!s.irMode[i]) { this.irAlignment[i] = 0; this.irAligned[i] = false; }
+      else if (this.dc && !this.irAligned[i]) {
+        this.irAlignment[i] = Math.min(20, this.irAlignment[i] + dt);
+        this.irAligned[i] = this.irAlignment[i] >= 20;
+      } else if (!this.dc) { this.irAlignment[i] = 0; this.irAligned[i] = false; }
+    }
     // Expose separate bus states for aircraft-specific indications and future failures.
     this.elecBuses.hot = !!s.bat;
     this.elecBuses.ac1 = !!(engGen || ext || apuGen);
