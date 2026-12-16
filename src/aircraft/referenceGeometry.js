@@ -138,6 +138,7 @@ export function applyReferenceGeometry(type) {
     if (Number.isFinite(spec[key])) t[key] = spec[key];
   }
   if (Number.isFinite(spec.tailH)) t.height = spec.tailH;
+  if (spec.section) t.fuselageSection = spec.section;
   const upperHeight = Number.isFinite(spec.upperH) ? spec.upperH : spec.wingtipH;
   if (Number.isFinite(upperHeight) && t.wingtip !== 'none' && t.wingtip !== 'raked' && t.wingtip !== 'raked787') {
     t.wingtipH = upperHeight;
@@ -147,7 +148,8 @@ export function applyReferenceGeometry(type) {
   if (Number.isFinite(spec.wheelbase)) gear.wb = spec.wheelbase;
   if (Number.isFinite(spec.track)) gear.track = spec.track;
   if (Number.isFinite(spec.noseGearX) && Number.isFinite(spec.mainGearX)) {
-    gear.noseS = spec.noseGearX;
+    // Keep the nose-leg attachment station used by the existing visual rig.
+    // The wheel contact positions themselves are set from these exact nose/main stations in model.js.
     gear.wb = Math.max(0.1, spec.mainGearX - spec.noseGearX);
     if (Number.isFinite(spec.mainGearY)) gear.track = spec.mainGearY * 2;
     if (Number.isFinite(spec.gearZ)) gear.gearH = Math.abs(spec.gearZ);
