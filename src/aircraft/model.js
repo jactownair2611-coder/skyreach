@@ -1554,7 +1554,7 @@ export class AircraftVisual {
         opacity: 0.16 + Math.random() * 0.24,
         angle: (Math.random() - 0.5) * 0.22,
         phase: Math.random() * Math.PI * 2,
-        lift: 0.12 + Math.random() * 0.42,
+        lift: 0.78 + Math.random() * 0.85,
         lateral: (Math.random() - 0.5) * 0.55,
       });
     }
@@ -1575,11 +1575,11 @@ export class AircraftVisual {
         #include <logdepthbuf_pars_vertex>
         void main() {
           vUv = uv; vData = iData;
-          vec4 mvC = modelViewMatrix * vec4(iPos.xyz, 1.0);
           float c = cos(iData.y), s = sin(iData.y);
           vec2 p = vec2(position.x * c - position.y * s, position.x * s + position.y * c);
           p.x *= iData.z;
-          mvC.xy += p * iPos.w;
+          vec3 localPosition = iPos.xyz + vec3(p.x * iPos.w, 0.0, p.y * iPos.w);
+          vec4 mvC = modelViewMatrix * vec4(localPosition, 1.0);
           vFogDepth = -mvC.z;
           gl_Position = projectionMatrix * mvC;
           #include <logdepthbuf_vertex>
@@ -1602,7 +1602,7 @@ export class AircraftVisual {
       side: THREE.DoubleSide,
     });
     this.wingCloudParticles = particles;
-    this.wingCloudLayout = { z0, spanAvail, xLE0, sweepLE, yRoot, dihedral, chordAt };
+    this.wingCloudLayout = { z0, spanAvail, halfSpan, xLE0, sweepLE, yRoot, dihedral, chordAt };
     this.wingCloudMesh = new THREE.Mesh(geometry, material);
     this.wingCloudMesh.name = 'wing-cloud-flythrough';
     this.wingCloudMesh.frustumCulled = false;
@@ -1614,10 +1614,11 @@ export class AircraftVisual {
     const mesh = this.wingCloudMesh;
     if (!mesh || !this.wingCloudParticles) return;
     const strength = clamp(this.state.cloudFade || 0, 0, 1);
-    if (strength < 0.003) { mesh.visible = false; return; }
+    const airspeed = Math.max(0, this.state.cloudFlowSpeed || 0);
+    if (strength < 0.003 || airspeed < 25) { mesh.visible = false; return; }
     mesh.visible = true;
     const layout = this.wingCloudLayout, particles = this.wingCloudParticles;
-    const flow = clamp((this.state.cloudFlowSpeed || 0) * 0.30, 8, 42);
+    const flow = clamp(airspeed * 0.30, 8, 42);
     const pos = mesh.geometry.attributes.iPos.array;
     const data = mesh.geometry.attributes.iData.array;
     const tick = Math.min(0.12, Math.max(0, dt || 0));
@@ -1634,7 +1635,8 @@ export class AircraftVisual {
       const zAbs = layout.z0 + p.eta * layout.spanAvail;
       const leX = layout.xLE0 - (zAbs - layout.z0) * Math.tan(layout.sweepLE);
       const x = leX + 1.35 - p.u * p.travel;
-      const y = layout.yRoot + (zAbs - layout.z0) * layout.dihedral
+      const flexLift = (this.wingFlexCurrent || 0) * wingFlexWeight(p.side * zAbs, layout.halfSpan);
+      const y = layout.yRoot + (zAbs - layout.z0) * layout.dihedral + flexLift
         + p.lift + Math.sin(clock * 1.65 + p.phase) * 0.16;
       const z = p.side * zAbs + p.lateral * Math.sin(clock * 1.1 + p.phase);
       const enter = clamp((p.u + 0.14) / 0.20, 0, 1);
