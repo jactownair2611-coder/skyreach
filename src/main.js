@@ -16,7 +16,7 @@ import { TYPES, AIRLINES, liveriesFor } from './aircraft/types.js?v=restore-refe
 import { FlightModel, flapDetents } from './sim/flight.js';
 import { Systems } from './sim/systems.js';
 import { Autopilot } from './sim/autopilot.js';
-import { bestRunwayEnd, ilsFor, freqsFor, FIXES } from './sim/nav.js?airport-gate-frame-01';
+import { bestRunwayEnd, ilsFor, freqsFor, FIXES, routeDistRemaining } from './sim/nav.js?airport-gate-frame-01';
 import { syncVisual } from './sim/visualSync.js?v=wing-cloud-wisps-01';
 import { CDU } from './cockpit/cdu.js';
 import { Cockpit } from './cockpit/cockpit.js';
@@ -340,7 +340,7 @@ function startFlight() {
   const al = AIRLINES.find((a) => a.id === airline);
   const callsign = `${al.call} ${100 + Math.floor(Math.random() * 800)}`;
   const lever = { value: 0, v: fm.ctl.thr.map(() => 0), moved: false };
-  const P = G.player = { typeId, t, airline, al, callsign, vis, fm, sys, ap, lever, dep, dest, gate: null, towed: false, isPlayer: true, revHeld: false, crashed: false, flightId: 'PLR' };
+  const P = G.player = { typeId, t, airline, al, callsign, vis, fm, sys, ap, lever, dep, dest, gate: null, towed: false, isPlayer: true, revHeld: false, crashed: false, flightId: 'PLR', aiPilot: false, aiPilotPhase: 'off', aiPilotTakeoffStarted: false };
   const sim = P.sim = {
     fm, sys, ap, t, lever,
     setLever: (v) => { lever.value = clamp(v, -1, 1); lever.moved = true; },
@@ -422,6 +422,211 @@ function removePlayer() {
   G.ground?.detachPlayer(P);
   P.vis.dispose(); P.cockpit.group.removeFromParent();
   G.player = null;
+}
+
+// True only when the aircraft is stopped, parking-braked and physically aligned
+// on its assigned stand. A stale gate reference after pushback is not enough.
+function parkedGateAirport(P) {
+  const fm = P?.fm, gate = P?.gate;
+  if (!P || !gate || !fm || !fm.onGround || !fm.ctl.park || P.towed || (fm.out.gs || 0) > 0.8) return null;
+  const ap = AIRPORTS.find((a) => a.gates.includes(gate));
+  if (!ap) return null;
+  const f = headingVec(gate.hdg);
+  const noseX = fm.pos.x + f.x * (P.vis.info.xN + 1.2);
+  const noseZ = fm.pos.z + f.z * (P.vis.info.xN + 1.2);
+  if (Math.hypot(noseX - gate.nose.x, noseZ - gate.nose.z) > 14) return null;
+  if (Math.abs(angDiff(fm.heading, gate.hdg)) > 12) return null;
+  return ap;
+}
+
+function playerOnDepartureRunway(P) {
+  const fm = P?.fm, ap = P?.dep;
+  if (!fm || !ap || !fm.onGround) return null;
+  for (const rw of ap.runways || []) for (const end of rw.ends || []) {
+    const dx = end.far.x - end.thr.x, dz = end.far.z - end.thr.z;
+    const len = Math.max(1, Math.hypot(dx, dz));
+    const ux = dx / len, uz = dz / len;
+    const rx = fm.pos.x - end.thr.x, rz = fm.pos.z - end.thr.z;
+    const along = rx * ux + rz * uz;
+    const across = Math.abs(rx * -uz + rz * ux);
+    if (along < -35 || along > len - 25 || across > (rw.width || 45) * 0.5 + 12) continue;
+    if (Math.abs(angDiff(fm.heading, end.hdg)) > 16) continue;
+    return { rw, end };
+  }
+  return null;
+}
+
+function prepareAiPilotRoute(P) {
+  const ap = P.ap;
+  if (P.phase === 'final' && ap.ils) return true;
+  if (!ap.route && P.cdu?._build) P.cdu._build();
+  const route = ap.route;
+  if (!route || !route.legs || route.legs.length < 2) return false;
+  route.active = clamp(Math.floor(route.active || 1), 1, route.legs.length - 1);
+  const ils = route.ils || ilsFor(P.dest?.id, route.arrRwy);
+  if (ils) ap.tuneILS(ils);
+  const cruiseFt = route.cruise ? route.cruise / FT : 12000;
+  ap.mcp.alt = Math.round(clamp(cruiseFt, 1500, P.t.ceiling || 37000) / 100) * 100;
+  return true;
+}
+
+function engageAiPilotRoute(P) {
+  const fm = P.fm, ap = P.ap;
+  if (!prepareAiPilotRoute(P)) return false;
+  if (fm.onGround) {
+    // Arm route modes on the ground; the flight director/autothrust will
+    // sequence them after the takeoff roll and positive climb.
+    ap.setLat('LNAV');
+    ap.setVer('VNAV');
+    if (!ap.mcp.at) ap.engageAT();
+    return true;
+  }
+  if (!ap.mcp.ap && !ap.engageAP()) return false;
+  if (!ap.mcp.at) ap.engageAT();
+  ap.setLat('LNAV');
+  ap.setVer('VNAV');
+  P.aiPilotPhase = 'flying';
+  P.aiPilotTakeoffStarted = true;
+  return true;
+}
+
+function beginAiPilotTakeoff(P) {
+  const fm = P.fm;
+  if (!fm.onGround || fm.ctl.park || P.towed || (fm.out.gs || 0) > 1.8) return false;
+  if (!P.sys.ac || !fm.eng.length || fm.eng.some((e) => !e.running)) return false;
+  if (!prepareAiPilotRoute(P)) return false;
+  P.ap.setLat('LNAV');
+  P.ap.setVer('VNAV');
+  if (!P.ap.mcp.at) P.ap.engageAT();
+  fm.ctl.flapIdx = Math.min(2, Math.max(0, fm.detents.length - 2));
+  fm.ctl.gearDown = true;
+  fm.ctl.spoilersArmed = true;
+  P.sys.sw.autobrake = 'RTO';
+  Object.assign(P.sys.sw.lights, { beacon: true, nav: true, strobe: true, landing: true, taxi: false });
+  P.aiPilotPhase = 'takeoff';
+  P.aiPilotTakeoffStarted = true;
+  P._aiPilotTogaPending = true;
+  say('AI Pilot: takeoff controls set. Following your programmed route after liftoff.', 'pilot');
+  return true;
+}
+
+function releaseAiPilot(P, message) {
+  if (!P) return;
+  const fm = P.fm, ap = P.ap;
+  const currentThrottle = fm.ctl.thr.length
+    ? fm.ctl.thr.reduce((sum, value) => sum + value, 0) / fm.ctl.thr.length : 0;
+  P.lever.value = clamp(currentThrottle, 0, 1);
+  P.lever.v.fill(P.lever.value);
+  P.lever.moved = false;
+  if (ap.mcp.ap) ap.disconnectAP('AI PILOT OFF');
+  if (ap.mcp.at) ap.disconnectAT();
+  P.aiPilot = false;
+  P.aiPilotPhase = 'off';
+  P.aiPilotTakeoffStarted = false;
+  P._aiPilotTogaPending = false;
+  if (message) say(message, 'pilot');
+}
+
+function toggleAiPilot() {
+  const P = G.player;
+  if (!P) return;
+  if (P.aiPilot) {
+    releaseAiPilot(P, 'AI Pilot disengaged. You have control.');
+    return;
+  }
+  if (P.fm.onGround) {
+    if (!prepareAiPilotRoute(P)) { say('AI Pilot unavailable: build a valid flight plan first.', 'warn'); return; }
+    P.aiPilot = true;
+    P.aiPilotPhase = 'armed';
+    const runway = playerOnDepartureRunway(P);
+    if (runway && !P.fm.ctl.park && (P.fm.out.gs || 0) < 1.8) {
+      if (!beginAiPilotTakeoff(P)) say('AI Pilot armed. Start the engines and release the parking brake when lined up.', 'pilot');
+    } else {
+      say('AI Pilot armed. Taxi and line up on the departure runway; it will handle takeoff and follow your route.', 'pilot');
+    }
+  } else {
+    P.aiPilot = true;
+    if (P.phase === 'final' && P.ap.ils) {
+      if (!P.ap.mcp.ap) P.ap.engageAP();
+      if (!P.ap.mcp.at) P.ap.engageAT();
+      P.ap.setVer('APP');
+      P.aiPilotPhase = 'approach';
+      P.aiPilotTakeoffStarted = true;
+      say('AI Pilot: taking over the ILS approach and landing.', 'pilot');
+    } else if (engageAiPilotRoute(P)) {
+      say('AI Pilot engaged: following your FMC flight plan.', 'pilot');
+    } else {
+      releaseAiPilot(P, 'AI Pilot could not engage. Check that a valid route is loaded.');
+    }
+  }
+}
+
+function advanceAiPilot(P) {
+  if (!P?.aiPilot) return;
+  const fm = P.fm, ap = P.ap;
+  if (P.aiPilotPhase === 'armed') {
+    if (!fm.onGround) {
+      if (P.phase === 'final' && ap.ils) {
+        if (!ap.mcp.ap) ap.engageAP();
+        if (!ap.mcp.at) ap.engageAT();
+        ap.setVer('APP');
+        P.aiPilotPhase = 'approach';
+        P.aiPilotTakeoffStarted = true;
+      } else if (engageAiPilotRoute(P)) {
+        say('AI Pilot: airborne. LNAV/VNAV engaged on your route.', 'pilot');
+      } else releaseAiPilot(P, 'AI Pilot could not engage after liftoff. Manual control restored.');
+    } else if (!fm.ctl.park && !P.towed && playerOnDepartureRunway(P) && (fm.out.gs || 0) < 1.8) {
+      if (!beginAiPilotTakeoff(P) && P.sys.ac && fm.eng.every((e) => e.running)) {
+        releaseAiPilot(P, 'AI Pilot could not arm the takeoff. Manual control restored.');
+      }
+    }
+    return;
+  }
+
+  if (P.aiPilotPhase === 'takeoff' && !fm.onGround && (fm.out.agl || 0) > 35) {
+    if (engageAiPilotRoute(P)) {
+      P.aiPilotPhase = 'flying';
+      say('AI Pilot: positive climb. LNAV/VNAV engaged; following the flight plan.', 'pilot');
+    } else releaseAiPilot(P, 'AI Pilot could not engage after takeoff. Manual control restored.');
+    return;
+  }
+
+  if (P.aiPilotPhase === 'flying' || P.aiPilotPhase === 'approach') {
+    if (fm.onGround) {
+      P.aiPilotPhase = 'landing';
+      return;
+    }
+    if (!ap.mcp.ap) {
+      releaseAiPilot(P, 'AI Pilot disconnected (' + (ap.fmaMsg || 'autopilot unavailable') + '). Manual control restored.');
+      return;
+    }
+    let remainingNm = Infinity;
+    if (ap.route) remainingNm = routeDistRemaining(ap.route, fm.pos.x, fm.pos.z) / NM;
+    else if (ap.ilsDev?.dist != null) remainingNm = ap.ilsDev.dist / NM;
+    if (P.aiPilotPhase === 'flying' && remainingNm < 28 && ap.ils) {
+      ap.setVer('APP'); // arm localizer and glideslope; LNAV remains until capture
+      P.aiPilotPhase = 'approach';
+      say('AI Pilot: destination approach armed.', 'pilot');
+    }
+    const aglFt = Math.max(0, fm.out.agl || 0) / FT;
+    const iasKt = Math.max(0, fm.out.ias || 0) / KT;
+    if (aglFt > 450) fm.ctl.gearDown = false;
+    if (aglFt > 1800 && iasKt > Math.max(150, P.t.vref + 25)) fm.ctl.flapIdx = 0;
+    if (P.aiPilotPhase === 'approach') {
+      const last = Math.max(0, fm.detents.length - 1);
+      if (remainingNm < 17) fm.ctl.flapIdx = Math.max(fm.ctl.flapIdx, Math.min(1, last));
+      if (remainingNm < 11) fm.ctl.flapIdx = Math.max(fm.ctl.flapIdx, Math.min(2, last));
+      if (remainingNm < 7.5) { fm.ctl.gearDown = true; fm.ctl.flapIdx = last; }
+      P.sys.sw.autobrake = 'MED';
+      if (aglFt < 10000) P.sys.sw.lights.landing = true;
+    }
+  }
+
+  if (P.aiPilotPhase === 'landing' && fm.onGround && !ap.mcp.ap && (fm.out.gs || 0) < 2.5) {
+    releaseAiPilot(P, 'AI Pilot: landing complete. Taxi to the gate manually.');
+  } else if (P.aiPilotPhase === 'landing' && !fm.onGround && !ap.mcp.ap) {
+    releaseAiPilot(P, 'AI Pilot disconnected during approach. Manual control restored.');
+  }
 }
 
 // world interface for the flight model
@@ -865,6 +1070,8 @@ const gust = new THREE.Vector3(), gustTgt = new THREE.Vector3();
 function simPlayer(dt) {
   const P = G.player; if (!P || P.crashed) return;
   const fm = P.fm, ap = P.ap, sys = P.sys, lv = P.lever;
+  advanceAiPilot(P);
+  const aiOwnsControls = !!(P.aiPilot && ['takeoff', 'flying', 'approach', 'landing'].includes(P.aiPilotPhase));
   const ax = input.axes;
   // throttle keys
   const thrRate = 0.45 * dt;
@@ -879,12 +1086,12 @@ function simPlayer(dt) {
   if (mv) lv.moved = true;
   const isAirbus = P.t.cockpit === 'airbus';
   for (let i = 0; i < lv.v.length; i++) lv.v[i] = Math.max(0, lv.value);
-  inp.thr = { v: lv.v, moved: !!(lv.moved && (!isAirbus || lv.value <= 0.02)) };
+  inp.thr = { v: lv.v, moved: !aiOwnsControls && !!(lv.moved && (!isAirbus || lv.value <= 0.02)) };
   if (isAirbus && ap.mcp.at && lv.value > 0.02) inp.thr.moved = false;
   lv.moved = false;
-  inp.rev = revKey || lv.value < -0.05;
-  inp.pitch = ax.pitch; inp.roll = ax.roll; inp.yaw = ax.yaw;
-  if (fm.onGround) {
+  inp.rev = aiOwnsControls ? false : (revKey || lv.value < -0.05);
+  inp.pitch = aiOwnsControls ? 0 : ax.pitch; inp.roll = aiOwnsControls ? 0 : ax.roll; inp.yaw = aiOwnsControls ? 0 : ax.yaw;
+  if (fm.onGround && !aiOwnsControls) {
     // on the ground A/D also steer (nose wheel at taxi speed, rudder at speed) so the aircraft turns with the keys
     const steer = clamp(ax.yaw + ax.roll, -1, 1);
     inp.yaw = steer;
@@ -892,16 +1099,19 @@ function simPlayer(dt) {
   } else inp.tiller = 0;
   const brk = input.down('Period', 'NumpadDecimal', 'Space') ? 1 : 0;
   const jb = JH.brakes ? 1 : 0;
-  inp.brakeL = Math.max(brk, jb, input.down('Comma') ? 1 : 0, J.brakeL || 0); inp.brakeR = Math.max(brk, jb, J.brakeR || 0);
+  inp.brakeL = aiOwnsControls ? 0 : Math.max(brk, jb, input.down('Comma') ? 1 : 0, J.brakeL || 0); inp.brakeR = aiOwnsControls ? 0 : Math.max(brk, jb, J.brakeR || 0);
   // ATC hold-short instructions add a ground-only braking demand near runway crossings.
-  G.atc?.applyTaxiHold?.(inp);
+  if (!aiOwnsControls) G.atc?.applyTaxiHold?.(inp);
   if (JH.trimUp) fm.ctl.trim = clamp(fm.ctl.trim + dt * 0.4, -2.5, 2.5);
   if (JH.trimDn) fm.ctl.trim = clamp(fm.ctl.trim - dt * 0.4, -2.5, 2.5);
-  inp.toga = false;
-  if (P._joyToga) { P._joyToga = false; inp.toga = true; lv.value = 1; }
-  if (input.down('Home') && !P._togaLatch) { inp.toga = true; P._togaLatch = true; lv.value = 1; }
-  if (!input.down('Home')) P._togaLatch = false;
-  P.sim.stickPitch = ax.pitch; P.sim.stickRoll = ax.roll;
+  inp.toga = !!P._aiPilotTogaPending;
+  P._aiPilotTogaPending = false;
+  if (!aiOwnsControls) {
+    if (P._joyToga) { P._joyToga = false; inp.toga = true; lv.value = 1; }
+    if (input.down('Home') && !P._togaLatch) { inp.toga = true; P._togaLatch = true; lv.value = 1; }
+    if (!input.down('Home')) P._togaLatch = false;
+  }
+  P.sim.stickPitch = aiOwnsControls ? 0 : ax.pitch; P.sim.stickRoll = aiOwnsControls ? 0 : ax.roll;
   // Turbulence follows the local weather field, with gradual transitions between regions.
   const agl = fm.out.agl ?? 0;
   const localWx = G.weather.sample(fm.pos.x, fm.pos.z);
@@ -955,6 +1165,12 @@ function updateHud(dt) {
   hudT -= dt; if (hudT > 0) return; hudT = 0.2;
   const fm = P.fm, o = fm.out, ap = P.ap;
   const f = ap.fma ? ap.fma() : {};
+  const pilotButton = $('aiPilotToggle');
+  if (pilotButton) {
+    const pilotLabel = P.aiPilot ? (P.aiPilotPhase === 'armed' ? 'AI Pilot ARMED' : 'AI Pilot ON') : 'AI Pilot OFF';
+    pilotButton.textContent = pilotLabel;
+    pilotButton.classList.toggle('on', !!P.aiPilot);
+  }
   const wx = G.weather.sample(fm.pos.x, fm.pos.z);
   const h = G.hours;
   const fl = fm.detents[fm.ctl.flapIdx].name;
@@ -971,6 +1187,80 @@ function updateHud(dt) {
     `TURBULENCE ${Math.round(G.weather.turbulenceIntensity || 35)} / 100\n` +
     `${freq}`;
 }
+
+function toggleFlightPlanPanel() {
+  const panel = $('flightPlanPanel');
+  if (!panel) return;
+  const opening = panel.classList.contains('hidden');
+  if (!opening) { panel.classList.add('hidden'); return; }
+  G.atc?.closePanel(); G.ground?.closePanel();
+  fillFlightPlanPanel();
+  panel.classList.remove('hidden');
+}
+function fillFlightPlanPanel() {
+  const P = G.player, select = $('flightPlanDest');
+  if (!P || !select) return;
+  const parkedAt = parkedGateAirport(P);
+  const currentOrigin = parkedAt || P.dep;
+  select.innerHTML = '';
+  for (const ap of AIRPORTS) {
+    if (ap.id === currentOrigin?.id) continue;
+    opt(select, ap.id, `${ap.id} — ${ap.name}`);
+  }
+  select.value = P.dest?.id || '';
+  const enabled = !!parkedAt;
+  select.disabled = !enabled;
+  $('flightPlanApply').disabled = !enabled;
+  $('flightPlanStatus').textContent = enabled
+    ? `Parked at ${parkedAt.id}. Choose a new destination and update your route.`
+    : 'Destination changes are available only when parked on a gate with the parking brake set.';
+}
+function applyFlightPlanDestination() {
+  const P = G.player;
+  const origin = parkedGateAirport(P);
+  if (!P || !origin) {
+    $('flightPlanStatus').textContent = 'Not parked at a gate. Set the parking brake on a stand first.';
+    fillFlightPlanPanel();
+    return;
+  }
+  const dest = airportById($('flightPlanDest').value);
+  if (!dest || dest.id === origin.id) {
+    $('flightPlanStatus').textContent = 'Choose a different destination airport.';
+    return;
+  }
+  const oldDep = P.dep, oldDest = P.dest;
+  try {
+    P.dep = origin;
+    P.dest = dest;
+    P.cdu.orig = origin;
+    P.cdu.dest = dest;
+    P.cdu.cruiseFL = null;
+    P.cdu._build();
+    if (!P.ap.route || !P.ap.route.legs?.length) throw new Error('Route could not be built');
+    P.ap.route.active = 1;
+    P.ap.mcp.alt = Math.round(P.ap.route.cruise / FT / 100) * 100;
+    P.ap.armed.lnav = false; P.ap.armed.vnav = false;
+    P.ap.armed.loc = false; P.ap.armed.gs = false;
+    if (P.ap.mcp.ap) P.ap.disconnectAP('ROUTE CHANGED');
+    if (P.ap.mcp.at) P.ap.disconnectAT();
+    P.aiPilotPhase = P.aiPilot ? 'armed' : 'off';
+    P.aiPilotTakeoffStarted = false;
+    P._aiPilotTogaPending = false;
+    P.phase = 'gate';
+    G.atc?.startFlight(P, 'gate');
+    $('flightPlanStatus').textContent = `Route updated: ${origin.id} → ${dest.id} (${Math.round(P.ap.route.total / NM)} nm).`;
+    say(`Flight plan updated: ${origin.id} to ${dest.id}. AI Pilot ${P.aiPilot ? 'armed for the next departure' : 'available when ready'}.`, 'pilot');
+    fillFlightPlanPanel();
+    $('flightPlanPanel').classList.add('hidden');
+  } catch (error) {
+    P.dep = oldDep; P.dest = oldDest;
+    P.cdu.orig = oldDep; P.cdu.dest = oldDest;
+    try { P.cdu._build(); } catch (restoreError) { console.warn('Flight plan restore failed', restoreError); }
+    $('flightPlanStatus').textContent = 'Could not update route: ' + error.message;
+  }
+}
+$('flightPlanApply').onclick = applyFlightPlanDestination;
+$('flightPlanClose').onclick = () => $('flightPlanPanel').classList.add('hidden');
 
 // ------------------------------------------------------------------ pause / help
 function togglePause(force) {
@@ -996,11 +1286,13 @@ $('mJoy').onclick = () => joyPanel.toggle(true);
 $('pMenu').onclick = () => { togglePause(false); removePlayer(); G.started = false; G.traffic?.reset(0); $('hud').classList.add('hidden'); $('menu').classList.remove('hidden'); };
 document.querySelectorAll('#hudBtns button').forEach((b) => b.onclick = () => {
   const k = b.dataset.k;
-  if (k === 'atc') { G.atc?.togglePanel(); G.ground?.closePanel(); }
-  if (k === 'ground') { G.ground?.togglePanel(); G.atc?.closePanel(); }
+  if (k === 'atc') { G.atc?.togglePanel(); G.ground?.closePanel(); $('flightPlanPanel')?.classList.add('hidden'); }
+  if (k === 'ground') { G.ground?.togglePanel(); G.atc?.closePanel(); $('flightPlanPanel')?.classList.add('hidden'); }
   if (k === 'view') setView(VIEWS[(VIEWS.indexOf(G.view) + 1) % VIEWS.length]);
   if (k === 'help') toggleHelp();
   if (k === 'pause') togglePause();
+  if (k === 'aiPilot') toggleAiPilot();
+  if (k === 'flightPlan') toggleFlightPlanPanel();
 });
 const HELP = [
   ['Flight controls', [['W / S', 'Pitch: nose down / nose up'], ['A / D', 'Roll left / right (also steers on the ground)'], ['Q / E  or  Left / Right arrows', 'Rudder and nose-wheel steering'], ['Up / Down arrows  (or PageUp / PageDown)', 'Thrust levers'], ['End', 'Thrust idle'], ['R (hold, levers idle)', 'Reverse thrust'], ['Home', 'TOGA'], ['Period / Space (hold)', 'Brakes'], ['P', 'Parking brake'], ['[ / ]', 'Flaps up / down'], ['G', 'Landing gear'], ['/  (Shift+/ arm)', 'Speedbrake / arm ground spoilers'], ['Joystick / HOTAS', 'Fully supported: Menu (Esc) or main menu > Joystick setup to assign axes and buttons (each axis activates once you move it)']]],
