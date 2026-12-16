@@ -5,8 +5,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TYPES, AIRLINES } from './types.js';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint } from './geom.js';
-import { wingtipStations, wingtipLowerStations } from './wingtipGeometry.js';
-import { applyReferenceGeometry, A321NEO_SHARKLET, a321NeoMainWingChordAt } from './referenceGeometry.js';
+import { wingtipStations, wingtipLowerStations } from './wingtipGeometry.js?v=a321neo-sharklet-curvature-03';
+import { applyReferenceGeometry, A321NEO_SHARKLET, a321NeoMainWingChordAt } from './referenceGeometry.js?v=a321neo-sharklet-curvature-03';
 import { makeGlowPointsMaterial } from '../world/cities.js';
 import { DEG, clamp, smoothstep, lerp } from '../core/math.js';
 
