@@ -1070,9 +1070,19 @@ export function typeList() { return Object.entries(TYPES).map(([id, type]) => ({
 export function fleetForAirline(airlineId) {
   return AIRLINES.find((airline) => airline.id === airlineId)?.fleet || [];
 }
-// Which liveries fit a type: only airlines whose actual fleet includes it.
+// Resolve the simulator's internal type key rather than the real-world ICAO
+// designator: freighter conversions often share the passenger ICAO code.
+export function aircraftIdFor(t) {
+  if (!t) return null;
+  const exact = Object.entries(TYPES).find(([, type]) => type === t);
+  if (exact) return exact[0];
+  const byName = Object.entries(TYPES).find(([, type]) => type.name === t.name && type.icao === t.icao);
+  return byName?.[0] || t.typeId || t.icao || null;
+}
+// Which liveries fit a type: only airlines whose actual simulator fleet includes it.
 export function liveriesFor(t) {
-  if (!t) return [];
-  return AIRLINES.filter((airline) => airline.fleet?.includes(t.icao || Object.keys(TYPES).find((id) => TYPES[id] === t))
+  const typeId = aircraftIdFor(t);
+  if (!typeId) return [];
+  return AIRLINES.filter((airline) => airline.fleet?.includes(typeId)
     && (t.cargo ? !!airline.cargo : (t.cat === 'ga' || t.cat === 'bizjet') ? !!airline.private : !airline.cargo && !airline.private));
 }
