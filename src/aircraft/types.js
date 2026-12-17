@@ -971,7 +971,7 @@ export const AIRLINES = [
   { id: 'NCF', name: 'NorthCargo', call: 'NORTHCARGO', style: 'stripe', top: '#ffffff', belly: '#dce6ee', cheat: '#14213d', cheat2: '#00a6fb', tail: '#14213d', tail2: '#00a6fb', engine: '#ffffff', logo: 'box', font: 'sans', cargo: true },
   { id: 'AFC', name: 'Atlas Freight', call: 'ATLAS', style: 'euro', top: '#ffffff', belly: '#e3e3e3', cheat: '#355070', cheat2: '#eaac8b', tail: '#355070', tail2: '#eaac8b', engine: '#ffffff', logo: 'globe', font: 'sans', cargo: true },
   { id: 'PCF', name: 'Pacific Cargo', call: 'PAC CARGO', style: 'stripe', top: '#ffffff', belly: '#dbe5ec', cheat: '#003049', cheat2: '#f77f00', tail: '#003049', tail2: '#f77f00', engine: '#ffffff', logo: 'wave', font: 'sans', cargo: true },
-  { id: 'ORF', name: 'Orbit Freight', call: 'ORBIT', style: 'euro', top: '#ffffff', belly: '#e6e8eb', cheat: '#3a0ca3', cheat2: '#4cc9f0', tail: '#3a0ca3', tail2: '#4cc9f0', engine: '#ffffff', logo: 'orbit', font: 'sans', cargo: true },
+  { id: 'ORF', name: 'Orbit Freight', call: 'ORBIT', style: 'euro', top: '#ffffff', belly: '#e6e8eb', cheat: '#3a0ca3', cheat2: '#4cc9f0', tail: '#3a0ca3', tail2: '#4cc9f0', engine: '#ffffff', logo: 'globe', font: 'sans', cargo: true },
   { id: 'GCF', name: 'Glacier Cargo', call: 'GLACIER', style: 'stripe', top: '#ffffff', belly: '#dce8ef', cheat: '#264653', cheat2: '#a8dadc', tail: '#264653', tail2: '#a8dadc', engine: '#ffffff', logo: 'mountain', font: 'sans', cargo: true },
   { id: 'ACF', name: 'Aurelian Cargo', call: 'AURELIAN CARGO', style: 'euro', top: '#ffffff', belly: '#e7e3d8', cheat: '#7f5539', cheat2: '#ddb892', tail: '#7f5539', tail2: '#ddb892', engine: '#ffffff', logo: 'box', font: 'sans', cargo: true },
 ];
