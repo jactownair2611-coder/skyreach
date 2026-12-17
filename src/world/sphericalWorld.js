@@ -1,0 +1,378 @@
+// Spherical render transform for Skyreach's global equirectangular simulation map.
+// Flight dynamics and airport procedures stay in their local tangent frames; every
+// world-space vertex is projected onto an Earth-sized sphere immediately before drawing.
+import * as THREE from 'three';
+import { EARTH_RADIUS } from './geography.js?airport-gate-frame-02';
+
+const HALF_PI = Math.PI * 0.5;
+const EARTH_SHADER = `
+  uniform vec3 uEarthOrigin;
+  uniform vec3 uEarthEast;
+  uniform vec3 uEarthUp;
+  uniform vec3 uEarthSouth;
+  uniform vec3 uEarthLocalAnchor;
+  uniform float uEarthHasAnchor;
+  uniform float uEarthCompensateLocalX;
+
+  const float SKY_EARTH_RADIUS = 6371000.0;
+  const float SKY_EARTH_HALF_PI = 1.57079632679;
+
+  vec3 skyEarthEcef(vec3 p) {
+    float lon = p.x / SKY_EARTH_RADIUS;
+    float lat = clamp(-p.z / SKY_EARTH_RADIUS, -SKY_EARTH_HALF_PI, SKY_EARTH_HALF_PI);
+    float c = cos(lat);
+    float r = SKY_EARTH_RADIUS + p.y;
+    return vec3(r * c * sin(lon), r * sin(lat), r * c * cos(lon));
+  }
+
+  vec3 skyEarthToLocal(vec3 p) {
+    vec3 d = skyEarthEcef(p) - uEarthOrigin;
+    return vec3(dot(d, uEarthEast), dot(d, uEarthUp), dot(d, uEarthSouth));
+  }
+
+  vec3 skyEarthNormalToLocal(vec3 flatNormal, vec3 at) {
+    float lon = at.x / SKY_EARTH_RADIUS;
+    float lat = clamp(-at.z / SKY_EARTH_RADIUS, -SKY_EARTH_HALF_PI, SKY_EARTH_HALF_PI);
+    float cl = cos(lat), sl = sin(lat), co = cos(lon), so = sin(lon);
+    vec3 east = vec3(co, 0.0, -so);
+    vec3 up = vec3(cl * so, sl, cl * co);
+    vec3 south = vec3(-sl * so, cl, -sl * co);
+    vec3 ecefNormal = east * flatNormal.x + up * flatNormal.y + south * flatNormal.z;
+    return normalize(vec3(dot(ecefNormal, uEarthEast), dot(ecefNormal, uEarthUp), dot(ecefNormal, uEarthSouth)));
+  }
+`;
+
+function xyz(v) {
+  return { x: Number(v?.x) || 0, y: Number(v?.y) || 0, z: Number(v?.z) || 0 };
+}
+
+export function flatToEcef(point) {
+  const p = xyz(point);
+  const lon = p.x / EARTH_RADIUS;
+  const lat = Math.max(-HALF_PI, Math.min(HALF_PI, -p.z / EARTH_RADIUS));
+  const c = Math.cos(lat), r = EARTH_RADIUS + p.y;
+  return { x: r * c * Math.sin(lon), y: r * Math.sin(lat), z: r * c * Math.cos(lon) };
+}
+
+export function flatToLocalTangent(point, anchor) {
+  const origin = flatToEcef(anchor);
+  const p = flatToEcef(point);
+  const dx = p.x - origin.x, dy = p.y - origin.y, dz = p.z - origin.z;
+  const lon = (Number(anchor?.x) || 0) / EARTH_RADIUS;
+  const lat = Math.max(-HALF_PI, Math.min(HALF_PI, -(Number(anchor?.z) || 0) / EARTH_RADIUS));
+  const cl = Math.cos(lat), sl = Math.sin(lat), co = Math.cos(lon), so = Math.sin(lon);
+  const east = { x: co, y: 0, z: -so };
+  const up = { x: cl * so, y: sl, z: cl * co };
+  const south = { x: -sl * so, y: cl, z: -sl * co };
+  return {
+    x: dx * east.x + dy * east.y + dz * east.z,
+    y: dx * up.x + dy * up.y + dz * up.z,
+    z: dx * south.x + dy * south.y + dz * south.z,
+  };
+}
+
+function earthAnchorForObject(object) {
+  let node = object;
+  let anchor = null;
+  let geographic = false;
+  while (node) {
+    const data = node.userData || {};
+    if (data.skipSphericalRender) return { skip: true, anchor: null, geographic: false };
+    if (data.earthGeographicGeometry) { geographic = true; break; }
+    if (!anchor && data.earthAnchor) anchor = data.earthAnchor;
+    node = node.parent;
+  }
+  return { skip: false, anchor, geographic };
+}
+
+export class SphericalWorld {
+  constructor(scene) {
+    this.scene = scene;
+    this.origin = new THREE.Vector3();
+    this.east = new THREE.Vector3(1, 0, 0);
+    this.up = new THREE.Vector3(0, 1, 0);
+    this.south = new THREE.Vector3(0, 0, 1);
+    this.renderCamera = new THREE.PerspectiveCamera(60, 1, 0.05, 600000);
+    this.frame = 0;
+    this.lastSceneChildCount = -1;
+    this.patchedMaterials = new WeakSet();
+    this.patchedObjects = new WeakSet();
+    this.lastAnchor = { x: 0, y: 0, z: 0 };
+
+    this.earthGroup = new THREE.Group();
+    this.earthGroup.name = 'Spherical Earth reference ocean';
+    this.earthGroup.userData.skipSphericalRender = true;
+    this.earthGroup.matrixAutoUpdate = false;
+    const ocean = new THREE.Mesh(
+      new THREE.SphereGeometry(EARTH_RADIUS - 90, 256, 128),
+      new THREE.MeshStandardMaterial({ color: 0x17445b, roughness: 0.78, metalness: 0.025 }),
+    );
+    ocean.name = 'Curved planetary ocean horizon';
+    ocean.receiveShadow = true;
+    ocean.frustumCulled = false;
+    this.earthGroup.add(ocean);
+    scene.add(this.earthGroup);
+
+    this.tmpPosition = new THREE.Vector3();
+    this.tmpEcef = new THREE.Vector3();
+    this.lightRestore = [];
+  }
+
+  updateFrame(anchor) {
+    const a = xyz(anchor);
+    this.lastAnchor = a;
+    const lon = a.x / EARTH_RADIUS;
+    const lat = Math.max(-HALF_PI, Math.min(HALF_PI, -a.z / EARTH_RADIUS));
+    const cl = Math.cos(lat), sl = Math.sin(lat), co = Math.cos(lon), so = Math.sin(lon);
+
+    this.origin.set(
+      (EARTH_RADIUS + a.y) * cl * so,
+      (EARTH_RADIUS + a.y) * sl,
+      (EARTH_RADIUS + a.y) * cl * co,
+    );
+    this.east.set(co, 0, -so);
+    this.up.set(cl * so, sl, cl * co);
+    this.south.set(-sl * so, cl, -sl * co);
+
+    const e = this.east, u = this.up, s = this.south, o = this.origin;
+    // Row basis converts ECEF coordinates into this camera's local east/up/south frame.
+    this.earthGroup.matrix.set(
+      e.x, e.y, e.z, -e.dot(o),
+      u.x, u.y, u.z, -u.dot(o),
+      s.x, s.y, s.z, -s.dot(o),
+      0, 0, 0, 1,
+    );
+    this.earthGroup.matrixWorldNeedsUpdate = true;
+    this.earthGroup.updateMatrixWorld(true);
+  }
+
+  uniformsFor(material) {
+    material.userData ||= {};
+    if (!material.userData.skyEarthUniforms) {
+      material.userData.skyEarthUniforms = {
+        uEarthOrigin: { value: this.origin },
+        uEarthEast: { value: this.east },
+        uEarthUp: { value: this.up },
+        uEarthSouth: { value: this.south },
+        uEarthLocalAnchor: { value: new THREE.Vector3() },
+        uEarthHasAnchor: { value: 0 },
+        uEarthCompensateLocalX: { value: 1 },
+      };
+    }
+    return material.userData.skyEarthUniforms;
+  }
+
+  patchBuiltinMaterial(material) {
+    if (!material || this.patchedMaterials.has(material) || material.isShaderMaterial || material.isRawShaderMaterial) return;
+    this.patchedMaterials.add(material);
+    const uniforms = this.uniformsFor(material);
+    const priorCompile = material.onBeforeCompile;
+    material.onBeforeCompile = function (shader, renderer) {
+      if (typeof priorCompile === 'function') priorCompile.call(this, shader, renderer);
+      Object.assign(shader.uniforms, uniforms);
+      if (!shader.vertexShader.includes('#include <common>')) return;
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\n' + EARTH_SHADER);
+
+      const normalNeedle = 'transformedNormal = normalMatrix * transformedNormal;';
+      if (shader.vertexShader.includes(normalNeedle)) {
+        const normalTransform = `transformedNormal = normalMatrix * transformedNormal;
+          vec4 skyNormalFlatPosition = modelMatrix * vec4(transformed, 1.0);
+          #ifdef USE_BATCHING
+            skyNormalFlatPosition = modelMatrix * batchingMatrix * vec4(transformed, 1.0);
+          #endif
+          #ifdef USE_INSTANCING
+            skyNormalFlatPosition = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+          #endif
+          vec3 skyNormalAnchor = uEarthLocalAnchor;
+          if (uEarthHasAnchor < 0.5) {
+            #ifdef USE_INSTANCING
+              skyNormalAnchor = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+            #else
+              skyNormalAnchor = modelMatrix[3].xyz;
+            #endif
+          }
+          vec3 skyNormalAt = skyNormalFlatPosition.xyz;
+          if (uEarthCompensateLocalX > 0.5) {
+            float skyNormalLat = clamp(-skyNormalAnchor.z / SKY_EARTH_RADIUS, -SKY_EARTH_HALF_PI, SKY_EARTH_HALF_PI);
+            skyNormalFlatPosition.x = skyNormalAnchor.x
+              + (skyNormalFlatPosition.x - skyNormalAnchor.x) / max(cos(skyNormalLat), 0.22);
+            skyNormalAt = skyNormalAnchor;
+          }
+          vec3 skyFlatNormal = normalize(mat3(transpose(viewMatrix)) * transformedNormal);
+          transformedNormal = mat3(viewMatrix) * skyEarthNormalToLocal(skyFlatNormal, skyNormalAt);`;
+        shader.vertexShader = shader.vertexShader.replace(normalNeedle, normalTransform);
+      }
+
+      const projectNeedle = 'mvPosition = modelViewMatrix * mvPosition;';
+      if (shader.vertexShader.includes(projectNeedle)) {
+        const projectTransform = `vec4 skyEarthFlatPosition = modelMatrix * mvPosition;
+          vec3 skyEarthAnchor = uEarthLocalAnchor;
+          if (uEarthHasAnchor < 0.5) {
+            #ifdef USE_INSTANCING
+              skyEarthAnchor = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+            #else
+              skyEarthAnchor = modelMatrix[3].xyz;
+            #endif
+          }
+          if (uEarthCompensateLocalX > 0.5) {
+            float skyEarthAnchorLat = clamp(-skyEarthAnchor.z / SKY_EARTH_RADIUS, -SKY_EARTH_HALF_PI, SKY_EARTH_HALF_PI);
+            skyEarthFlatPosition.x = skyEarthAnchor.x
+              + (skyEarthFlatPosition.x - skyEarthAnchor.x) / max(cos(skyEarthAnchorLat), 0.22);
+          }
+          mvPosition = viewMatrix * vec4(skyEarthToLocal(skyEarthFlatPosition.xyz), 1.0);`;
+        shader.vertexShader = shader.vertexShader.replace(projectNeedle, projectTransform);
+      }
+    };
+    const priorKey = material.customProgramCacheKey?.bind(material);
+    material.customProgramCacheKey = () => (priorKey ? priorKey() : '') + '|skyreach-spherical-earth-v1';
+    material.needsUpdate = true;
+  }
+
+  patchCustomShader(material) {
+    if (!material?.isShaderMaterial || this.patchedMaterials.has(material)) return;
+    const vertex = material.vertexShader || '';
+    const cloudBillboard = 'modelViewMatrix * vec4(iPos.xyz, 1.0)';
+    const pointVertex = /modelViewMatrix\s*\*\s*vec4\(position,\s*1\.0\)/;
+    if (!vertex.includes(cloudBillboard) && !pointVertex.test(vertex)) return;
+    if (!vertex.includes('#include <common>')) return;
+
+    this.patchedMaterials.add(material);
+    material.uniforms ||= {};
+    Object.assign(material.uniforms, {
+      uEarthOrigin: { value: this.origin },
+      uEarthEast: { value: this.east },
+      uEarthUp: { value: this.up },
+      uEarthSouth: { value: this.south },
+    });
+    material.vertexShader = vertex.replace('#include <common>', '#include <common>\n' + EARTH_SHADER);
+    if (material.vertexShader.includes(cloudBillboard)) {
+      material.vertexShader = material.vertexShader.replace(
+        cloudBillboard,
+        'viewMatrix * vec4(skyEarthToLocal(iPos.xyz), 1.0)',
+      );
+      material.vertexShader = material.vertexShader.replace(
+        'vView = normalize(iPos.xyz - cameraPosition);',
+        'vView = normalize(skyEarthToLocal(iPos.xyz));',
+      );
+    } else {
+      material.vertexShader = material.vertexShader.replace(
+        pointVertex,
+        'viewMatrix * vec4(skyEarthToLocal((modelMatrix * vec4(position, 1.0)).xyz), 1.0)',
+      );
+    }
+    material.needsUpdate = true;
+  }
+
+  setDrawUniforms(material, object) {
+    if (!material) return;
+    if (material.isShaderMaterial) {
+      // Custom global-space effects use the same camera tangent transform.
+      if (material.uniforms?.uEarthOrigin) material.uniforms.uEarthOrigin.value = this.origin;
+      if (material.uniforms?.uEarthEast) material.uniforms.uEarthEast.value = this.east;
+      if (material.uniforms?.uEarthUp) material.uniforms.uEarthUp.value = this.up;
+      if (material.uniforms?.uEarthSouth) material.uniforms.uEarthSouth.value = this.south;
+      return;
+    }
+    const u = material.userData?.skyEarthUniforms;
+    if (!u) return;
+    const frame = earthAnchorForObject(object);
+    if (frame.skip) return;
+    u.uEarthLocalAnchor.value.set(
+      frame.anchor?.x || 0,
+      frame.anchor?.y || 0,
+      frame.anchor?.z || 0,
+    );
+    u.uEarthHasAnchor.value = frame.anchor ? 1 : 0;
+    u.uEarthCompensateLocalX.value = frame.geographic ? 0 : 1;
+  }
+
+  patchObject(object) {
+    if (this.patchedObjects.has(object)) return;
+    if (!(object.isMesh || object.isPoints || object.isLine || object.isSprite)) return;
+    object.frustumCulled = false;
+    this.patchedObjects.add(object);
+
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    for (const material of materials) {
+      if (!material) continue;
+      if (material.isShaderMaterial || material.isRawShaderMaterial) this.patchCustomShader(material);
+      else this.patchBuiltinMaterial(material);
+    }
+
+    const previousRender = object.onBeforeRender;
+    object.onBeforeRender = (...args) => {
+      if (typeof previousRender === 'function') previousRender.apply(object, args);
+      this.setDrawUniforms(args[4] || object.material, object);
+    };
+
+    const previousShadow = object.onBeforeShadow;
+    object.onBeforeShadow = (...args) => {
+      if (typeof previousShadow === 'function') previousShadow.apply(object, args);
+      const depthMaterial = args[5] || object.customDepthMaterial;
+      if (depthMaterial) {
+        this.patchBuiltinMaterial(depthMaterial);
+        this.setDrawUniforms(depthMaterial, object);
+      }
+    };
+  }
+
+  patchScene(scene) {
+    this.frame++;
+    const shouldScan = scene !== this._scene
+      || scene.children.length !== this.lastSceneChildCount
+      || this.frame % 90 === 1;
+    if (!shouldScan) return;
+    this._scene = scene;
+    this.lastSceneChildCount = scene.children.length;
+    const visit = (object, skip = false) => {
+      const blocked = skip || !!object.userData?.skipSphericalRender;
+      if (blocked) return;
+      this.patchObject(object);
+      for (const child of object.children) visit(child, false);
+    };
+    for (const child of scene.children) visit(child, false);
+  }
+
+  transformLights(scene, anchor) {
+    this.lightRestore.length = 0;
+    scene.traverse((object) => {
+      if (!(object.isDirectionalLight || object.isPointLight || object.isSpotLight) || object.parent !== scene) return;
+      this.lightRestore.push({ object, position: object.position.clone() });
+      object.position.copy(flatToLocalTangent(object.position, anchor));
+      if (object.target && object.target.parent === scene) {
+        this.lightRestore.push({ object: object.target, position: object.target.position.clone() });
+        object.target.position.copy(flatToLocalTangent(object.target.position, anchor));
+        object.target.updateMatrixWorld(true);
+      }
+      object.updateMatrixWorld(true);
+    });
+  }
+
+  restoreLights() {
+    for (const entry of this.lightRestore) {
+      entry.object.position.copy(entry.position);
+      entry.object.updateMatrixWorld(true);
+    }
+    this.lightRestore.length = 0;
+  }
+
+  render(renderer, scene, logicalCamera) {
+    const anchor = logicalCamera.position;
+    this.updateFrame(anchor);
+    this.patchScene(scene);
+
+    this.renderCamera.copy(logicalCamera, false);
+    this.renderCamera.parent = null;
+    this.renderCamera.position.set(0, 0, 0);
+    this.renderCamera.quaternion.copy(logicalCamera.quaternion);
+    this.renderCamera.scale.set(1, 1, 1);
+    this.renderCamera.updateMatrixWorld(true);
+
+    this.transformLights(scene, anchor);
+    try {
+      renderer.render(scene, this.renderCamera);
+    } finally {
+      this.restoreLights();
+    }
+  }
+}
