@@ -295,7 +295,9 @@ export class Traffic {
     let types = typesFor(ap, cargo).filter((id) => TYPES[id]);
     // AI fleets can only select models operated by at least one matching carrier.
     types = types.filter((id) => AIRLINES.some((airline) =>
-      airline.fleet?.includes(id) && (cargo ? !!airline.cargo : !airline.cargo && !airline.private)));
+      airline.fleet?.includes(id)
+      && (cargo ? !!airline.cargo
+        : !airline.cargo && (TYPES[id].cat === 'ga' || TYPES[id].cat === 'bizjet' ? !!airline.private : true))));
     if (dest) {
       const destinationFits = types.filter((id) => dest.gates.some((gate) => fitsGate(gate, dest, id)));
       if (destinationFits.length) types = destinationFits;
