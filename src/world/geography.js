@@ -5,10 +5,77 @@
 import { makeNoise, smoothstep, clamp, lerp, distToSegment, rng, headingVec } from '../core/math.js';
 import { buildLayout } from './airportLayout.js?v=code-f-superheavy-03';
 
-export const MAP_HALF = 100000; // Aerisia spans -100km..100km
-// Whole world: Aerisia in the west, open ocean with island chains, and the tropical continent of Solaria in the east
-export const WORLD = { x0: -108000, x1: 492000, z0: -108000, z1: 108000 };
+export const EARTH_RADIUS = 6371000;
+export const MAP_HALF = 10050000; // global equirectangular world coverage to 90 degrees latitude
+// Global east/west and north/south coordinates are arc-length coordinates on a spherical Earth.
+// Local airport/runway construction remains planar, while route planning and the globe view use great circles.
+export const WORLD = { x0: -20100000, x1: 20100000, z0: -10050000, z1: 10050000 };
+export function worldPoint(lonDeg, latDeg) {
+  return { x: EARTH_RADIUS * lonDeg * Math.PI / 180, z: EARTH_RADIUS * latDeg * Math.PI / 180 };
+}
+export function worldToLatLon(x, z) {
+  return { lon: (Number(x) || 0) / EARTH_RADIUS, lat: clamp((Number(z) || 0) / EARTH_RADIUS, -Math.PI / 2, Math.PI / 2) };
+}
+function latLonVector(point) {
+  const { lon, lat } = worldToLatLon(point.x, point.z);
+  const c = Math.cos(lat);
+  return { x: c * Math.cos(lon), y: Math.sin(lat), z: c * Math.sin(lon) };
+}
+export function greatCircleDistance(a, b) {
+  const A = worldToLatLon(a.x, a.z), B = worldToLatLon(b.x, b.z);
+  const dLat = B.lat - A.lat;
+  const dLon = ((B.lon - A.lon + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(A.lat) * Math.cos(B.lat) * Math.sin(dLon / 2) ** 2;
+  return 2 * EARTH_RADIUS * Math.asin(Math.sqrt(clamp(h, 0, 1)));
+}
+export function greatCircleInterpolate(a, b, t) {
+  const A = latLonVector(a), B = latLonVector(b);
+  const dot = clamp(A.x * B.x + A.y * B.y + A.z * B.z, -1, 1);
+  const omega = Math.acos(dot);
+  let v;
+  if (omega < 1e-7) v = A;
+  else {
+    const sinOmega = Math.sin(omega);
+    const wa = Math.sin((1 - clamp(t, 0, 1)) * omega) / sinOmega;
+    const wb = Math.sin(clamp(t, 0, 1) * omega) / sinOmega;
+    v = { x: A.x * wa + B.x * wb, y: A.y * wa + B.y * wb, z: A.z * wa + B.z * wb };
+  }
+  const lon = Math.atan2(v.z, v.x);
+  const lat = Math.atan2(v.y, Math.hypot(v.x, v.z));
+  return { x: EARTH_RADIUS * lon, z: EARTH_RADIUS * lat };
+}
+export function greatCircleInitialBearing(a, b) {
+  const A = worldToLatLon(a.x, a.z), B = worldToLatLon(b.x, b.z);
+  const dLon = ((B.lon - A.lon + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+  const y = Math.sin(dLon) * Math.cos(B.lat);
+  const x = Math.cos(A.lat) * Math.sin(B.lat) - Math.sin(A.lat) * Math.cos(B.lat) * Math.cos(dLon);
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+export function greatCircleWaypoints(a, b, spacing = 650 * 1852) {
+  const distance = greatCircleDistance(a, b);
+  const count = Math.max(1, Math.ceil(distance / Math.max(100000, spacing)));
+  const points = [];
+  let previousX = a.x;
+  const circumference = Math.PI * 2 * EARTH_RADIUS;
+  for (let i = 1; i < count; i++) {
+    const p = greatCircleInterpolate(a, b, i / count);
+    while (p.x - previousX > circumference / 2) p.x -= circumference;
+    while (p.x - previousX < -circumference / 2) p.x += circumference;
+    points.push(p); previousX = p.x;
+  }
+  return points;
+}
 export const SOLARIA = { name: 'Solaria', x: 404000, z: 0, ax: 62000, az: 88000 };
+const VESPERA = { name: 'Vespera', ...worldPoint(-45, 22), ax: 1500000, az: 1050000, climate: 'temperate' };
+const NORDHEIM = { name: 'Nordheim', ...worldPoint(55, 50), ax: 1300000, az: 950000, climate: 'cold' };
+const AURELIA = { name: 'Aurelia', ...worldPoint(128, -18), ax: 1750000, az: 1120000, climate: 'tropical' };
+export const CONTINENTS = [
+  { name: 'Aerisia', x: 0, z: 0, ax: 98000, az: 98000, climate: 'temperate', farSize: 260000 },
+  { ...SOLARIA, climate: 'tropical', farSize: 210000 },
+  { ...VESPERA, farSize: 3900000 },
+  { ...NORDHEIM, farSize: 3400000 },
+  { ...AURELIA, farSize: 4300000 },
+];
 const N = makeNoise(7331);
 const N2 = makeNoise(9127);
 
@@ -52,6 +119,33 @@ export const CITIES = [
   { name: 'Playa Dorada', x: 455000, z: 42000, tier: 2, r: 3600, coastal: true, solaria: true },
   { name: 'Cascada', x: 391000, z: -66000, tier: 1, r: 2600, solaria: true },
   { name: 'Selva Verde', x: 404000, z: 24000, tier: 1, r: 2200, solaria: true },
+  // Vespera: a major west-coast trading continent with inland mountain and valley towns.
+  { name: 'Vespera City', ...worldPoint(-45.3, 22.4), tier: 3, r: 52000 },
+  { name: 'Bracken Bay', ...worldPoint(-42.4, 21.2), tier: 2, r: 26000, coastal: true },
+  { name: 'Lumen', ...worldPoint(-39.5, 20.8), tier: 3, r: 34000, coastal: true },
+  { name: 'Ember Pass', ...worldPoint(-47.2, 17.8), tier: 1, r: 13000, mountain: true },
+  { name: 'Silver Coast', ...worldPoint(-43.0, 24.3), tier: 2, r: 22000, coastal: true },
+  { name: 'Vale Crossing', ...worldPoint(-49.5, 23.5), tier: 2, r: 18000 },
+  { name: 'Northpoint', ...worldPoint(-41.0, 26.2), tier: 1, r: 11000 },
+  { name: 'Cloudreach', ...worldPoint(-46.5, 27.0), tier: 1, r: 9000, coastal: true },
+  // Nordheim: fjords, snow country, conifer forests and mountain valleys.
+  { name: 'Northstar', ...worldPoint(55.0, 50.7), tier: 3, r: 46000 },
+  { name: 'Fjordmark', ...worldPoint(51.7, 51.2), tier: 2, r: 22000, coastal: true },
+  { name: 'Borealis Bay', ...worldPoint(57.5, 48.7), tier: 3, r: 28000, coastal: true },
+  { name: 'Skarvik', ...worldPoint(50.5, 46.8), tier: 2, r: 16000, coastal: true },
+  { name: 'Glacier Point', ...worldPoint(59.0, 53.2), tier: 1, r: 12000, mountain: true },
+  { name: 'Pinefjord', ...worldPoint(53.7, 55.5), tier: 1, r: 11000, coastal: true },
+  { name: 'Hemlock', ...worldPoint(61.5, 49.0), tier: 2, r: 17000 },
+  { name: 'Wolf Peak', ...worldPoint(47.8, 50.5), tier: 1, r: 9000, mountain: true },
+  // Aurelia: a warm southern continent with a long Pacific-facing coastline.
+  { name: 'Aurelia City', ...worldPoint(128.5, -18.3), tier: 3, r: 50000, coastal: true },
+  { name: 'Indigo Coast', ...worldPoint(122.0, -16.5), tier: 3, r: 36000, coastal: true },
+  { name: 'Gemstone', ...worldPoint(132.0, -20.5), tier: 2, r: 22000 },
+  { name: 'Kyora', ...worldPoint(136.0, -14.2), tier: 2, r: 24000, coastal: true },
+  { name: 'Ayana', ...worldPoint(125.2, -23.2), tier: 1, r: 14000 },
+  { name: 'Raku', ...worldPoint(130.0, -26.5), tier: 1, r: 13000, mountain: true },
+  { name: 'Coral Bay', ...worldPoint(123.0, -22.5), tier: 2, r: 18000, coastal: true },
+  { name: 'Saffron', ...worldPoint(134.0, -17.2), tier: 1, r: 11000 },
 ];
 
 // ---------------- Airports ----------------
@@ -99,6 +193,33 @@ export const AIRPORT_SPECS = [
   { id: 'SPLY', name: 'Playa Dorada Intl', city: 'Playa Dorada', x: 446000, z: 30000, hdg: 165, len: 3100, size: 'regional', gates: 10, cargo: 1, solaria: true, runwayLayout: 'parallel', parallelOffset: -1500, approachFeature: 'beach', approachLength: 3000 },
   { id: 'SCAS', name: 'Cascada Field', city: 'Cascada', x: 386000, z: -71000, hdg: 10, len: 2000, size: 'small', gates: 4, solaria: true, approachFeature: 'jungle', approachLength: 1550 },
   { id: 'SSVA', name: 'Selva Verde Airstrip', city: 'Selva Verde', x: 397000, z: 32000, hdg: 70, len: 1900, size: 'small', gates: 3, solaria: true, approachFeature: 'forest', approachLength: 1550 },
+  // Vespera continent — two hubs, coastal gateways and terrain-specific regional fields.
+  { id: 'SVES', name: 'Vespera International', city: 'Vespera City', ...worldPoint(-45.1, 22.0), hdg: 82, len: 3900, size: 'hub', gates: 18, cargo: 6, runwayLayout: 'parallel', parallelOffset: -1650, approachFeature: 'coast', approachLength: 2400 },
+  { id: 'SLUM', name: 'Lumen Gateway Intl', city: 'Lumen', ...worldPoint(-39.8, 20.5), hdg: 110, len: 3700, size: 'hub', gates: 16, cargo: 5, runwayLayout: 'triple-parallel', parallelOffsets: [-1500, -3000], approachFeature: 'bay', approachLength: 2200 },
+  { id: 'SBRK', name: 'Bracken Bay Intl', city: 'Bracken Bay', ...worldPoint(-42.4, 21.2), hdg: 67, len: 3300, size: 'regional', gates: 10, cargo: 2, approachFeature: 'coast', approachLength: 1900 },
+  { id: 'STHR', name: 'Ember Pass Mountain', city: 'Ember Pass', ...worldPoint(-47.2, 17.8), hdg: 135, len: 2500, size: 'regional', gates: 5, approachFeature: 'mountain', approachLength: 2200 },
+  { id: 'SVLY', name: 'Vale Crossing Field', city: 'Vale Crossing', ...worldPoint(-49.5, 23.5), hdg: 40, len: 2200, size: 'regional', gates: 6, approachFeature: 'valley', approachLength: 1800 },
+  { id: 'SCOA', name: 'Silver Coast Intl', city: 'Silver Coast', ...worldPoint(-43.0, 24.3), hdg: 160, len: 2900, size: 'regional', gates: 8, cargo: 1, approachFeature: 'coast', approachLength: 2200 },
+  { id: 'SNPT', name: 'Northpoint Field', city: 'Northpoint', ...worldPoint(-41.0, 26.2), hdg: 95, len: 2100, size: 'small', gates: 4, approachFeature: 'forest', approachLength: 1600 },
+  { id: 'SCLD', name: 'Cloudreach Field', city: 'Cloudreach', ...worldPoint(-46.5, 27.0), hdg: 20, len: 1900, size: 'small', gates: 4, approachFeature: 'cliff', approachLength: 1900 },
+  // Nordheim continent — fjord, snowfield and mountain approaches.
+  { id: 'SNOR', name: 'Northstar International', city: 'Northstar', ...worldPoint(55.0, 50.7), hdg: 130, len: 4000, size: 'hub', gates: 20, cargo: 6, runwayLayout: 'parallel', parallelOffset: -1700, approachFeature: 'fjord', approachLength: 2400 },
+  { id: 'SFJO', name: 'Fjordmark International', city: 'Fjordmark', ...worldPoint(51.7, 51.2), hdg: 85, len: 3100, size: 'regional', gates: 10, cargo: 2, approachFeature: 'fjord', approachLength: 2300 },
+  { id: 'SBOR', name: 'Borealis Bay Intl', city: 'Borealis Bay', ...worldPoint(57.5, 48.7), hdg: 140, len: 3600, size: 'hub', gates: 14, cargo: 3, approachFeature: 'mountain', approachLength: 2500 },
+  { id: 'SICE', name: 'Iceport Cargo Intl', city: 'Glacier Point', ...worldPoint(59.0, 53.2), hdg: 70, len: 3400, size: 'regional', gates: 6, cargo: 7, approachFeature: 'cliff', approachLength: 2300 },
+  { id: 'SKAP', name: 'Skarvik Field', city: 'Skarvik', ...worldPoint(50.5, 46.8), hdg: 5, len: 2300, size: 'regional', gates: 6, approachFeature: 'valley', approachLength: 1800 },
+  { id: 'SPNF', name: 'Pinefjord Airfield', city: 'Pinefjord', ...worldPoint(53.7, 55.5), hdg: 165, len: 1900, size: 'small', gates: 4, approachFeature: 'forest', approachLength: 1600 },
+  { id: 'SHEM', name: 'Hemlock Regional', city: 'Hemlock', ...worldPoint(61.5, 49.0), hdg: 95, len: 2700, size: 'regional', gates: 8, approachFeature: 'mountain', approachLength: 2100 },
+  { id: 'SWPK', name: 'Wolf Peak Airfield', city: 'Wolf Peak', ...worldPoint(47.8, 50.5), hdg: 120, len: 2100, size: 'small', gates: 4, approachFeature: 'mountain', approachLength: 2100 },
+  // Aurelia continent — long-haul hubs, island-facing gateways and inland terrain airports.
+  { id: 'SAUR', name: 'Aurelia International', city: 'Aurelia City', ...worldPoint(128.5, -18.3), hdg: 92, len: 4200, size: 'hub', gates: 20, cargo: 6, runwayLayout: 'triple-parallel', parallelOffsets: [-1600, -3200], approachFeature: 'coastal', approachLength: 2600 },
+  { id: 'SIND', name: 'Indigo Coast Intl', city: 'Indigo Coast', ...worldPoint(122.0, -16.5), hdg: 145, len: 3800, size: 'hub', gates: 16, cargo: 4, runwayLayout: 'parallel', parallelOffset: -1700, approachFeature: 'coast', approachLength: 2500 },
+  { id: 'SGEM', name: 'Gemstone Intl', city: 'Gemstone', ...worldPoint(132.0, -20.5), hdg: 55, len: 3200, size: 'regional', gates: 10, cargo: 2, approachFeature: 'valley', approachLength: 2000 },
+  { id: 'SKYO', name: 'Kyora International', city: 'Kyora', ...worldPoint(136.0, -14.2), hdg: 120, len: 3500, size: 'hub', gates: 12, cargo: 3, approachFeature: 'coast', approachLength: 2600 },
+  { id: 'SAYA', name: 'Ayana Field', city: 'Ayana', ...worldPoint(125.2, -23.2), hdg: 18, len: 2300, size: 'regional', gates: 6, approachFeature: 'rural', approachLength: 1700 },
+  { id: 'SRAK', name: 'Raku Mountain Regional', city: 'Raku', ...worldPoint(130.0, -26.5), hdg: 135, len: 2500, size: 'regional', gates: 6, approachFeature: 'mountain', approachLength: 2300 },
+  { id: 'SBAY', name: 'Coral Bay Intl', city: 'Coral Bay', ...worldPoint(123.0, -22.5), hdg: 90, len: 2800, size: 'regional', gates: 8, approachFeature: 'coast', approachLength: 2200 },
+  { id: 'SSAF', name: 'Saffron Field', city: 'Saffron', ...worldPoint(134.0, -17.2), hdg: 160, len: 2100, size: 'small', gates: 4, approachFeature: 'cliff', approachLength: 1900 },
 ];
 
 // City-airports: a few regional / international fields sit inside their city (San Diego / Chicago Midway
@@ -184,6 +305,16 @@ export function coastDist(x, z) {
     const wob = N.fbm(x / 30000 + 3.3, z / 30000 - 1.1, 4) * 9000 + N.noise2(x / 5000, z / 5000) * 1400;
     d = Math.max(d, (1 - er) * Math.min(S.ax, S.az) * 1.15 + wob);
   }
+  // Three additional continental landmasses. Their broad coast masks use the same
+  // signed-distance convention as Aerisia and Solaria so terrain, water and cities agree.
+  for (const C of [VESPERA, NORDHEIM, AURELIA]) {
+    const ex = (x - C.x) / C.ax, ez = (z - C.z) / C.az;
+    const er = Math.hypot(ex, ez);
+    if (er > 1.35) continue;
+    const wobble = N.fbm(x / 260000 + C.x / 900000, z / 240000 + C.z / 800000, 4) * 52000
+      + N.noise2(x / 34000 + C.x / 100000, z / 34000 + C.z / 100000) * 8500;
+    d = Math.max(d, (1 - er) * Math.min(C.ax, C.az) * 1.12 + wobble);
+  }
   // islands (Coral Key and the tropical chain)
   for (const I of ISLANDS) {
     const dd = Math.hypot(x - I.x, z - I.z);
@@ -201,6 +332,15 @@ const MTN = [
   // Solaria's volcanic spine
   { x: 418000, z: -6000, r: 26000, h: 1700 },
   { x: 404000, z: -52000, r: 16000, h: 1100 },
+  // Vespera's Ember Range
+  { x: VESPERA.x - 420000, z: VESPERA.z - 180000, r: 620000, h: 4200 },
+  { x: VESPERA.x + 410000, z: VESPERA.z + 230000, r: 390000, h: 2500 },
+  // Nordheim's high arctic spine and fjord-side peaks
+  { x: NORDHEIM.x - 150000, z: NORDHEIM.z + 260000, r: 650000, h: 4700 },
+  { x: NORDHEIM.x + 520000, z: NORDHEIM.z - 260000, r: 430000, h: 2900 },
+  // Aurelia's Raku and eastern tablelands
+  { x: AURELIA.x - 220000, z: AURELIA.z - 420000, r: 740000, h: 4100 },
+  { x: AURELIA.x + 500000, z: AURELIA.z + 270000, r: 460000, h: 2600 },
 ];
 
 function rawHeight(x, z) {
