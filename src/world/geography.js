@@ -54,13 +54,13 @@ function usesLocalAirportFrame(a, b, planar, localLimit) {
       || LOCAL_APPROACH_KINDS.has(a?.kind) || LOCAL_APPROACH_KINDS.has(b?.kind));
 }
 export function navigationDistance(a, b, localLimit = 85000) {
-  const dx = (Number(b.x) || 0) - (Number(a.x) || 0);
+  const dx = wrapWorldX((Number(b.x) || 0) - (Number(a.x) || 0));
   const dz = (Number(b.z) || 0) - (Number(a.z) || 0);
   const planar = Math.hypot(dx, dz);
   return usesLocalAirportFrame(a, b, planar, localLimit) ? planar : greatCircleDistance(a, b);
 }
 export function navigationBearing(a, b, localLimit = 85000) {
-  const dx = (Number(b.x) || 0) - (Number(a.x) || 0);
+  const dx = wrapWorldX((Number(b.x) || 0) - (Number(a.x) || 0));
   const dz = (Number(b.z) || 0) - (Number(a.z) || 0);
   if (usesLocalAirportFrame(a, b, Math.hypot(dx, dz), localLimit)) {
     return (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360;
