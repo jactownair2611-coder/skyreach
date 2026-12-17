@@ -1337,28 +1337,17 @@ export class Traffic {
       }
       this.setLights(f, 'air');
     } else if (f.state === 'hold') {
-      // Hold only for a bounded interval. Once the delay expires, rebuild the
-      // arrival from the aircraft's present position instead of orbiting forever
-      // while waiting to reach the original pattern altitude.
-      f.holdT -= dt;
-      tgtHdg = wrap360(f.hdg + f.holdDir * 40);
-      tgtSpd = Math.max(this.t2vapp(f) * 1.55 * KT, 160 * KT);
-      tgtAlt = Math.max(f.patAlt, f.y - 600 * dt);
-      vsDn = 15;
-      f.spoilers = f.y - f.patAlt > 200 ? 0.6 : 0;
-      if (f.holdT <= 0) {
-        const holdAlong = this.rwFrame(f, f.x, f.z).along;
-        const trafficStillClose = this.gapAhead(f, holdAlong) < 4200;
-        if (!trafficStillClose || f.holdT < -25) {
-          // Step the pattern altitude down in manageable increments if the
-          // aircraft entered the hold high, preventing repeated high-orbit loops.
-          f.patAlt = Math.min(f.patAlt, Math.max(ap.elev + 1800 * FT, f.y - 1800 * FT));
-          f.state = 'arrive';
-          this.planPattern(f);
-          f.spoilers = 0;
-          f.holdT = 0;
-        }
-      }
+      // Legacy/queued holds rejoin the arrival route immediately. Do not keep
+      // the aircraft in a continuous 40-degree heading chase that creates a circle.
+      f.state = 'arrive';
+      f.holdT = 0;
+      f.patAlt = Math.min(f.patAlt || ap.elev + 3000 * FT, Math.max(ap.elev + 1800 * FT, f.y - 1200 * FT));
+      this.planPattern(f);
+      tgtHdg = this.navWps(f).hdg;
+      tgtSpd = Math.max(this.t2vapp(f) * 1.25 * KT, 145 * KT);
+      tgtAlt = Math.max(f.patAlt, ap.elev + 1800 * FT);
+      vsDn = 12;
+      f.spoilers = 0;
     } else if (f.state === 'goAround') {
       const e = f.arrRw.end;
       const missedSide = f.approachSide || 1;
@@ -1414,7 +1403,7 @@ export class Traffic {
       f.flaps = Math.max(f.flaps, along < 7000 ? 1 : f.gsCap ? 0.65 : 0.4);
       f.spoilers = 0;
       this.setLights(f, 'rwy');
-      // spacing on final: slow early behind slower traffic, make a 360 if too close, go around only on short final
+      // Spacing on final is handled with speed control; avoid orbiting the arrival.
       const gap = this.gapAhead(f, along);
       if (gap < 9000) tgtSpd = Math.min(tgtSpd, vapp);
       if (gap < 5000) tgtSpd = Math.min(tgtSpd, vapp + 4 * KT);
@@ -1633,7 +1622,6 @@ export class Traffic {
     }
     return g;
   }
-  orbit(f, why) { f.state = 'hold'; f.holdT = why === 'traffic' ? 45 : 35; f.holdDir = this.rwFrame(f, f.x, f.z).cross >= 0 ? 1 : -1; f.vsCmd = null; }
   t2vapp(f) { return f.t.vref + 5; }
   goAround(f) {
     this.unlock(f); f.state = 'goAround'; f.timer = 0; f.vsCmd = null; f.spoilers = 0; f.rev = 0; f.flaps = Math.min(f.flaps, 0.65);
