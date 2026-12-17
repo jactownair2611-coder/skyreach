@@ -11,10 +11,10 @@ export const MAP_HALF = 10050000; // global equirectangular world coverage to 90
 // Local airport/runway construction remains planar, while route planning and the globe view use great circles.
 export const WORLD = { x0: -20100000, x1: 20100000, z0: -10050000, z1: 10050000 };
 export function worldPoint(lonDeg, latDeg) {
-  return { x: EARTH_RADIUS * lonDeg * Math.PI / 180, z: EARTH_RADIUS * latDeg * Math.PI / 180 };
+  return { x: EARTH_RADIUS * lonDeg * Math.PI / 180, z: -EARTH_RADIUS * latDeg * Math.PI / 180 };
 }
 export function worldToLatLon(x, z) {
-  return { lon: (Number(x) || 0) / EARTH_RADIUS, lat: clamp((Number(z) || 0) / EARTH_RADIUS, -Math.PI / 2, Math.PI / 2) };
+  return { lon: (Number(x) || 0) / EARTH_RADIUS, lat: clamp(-(Number(z) || 0) / EARTH_RADIUS, -Math.PI / 2, Math.PI / 2) };
 }
 function latLonVector(point) {
   const { lon, lat } = worldToLatLon(point.x, point.z);
@@ -42,7 +42,7 @@ export function greatCircleInterpolate(a, b, t) {
   }
   const lon = Math.atan2(v.z, v.x);
   const lat = Math.atan2(v.y, Math.hypot(v.x, v.z));
-  return { x: EARTH_RADIUS * lon, z: EARTH_RADIUS * lat };
+  return { x: EARTH_RADIUS * lon, z: -EARTH_RADIUS * lat };
 }
 // Navigation uses a local tangent-plane metric inside the airport region so
 // runway geometry, thresholds and short final retain exact simulator distances.
@@ -78,7 +78,7 @@ export function greatCircleDestinationPoint(origin, bearingDeg, distanceM) {
     Math.sin(bearing) * sinDelta * cosLat,
     cosDelta - sinLat * Math.sin(lat)
   );
-  return { x: wrapWorldX(EARTH_RADIUS * lon), z: EARTH_RADIUS * lat };
+  return { x: wrapWorldX(EARTH_RADIUS * lon), z: -EARTH_RADIUS * lat };
 }
 export function greatCircleInitialBearing(a, b) {
   const A = worldToLatLon(a.x, a.z), B = worldToLatLon(b.x, b.z);
