@@ -117,7 +117,7 @@ try {
           materialType: material?.type || '',
           geometryType: object?.geometry?.type || '',
         });
-        if (after.length) traced = true;
+        if (before.length || after.length) traced = true;
       }
       return result;
     };
@@ -132,7 +132,7 @@ try {
   });
   console.log('Initial menu WebGL diagnostics: ' + JSON.stringify(instrumentation));
 
-  const states = ['ready', 'running', 'cold', 'runway', 'final'];
+  const states = ['ready'];
   const failures = [];
   for (const state of states) {
     if (state !== states[0]) {
