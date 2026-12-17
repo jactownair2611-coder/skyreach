@@ -316,10 +316,9 @@ export class Terrain {
     this.pending = this.queue.length - built;
     return this.pending;
   }
-  // Pre-build tiles around a position (used during loading)
-  warm(pos, maxMs = 20000) {
-    const t0 = performance.now();
-    let p = 1;
-    while (p > 0 && performance.now() - t0 < maxMs) p = this.update(pos, 1000);
+  // Make one bounded streamer pass only. update() intentionally throttles work
+  // between frames, so a synchronous loop here can spin while waiting for its interval.
+  warm(pos, budgetMs = 7) {
+    return this.update(pos, clamp(Number(budgetMs) || 7, 1, 12));
   }
 }

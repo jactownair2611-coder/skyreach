@@ -477,7 +477,7 @@ function startFlight() {
   G.traffic?.reset(G.trafficLevel, P);
   G.ground?.attachPlayer(P);
   G.atc?.startFlight(P, state);
-  G.terrain.warm && G.terrain.warm(fm.pos, 2500);
+  // Terrain streams incrementally from updateWorld(); avoid blocking flight startup with a synchronous warm loop.
   say(`${t.name} - ${al.name} as <b>${callsign}</b>. Press <kbd>H</kbd> for controls, <kbd>T</kbd> for ATC, <kbd>Y</kbd> for ground services.`, 'pilot');
 }
 function removePlayer() {

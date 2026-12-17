@@ -48,6 +48,7 @@ jobs:
           node --check test/reference-geometry.mjs
           node --check test/approach-guidance.mjs
           node --check test/global-world.mjs
+          node --check test/startup-regression.mjs
       - name: Test flight deck systems and copilot profiles
         run: node test/flightdeck.mjs
       - name: Run flight dynamics regression test
@@ -60,3 +61,5 @@ jobs:
         run: node test/approach-guidance.mjs
       - name: Run global world, route and airline fleet regression test
         run: node test/global-world.mjs
+      - name: Run startup responsiveness regression test
+        run: node test/startup-regression.mjs
