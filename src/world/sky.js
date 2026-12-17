@@ -23,6 +23,7 @@ export class SkySystem {
     this.scene = scene;
     this.renderer = renderer;
     this.sky = new Sky();
+    this.sky.userData.skipSphericalRender = true;
     this.sky.scale.setScalar(450000);
     this.sky.material.depthWrite = false;
     this.sky.frustumCulled = false;
@@ -34,6 +35,7 @@ export class SkySystem {
     // overcast dome
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(440000, 32, 16), new THREE.MeshBasicMaterial({ color: 0x9aa3ad, side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false, fog: false }));
     this.dome.renderOrder = -9; this.dome.frustumCulled = false;
+    this.dome.userData.skipSphericalRender = true;
     scene.add(this.dome);
 
     // stars
@@ -51,6 +53,7 @@ export class SkySystem {
     sg.setAttribute('color', new THREE.BufferAttribute(c, 3));
     this.stars = new THREE.Points(sg, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, fog: false }));
     this.stars.frustumCulled = false; this.stars.renderOrder = -8;
+    this.stars.userData.skipSphericalRender = true;
     scene.add(this.stars);
 
     // moon
@@ -62,6 +65,7 @@ export class SkySystem {
     for (let i = 0; i < 14; i++) { mx.fillStyle = `rgba(150,145,135,${0.15 + Math.random() * 0.2})`; mx.beginPath(); mx.arc(30 + Math.random() * 70, 30 + Math.random() * 70, 4 + Math.random() * 12, 0, 7); mx.fill(); }
     this.moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(mc), transparent: true, depthWrite: false, fog: false }));
     this.moon.scale.setScalar(9000); this.moon.renderOrder = -7;
+    this.moon.userData.skipSphericalRender = true;
     scene.add(this.moon);
 
     // lights
@@ -128,7 +132,8 @@ export class SkySystem {
     u.rayleigh.value = lerp(1.7, 0.6, cover) + golden * 0.9 + horizonGlow * 1.1;
     u.mieCoefficient.value = 0.0035 + horizonGlow * 0.0018 + precip * 0.001;
     u.mieDirectionalG.value = 0.82 + horizonGlow * 0.07;
-    this.sky.position.copy(camPos); this.dome.position.copy(camPos); this.stars.position.copy(camPos);
+    // The spherical renderer uses a camera-local tangent frame with the camera at the origin.
+    this.sky.position.set(0, 0, 0); this.dome.position.set(0, 0, 0); this.stars.position.set(0, 0, 0);
     this.stars.material.opacity = this.nightFactor * (1 - cover * 0.9);
     // Celestial sphere rotation follows the full local sidereal day rather than a slow drift.
     this.stars.rotation.y = hours * 15 * DEG;
@@ -136,7 +141,8 @@ export class SkySystem {
     // moon roughly opposite the sun, offset
     const malt = -alt * 0.9 + 0.25, maz = az + Math.PI * 0.92;
     const md = dirFromAltAz(malt, maz, new THREE.Vector3());
-    this.moon.position.copy(camPos).addScaledVector(md, 380000);
+    // Celestial sprites live in the camera-local sky, not on the Earth's curved surface.
+    this.moon.position.copy(md).multiplyScalar(380000);
     this.moon.material.opacity = smoothstep(-0.05, 0.1, malt) * (1 - cover * 0.85) * (0.3 + 0.7 * this.nightFactor);
 
     // overcast dome
