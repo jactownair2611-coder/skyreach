@@ -829,11 +829,11 @@ defineVariant('BCS1', 'BCS3', 'Airbus A220-100', {
 });
 defineVariant('E75E', 'E175', 'Embraer E175-E2', {
   L: 32.4, span: 31.0, mass: { empty: 22_500, mtow: 46_000, fuel: 13_000 },
-  thrust: 2 * 67_000, vr: 125, vref: 120, engines: { model: 'PW1715G', fan: 1.35, nacD: 1.65, nacL: 3.1, blades: 22 },
+  thrust: 67_000, vr: 125, vref: 120, engines: { model: 'PW1715G', fan: 1.35, nacD: 1.65, nacL: 3.1, blades: 22 },
 });
 defineVariant('E90E', 'E190', 'Embraer E190-E2', {
   L: 36.24, span: 33.72, mass: { empty: 34_000, mtow: 56_400, fuel: 13_690 },
-  thrust: 2 * 78_000, vr: 132, vref: 124, engines: { model: 'PW1919G', fan: 1.48, nacD: 1.78, nacL: 3.3, blades: 22 },
+  thrust: 78_000, vr: 132, vref: 124, engines: { model: 'PW1919G', fan: 1.48, nacD: 1.78, nacL: 3.3, blades: 22 },
 });
 defineVariant('E95E', 'E195', 'Embraer E195-E2', {
   L: 41.5, span: 35.12, mass: { empty: 35_300, mtow: 62_500, fuel: 13_690 },
@@ -841,7 +841,7 @@ defineVariant('E95E', 'E195', 'Embraer E195-E2', {
 });
 defineVariant('AT46', 'AT76', 'ATR 42-600', {
   L: 22.67, span: 24.57, wingArea: 54.5, mass: { empty: 11_250, mtow: 18_600, fuel: 4_500 },
-  thrust: 2 * 1775 * 1000, vr: 105, vref: 100, engines: { model: 'PW127M', propD: 3.93, nacD: 1.4, nacL: 2.4, n: 2, blades: 6 },
+  thrust: 36_000, vr: 105, vref: 100, engines: { model: 'PW127M', propD: 3.93, nacD: 1.4, nacL: 2.4, n: 2, blades: 6 },
 });
 defineVariant('CRJ5', 'CRJ7', 'Bombardier CRJ550', {
   L: 32.3, span: 23.2, mass: { empty: 21_500, mtow: 38_330, fuel: 9_800 },
@@ -851,12 +851,12 @@ defineVariant('CRJ5', 'CRJ7', 'Bombardier CRJ550', {
 // Freighter conversions and dedicated cargo variants.
 defineVariant('A30F', 'B763F', 'Airbus A300-600F', {
   L: 54.08, span: 44.84, D: 5.64, H: 5.64, wingArea: 260, sweep: 28.8,
-  mass: { empty: 89_000, mtow: 170_500, fuel: 68_000 }, thrust: 2 * 249_000, cargo: true,
+  mass: { empty: 89_000, mtow: 170_500, fuel: 68_000 }, thrust: 249_000, cargo: true,
   engines: { n: 2, model: 'CF6-80C2', fan: 2.46, nacD: 2.95, nacL: 5.3, blades: 26 },
 });
 defineVariant('A31F', 'B763F', 'Airbus A310-300F', {
   L: 46.66, span: 43.9, D: 5.64, H: 5.64, wingArea: 219, sweep: 28,
-  mass: { empty: 72_400, mtow: 164_000, fuel: 75_000 }, thrust: 2 * 240_000, cargo: true,
+  mass: { empty: 72_400, mtow: 164_000, fuel: 75_000 }, thrust: 240_000, cargo: true,
   engines: { n: 2, model: 'CF6-80C2', fan: 2.4, nacD: 2.9, nacL: 5.1, blades: 24 },
 });
 defineVariant('A21F', 'A21N', 'Airbus A321P2F', {
@@ -881,14 +881,14 @@ defineVariant('B752F', 'B752', 'Boeing 757-200PF', {
 });
 defineVariant('B744F', 'B748F', 'Boeing 747-400F', {
   L: 70.66, span: 64.4, mass: { empty: 178_800, mtow: 396_900, fuel: 216_840 },
-  thrust: 4 * 264_000, engines: { n: 4, model: 'CF6-80C2B5F', fan: 2.54, nacD: 3.12, nacL: 5.8, pos: [0.38, 0.66], blades: 24 },
+  thrust: 264_000, engines: { n: 4, model: 'CF6-80C2B5F', fan: 2.54, nacD: 3.12, nacL: 5.8, pos: [0.38, 0.66], blades: 24 },
 });
 defineVariant('B762F', 'B763F', 'Boeing 767-200F', {
   L: 48.51, span: 47.57, mass: { empty: 79_400, mtow: 179_170, fuel: 73_000 },
 });
 defineVariant('M11F', 'B77F', 'McDonnell Douglas MD-11F', {
   L: 61.2, span: 51.7, D: 6.0, H: 6.0, wingArea: 338, sweep: 35,
-  mass: { empty: 132_000, mtow: 286_000, fuel: 106_500 }, thrust: 3 * 270_000,
+  mass: { empty: 132_000, mtow: 286_000, fuel: 106_500 }, thrust: 270_000,
   engines: { n: 3, model: 'GE CF6-80C2D1F', fan: 2.54, nacD: 3.0, nacL: 5.4, pos: [0.34, 0.67], blades: 24 },
 });
 defineVariant('AT76F', 'AT76', 'ATR 72-600F', {
