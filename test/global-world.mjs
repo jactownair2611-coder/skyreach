@@ -86,6 +86,8 @@ assert.ok(standardShader.vertexShader.includes('skyEarthToLocal'));
 assert.ok(standardShader.vertexShader.includes('vSkyEarthLocalPosition = skyEarthLocalPosition'));
 assert.ok(standardShader.vertexShader.includes('skyEarthNormalToLocal'));
 assert.ok(standardShader.fragmentShader.includes('varying vec3 vSkyEarthLocalPosition'));
+assert.ok(standardShader.vertexShader.includes('uEarthCameraRight'));
+assert.ok(!standardShader.vertexShader.includes('transpose(viewMatrix)'), 'spherical normal transform must remain compatible with GLSL ES 1.00');
 
 const cloudMaterial = new THREE.ShaderMaterial({
   uniforms: {},
