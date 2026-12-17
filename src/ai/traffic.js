@@ -57,7 +57,9 @@ function climbCapability(f, altitude) {
 }
 // rough still-air range limits so the Twin Otter does not try to cross the ocean
 const GA_RANGE = { C172: 260000, PA28: 280000, SR22: 520000, BE58: 650000, C208: 520000, PC12: 2200000, DHC6: 180000 };
+const ULTRA_LONG_RANGE = { A35U: 18000000, B778: 16100000, A345: 16000000, B789: 14100000, A359: 15000000 };
 const maxRange = (t) => {
+  if (ULTRA_LONG_RANGE[t.icao]) return ULTRA_LONG_RANGE[t.icao];
   if (GA_RANGE[t.icao]) return GA_RANGE[t.icao];
   if (t.cat === 'ga') return 650000;
   if (t.cat === 'turboprop') return 2200000;
@@ -1145,7 +1147,7 @@ export class Traffic {
   chooseApproachSide(f, cross = 0) {
     const ap = f.ap;
     if (ap.approachSide === 1 || ap.approachSide === -1) return ap.approachSide;
-    const offsets = ap.approachFeature === 'mountain' || ap.approachFeature === 'cliff' || ap.approachFeature === 'mesa'
+    const offsets = ['mountain', 'cliff', 'mesa', 'valley', 'fjord', 'forest'].includes(ap.approachFeature)
       ? [9000, 8200, 6800, 5200, 3600] : ap.size === 'small' ? [4200, 5200, 4200] : [6500, 7600, 6500];
     const stations = offsets.length === 5 ? [30000, 22000, 15000, 9000, 5000] : [22000, 16500, 11500];
     const score = (side) => {
@@ -1178,7 +1180,7 @@ export class Traffic {
     f.arrRw = { rw, end, endIdx }; f.rw = rw;
     f.rwU = { x: (end.far.x - end.thr.x) / rw.len, z: (end.far.z - end.thr.z) / rw.len };
     const terrainApproach = ['mountain', 'cliff', 'mesa', 'valley'].includes(ap.approachFeature);
-    const patternFt = terrainApproach ? 5200 : ap.size === 'hub' ? 3000 : ap.size === 'small' ? 2000 : 2500;
+    const patternFt = terrainApproach ? (['mountain', 'cliff', 'mesa', 'fjord'].includes(ap.approachFeature) ? 5200 : 4300) : ap.size === 'hub' ? 3000 : ap.size === 'small' ? 2000 : 2500;
     f.patAlt = ap.elev + patternFt * FT;
     f.approachSide = this.chooseApproachSide(f, this.rwFrame(f, f.x, f.z).cross);
     f.approachProfile = ap.approachFeature || 'standard';
@@ -1188,7 +1190,7 @@ export class Traffic {
     const { along, cross } = this.rwFrame(f, f.x, f.z);
     const side = this.chooseApproachSide(f, cross);
     f.approachSide = side;
-    const mountainProfile = ['mountain', 'cliff', 'mesa', 'valley'].includes(f.approachProfile);
+    const mountainProfile = ['mountain', 'cliff', 'mesa', 'valley', 'fjord', 'forest'].includes(f.approachProfile);
     const routeSpread = f.routeSpread || (f.routeSpread = 0.88 + Math.random() * 0.24);
     const offset = (mountainProfile ? (isHeavy(f.t) ? 10500 : 8200) : f.ap.size === 'small' ? 4800 : isHeavy(f.t) ? 8200 : 6800) * routeSpread;
     const wps = [];
@@ -1197,9 +1199,10 @@ export class Traffic {
       // a deliberate base-to-final turn only after reaching the clear side.
       wps.push({ ...this.rwPoint(f, 30000, side * offset), name: 'RIDGE-IAF' });
       wps.push({ ...this.rwPoint(f, 20500, side * offset * 0.92), name: 'RIDGE-DOWNWIND' });
-      wps.push({ ...this.rwPoint(f, 11200, side * offset * 0.78), name: 'MOUNTAIN-BASE' });
-      wps.push({ ...this.rwPoint(f, 6200, side * 2600), name: 'LATE-INTERCEPT' });
-      wps.push({ ...this.rwPoint(f, 3300, 0), name: 'FAF' });
+      wps.push({ ...this.rwPoint(f, 12800, side * offset * 0.78), name: 'TERRAIN-BASE' });
+      wps.push({ ...this.rwPoint(f, 8500, side * 3600), name: 'VALLEY-ENTRY' });
+      wps.push({ ...this.rwPoint(f, 6000, side * 900), name: 'LATE-INTERCEPT' });
+      wps.push({ ...this.rwPoint(f, 3400, 0), name: 'FAF' });
       f.wps = wps; f.wpi = 0; return;
     }
 
