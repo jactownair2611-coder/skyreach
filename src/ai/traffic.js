@@ -73,7 +73,7 @@ const maxRange = (t) => {
 // GA cruise altitudes (ft): low and slow for the pistons
 const GA_CRUISE = { C172: 6500, PA28: 6500, SR22: 9500, BE58: 9500, C208: 10500, PC12: 25000 };
 const SMALL_OK = ['regional', 'turboprop', 'bizjet', 'ga'];
-const tropical = (ap) => !!(ap.island || ap.solaria || ap.x > 85000);
+const tropical = (ap) => !!(ap.island || ap.solaria || ap.climate === 'tropical' || (!ap.climate && ap.x > 85000 && ap.x < 600000));
 // Fictional airline hub network. Multiple airlines intentionally share major hubs.
 const AIRLINE_HUBS = {
   AER:['SPMI','SBWT','SVES','SLUM','SNOR','SAUR'], MRD:['SPMI','SBWT','SCDF'], CST:['SHBY','SWHV','SSRC','SBRK','SCOA'], HJT:['SHBY','SHBE','MTR'],
