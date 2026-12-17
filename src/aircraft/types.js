@@ -766,7 +766,7 @@ function defineVariant(id, baseId, name, overrides = {}) {
   const base = TYPES[baseId];
   if (!base) throw new Error('Missing base aircraft ' + baseId + ' for ' + id);
   const variant = {
-    ...base, ...overrides, name, icao: id,
+    ...base, ...overrides, id, baseId, name, icao: id,
     nose: { ...base.nose, ...(overrides.nose || {}) },
     tail: { ...base.tail, ...(overrides.tail || {}) },
     engines: {
