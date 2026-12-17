@@ -85,7 +85,19 @@ const AIRLINE_HUBS = {
   AUR:['SPMI','SHBY','SOLM'], RYL:['SPMI','SNGT'], TRN:['SHBY','SPMI','SOLM'], ZPH:['SNGT','SBWT','SOLM'],
   BLT:['SWHV','SHBY','SGLD'], RDR:['SBWT','SWHV','SNGT'], SMT:['SIRR','SNGT','SHLD'], EMR:['SBWT','SEMR','SOLM'],
   VAL:['SBWT','SSRC','SPLY'], PRP:['SIRR','SHLD','SNGT'], ORN:['SWHV','SSRC','SPBR'], STL:['SNGT','SSRC','SPMI'],
-  ISF:['SAZL','SHBS','SPMC'], SWC:['SPMC','SPMI','SOLM']
+  ISF:['SAZL','SHBS','SPMC','SICE','SAUR'], SWC:['SPMC','SPMI','SOLM','SICE','SAUR'],
+  // New continent-based passenger carrier networks.
+  VSA:['SVES','SLUM','SBRK','SVLY'], NTH:['SNOR','SBOR','SFJO','SICE'],
+  ELL:['SLUM','SFJO','MTR'], BRI:['SBRK','SVES','SVLY','SBAY'],
+  OCE:['SVES','SIND','SBAY'], VYA:['SVES','SNOR','SCOA'],
+  SLO:['SLUM','SAUR','SAYA'], MTR:['SNOR','SFJO','SKAP','SBRK'],
+  FJO:['SFJO','SKAP','SWPK','SPNF'], PAC:['SAUR','SIND','SKYO','SBAY'],
+  NVA:['SVES','SNOR','SAUR','SLUM'],
+  // New global cargo carrier hubs.
+  VFC:['SVES','SICE','SPMC','SAUR'], NXC:['SLUM','SAUR','SICE'],
+  NCF:['SNOR','SICE','SBOR','SPMC'], AFC:['SVES','SNOR','SAUR','SPMI'],
+  PCF:['SAUR','SIND','SKYO','SPMC'], ORF:['SLUM','SBOR','SICE'],
+  GCF:['SNOR','SICE','SFJO'], ACF:['SAUR','SGEM','SIND','SICE']
 };
 function airlineFor(t, ap, cargo) {
   const typeId = aircraftIdFor(t);
