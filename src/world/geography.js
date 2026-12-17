@@ -44,6 +44,21 @@ export function greatCircleInterpolate(a, b, t) {
   const lat = Math.atan2(v.y, Math.hypot(v.x, v.z));
   return { x: EARTH_RADIUS * lon, z: EARTH_RADIUS * lat };
 }
+// Navigation uses a local tangent-plane metric inside the airport region so
+// runway geometry, thresholds and short final retain exact simulator distances.
+// Farther away it switches to spherical great-circle metrics.
+export function navigationDistance(a, b, localLimit = 85000) {
+  const dx = (Number(b.x) || 0) - (Number(a.x) || 0);
+  const dz = (Number(b.z) || 0) - (Number(a.z) || 0);
+  const planar = Math.hypot(dx, dz);
+  return planar <= localLimit ? planar : greatCircleDistance(a, b);
+}
+export function navigationBearing(a, b, localLimit = 85000) {
+  const dx = (Number(b.x) || 0) - (Number(a.x) || 0);
+  const dz = (Number(b.z) || 0) - (Number(a.z) || 0);
+  if (Math.hypot(dx, dz) <= localLimit) return (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360;
+  return greatCircleInitialBearing(a, b);
+}
 export function greatCircleDestinationPoint(origin, bearingDeg, distanceM) {
   const A = worldToLatLon(origin.x, origin.z);
   const bearing = (Number(bearingDeg) || 0) * Math.PI / 180;
