@@ -1,5 +1,5 @@
 // Orthographic globe picker for the global airport network.
-import { worldToLatLon, greatCircleInterpolate } from './geography.js';
+import { worldToLatLon, greatCircleInterpolate } from './geography.js?airport-gate-frame-01';
 
 export class GlobeMap {
   constructor(canvas, { airports = [], continents = [], onSelect = () => {} } = {}) {
