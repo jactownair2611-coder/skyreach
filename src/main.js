@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, smoothstep, wrap360, angDiff, headingVec, pad } from './core/math.js';
 import { Input } from './core/input.js';
 import { Audio } from './core/audio.js?v=ai-focused-engine-audio-01';
-import { AIRPORTS, CITIES, CONTINENTS, WORLD, airportById, surfaceAt, heightAt, nearestAirport, MAP_HALF, greatCircleDistance, mapEastScaleAt, wrapWorldX } from './world/geography.js?airport-gate-frame-01';
+import { AIRPORTS, CITIES, CONTINENTS, WORLD, airportById, surfaceAt, heightAt, nearestAirport, MAP_HALF, greatCircleDistance, mapEastScaleAt, wrapWorldX } from './world/geography.js?airport-gate-frame-02';
 import { Terrain } from './world/terrain.js?winter-ground-snow-fix-02';
 import { Water } from './world/water.js?winter-water-tint-01';
 import { SkySystem } from './world/sky.js?winter-blue-dawn-01';
@@ -25,6 +25,7 @@ import { FlightTablet } from './cockpit/tablet.js?flight-deck-tablet-01';
 import { GroundOps } from './ground/ground.js?airport-gate-frame-01';
 import { Traffic } from './ai/traffic.js?ai-wing-cloud-wisps-01';
 import { GlobeMap } from './world/globeMap.js?global-globe-map-02';
+import { SphericalWorld } from './world/sphericalWorld.js?curved-earth-render-01';
 import { ATC } from './atc/atc.js?airport-gate-frame-01';
 import { JoystickPanel } from './ui/joystickPanel.js';
 import { QUALITY, detectTier, gpuName, DynamicResolution } from './core/quality.js';
@@ -57,6 +58,8 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.05, 600000);
 scene.add(camera);
 G.scene = scene; G.renderer = renderer; G.camera = camera;
+G.sphericalWorld = new SphericalWorld(scene);
+function renderScene() { G.sphericalWorld.render(renderer, scene, camera); }
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 const input = new Input();
 G.input = input;
@@ -1480,7 +1483,7 @@ function frame(dt) {
   if (!G.manualTime) dynRes.sample(dt);
   G.frameNo = (G.frameNo || 0) + 1;
   if (!renderer.shadowMap.autoUpdate && G.frameNo % G.quality.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
-  if (!G.noRender) renderer.render(scene, camera);
+  if (!G.noRender) renderScene();
 }
 function loop() {
   if (G.contextLost) { requestAnimationFrame(loop); return; }
@@ -1495,7 +1498,7 @@ window.advanceTime = (ms) => {
   G.manualTime = true;
   const steps = Math.max(1, Math.round(ms / (1000 / 60)));
   for (let i = 0; i < steps; i++) frame(1 / 60);
-  if (!G.noRender) renderer.render(scene, camera);
+  if (!G.noRender) renderScene();
   return G.t;
 };
 window.render_game_to_text = () => {
