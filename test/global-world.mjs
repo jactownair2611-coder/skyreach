@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import {
   AIRPORTS, CITIES, CONTINENTS, EARTH_RADIUS, worldPoint, worldToLatLon,
   greatCircleDistance, greatCircleInterpolate, greatCircleInitialBearing,
   greatCircleDestinationPoint, greatCircleWaypoints, navigationDistance, navigationBearing, mapEastScaleAt, wrapWorldX, coastDist,
 } from '../src/world/geography.js';
 import { sampleContinentCoastline } from '../src/world/globeMap.js';
-import { flatToEcef, flatToLocalTangent } from '../src/world/sphericalWorld.js';
+import { SphericalWorld, flatToEcef, flatToLocalTangent } from '../src/world/sphericalWorld.js';
 import { TYPES, AIRLINES, fleetForAirline, liveriesFor } from '../src/aircraft/types.js';
 
 assert.equal(CONTINENTS.length, 5, 'Aerisia, Solaria and three added continents must exist');
@@ -60,6 +61,60 @@ assert.ok(Math.abs(navigationBearing(worldPoint(0, 0), northOneDegree)) < 1e-7,
   'true north must match the simulator heading-zero direction');
 assert.ok(Math.abs(navigationBearing(worldPoint(0, 0), southOneDegree) - 180) < 1e-7,
   'true south must match the simulator south axis');
+
+// Exercise the actual shader hooks, not just the CPU projection helpers.
+const sphericalScene = new THREE.Scene();
+const sphericalRenderer = new SphericalWorld(sphericalScene);
+const standardMaterial = new THREE.MeshStandardMaterial();
+sphericalRenderer.patchBuiltinMaterial(standardMaterial);
+const standardShader = {
+  uniforms: {},
+  vertexShader: `#include <common>
+    void main() {
+      vec3 transformed = position;
+      vec3 objectNormal = normal;
+      vec3 transformedNormal = normalMatrix * objectNormal;
+      transformedNormal = normalMatrix * transformedNormal;
+      vec4 mvPosition = vec4(transformed, 1.0);
+      mvPosition = modelViewMatrix * mvPosition;
+      gl_Position = projectionMatrix * mvPosition;
+    }`,
+  fragmentShader: '#include <common>\\nvoid main() { }',
+};
+standardMaterial.onBeforeCompile(standardShader, null);
+assert.ok(standardShader.vertexShader.includes('skyEarthToLocal'));
+assert.ok(standardShader.vertexShader.includes('vSkyEarthLocalPosition = skyEarthLocalPosition'));
+assert.ok(standardShader.vertexShader.includes('skyEarthNormalToLocal'));
+assert.ok(standardShader.fragmentShader.includes('varying vec3 vSkyEarthLocalPosition'));
+
+const cloudMaterial = new THREE.ShaderMaterial({
+  uniforms: {},
+  vertexShader: `#include <common>
+    attribute vec4 iPos;
+    varying vec3 vView;
+    void main() {
+      vec4 mvC = modelViewMatrix * vec4(iPos.xyz, 1.0);
+      vView = normalize(iPos.xyz - cameraPosition);
+      gl_Position = projectionMatrix * mvC;
+    }`,
+  fragmentShader: 'void main() { }',
+});
+sphericalRenderer.patchCustomShader(cloudMaterial);
+assert.ok(cloudMaterial.vertexShader.includes('skyEarthToLocal(iPos.xyz)'));
+assert.ok(cloudMaterial.vertexShader.includes('vView = normalize(skyEarthToLocal(iPos.xyz))'));
+
+const pointMaterial = new THREE.ShaderMaterial({
+  uniforms: {},
+  vertexShader: `#include <common>
+    attribute vec3 position;
+    void main() {
+      vec4 mv = modelViewMatrix * vec4(position,1.0);
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: 'void main() { }',
+});
+sphericalRenderer.patchCustomShader(pointMaterial);
+assert.ok(pointMaterial.vertexShader.includes('skyEarthToLocal((modelMatrix * vec4(position, 1.0)).xyz)'));
 
 const equatorEcef = flatToEcef({ x: 0, y: 0, z: 0 });
 assert.ok(Math.abs(equatorEcef.x) < 1e-8 && Math.abs(equatorEcef.y) < 1e-8);
