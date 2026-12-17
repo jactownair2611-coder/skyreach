@@ -5,6 +5,7 @@ import { getCloudDensity } from '../world/cloudState.js';
 export function syncVisual(ac, fm, sys, { night = 0, humidity = 0.5, turbulenceY = 0, cloudDensity = 0, dt = 0.016 } = {}) {
   const st = ac.state, s = fm.surf, t = fm.t;
   ac.root.position.copy(fm.pos);
+  ac.root.userData.earthAnchor = { x: fm.pos.x, y: fm.pos.y, z: fm.pos.z };
   ac.root.quaternion.copy(fm.q);
   st.flaps = s.flap; st.slats = s.slat;
   st.ailL = -s.ail; st.ailR = s.ail;
