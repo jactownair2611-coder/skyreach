@@ -15,7 +15,7 @@ import { AircraftVisual } from './aircraft/model.js?v=a321neo-sharklet-curvature
 import { TYPES, AIRLINES, liveriesFor, fleetForAirline } from './aircraft/types.js';
 import { FlightModel, flapDetents } from './sim/flight.js';
 import { Systems } from './sim/systems.js';
-import { Autopilot } from './sim/autopilot.js';
+import { Autopilot } from './sim/autopilot.js?global-earth-01';
 import { bestRunwayEnd, ilsFor, freqsFor, FIXES, routeDistRemaining } from './sim/nav.js?airport-gate-frame-02';
 import { syncVisual } from './sim/visualSync.js?v=wing-cloud-wisps-02';
 import { CDU } from './cockpit/cdu.js';
@@ -26,7 +26,7 @@ import { GroundOps } from './ground/ground.js?airport-gate-frame-02';
 import { Traffic } from './ai/traffic.js?ai-wing-cloud-wisps-02';
 import { GlobeMap } from './world/globeMap.js?global-globe-map-03';
 import { SphericalWorld } from './world/sphericalWorld.js?curved-earth-render-01';
-import { ATC } from './atc/atc.js?airport-gate-frame-01';
+import { ATC } from './atc/atc.js?airport-gate-frame-02';
 import { JoystickPanel } from './ui/joystickPanel.js';
 import { QUALITY, detectTier, gpuName, DynamicResolution } from './core/quality.js';
 
