@@ -24,7 +24,7 @@ import { Copilot } from './cockpit/copilot.js?flight-deck-copilot-01';
 import { FlightTablet } from './cockpit/tablet.js?flight-deck-tablet-01';
 import { GroundOps } from './ground/ground.js?airport-gate-frame-01';
 import { Traffic } from './ai/traffic.js?ai-wing-cloud-wisps-01';
-import { GlobeMap } from './world/globeMap.js?global-globe-map-01';
+import { GlobeMap } from './world/globeMap.js?global-globe-map-02';
 import { ATC } from './atc/atc.js?airport-gate-frame-01';
 import { JoystickPanel } from './ui/joystickPanel.js';
 import { QUALITY, detectTier, gpuName, DynamicResolution } from './core/quality.js';
