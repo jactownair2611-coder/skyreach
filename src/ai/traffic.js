@@ -1348,7 +1348,7 @@ export class Traffic {
       if (nav.done || localizerCapture) {
         // Do not announce final until the aircraft is genuinely close to the
         // centreline and within 12 degrees of runway heading.
-        const aligned = along > 3500 && along < 28000
+        const aligned = along > 2800 && along < 28000
           && isRunwayAligned(cross, angDiff(f.hdg, f.arrRw.end.hdg), f.arrRw.rw.width);
         const trafficGap = this.gapAhead(f, along);
         // Keep the aircraft on the published approach and reduce speed behind
