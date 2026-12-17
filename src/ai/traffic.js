@@ -5,7 +5,7 @@
 // runway occupancy locks and taxi spacing, and always points the nose along the direction of travel.
 import * as THREE from 'three';
 import { AircraftVisual } from '../aircraft/model.js?v=wing-cloud-wisps-01';
-import { TYPES, AIRLINES, liveriesFor } from '../aircraft/types.js';
+import { TYPES, AIRLINES, liveriesFor, aircraftIdFor } from '../aircraft/types.js';
 import { AIRPORTS, WORLD, surfaceAt, cityInfluence, EARTH_RADIUS, greatCircleDistance, greatCircleInitialBearing, greatCircleInterpolate, mapEastScaleAt, wrapWorldX } from '../world/geography.js?airport-gate-frame-01';
 import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js?v=gate-nose-bridge-alignment-02';
 import { bestRunwayEnd } from '../sim/nav.js?airport-gate-frame-01';
@@ -88,7 +88,7 @@ const AIRLINE_HUBS = {
   ISF:['SAZL','SHBS','SPMC'], SWC:['SPMC','SPMI','SOLM']
 };
 function airlineFor(t, ap, cargo) {
-  const typeId = t.icao;
+  const typeId = aircraftIdFor(t);
   if (cargo || t.cargo) {
     const eligible = CARGO_AIRLINES.filter((airline) => airline.fleet?.includes(typeId));
     const local = eligible.filter((airline) => (AIRLINE_HUBS[airline.id] || []).includes(ap.id));
