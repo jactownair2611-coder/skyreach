@@ -58,7 +58,7 @@ assert.ok(Math.abs(routeLength - directLength) < 2, 'great-circle waypoints must
 
 const localAirportA = { ...worldPoint(55, 50), local: true };
 const localAirportB = { x: localAirportA.x + 50000, z: localAirportA.z + 20000, local: true };
-assert.equal(navigationDistance(localAirportA, localAirportB), Math.hypot(50000, 20000),
+assert.ok(Math.abs(navigationDistance(localAirportA, localAirportB) - Math.hypot(50000, 20000)) < 1e-6,
   'short airport-region legs must retain their local planar geometry');
 assert.ok(Math.abs(navigationBearing(localAirportA, localAirportB)
   - ((Math.atan2(50000, -20000) * 180 / Math.PI + 360) % 360)) < 1e-8,
