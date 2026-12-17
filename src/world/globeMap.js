@@ -1,5 +1,81 @@
 // Orthographic globe picker for the global airport network.
-import { worldToLatLon, greatCircleInterpolate } from './geography.js?airport-gate-frame-01';
+import { worldToLatLon, greatCircleInterpolate, greatCircleDistance, coastDist } from './geography.js?airport-gate-frame-01';
+
+
+export function sampleContinentCoastline(continent, segments = 144) {
+  const points = [];
+  const maxScale = continent.ax < 200000 ? 2.25 : 1.8;
+  const centerIsLand = coastDist(continent.x, continent.z) > 0;
+  if (!centerIsLand) return points;
+
+  for (let i = 0; i < segments; i++) {
+    const angle = (i / segments) * Math.PI * 2;
+    const dx = Math.cos(angle) * continent.ax;
+    const dz = Math.sin(angle) * continent.az;
+    let lo = 0, hi = maxScale;
+    const edgeX = continent.x + dx * hi;
+    const edgeZ = continent.z + dz * hi;
+    if (coastDist(edgeX, edgeZ) > 0) hi = maxScale * 1.5;
+
+    for (let step = 0; step < 11; step++) {
+      const mid = (lo + hi) * 0.5;
+      const x = continent.x + dx * mid;
+      const z = continent.z + dz * mid;
+      if (coastDist(x, z) > 0) lo = mid;
+      else hi = mid;
+    }
+    const scale = (lo + hi) * 0.5;
+    points.push({ x: continent.x + dx * scale, z: continent.z + dz * scale });
+  }
+  return points;
+}
+
+function horizonPoint(project, a, b, cx, cy, radius) {
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 13; i++) {
+    const mid = (lo + hi) * 0.5;
+    const p = { x: a.x + (b.x - a.x) * mid, z: a.z + (b.z - a.z) * mid };
+    if (project(p.x, p.z, cx, cy, radius).depth > 0.015) lo = mid;
+    else hi = mid;
+  }
+  const t = (lo + hi) * 0.5;
+  return project(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, cx, cy, radius);
+}
+
+function traceVisibleLand(ctx, points, project, cx, cy, radius) {
+  if (points.length < 3) return;
+  ctx.beginPath();
+  let previous = points[points.length - 1];
+  let previousPoint = project(previous.x, previous.z, cx, cy, radius);
+  let active = false;
+  for (const current of points) {
+    const currentPoint = project(current.x, current.z, cx, cy, radius);
+    const wasVisible = previousPoint.depth > 0.015;
+    const isVisible = currentPoint.depth > 0.015;
+    if (wasVisible && isVisible) {
+      if (!active) ctx.moveTo(previousPoint.x, previousPoint.y);
+      ctx.lineTo(currentPoint.x, currentPoint.y);
+      active = true;
+    } else if (wasVisible && !isVisible) {
+      const edge = horizonPoint(project, previous, current, cx, cy, radius);
+      if (!active) ctx.moveTo(previousPoint.x, previousPoint.y);
+      ctx.lineTo(edge.x, edge.y);
+      ctx.closePath();
+      active = false;
+    } else if (!wasVisible && isVisible) {
+      const edge = horizonPoint(project, previous, current, cx, cy, radius);
+      ctx.moveTo(edge.x, edge.y);
+      ctx.lineTo(currentPoint.x, currentPoint.y);
+      active = true;
+    } else if (active) {
+      ctx.closePath();
+      active = false;
+    }
+    previous = current;
+    previousPoint = currentPoint;
+  }
+  if (active) ctx.closePath();
+}
 
 export class GlobeMap {
   constructor(canvas, { airports = [], continents = [], onSelect = () => {} } = {}) {
@@ -7,6 +83,9 @@ export class GlobeMap {
     this.ctx = canvas.getContext('2d');
     this.airports = airports;
     this.continents = continents;
+    // Derive the outline from the same signed-distance coast mask as flyable terrain.
+    // This is cached once so dragging the globe only projects points; it does not resample terrain.
+    this.coastlines = continents.map((continent) => ({ continent, points: sampleContinentCoastline(continent) }));
     this.onSelect = onSelect;
     this.dep = null;
     this.dest = null;
@@ -114,26 +193,37 @@ export class GlobeMap {
       for (let lat = -88; lat <= 88; lat += 3) points.push({ x: (lon * Math.PI / 180) * 6371000, z: (lat * Math.PI / 180) * 6371000 });
       line(points, '#9bc5d3', 0.6, 0.24);
     }
-    // Continent outlines use the same global coordinates as the terrain masks.
-    for (const c of this.continents) {
-      if (c.name === 'Solaria' || c.name === 'Aerisia') {
-        // The original landmass is intentionally drawn with a softer, more irregular outline.
+    // Filled continent silhouettes follow the real procedural coast masks used by terrain.
+    for (const entry of this.coastlines) {
+      const c = entry.continent;
+      if (entry.points.length < 3) continue;
+      traceVisibleLand(ctx, entry.points, this.project.bind(this), cx, cy, radius);
+      const land = ctx.createLinearGradient(0, cy - radius, 0, cy + radius);
+      if (c.climate === 'cold') {
+        land.addColorStop(0, '#c2d3c9'); land.addColorStop(1, '#617f80');
+      } else if (c.climate === 'tropical') {
+        land.addColorStop(0, '#9cbf88'); land.addColorStop(1, '#426e59');
+      } else {
+        land.addColorStop(0, '#a9c28d'); land.addColorStop(1, '#52785e');
       }
-      const pts = [];
-      for (let i = 0; i <= 96; i++) {
-        const a = i / 96 * Math.PI * 2;
-        pts.push({ x: c.x + Math.cos(a) * c.ax, z: c.z + Math.sin(a) * c.az });
+      ctx.fillStyle = land;
+      ctx.fill();
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(5, 22, 31, .82)';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      ctx.strokeStyle = c.climate === 'cold' ? 'rgba(218,239,232,.68)' : 'rgba(201,225,168,.62)';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+
+      const center = this.project(c.x, c.z, cx, cy, radius);
+      if (center.depth > 0.2) {
+        ctx.fillStyle = 'rgba(235,245,233,.76)';
+        ctx.font = '600 9px system-ui';
+        ctx.textAlign = 'center';
+        ctx.fillText(c.name.toUpperCase(), center.x, center.y);
+        ctx.textAlign = 'start';
       }
-      ctx.beginPath(); let active = false;
-      for (const p of pts) {
-        const q = this.project(p.x, p.z, cx, cy, radius);
-        if (q.depth > 0.015) {
-          if (!active) { ctx.moveTo(q.x, q.y); active = true; }
-          else ctx.lineTo(q.x, q.y);
-        } else active = false;
-      }
-      ctx.strokeStyle = c.climate === 'cold' ? '#b8d7d6' : c.climate === 'tropical' ? '#86c78d' : '#a5c99a';
-      ctx.lineWidth = 1.5; ctx.globalAlpha = 0.7; ctx.stroke(); ctx.globalAlpha = 1;
     }
 
     // Great-circle route arc, sampled smoothly around the sphere.
@@ -162,9 +252,18 @@ export class GlobeMap {
     ctx.restore();
     ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     ctx.strokeStyle = 'rgba(193,224,236,.65)'; ctx.lineWidth = 1.3; ctx.stroke();
-    const text = this.target === 'dep' ? 'Click a pin to set departure' : 'Click a pin to set destination';
-    ctx.fillStyle = 'rgba(227,239,245,.82)'; ctx.font = '10px system-ui'; ctx.textAlign = 'center';
-    ctx.fillText(text, cx, h - 8); ctx.textAlign = 'start';
+    const hint = this.target === 'dep' ? 'Click a pin to set departure' : 'Click a pin to set destination';
+    ctx.fillStyle = 'rgba(227,239,245,.86)'; ctx.font = '10px system-ui'; ctx.textAlign = 'center';
+    if (this.dep && this.dest) {
+      const distanceNm = Math.round(greatCircleDistance(this.dep.C, this.dest.C) / 1852);
+      ctx.font = '600 10px ui-monospace, monospace';
+      ctx.fillStyle = '#ffd78a';
+      ctx.fillText('GREAT-CIRCLE  ' + distanceNm.toLocaleString() + ' NM', cx, h - 23);
+      ctx.font = '10px system-ui';
+    }
+    ctx.fillStyle = 'rgba(227,239,245,.86)';
+    ctx.fillText(hint, cx, h - 8);
+    ctx.textAlign = 'start';
   }
 
   destroy() {
