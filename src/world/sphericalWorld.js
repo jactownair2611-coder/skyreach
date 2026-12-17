@@ -171,7 +171,8 @@ export class SphericalWorld {
       if (typeof priorCompile === 'function') priorCompile.call(this, shader, renderer);
       Object.assign(shader.uniforms, uniforms);
       if (!shader.vertexShader.includes('#include <common>')) return;
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\n' + EARTH_SHADER);
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\n' + EARTH_SHADER + '\nvarying vec3 vSkyEarthLocalPosition;');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSkyEarthLocalPosition;');
 
       const normalNeedle = 'transformedNormal = normalMatrix * transformedNormal;';
       if (shader.vertexShader.includes(normalNeedle)) {
@@ -219,7 +220,9 @@ export class SphericalWorld {
             skyEarthFlatPosition.x = skyEarthAnchor.x
               + (skyEarthFlatPosition.x - skyEarthAnchor.x) / max(cos(skyEarthAnchorLat), 0.22);
           }
-          mvPosition = viewMatrix * vec4(skyEarthToLocal(skyEarthFlatPosition.xyz), 1.0);`;
+          vec3 skyEarthLocalPosition = skyEarthToLocal(skyEarthFlatPosition.xyz);
+          vSkyEarthLocalPosition = skyEarthLocalPosition;
+          mvPosition = viewMatrix * vec4(skyEarthLocalPosition, 1.0);`;
         shader.vertexShader = shader.vertexShader.replace(projectNeedle, projectTransform);
       }
     };
