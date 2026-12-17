@@ -64,3 +64,10 @@ export function isRunwayAligned(crossTrack, headingError, runwayWidth = 45) {
   return Math.abs(Number(crossTrack) || 0) <= lateralLimit
     && Math.abs(Number(headingError) || 0) <= 12;
 }
+
+const COMPLEX_ARRIVAL_FEATURES = new Set([
+  'mountain', 'cliff', 'mesa', 'valley', 'fjord', 'forest',
+]);
+export function isComplexArrivalFeature(feature) {
+  return COMPLEX_ARRIVAL_FEATURES.has(String(feature || '').toLowerCase());
+}
