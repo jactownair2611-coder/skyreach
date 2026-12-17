@@ -47,16 +47,24 @@ export function greatCircleInterpolate(a, b, t) {
 // Navigation uses a local tangent-plane metric inside the airport region so
 // runway geometry, thresholds and short final retain exact simulator distances.
 // Farther away it switches to spherical great-circle metrics.
+const LOCAL_APPROACH_KINDS = new Set(['rwy', 'sid', 'star', 'iaf', 'faf']);
+function usesLocalAirportFrame(a, b, planar, localLimit) {
+  return planar <= localLimit
+    && (a?.local === true || b?.local === true
+      || LOCAL_APPROACH_KINDS.has(a?.kind) || LOCAL_APPROACH_KINDS.has(b?.kind));
+}
 export function navigationDistance(a, b, localLimit = 85000) {
   const dx = (Number(b.x) || 0) - (Number(a.x) || 0);
   const dz = (Number(b.z) || 0) - (Number(a.z) || 0);
   const planar = Math.hypot(dx, dz);
-  return planar <= localLimit ? planar : greatCircleDistance(a, b);
+  return usesLocalAirportFrame(a, b, planar, localLimit) ? planar : greatCircleDistance(a, b);
 }
 export function navigationBearing(a, b, localLimit = 85000) {
   const dx = (Number(b.x) || 0) - (Number(a.x) || 0);
   const dz = (Number(b.z) || 0) - (Number(a.z) || 0);
-  if (Math.hypot(dx, dz) <= localLimit) return (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360;
+  if (usesLocalAirportFrame(a, b, Math.hypot(dx, dz), localLimit)) {
+    return (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360;
+  }
   return greatCircleInitialBearing(a, b);
 }
 export function greatCircleDestinationPoint(origin, bearingDeg, distanceM) {
