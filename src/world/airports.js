@@ -886,7 +886,7 @@ export class Airports {
     const detail = new THREE.Group(); detail.name = 'detail';
     for (const ch of [...g.children]) if (!core.has(ch)) detail.add(ch);
     g.add(detail, poolMesh, lightPts);
-    g.userData = { ap, detail, lights: lightPts };
+    g.userData = { ap, detail, lights: lightPts, earthAnchor: { x: ap.C.x, y: ap.elev, z: ap.C.z } };
     this.scene.add(g);
     this.groups.set(ap.id, g);
   }
