@@ -10,7 +10,7 @@ import { AIRPORTS, WORLD, surfaceAt, cityInfluence } from '../world/geography.js
 import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js?v=gate-nose-bridge-alignment-02';
 import { bestRunwayEnd } from '../sim/nav.js?airport-gate-frame-01';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, wrap360, angDiff, headingVec, vecHeading, headingToRotY, rng } from '../core/math.js';
-import { choosePatternSide, localizerInterceptHeading, turnLeadDistance } from './approachGuidance.js';
+import { choosePatternSide, localizerInterceptHeading, turnLeadDistance, waypointPassed, isRunwayAligned } from './approachGuidance.js';
 
 const R = rng(7771);
 const pick = (a) => a[Math.floor(R() * a.length)];
@@ -1225,8 +1225,22 @@ export class Traffic {
       const turnBank = isHeavy(f.t) ? 20 : f.t.cat === 'ga' ? 22 : f.t.cat === 'turboprop' ? 24 : 27;
       const lead = turnLeadDistance(f.v, turnBank, angDiff(brg, nextBrg), nextLegDistance, w.name);
       const precisionFix = ['INTERCEPT', 'LATE-INTERCEPT', 'IF', 'FAF'].includes(w.name);
-      const missedFixDistance = precisionFix ? 900 : 3200;
-      if (d < lead || (d < missedFixDistance && Math.abs(angDiff(f.hdg, brg)) > 105)) { f.wpi++; w = f.wps[f.wpi]; continue; }
+      const previous = f.wpi > 0 ? f.wps[f.wpi - 1] : null;
+      // Advance when the aircraft crosses the fix's inbound course, not only
+      // when it gets within a tiny radius of the waypoint. Otherwise a wide
+      // pass can make the AI orbit the missed point indefinitely.
+      const passedFix = waypointPassed(
+        previous, w, { x: f.x, z: f.z },
+        precisionFix ? 9000 : 14000, Math.max(120, lead * 0.25)
+      );
+      const firstFixBehind = !previous && d < 14000
+        && (w.x - f.x) * headingVec(f.hdg).x + (w.z - f.z) * headingVec(f.hdg).z < 0
+        && Math.abs(angDiff(f.hdg, brg)) > 105;
+      const missedFixDistance = precisionFix ? 4200 : 8000;
+      if (passedFix || firstFixBehind || d < lead
+          || (d < missedFixDistance && Math.abs(angDiff(f.hdg, brg)) > 105)) {
+        f.wpi++; w = f.wps[f.wpi]; continue;
+      }
       return { hdg: brg, done: false };
     }
     return { hdg: f.arrRw.end.hdg, done: true };
@@ -1291,29 +1305,32 @@ export class Traffic {
       // vertical path; being high at the FAF alone should not force a full orbit.
       const activeFix = f.wps[f.wpi]?.name;
       const onInterceptLeg = ['INTERCEPT', 'LATE-INTERCEPT', 'IF', 'FAF'].includes(activeFix);
-      const captureRange = onInterceptLeg ? 36000 : 24000;
+      const captureRange = onInterceptLeg ? 42000 : 30000;
       const captureCrossLimit = onInterceptLeg
-        ? Math.max(7200, f.arrRw.rw.width * 5.5)
-        : Math.max(1800, f.arrRw.rw.width * 3.2);
-      const captureHeadingLimit = onInterceptLeg ? 72 : 55;
+        ? Math.max(9000, f.arrRw.rw.width * 7)
+        : Math.max(2600, f.arrRw.rw.width * 4);
+      const captureHeadingLimit = onInterceptLeg ? 95 : 70;
       const localizerCapture = along > 6500 && along < captureRange
         && Math.abs(cross) < captureCrossLimit
         && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < captureHeadingLimit;
       if (nav.done || localizerCapture) {
-        const aligned = along > 3000 && along < 24000
-          && Math.abs(cross) < Math.max(1100, f.arrRw.rw.width * 2.0)
-          && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 48;
-        // Only aircraft ahead on this runway can delay this arrival.
+        // Do not announce final until the aircraft is genuinely close to the
+        // centreline and within 12 degrees of runway heading.
+        const aligned = along > 3500 && along < 28000
+          && isRunwayAligned(cross, angDiff(f.hdg, f.arrRw.end.hdg), f.arrRw.rw.width);
         const trafficGap = this.gapAhead(f, along);
+        // Keep the aircraft on the published approach and reduce speed behind
+        // traffic; do not create an endless 360-degree hold.
         if (trafficGap < 4200 && along > 6500) {
-          this.orbit(f, 'traffic'); f.say('hold');
-        } else if (!aligned && along < 3500) {
+          tgtSpd = Math.min(tgtSpd, vref + 8 * KT);
+          tgtHdg = localizerInterceptHeading(f.arrRw.end.hdg, cross, along, 1.65, 1300);
+        }
+        if (!aligned && along < 3000) {
           this.goAround(f);
           return;
         } else if (!aligned) {
-          // Continue a controlled localizer intercept rather than declaring final
-          // while still significantly displaced from the runway course.
-          tgtHdg = localizerInterceptHeading(f.arrRw.end.hdg, cross, along, 1.35, 2500);
+          // Continue a controlled localizer intercept until established.
+          tgtHdg = localizerInterceptHeading(f.arrRw.end.hdg, cross, along, 1.65, 1300);
         } else {
           f.state = 'final'; f.gsCap = false; f.timer = 0; f.say('final', { rw: f.arrRw.end.name });
         }
@@ -1366,7 +1383,7 @@ export class Traffic {
       const hRw = f.y - gy;
       // Localizer capture is based on the angular displacement to the centreline.
       // This avoids very aggressive heading swings when the aircraft is still far out.
-      tgtHdg = localizerInterceptHeading(e.hdg, cross, along, along < 3000 ? 1.45 : 1.25, 900);
+      tgtHdg = localizerInterceptHeading(e.hdg, cross, along, along < 3000 ? 1.55 : 1.65, 1300);
       maxBank = hRw < 60 ? 4 : hRw < 300 ? 12 : 25;
       // glideslope: 3 degrees to a 50 ft threshold crossing; captured from below
       const gsAlt = ap.elev + Math.max(0, along) * Math.tan(3 * DEG) + 15;
@@ -1400,7 +1417,7 @@ export class Traffic {
       // spacing on final: slow early behind slower traffic, make a 360 if too close, go around only on short final
       const gap = this.gapAhead(f, along);
       if (gap < 9000) tgtSpd = Math.min(tgtSpd, vapp);
-      if (gap < 5000 && along > 7500 && f.state === 'final') { this.orbit(f, 'traffic'); f.say('hold'); return; }
+      if (gap < 5000) tgtSpd = Math.min(tgtSpd, vapp + 4 * KT);
       if (along < 4500 && !f.lock) {
         if (this.lockRunway(f, ap, f.rw)) f.say('landingClear', { rw: e.name });
         else if (along < 700) { this.goAround(f); return; }
@@ -1415,6 +1432,7 @@ export class Traffic {
         const stableAltitudeError = Math.max(90, Math.min(180, along * 0.035));
         const unstableFinal = along < 3000 && (
           Math.abs(cross) > stableCrossTrack ||
+          Math.abs(angDiff(f.hdg, e.hdg)) > 18 ||
           f.y - gsAlt > stableAltitudeError ||
           f.vs < -11.8 ||
           f.v > vapp + 42 * KT
