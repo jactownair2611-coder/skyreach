@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { AircraftVisual } from '../aircraft/model.js?v=wing-cloud-wisps-01';
 import { TYPES, AIRLINES, liveriesFor, aircraftIdFor } from '../aircraft/types.js';
-import { AIRPORTS, WORLD, surfaceAt, cityInfluence, EARTH_RADIUS, greatCircleDistance, greatCircleInitialBearing, greatCircleInterpolate, mapEastScaleAt, wrapWorldX } from '../world/geography.js?airport-gate-frame-01';
+import { AIRPORTS, WORLD, surfaceAt, cityInfluence, EARTH_RADIUS, greatCircleDistance, greatCircleInitialBearing, greatCircleInterpolate, navigationDistance, navigationBearing, mapEastScaleAt, wrapWorldX } from '../world/geography.js?airport-gate-frame-01';
 import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js?v=gate-nose-bridge-alignment-02';
 import { bestRunwayEnd } from '../sim/nav.js?airport-gate-frame-01';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, wrap360, angDiff, headingVec, vecHeading, headingToRotY, rng } from '../core/math.js';
@@ -146,7 +146,7 @@ function filletPath(pts, t, x0, z0) {
   }
   return { pts: out, map };
 }
-function apDist(a, b) { return greatCircleDistance(a.C || a, b.C || b); }
+function apDist(a, b) { return navigationDistance(a.C || a, b.C || b); }
 function fitsGate(g, ap, typeId) {
   const t = TYPES[typeId];
   if (!t) return false;
@@ -1233,9 +1233,9 @@ export class Traffic {
     if (!f.wps) return apDist(f, f.ap);
     let d = 0, point = { x: f.x, z: f.z };
     for (let i = f.wpi; i < f.wps.length; i++) {
-      const w = f.wps[i]; d += greatCircleDistance(point, w); point = w;
+      const w = f.wps[i]; d += navigationDistance(point, w); point = w;
     }
-    d += greatCircleDistance(point, f.arrRw.end.thr);
+    d += navigationDistance(point, f.arrRw.end.thr);
     return d;
   }
   // lateral guidance along the waypoint list; returns the heading to fly and true when the list is finished
@@ -1243,15 +1243,15 @@ export class Traffic {
     let w = f.wps[f.wpi];
     while (w) {
       const current = { x: f.x, z: f.z };
-      const d = greatCircleDistance(current, w);
-      const brg = greatCircleInitialBearing(current, w);
+      const d = navigationDistance(current, w);
+      const brg = navigationBearing(current, w);
       // Turn anticipation uses geodesic bearings on global legs and retains
       // the exact runway-frame course for the final runway segment.
       const next = f.wps[f.wpi + 1];
-      const nextBrg = next ? greatCircleInitialBearing(w, next) : f.arrRw.end.hdg;
+      const nextBrg = next ? navigationBearing(w, next) : f.arrRw.end.hdg;
       const nextLegDistance = next
-        ? greatCircleDistance(w, next)
-        : greatCircleDistance(w, f.arrRw.end.thr);
+        ? navigationDistance(w, next)
+        : navigationDistance(w, f.arrRw.end.thr);
       const turnBank = isHeavy(f.t) ? 20 : f.t.cat === 'ga' ? 22 : f.t.cat === 'turboprop' ? 24 : 27;
       const lead = turnLeadDistance(f.v, turnBank, angDiff(brg, nextBrg), nextLegDistance, w.name);
       const precisionFix = ['INTERCEPT', 'LATE-INTERCEPT', 'TERRAIN-BASE', 'VALLEY-ENTRY', 'IF', 'FAF'].includes(w.name);
