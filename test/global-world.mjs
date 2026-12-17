@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {
   AIRPORTS, CITIES, CONTINENTS, EARTH_RADIUS, worldPoint, worldToLatLon,
   greatCircleDistance, greatCircleInterpolate, greatCircleInitialBearing,
-  greatCircleDestinationPoint, greatCircleWaypoints, mapEastScaleAt, wrapWorldX,
+  greatCircleDestinationPoint, greatCircleWaypoints, navigationDistance, navigationBearing, mapEastScaleAt, wrapWorldX,
 } from '../src/world/geography.js';
 import { TYPES, AIRLINES, fleetForAirline, liveriesFor } from '../src/aircraft/types.js';
 
@@ -26,6 +26,8 @@ for (const airline of AIRLINES) {
   for (const typeId of airline.fleet) assert.ok(TYPES[typeId], airline.id + ': unknown fleet type ' + typeId);
 }
 for (const [id, type] of Object.entries(TYPES)) {
+  assert.equal(type.id, id, id + ': internal type ID must match its catalog key');
+  if (type.baseId) assert.ok(TYPES[type.baseId], id + ': inherited geometry family must exist');
   assert.ok(AIRLINES.some((airline) => airline.fleet.includes(id)), id + ': aircraft must have at least one operator');
   const operators = liveriesFor(type);
   assert.ok(operators.length > 0, id + ': aircraft must have at least one selectable operator/livery');
@@ -54,6 +56,17 @@ const routeLength = longRoute.reduce((sum, point, i) =>
 const directLength = greatCircleDistance(worldPoint(-45, 22), worldPoint(128, -18));
 assert.ok(Math.abs(routeLength - directLength) < 2, 'great-circle waypoints must stay on the spherical route');
 
+const localAirportA = worldPoint(55, 50);
+const localAirportB = { x: localAirportA.x + 50000, z: localAirportA.z + 20000 };
+assert.equal(navigationDistance(localAirportA, localAirportB), Math.hypot(50000, 20000),
+  'short airport-region legs must retain their local planar geometry');
+assert.ok(Math.abs(navigationBearing(localAirportA, localAirportB)
+  - ((Math.atan2(50000, -20000) * 180 / Math.PI + 360) % 360)) < 1e-8,
+  'short airport-region bearings must match local runway coordinates');
+const globalB = worldPoint(128, -18);
+assert.equal(navigationDistance(worldPoint(-45, 22), globalB),
+  greatCircleDistance(worldPoint(-45, 22), globalB),
+  'long-haul navigation must use spherical distances');
 assert.equal(mapEastScaleAt(0, 0), 1, 'local runway and airport coordinates must remain flat');
 assert.ok(mapEastScaleAt(worldPoint(80, 65).x, worldPoint(80, 65).z) > 2.2,
   'global eastward travel should use latitude projection away from airports');
