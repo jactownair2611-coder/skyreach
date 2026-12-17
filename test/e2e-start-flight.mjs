@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
+import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const artifactDir = resolve(root, 'artifacts');
+await mkdir(artifactDir, { recursive: true });
 const mime = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -87,7 +90,21 @@ try {
       await page.evaluate(() => { window.G.lastError = null; });
     }
 
+    // Discard any WebGL errors already raised by the menu. The assertions below
+    // only attribute errors that occur after the Start Flight click.
     const beforeErrors = errors.length;
+    const glErrorsBefore = await page.evaluate(() => {
+      const gl = window.G.renderer?.getContext();
+      if (!gl) return ['no WebGL context'];
+      const found = [];
+      for (let i = 0; i < 16; i++) {
+        const code = gl.getError();
+        if (code === gl.NO_ERROR) break;
+        found.push(code);
+      }
+      return found;
+    });
+    console.log('WebGL errors before state ' + state + ': ' + JSON.stringify(glErrorsBefore));
     await page.locator('#mFly').click();
     await page.waitForFunction(() =>
       window.G?.started && window.G?.player?.fm && window.G?.player?.vis
@@ -108,7 +125,19 @@ try {
         sceneChildren: window.G.scene?.children?.length ?? 0,
         positionFinite: !!p && [p.fm.pos.x, p.fm.pos.y, p.fm.pos.z].every(Number.isFinite),
         lastError: window.G.lastError || null,
-        glError: gl ? gl.getError() : null,
+        glErrors: (() => {
+          if (!gl) return ['no WebGL context'];
+          const found = [];
+          for (let i = 0; i < 16; i++) {
+            const code = gl.getError();
+            if (code === gl.NO_ERROR) break;
+            found.push(code);
+          }
+          return found;
+        })(),
+        webglContextLost: gl ? gl.isContextLost() : true,
+        renderCalls: window.G.renderer?.info?.render?.calls ?? null,
+        shaderPrograms: window.G.renderer?.info?.programs?.length ?? null,
         menuHidden: document.getElementById('menu')?.classList.contains('hidden'),
         hudVisible: !document.getElementById('hud')?.classList.contains('hidden'),
       };
@@ -118,12 +147,14 @@ try {
     assert.ok(snapshot.playerVisualChildren > 0, state + ': aircraft visual did not populate');
     assert.ok(snapshot.positionFinite, state + ': aircraft position contains NaN/Infinity');
     assert.equal(snapshot.lastError, null, state + ': simulation frame error: ' + snapshot.lastError);
-    assert.equal(snapshot.glError, 0, state + ': WebGL reported error ' + snapshot.glError);
+    assert.deepEqual(snapshot.glErrors, [], state + ': WebGL errors after start: ' + JSON.stringify(snapshot.glErrors));
+    assert.equal(snapshot.webglContextLost, false, state + ': WebGL context was lost');
+    assert.ok(snapshot.renderCalls > 0, state + ': renderer did not draw a frame');
     assert.equal(snapshot.menuHidden, true, state + ': menu did not hide');
     assert.equal(snapshot.hudVisible, true, state + ': HUD did not appear');
     assert.deepEqual(errors.slice(beforeErrors), [], state + ': browser errors: ' + errors.slice(beforeErrors).join('\n'));
 
-    await page.screenshot({ path: '/tmp/skyreach-start-' + state + '.png' });
+    await page.screenshot({ path: resolve(artifactDir, 'skyreach-start-' + state + '.png') });
     if (state !== states[states.length - 1]) {
       await page.evaluate(() => document.getElementById('pMenu').click());
       await page.waitForFunction(() => !window.G.started

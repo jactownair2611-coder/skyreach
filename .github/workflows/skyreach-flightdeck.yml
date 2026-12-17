@@ -56,6 +56,13 @@ jobs:
           node --check test/e2e-start-flight.mjs
       - name: Run real-browser start-flight smoke test
         run: node test/e2e-start-flight.mjs
+      - name: Upload start-flight browser screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: skyreach-start-flight-browser
+          path: artifacts/*.png
+          if-no-files-found: ignore
       - name: Test flight deck systems and copilot profiles
         run: node test/flightdeck.mjs
       - name: Run flight dynamics regression test
