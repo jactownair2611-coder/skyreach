@@ -2,7 +2,7 @@
 // homes with pitched roofs, street grid, highways and street lights.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CITIES, AIRPORTS, heightAt, inAirportBounds, surfaceAt } from './geography.js?airport-gate-frame-01';
+import { CITIES, AIRPORTS, heightAt, inAirportBounds, surfaceAt } from './geography.js?airport-gate-frame-02';
 import { rng, clamp, smoothstep } from '../core/math.js';
 
 // Building material with procedural windows (per-instance size via instanceColor channel tricks)
