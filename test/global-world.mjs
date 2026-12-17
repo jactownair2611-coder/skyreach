@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import {
+  AIRPORTS, CITIES, CONTINENTS, EARTH_RADIUS, worldPoint, worldToLatLon,
+  greatCircleDistance, greatCircleInterpolate, greatCircleInitialBearing,
+  greatCircleDestinationPoint, greatCircleWaypoints, mapEastScaleAt, wrapWorldX,
+} from '../src/world/geography.js';
+import { TYPES, AIRLINES, fleetForAirline, liveriesFor } from '../src/aircraft/types.js';
+
+assert.equal(CONTINENTS.length, 5, 'Aerisia, Solaria and three added continents must exist');
+assert.ok(CITIES.length >= 55, 'global city count should include the new continental cities');
+assert.ok(AIRPORTS.length >= 60, 'global airport count should include at least 20 new fields');
+assert.ok(Object.keys(TYPES).length >= 85, 'the expanded aircraft catalog must add at least 20 aircraft');
+assert.ok(AIRLINES.length >= 65, 'the expanded livery catalog should add more than a dozen airlines');
+
+const airportIds = AIRPORTS.map((airport) => airport.id);
+assert.equal(new Set(airportIds).size, airportIds.length, 'airport identifiers must be unique');
+const airlineIds = AIRLINES.map((airline) => airline.id);
+assert.equal(new Set(airlineIds).size, airlineIds.length, 'airline identifiers must be unique');
+for (const airport of AIRPORTS) {
+  assert.ok(Number.isFinite(airport.C.x) && Number.isFinite(airport.C.z), airport.id + ': airport coordinates must be finite');
+  assert.ok(CITIES.some((city) => city.name === airport.city), airport.id + ': airport must reference a city');
+}
+for (const airline of AIRLINES) {
+  assert.ok(Array.isArray(airline.fleet) && airline.fleet.length > 0, airline.id + ': airline must have a fleet');
+  assert.ok(airline.fleet.length < Object.keys(TYPES).length, airline.id + ': airline must not operate every aircraft');
+  for (const typeId of airline.fleet) assert.ok(TYPES[typeId], airline.id + ': unknown fleet type ' + typeId);
+}
+for (const [id, type] of Object.entries(TYPES)) {
+  assert.ok(AIRLINES.some((airline) => airline.fleet.includes(id)), id + ': aircraft must have at least one operator');
+  const operators = liveriesFor(type);
+  assert.ok(operators.length > 0, id + ': aircraft must have at least one selectable operator/livery');
+  assert.ok(operators.every((airline) => airline.fleet.includes(id)), id + ': livery selector must respect assigned fleets');
+  assert.deepEqual(fleetForAirline(operators[0].id).includes(id), true);
+}
+const cargoTypes = Object.entries(TYPES).filter(([, type]) => type.cargo);
+assert.ok(cargoTypes.length >= 12, 'cargo and PAX expansion must include a substantial freighter fleet');
+assert.ok(cargoTypes.some(([id]) => ['A21F','A30F','A332F','B738F','B752F','B744F','M11F'].includes(id)),
+  'new cargo conversions must be present');
+
+const quarterEarth = greatCircleDistance(worldPoint(0, 0), worldPoint(90, 0));
+assert.ok(Math.abs(quarterEarth - Math.PI * EARTH_RADIUS / 2) < 1, 'equatorial quarter-circumference distance must be spherical');
+const dateline = greatCircleDistance(worldPoint(179, 0), worldPoint(-179, 0));
+assert.ok(dateline > 220000 && dateline < 225000, 'date-line distance must take the short route');
+const midpoint = greatCircleInterpolate(worldPoint(0, 0), worldPoint(90, 0), 0.5);
+assert.ok(Math.abs(worldToLatLon(midpoint.x, midpoint.z).lon - Math.PI / 4) < 1e-6);
+const destination = greatCircleDestinationPoint(worldPoint(10, 40), 90, 100000);
+assert.ok(Math.abs(greatCircleDistance(worldPoint(10, 40), destination) - 100000) < 0.1);
+assert.ok(Math.abs(greatCircleInitialBearing(worldPoint(10, 40), destination) - 90) < 1e-5);
+const longRoute = greatCircleWaypoints(worldPoint(-45, 22), worldPoint(128, -18), 500000);
+assert.ok(longRoute.length > 10, 'ultra-long routes should receive intermediate great-circle fixes');
+const routeLength = longRoute.reduce((sum, point, i) =>
+  sum + greatCircleDistance(i ? longRoute[i - 1] : worldPoint(-45, 22), point), 0)
+  + greatCircleDistance(longRoute[longRoute.length - 1], worldPoint(128, -18));
+const directLength = greatCircleDistance(worldPoint(-45, 22), worldPoint(128, -18));
+assert.ok(Math.abs(routeLength - directLength) < 2, 'great-circle waypoints must stay on the spherical route');
+
+assert.equal(mapEastScaleAt(0, 0), 1, 'local runway and airport coordinates must remain flat');
+assert.ok(mapEastScaleAt(worldPoint(55, 50).x, worldPoint(55, 50).z) > 1.4,
+  'global eastward travel should use latitude projection away from airports');
+assert.ok(Math.abs(wrapWorldX(Math.PI * 2 * EARTH_RADIUS + 1234) - 1234) < 1e-6);
+
+assert.equal(AIRPORTS.find((airport) => airport.id === 'SIRR')?.approachFeature, 'mountain');
+assert.equal(AIRPORTS.find((airport) => airport.id === 'SSPN')?.approachFeature, 'forest');
+assert.equal(AIRPORTS.find((airport) => airport.id === 'SNOR')?.approachFeature, 'fjord');
+
+console.log('Global world, great-circle navigation, airline fleets, aircraft expansion and airport coverage checks passed.');
+console.log('Continents: ' + CONTINENTS.length + '; cities: ' + CITIES.length + '; airports: ' + AIRPORTS.length
+  + '; aircraft: ' + Object.keys(TYPES).length + '; airlines/liveries: ' + AIRLINES.length + '; cargo: ' + cargoTypes.length + '.');
