@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { AircraftVisual } from '../aircraft/model.js?v=wing-cloud-wisps-01';
 import { TYPES, AIRLINES, liveriesFor } from '../aircraft/types.js';
-import { AIRPORTS, WORLD, surfaceAt, cityInfluence, greatCircleDistance, greatCircleInitialBearing, greatCircleInterpolate } from '../world/geography.js?airport-gate-frame-01';
+import { AIRPORTS, WORLD, surfaceAt, cityInfluence, EARTH_RADIUS, greatCircleDistance, greatCircleInitialBearing, greatCircleInterpolate, mapEastScaleAt, wrapWorldX } from '../world/geography.js?airport-gate-frame-01';
 import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js?v=gate-nose-bridge-alignment-02';
 import { bestRunwayEnd } from '../sim/nav.js?airport-gate-frame-01';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, wrap360, angDiff, headingVec, vecHeading, headingToRotY, rng } from '../core/math.js';
@@ -368,11 +368,11 @@ export class Traffic {
     const f = this.newFlight(origin, ap, ap.gates.some((g) => g.cargo) && R() < 0.2);
     if (!f) return null;
     if ((isHeavy(f.t) && ap.size !== 'hub') || apDist(origin, ap) > maxRange(f.t) || (ap.size === 'small' && !SMALL_OK.includes(f.t.cat))) { this.remove(f); return null; }
-    const brg = greatCircleInitialBearing(ap.C, origin.C);
-    const d = headingVec(brg);
-    f.x = ap.C.x + d.x * dist; f.z = ap.C.z + d.z * dist;
+    const fullRouteDistance = Math.max(1, greatCircleDistance(ap.C, origin.C));
+    const position = greatCircleInterpolate(ap.C, origin.C, clamp(dist / fullRouteDistance, 0, 0.45));
+    f.x = position.x; f.z = position.z;
     f.y = ap.elev + clamp(dist * 0.055, 900, 7500);
-    f.hdg = wrap360(brg + 180); f.v = 250 * KT; f.onGround = false; f.gear = 0; f.engOn = true; f.n1 = 50;
+    f.hdg = greatCircleInitialBearing(position, ap.C); f.v = 250 * KT; f.onGround = false; f.gear = 0; f.engOn = true; f.n1 = 50;
     f.state = 'descent'; f.ap = ap; this.setLights(f, 'air');
     return f;
   }
@@ -1224,24 +1224,27 @@ export class Traffic {
   }
   distToGo(f) {
     if (!f.wps) return apDist(f, f.ap);
-    let d = 0, px = f.x, pz = f.z;
-    for (let i = f.wpi; i < f.wps.length; i++) { const w = f.wps[i]; d += Math.hypot(w.x - px, w.z - pz); px = w.x; pz = w.z; }
-    const e = f.arrRw.end; d += Math.hypot(e.thr.x - px, e.thr.z - pz);
+    let d = 0, point = { x: f.x, z: f.z };
+    for (let i = f.wpi; i < f.wps.length; i++) {
+      const w = f.wps[i]; d += greatCircleDistance(point, w); point = w;
+    }
+    d += greatCircleDistance(point, f.arrRw.end.thr);
     return d;
   }
   // lateral guidance along the waypoint list; returns the heading to fly and true when the list is finished
   navWps(f) {
     let w = f.wps[f.wpi];
     while (w) {
-      const d = Math.hypot(w.x - f.x, w.z - f.z);
-      const brg = vecHeading(w.x - f.x, w.z - f.z);
-      // Turn anticipation uses an aircraft-specific bank limit and groundspeed,
-      // rather than one fixed turn radius for every airframe.
+      const current = { x: f.x, z: f.z };
+      const d = greatCircleDistance(current, w);
+      const brg = greatCircleInitialBearing(current, w);
+      // Turn anticipation uses geodesic bearings on global legs and retains
+      // the exact runway-frame course for the final runway segment.
       const next = f.wps[f.wpi + 1];
-      const nextBrg = next ? vecHeading(next.x - w.x, next.z - w.z) : f.arrRw.end.hdg;
+      const nextBrg = next ? greatCircleInitialBearing(w, next) : f.arrRw.end.hdg;
       const nextLegDistance = next
-        ? Math.hypot(next.x - w.x, next.z - w.z)
-        : Math.hypot(f.arrRw.end.thr.x - w.x, f.arrRw.end.thr.z - w.z);
+        ? greatCircleDistance(w, next)
+        : greatCircleDistance(w, f.arrRw.end.thr);
       const turnBank = isHeavy(f.t) ? 20 : f.t.cat === 'ga' ? 22 : f.t.cat === 'turboprop' ? 24 : 27;
       const lead = turnLeadDistance(f.v, turnBank, angDiff(brg, nextBrg), nextLegDistance, w.name);
       const precisionFix = ['INTERCEPT', 'LATE-INTERCEPT', 'IF', 'FAF'].includes(w.name);
@@ -1249,12 +1252,13 @@ export class Traffic {
       // Advance when the aircraft crosses the fix's inbound course, not only
       // when it gets within a tiny radius of the waypoint. Otherwise a wide
       // pass can make the AI orbit the missed point indefinitely.
+      const latitudeScale = Math.max(0.22, Math.cos(f.z / EARTH_RADIUS));
+      const localPoint = (point) => ({ x: point.x * latitudeScale, z: point.z });
       const passedFix = waypointPassed(
-        previous, w, { x: f.x, z: f.z },
+        previous ? localPoint(previous) : null, localPoint(w), localPoint({ x: f.x, z: f.z }),
         precisionFix ? 9000 : 14000, Math.max(120, lead * 0.25)
       );
       const firstFixBehind = !previous && d < 14000
-        && (w.x - f.x) * headingVec(f.hdg).x + (w.z - f.z) * headingVec(f.hdg).z < 0
         && Math.abs(angDiff(f.hdg, brg)) > 105;
       const missedFixDistance = precisionFix ? 4200 : 8000;
       if (passedFix || firstFixBehind || d < lead
@@ -1622,8 +1626,10 @@ export class Traffic {
     const aoa = clamp(1.5 + 5 * (vref / Math.max(40, f.v)) ** 2 - f.flaps * 0.8, 1, 9.5);
     f.pitch = lerp(f.pitch, gamma + aoa + gustPitch, 1 - Math.exp(-dt * 1.5));
     const h = headingVec(f.hdg), side = { x: -h.z, z: h.x }; const hs = f.v * Math.cos(gamma * DEG);
-    f.x += (h.x * hs + wind.x + side.x * gustSide) * dt;
+    const eastScale = mapEastScaleAt(f.x, f.z);
+    f.x += (h.x * hs + wind.x + side.x * gustSide) * eastScale * dt;
     f.z += (h.z * hs + wind.z + side.z * gustSide) * dt;
+    f.x = wrapWorldX(f.x);
     const climbing = f.state === 'climb' || f.state === 'goAround';
     f.n1T = climbing && f.vs > 2 ? 90 : clamp(52 + (tgtSpd - f.v) * 2.5 + f.vs * 3 + f.flaps * 8 + (f.gear ? 5 : 0), 24, 96);
     // Solaria lies far east of Aerisia (the world extends to x=492 km).
