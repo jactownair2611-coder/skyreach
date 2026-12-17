@@ -59,7 +59,7 @@ export function makeTerrainMaterial() {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nuniform sampler2D detailTex;\nuniform float uWinter;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-        float dd = length(vWPos - cameraPosition);
+        float dd = length(vSkyEarthLocalPosition);
         vec4 d1 = texture2D(detailTex, vWPos.xz / 23.0);
         vec4 d2 = texture2D(detailTex, vWPos.xz / 170.0);
         vec4 d3 = texture2D(detailTex, vWPos.xz / 1900.0);
