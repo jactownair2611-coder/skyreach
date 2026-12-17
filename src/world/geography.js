@@ -590,6 +590,25 @@ export function cityInfluence(x, z) {
   return m;
 }
 export function airportById(id) { return AIRPORTS.find((a) => a.id === id); }
+export function wrapWorldX(x) {
+  const circumference = Math.PI * 2 * EARTH_RADIUS;
+  return ((((Number(x) || 0) + circumference / 2) % circumference) + circumference) % circumference - circumference / 2;
+}
+// Convert eastward physical distance to the equirectangular world-x increment.
+// Close to airports we blend back to the local flat runway frame so taxiways,
+// runway centre-lines and the existing flare/ground-contact code remain exact.
+export function mapEastScaleAt(x, z) {
+  const latitude = Math.abs(worldToLatLon(x, z).lat);
+  const globeScale = clamp(1 / Math.max(0.22, Math.cos(latitude)), 1, 4.2);
+  let nearest = Infinity;
+  const p = { x, z };
+  for (const airport of AIRPORTS) {
+    const d = greatCircleDistance(p, airport.C);
+    if (d < nearest) nearest = d;
+    if (nearest < 30000) break;
+  }
+  return lerp(1, globeScale, smoothstep(35000, 140000, nearest));
+}
 export function nearestAirport(x, z) {
   let best = null, bd = Infinity;
   for (const a of AIRPORTS) { const d = Math.hypot(x - a.C.x, z - a.C.z); if (d < bd) { bd = d; best = a; } }
