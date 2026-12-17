@@ -1,5 +1,5 @@
 // Navigation database: waypoints, VORs, ILS per runway end, route building for the FMC.
-import { AIRPORTS, CITIES, greatCircleDistance, greatCircleInitialBearing, greatCircleWaypoints } from '../world/geography.js?airport-gate-frame-01';
+import { AIRPORTS, CITIES, greatCircleDistance, greatCircleInitialBearing, greatCircleDestinationPoint, greatCircleWaypoints } from '../world/geography.js?airport-gate-frame-01';
 import { NM, FT, DEG, headingVec, vecHeading, wrap360, rng, clamp } from '../core/math.js';
 
 const R = rng(4242);
@@ -150,15 +150,17 @@ export function bestRunwayEnd(ap, windDir = 270, windSpd = 0, aircraft = null, o
 export function buildRoute(orig, depRw, dest, arrRw, cruiseFt) {
   const legs = [];
   const de = depRw.end, ae = arrRw.end;
-  const dv = headingVec(de.hdg);
   legs.push(wpAt('RW' + de.name, de.far.x, de.far.z, { kind: 'rwy', alt: null }));
-  // SID: climb out 6nm on runway heading then turn
-  legs.push(wpAt(orig.id.slice(1) + '1D', de.thr.x + dv.x * 6 * NM, de.thr.z + dv.z * 6 * NM, { kind: 'sid', alt: { above: 4000 * FT } }));
-  // approach geometry
-  const av = headingVec(ae.hdg);
-  const faf = wpAt('FF' + ae.name, ae.thr.x - av.x * 5 * NM, ae.thr.z - av.z * 5 * NM, { kind: 'faf', alt: { at: dest.elev + 1600 * FT }, spd: 160 });
-  const iaf = wpAt('IF' + ae.name, ae.thr.x - av.x * 11 * NM, ae.thr.z - av.z * 11 * NM, { kind: 'iaf', alt: { at: dest.elev + 3000 * FT }, spd: 200 });
-  const star = wpAt(dest.id.slice(1) + '1A', ae.thr.x - av.x * 20 * NM, ae.thr.z - av.z * 20 * NM, { kind: 'star', alt: { below: dest.elev + 7000 * FT }, spd: 230 });
+  // SID and arrival fixes are placed by direct geodesic bearings from the runway.
+  const sidFix = greatCircleDestinationPoint(de.thr, de.hdg, 6 * NM);
+  legs.push(wpAt(orig.id.slice(1) + '1D', sidFix.x, sidFix.z, { kind: 'sid', alt: { above: 4000 * FT } }));
+  const inboundCourse = wrap360(ae.hdg + 180);
+  const fafPoint = greatCircleDestinationPoint(ae.thr, inboundCourse, 5 * NM);
+  const iafPoint = greatCircleDestinationPoint(ae.thr, inboundCourse, 11 * NM);
+  const starPoint = greatCircleDestinationPoint(ae.thr, inboundCourse, 20 * NM);
+  const faf = wpAt('FF' + ae.name, fafPoint.x, fafPoint.z, { kind: 'faf', alt: { at: dest.elev + 1600 * FT }, spd: 160 });
+  const iaf = wpAt('IF' + ae.name, iafPoint.x, iafPoint.z, { kind: 'iaf', alt: { at: dest.elev + 3000 * FT }, spd: 200 });
+  const star = wpAt(dest.id.slice(1) + '1A', starPoint.x, starPoint.z, { kind: 'star', alt: { below: dest.elev + 7000 * FT }, spd: 230 });
   // Global enroute fixes follow a great-circle arc rather than a straight line
   // through the equirectangular map. Short legs keep LNAV corrections manageable.
   const a = legs[1], b = star;
