@@ -65,6 +65,12 @@ assert.ok(Math.abs(navigationBearing(worldPoint(0, 0), southOneDegree) - 180) < 
 // Exercise the actual shader hooks, not just the CPU projection helpers.
 const sphericalScene = new THREE.Scene();
 const sphericalRenderer = new SphericalWorld(sphericalScene);
+assert.equal(sphericalScene.userData.sphericalWorld, sphericalRenderer,
+  'world systems must be able to register newly streamed geometry with the spherical renderer');
+const newlyStreamedTerrainMesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial());
+sphericalRenderer.patchObject(newlyStreamedTerrainMesh);
+assert.equal(newlyStreamedTerrainMesh.frustumCulled, false,
+  'newly streamed geometry must bypass flat-space frustum culling after spherical projection');
 const standardMaterial = new THREE.MeshStandardMaterial();
 sphericalRenderer.patchBuiltinMaterial(standardMaterial);
 const standardShader = {
