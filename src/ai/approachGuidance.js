@@ -32,8 +32,9 @@ export function turnLeadDistance(speed, bankDegrees, turnDegrees, nextLegDistanc
   const fix = String(waypointName || '').toUpperCase();
   const fixCap = fix === 'FAF' ? 450
     : fix === 'IF' ? 650
-      : (fix === 'INTERCEPT' || fix === 'LATE-INTERCEPT' || fix === 'TERRAIN-BASE' || fix === 'VALLEY-ENTRY') ? 1100
-        : 6200;
+      : (fix === 'INTERCEPT' || fix === 'LATE-INTERCEPT') ? 950
+        : (fix === 'TERRAIN-BASE' || fix === 'VALLEY-ENTRY') ? 1100
+          : 6200;
   const cap = Math.max(0, Math.min(6200, segmentCap, fixCap));
   return clamp(rawLead, 0, cap);
 }
