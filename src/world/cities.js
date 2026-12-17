@@ -386,6 +386,7 @@ export class Cities {
     const roadMat = new THREE.MeshStandardMaterial({ color: 0x3b3c3e, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide });
     addSeasonalRoadSnow(roadMat, this.winterU);
     this.roads = new THREE.Mesh(rg, roadMat);
+    this.roads.userData.earthGeographicGeometry = true;
     this.roads.receiveShadow = true;
     this.group.add(this.roads);
 
@@ -401,6 +402,7 @@ export class Cities {
     lg.setAttribute('position', new THREE.BufferAttribute(lp, 3));
     lg.setAttribute('color', new THREE.BufferAttribute(lc, 3));
     this.lights = new THREE.Points(lg, makeGlowPointsMaterial(5.0));
+    this.lights.userData.earthGeographicGeometry = true;
     this.lights.frustumCulled = false;
     this.group.add(this.lights);
   }
