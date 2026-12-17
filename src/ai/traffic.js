@@ -1250,7 +1250,7 @@ export class Traffic {
         : greatCircleDistance(w, f.arrRw.end.thr);
       const turnBank = isHeavy(f.t) ? 20 : f.t.cat === 'ga' ? 22 : f.t.cat === 'turboprop' ? 24 : 27;
       const lead = turnLeadDistance(f.v, turnBank, angDiff(brg, nextBrg), nextLegDistance, w.name);
-      const precisionFix = ['INTERCEPT', 'LATE-INTERCEPT', 'IF', 'FAF'].includes(w.name);
+      const precisionFix = ['INTERCEPT', 'LATE-INTERCEPT', 'TERRAIN-BASE', 'VALLEY-ENTRY', 'IF', 'FAF'].includes(w.name);
       const previous = f.wpi > 0 ? f.wps[f.wpi - 1] : null;
       // Advance when the aircraft crosses the fix's inbound course, not only
       // when it gets within a tiny radius of the waypoint. Otherwise a wide
