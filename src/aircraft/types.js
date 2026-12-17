@@ -1045,7 +1045,7 @@ const AIRLINE_FLEETS = {
   GAW: ['C172','PA28','SR22','BE58','C208'],
   GAB: ['C172','PA28','SR22','BE58','PC12'],
   GAY: ['C172','PA28','SR22','BE58'],
-  SKF: ['C172','PA28','SR22','E145'],
+  SKF: ['C172','PA28','SR22','PC12'],
   IAT: ['DHC6','C208','PC12','AT76','SF34'],
 };
 for (const airline of AIRLINES) {
@@ -1084,5 +1084,5 @@ export function liveriesFor(t) {
   const typeId = aircraftIdFor(t);
   if (!typeId) return [];
   return AIRLINES.filter((airline) => airline.fleet?.includes(typeId)
-    && (t.cargo ? !!airline.cargo : (t.cat === 'ga' || t.cat === 'bizjet') ? !!airline.private : !airline.cargo && !airline.private));
+    && (t.cargo ? !!airline.cargo : !airline.cargo));
 }
