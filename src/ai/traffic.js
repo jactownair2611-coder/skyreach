@@ -10,7 +10,7 @@ import { AIRPORTS, WORLD, surfaceAt, cityInfluence, EARTH_RADIUS, greatCircleDis
 import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js?v=gate-nose-bridge-alignment-02';
 import { bestRunwayEnd } from '../sim/nav.js?airport-gate-frame-01';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, wrap360, angDiff, headingVec, vecHeading, headingToRotY, rng } from '../core/math.js';
-import { choosePatternSide, localizerInterceptHeading, turnLeadDistance, waypointPassed, isRunwayAligned } from './approachGuidance.js';
+import { choosePatternSide, localizerInterceptHeading, turnLeadDistance, waypointPassed, isRunwayAligned, isComplexArrivalFeature } from './approachGuidance.js';
 
 const R = rng(7771);
 const pick = (a) => a[Math.floor(R() * a.length)];
@@ -1147,7 +1147,7 @@ export class Traffic {
   chooseApproachSide(f, cross = 0) {
     const ap = f.ap;
     if (ap.approachSide === 1 || ap.approachSide === -1) return ap.approachSide;
-    const offsets = ['mountain', 'cliff', 'mesa', 'valley', 'fjord', 'forest'].includes(ap.approachFeature)
+    const offsets = isComplexArrivalFeature(ap.approachFeature)
       ? [9000, 8200, 6800, 5200, 3600] : ap.size === 'small' ? [4200, 5200, 4200] : [6500, 7600, 6500];
     const stations = offsets.length === 5 ? [30000, 22000, 15000, 9000, 5000] : [22000, 16500, 11500];
     const score = (side) => {
@@ -1179,7 +1179,7 @@ export class Traffic {
     const end = rw.ends[endIdx];
     f.arrRw = { rw, end, endIdx }; f.rw = rw;
     f.rwU = { x: (end.far.x - end.thr.x) / rw.len, z: (end.far.z - end.thr.z) / rw.len };
-    const terrainApproach = ['mountain', 'cliff', 'mesa', 'valley'].includes(ap.approachFeature);
+    const terrainApproach = isComplexArrivalFeature(ap.approachFeature);
     const patternFt = terrainApproach ? (['mountain', 'cliff', 'mesa', 'fjord'].includes(ap.approachFeature) ? 5200 : 4300) : ap.size === 'hub' ? 3000 : ap.size === 'small' ? 2000 : 2500;
     f.patAlt = ap.elev + patternFt * FT;
     f.approachSide = this.chooseApproachSide(f, this.rwFrame(f, f.x, f.z).cross);
@@ -1190,7 +1190,7 @@ export class Traffic {
     const { along, cross } = this.rwFrame(f, f.x, f.z);
     const side = this.chooseApproachSide(f, cross);
     f.approachSide = side;
-    const mountainProfile = ['mountain', 'cliff', 'mesa', 'valley', 'fjord', 'forest'].includes(f.approachProfile);
+    const mountainProfile = isComplexArrivalFeature(f.approachProfile);
     const routeSpread = f.routeSpread || (f.routeSpread = 0.88 + Math.random() * 0.24);
     const offset = (mountainProfile ? (isHeavy(f.t) ? 10500 : 8200) : f.ap.size === 'small' ? 4800 : isHeavy(f.t) ? 8200 : 6800) * routeSpread;
     const wps = [];
@@ -1325,7 +1325,7 @@ export class Traffic {
       f.spoilers = f.y - prof > 450 ? 0.6 : 0;
       if (f.state === 'descent' && dTogo < 45000) { f.state = 'arrive'; f.say('approach'); }
       if (dTogo < 30000) f.flaps = Math.max(f.flaps, 0.2);
-      if (f.wps[f.wpi] && ['BASE', 'INTERCEPT'].includes(f.wps[f.wpi].name)) f.flaps = Math.max(f.flaps, 0.4);
+      if (f.wps[f.wpi] && ['BASE', 'INTERCEPT', 'TERRAIN-BASE', 'VALLEY-ENTRY'].includes(f.wps[f.wpi].name)) f.flaps = Math.max(f.flaps, 0.4);
 
       const { along, cross } = this.rwFrame(f, f.x, f.z);
       // Capture the localizer while there is still distance to correct the
