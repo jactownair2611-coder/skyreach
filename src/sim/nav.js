@@ -1,5 +1,5 @@
 // Navigation database: waypoints, VORs, ILS per runway end, route building for the FMC.
-import { AIRPORTS, CITIES } from '../world/geography.js?airport-gate-frame-01';
+import { AIRPORTS, CITIES, greatCircleDistance, greatCircleInitialBearing, greatCircleWaypoints } from '../world/geography.js?global-globe-world-01';
 import { NM, FT, DEG, headingVec, vecHeading, wrap360, rng, clamp } from '../core/math.js';
 
 const R = rng(4242);
@@ -159,25 +159,22 @@ export function buildRoute(orig, depRw, dest, arrRw, cruiseFt) {
   const faf = wpAt('FF' + ae.name, ae.thr.x - av.x * 5 * NM, ae.thr.z - av.z * 5 * NM, { kind: 'faf', alt: { at: dest.elev + 1600 * FT }, spd: 160 });
   const iaf = wpAt('IF' + ae.name, ae.thr.x - av.x * 11 * NM, ae.thr.z - av.z * 11 * NM, { kind: 'iaf', alt: { at: dest.elev + 3000 * FT }, spd: 200 });
   const star = wpAt(dest.id.slice(1) + '1A', ae.thr.x - av.x * 20 * NM, ae.thr.z - av.z * 20 * NM, { kind: 'star', alt: { below: dest.elev + 7000 * FT }, spd: 230 });
-  // enroute fixes near the straight line from SID fix to STAR fix
+  // Global enroute fixes follow a great-circle arc rather than a straight line
+  // through the equirectangular map. Short legs keep LNAV corrections manageable.
   const a = legs[1], b = star;
-  const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
-  const cands = [];
-  for (const f of FIXES) {
-    const t = ((f.x - a.x) * dx + (f.z - a.z) * dz) / (L * L);
-    if (t < 0.12 || t > 0.88) continue;
-    const px = a.x + dx * t, pz = a.z + dz * t;
-    const d = Math.hypot(f.x - px, f.z - pz);
-    if (d < 7000) cands.push({ f, t, d });
-  }
-  cands.sort((p, q) => p.t - q.t);
-  let lastT = -1;
-  for (const c of cands) if (c.t - lastT > 0.18) { legs.push(wpAt(c.f.id, c.f.x, c.f.z, { kind: c.f.kind })); lastT = c.t; }
+  const enroute = greatCircleWaypoints(a, b, 650 * NM);
+  enroute.forEach((point, index) => {
+    legs.push(wpAt('GC' + String(index + 1).padStart(2, '0'), point.x, point.z, { kind: 'fix' }));
+  });
   legs.push(star, iaf, faf);
   legs.push(wpAt('RW' + ae.name, ae.thr.x, ae.thr.z, { kind: 'rwy', alt: { at: dest.elev + 50 * FT }, spd: null, thr: true }));
   // distances
   let tot = 0;
-  for (let i = 1; i < legs.length; i++) { const d = Math.hypot(legs[i].x - legs[i - 1].x, legs[i].z - legs[i - 1].z); legs[i].dist = d; tot += d; legs[i].crs = vecHeading(legs[i].x - legs[i - 1].x, legs[i].z - legs[i - 1].z); }
+  for (let i = 1; i < legs.length; i++) {
+    const d = greatCircleDistance(legs[i - 1], legs[i]);
+    legs[i].dist = d; tot += d;
+    legs[i].crs = greatCircleInitialBearing(legs[i - 1], legs[i]);
+  }
   legs[0].dist = 0; legs[0].crs = de.hdg;
   const crz = cruiseFt ?? clamp(Math.round((tot / NM) * 350 / 1000) * 1000, 8000, 37000);
   return { orig: orig.id, dest: dest.id, depRwy: de.name, arrRwy: ae.name, legs, total: tot, cruise: crz * FT, ils: ae.ils, active: 1 };
