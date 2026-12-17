@@ -1157,7 +1157,7 @@ export class Traffic {
   }
   rwPoint(f, along, cross) {
     const e = f.arrRw.end, u = f.rwU;
-    return { x: e.thr.x - u.x * along - u.z * cross, z: e.thr.z - u.z * along + u.x * cross };
+    return { x: e.thr.x - u.x * along - u.z * cross, z: e.thr.z - u.z * along + u.x * cross, local: true };
   }
   // Choose the side of the arrival pattern with the clearest terrain corridor.
   // Airport specs can explicitly set approachSide; otherwise sample both sides of
