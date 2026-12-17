@@ -37,3 +37,30 @@ export function turnLeadDistance(speed, bankDegrees, turnDegrees, nextLegDistanc
   const cap = Math.max(0, Math.min(6200, segmentCap, fixCap));
   return clamp(rawLead, 0, cap);
 }
+
+/**
+ * Detect a waypoint whose inbound course has already been crossed.
+ * This prevents an aircraft that passes abeam a fix from turning back toward it
+ * indefinitely. The corridor is deliberately wider for arrival fixes, which
+ * are followed by a runway-centreline intercept.
+ */
+export function waypointPassed(previous, waypoint, position, crossTrackLimit = 10000, minimumPast = 120) {
+  if (!previous || !waypoint || !position) return false;
+  const dx = waypoint.x - previous.x;
+  const dz = waypoint.z - previous.z;
+  const length = Math.hypot(dx, dz);
+  if (!Number.isFinite(length) || length < 1) return false;
+  const ux = dx / length, uz = dz / length;
+  const px = (Number(position.x) || 0) - waypoint.x;
+  const pz = (Number(position.z) || 0) - waypoint.z;
+  const pastAlong = px * ux + pz * uz;
+  const crossTrack = Math.abs(px * -uz + pz * ux);
+  return pastAlong > Math.max(0, minimumPast) && crossTrack <= Math.max(0, crossTrackLimit);
+}
+
+/** Tight capture gate so AI only reports established when close to the runway axis. */
+export function isRunwayAligned(crossTrack, headingError, runwayWidth = 45) {
+  const lateralLimit = Math.max(70, Math.min(140, Math.max(0, runwayWidth) * 1.6));
+  return Math.abs(Number(crossTrack) || 0) <= lateralLimit
+    && Math.abs(Number(headingError) || 0) <= 12;
+}
