@@ -1,5 +1,5 @@
 // Navigation database: waypoints, VORs, ILS per runway end, route building for the FMC.
-import { AIRPORTS, CITIES, greatCircleDistance, greatCircleInitialBearing, greatCircleDestinationPoint, greatCircleWaypoints, navigationDistance, navigationBearing } from '../world/geography.js?airport-gate-frame-01';
+import { AIRPORTS, CITIES, greatCircleDistance, greatCircleInitialBearing, greatCircleDestinationPoint, greatCircleWaypoints, navigationDistance, navigationBearing } from '../world/geography.js?airport-gate-frame-02';
 import { NM, FT, DEG, headingVec, vecHeading, wrap360, rng, clamp } from '../core/math.js';
 
 const R = rng(4242);
