@@ -226,6 +226,7 @@ export class Terrain {
     m.name = 'terrain-far';
     m.userData.earthGeographicGeometry = true;
     m.frustumCulled = false;
+    this.scene.userData?.sphericalWorld?.patchObject(m);
     m.receiveShadow = false;
     this.scene.add(m);
     return m;
@@ -243,6 +244,7 @@ export class Terrain {
       // a newly streamed tile culled can make the ground appear to vanish at range.
       mesh.frustumCulled = false;
       mesh.position.set(x0, 0, z0);
+      this.scene.userData?.sphericalWorld?.patchObject(mesh);
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
