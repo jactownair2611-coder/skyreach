@@ -76,7 +76,7 @@ const SMALL_OK = ['regional', 'turboprop', 'bizjet', 'ga'];
 const tropical = (ap) => !!(ap.island || ap.solaria || ap.climate === 'tropical' || (!ap.climate && ap.x > 85000 && ap.x < 600000));
 // Fictional airline hub network. Multiple airlines intentionally share major hubs.
 const AIRLINE_HUBS = {
-  AER:['SPMI','SBWT','SVES','SLUM','SNOR','SAUR'], MRD:['SPMI','SBWT','SCDF'], CST:['SHBY','SWHV','SSRC','SBRK','SCOA'], HJT:['SHBY','SHBE','MTR'],
+  AER:['SPMI','SBWT','SVES','SLUM','SNOR','SAUR'], MRD:['SPMI','SBWT','SCDF'], CST:['SHBY','SWHV','SSRC','SBRK','SCOA'], HJT:['SHBY','SHBE','SBRK'],
   SBR:['SNGT','SHLD','SCDF'], NGT:['SNGT','SNGA'], AFR:['SPMI','SPMC','SWHV'], GLC:['SPMI','SPMC','SOLM'],
   ISA:['SAZL','SCKY','SPLC'], PLM:['SAZL','SPLC','SMGO'], HBS:['SHBS','SAZL'], CRL:['SAZL','SCKY','SBRZ'],
   SUN:['SMGO','SHBS','SCOC'], LAG:['SLGA','SCOC','STRT'], MNG:['SSRC','SGLD','SPLC'], TRT:['STRT','SCKY'],
@@ -88,7 +88,7 @@ const AIRLINE_HUBS = {
   ISF:['SAZL','SHBS','SPMC','SICE','SAUR'], SWC:['SPMC','SPMI','SOLM','SICE','SAUR'],
   // New continent-based passenger carrier networks.
   VSA:['SVES','SLUM','SBRK','SVLY'], NTH:['SNOR','SBOR','SFJO','SICE'],
-  ELL:['SLUM','SFJO','MTR'], BRI:['SBRK','SVES','SVLY','SBAY'],
+  ELL:['SLUM','SFJO','SBRK'], BRI:['SBRK','SVES','SVLY','SBAY'],
   OCE:['SVES','SIND','SBAY'], VYA:['SVES','SNOR','SCOA'],
   SLO:['SLUM','SAUR','SAYA'], MTR:['SNOR','SFJO','SKAP','SBRK'],
   FJO:['SFJO','SKAP','SWPK','SPNF'], PAC:['SAUR','SIND','SKYO','SBAY'],
