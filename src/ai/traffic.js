@@ -163,7 +163,11 @@ function fitsGate(g, ap, typeId) {
   return true;
 }
 function typesFor(ap, cargo) {
-  if (cargo) return ap.size === 'hub' ? CARGO_TYPES : ['B763F'];
+  if (cargo) {
+    if (ap.size === 'hub') return CARGO_TYPES;
+    if (ap.size === 'regional') return ['A21F','B738F','B752F','B763F','AT76F'];
+    return ['A21F','B738F','AT76F'];
+  }
   const fleet = ap.island ? ISLAND_FLEET : PAX_BY_SIZE;
   const selected = fleet[ap.size] || fleet.small;
   return ap.superHeavyCapable && !cargo ? [...selected, 'A388'] : selected;
