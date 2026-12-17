@@ -2,9 +2,9 @@
 // hangars, lighting systems (edge, centerline, approach w/ sequenced flashers, PAPI), windsocks.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AIRPORTS, surfaceAt, heightAt } from './geography.js?airport-gate-frame-01';
+import { AIRPORTS, surfaceAt, heightAt } from './geography.js?airport-gate-frame-02';
 import { headingVec, DEG, rng, clamp, wrap360 } from '../core/math.js';
-import { makeGlowPointsMaterial } from './cities.js?airport-gate-frame-01';
+import { makeGlowPointsMaterial } from './cities.js?airport-gate-frame-02';
 
 function canvasTex(w, h, draw, rep = true) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
