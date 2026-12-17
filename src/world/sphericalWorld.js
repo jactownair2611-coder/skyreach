@@ -10,6 +10,9 @@ const EARTH_SHADER = `
   uniform vec3 uEarthEast;
   uniform vec3 uEarthUp;
   uniform vec3 uEarthSouth;
+  uniform vec3 uEarthCameraRight;
+  uniform vec3 uEarthCameraUp;
+  uniform vec3 uEarthCameraBack;
   uniform vec3 uEarthLocalAnchor;
   uniform float uEarthHasAnchor;
   uniform float uEarthCompensateLocalX;
@@ -92,6 +95,9 @@ export class SphericalWorld {
     this.east = new THREE.Vector3(1, 0, 0);
     this.up = new THREE.Vector3(0, 1, 0);
     this.south = new THREE.Vector3(0, 0, 1);
+    this.cameraRight = new THREE.Vector3(1, 0, 0);
+    this.cameraUp = new THREE.Vector3(0, 1, 0);
+    this.cameraBack = new THREE.Vector3(0, 0, 1);
     this.renderCamera = new THREE.PerspectiveCamera(60, 1, 0.05, 600000);
     this.frame = 0;
     this.lastSceneChildCount = -1;
@@ -154,6 +160,9 @@ export class SphericalWorld {
         uEarthEast: { value: this.east },
         uEarthUp: { value: this.up },
         uEarthSouth: { value: this.south },
+        uEarthCameraRight: { value: this.cameraRight },
+        uEarthCameraUp: { value: this.cameraUp },
+        uEarthCameraBack: { value: this.cameraBack },
         uEarthLocalAnchor: { value: new THREE.Vector3() },
         uEarthHasAnchor: { value: 0 },
         uEarthCompensateLocalX: { value: 1 },
@@ -199,8 +208,11 @@ export class SphericalWorld {
               + (skyNormalFlatPosition.x - skyNormalAnchor.x) / max(cos(skyNormalLat), 0.22);
             skyNormalAt = skyNormalAnchor;
           }
-          vec3 skyFlatNormal = normalize(mat3(transpose(viewMatrix)) * transformedNormal);
-          transformedNormal = mat3(viewMatrix) * skyEarthNormalToLocal(skyFlatNormal, skyNormalAt);`;
+          vec3 skyFlatNormal = normalize(uEarthCameraRight * transformedNormal.x
+            + uEarthCameraUp * transformedNormal.y + uEarthCameraBack * transformedNormal.z);
+          vec3 skyLocalNormal = skyEarthNormalToLocal(skyFlatNormal, skyNormalAt);
+          transformedNormal = vec3(dot(skyLocalNormal, uEarthCameraRight),
+            dot(skyLocalNormal, uEarthCameraUp), dot(skyLocalNormal, uEarthCameraBack));`;
         shader.vertexShader = shader.vertexShader.replace(normalNeedle, normalTransform);
       }
 
@@ -246,6 +258,9 @@ export class SphericalWorld {
       uEarthEast: { value: this.east },
       uEarthUp: { value: this.up },
       uEarthSouth: { value: this.south },
+      uEarthCameraRight: { value: this.cameraRight },
+      uEarthCameraUp: { value: this.cameraUp },
+      uEarthCameraBack: { value: this.cameraBack },
     });
     material.vertexShader = vertex.replace('#include <common>', '#include <common>\n' + EARTH_SHADER);
     if (material.vertexShader.includes(cloudBillboard)) {
@@ -274,6 +289,9 @@ export class SphericalWorld {
       if (material.uniforms?.uEarthEast) material.uniforms.uEarthEast.value = this.east;
       if (material.uniforms?.uEarthUp) material.uniforms.uEarthUp.value = this.up;
       if (material.uniforms?.uEarthSouth) material.uniforms.uEarthSouth.value = this.south;
+      if (material.uniforms?.uEarthCameraRight) material.uniforms.uEarthCameraRight.value = this.cameraRight;
+      if (material.uniforms?.uEarthCameraUp) material.uniforms.uEarthCameraUp.value = this.cameraUp;
+      if (material.uniforms?.uEarthCameraBack) material.uniforms.uEarthCameraBack.value = this.cameraBack;
       return;
     }
     const u = material.userData?.skyEarthUniforms;
@@ -362,6 +380,9 @@ export class SphericalWorld {
   render(renderer, scene, logicalCamera) {
     const anchor = logicalCamera.position;
     this.updateFrame(anchor);
+    this.cameraRight.set(1, 0, 0).applyQuaternion(logicalCamera.quaternion).normalize();
+    this.cameraUp.set(0, 1, 0).applyQuaternion(logicalCamera.quaternion).normalize();
+    this.cameraBack.set(0, 0, 1).applyQuaternion(logicalCamera.quaternion).normalize();
     this.patchScene(scene);
 
     this.renderCamera.copy(logicalCamera, false);
