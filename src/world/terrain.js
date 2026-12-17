@@ -224,6 +224,7 @@ export class Terrain {
     g.computeVertexNormals();
     const m = new THREE.Mesh(g, this.mat);
     m.name = 'terrain-far';
+    m.userData.earthGeographicGeometry = true;
     m.receiveShadow = false;
     this.scene.add(m);
     return m;
@@ -235,6 +236,7 @@ export class Terrain {
     if (!t && build) {
       const g = buildTileGeometry(x0, z0, size);
       const mesh = new THREE.Mesh(g, this.mat);
+      mesh.userData.earthGeographicGeometry = true;
       mesh.position.set(x0, 0, z0);
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
