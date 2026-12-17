@@ -589,6 +589,7 @@ export class Traffic {
     // Keep transforms current every render frame; animate detail at a lower
     // cadence based on distance, not at the full render frequency.
     root.position.set(f.x, f.y, f.z);
+    root.userData.earthAnchor = { x: f.x, y: f.y, z: f.z };
     root.rotation.set(f.roll * DEG, headingToRotY(f.hdg), f.pitch * DEG, 'YZX');
     const focused = f === this.G.camFocus;
     vis.forceHi = focused;
