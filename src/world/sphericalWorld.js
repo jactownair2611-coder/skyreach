@@ -36,7 +36,7 @@ const EARTH_SHADER = `
     float cl = cos(lat), sl = sin(lat), co = cos(lon), so = sin(lon);
     vec3 east = vec3(co, 0.0, -so);
     vec3 up = vec3(cl * so, sl, cl * co);
-    vec3 south = vec3(-sl * so, cl, -sl * co);
+    vec3 south = vec3(sl * so, -cl, sl * co);
     vec3 ecefNormal = east * flatNormal.x + up * flatNormal.y + south * flatNormal.z;
     return normalize(vec3(dot(ecefNormal, uEarthEast), dot(ecefNormal, uEarthUp), dot(ecefNormal, uEarthSouth)));
   }
@@ -63,7 +63,7 @@ export function flatToLocalTangent(point, anchor) {
   const cl = Math.cos(lat), sl = Math.sin(lat), co = Math.cos(lon), so = Math.sin(lon);
   const east = { x: co, y: 0, z: -so };
   const up = { x: cl * so, y: sl, z: cl * co };
-  const south = { x: -sl * so, y: cl, z: -sl * co };
+  const south = { x: sl * so, y: -cl, z: sl * co };
   return {
     x: dx * east.x + dy * east.y + dz * east.z,
     y: dx * up.x + dy * up.y + dz * up.z,
@@ -132,7 +132,7 @@ export class SphericalWorld {
     );
     this.east.set(co, 0, -so);
     this.up.set(cl * so, sl, cl * co);
-    this.south.set(-sl * so, cl, -sl * co);
+    this.south.set(sl * so, -cl, sl * co);
 
     const e = this.east, u = this.up, s = this.south, o = this.origin;
     // Row basis converts ECEF coordinates into this camera's local east/up/south frame.
