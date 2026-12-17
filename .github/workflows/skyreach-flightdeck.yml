@@ -32,6 +32,11 @@ jobs:
           node --check src/cockpit/tablet.js
           node --check src/aircraft/referenceGeometry.js
           node --check src/world/geography.js
+          node --check src/world/sphericalWorld.js
+          node --check src/world/water.js
+          node --check src/world/cities.js
+          node --check src/world/airports.js
+          node --check src/sim/visualSync.js
           node --check src/world/terrain.js
           node --check src/world/globeMap.js
           node --check src/sim/flight.js
