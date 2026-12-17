@@ -12,7 +12,7 @@ import { Cities } from './world/cities.js?scenery-density-01';
 import { Airports } from './world/airports.js?winter-airport-snow-02';
 import { Weather } from './world/weather.js?winter-snowfall-cloud-light-02';
 import { AircraftVisual } from './aircraft/model.js?v=a321neo-sharklet-curvature-03';
-import { TYPES, AIRLINES, liveriesFor, fleetForAirline } from './aircraft/types.js?v=global-fleet-wave-01';
+import { TYPES, AIRLINES, liveriesFor, fleetForAirline } from './aircraft/types.js';
 import { FlightModel, flapDetents } from './sim/flight.js';
 import { Systems } from './sim/systems.js';
 import { Autopilot } from './sim/autopilot.js';
