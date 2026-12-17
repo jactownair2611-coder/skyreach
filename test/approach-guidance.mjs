@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { choosePatternSide, localizerInterceptHeading, turnLeadDistance, waypointPassed, isRunwayAligned } from '../src/ai/approachGuidance.js';
+import { choosePatternSide, localizerInterceptHeading, turnLeadDistance, waypointPassed, isRunwayAligned, isComplexArrivalFeature } from '../src/ai/approachGuidance.js';
 
 const signedDelta = (from, to) => ((to - from + 540) % 360) - 180;
 
@@ -46,5 +46,12 @@ assert.equal(waypointPassed({ x: 0, z: 0 }, { x: 0, z: 0 }, { x: 1, z: 1 }), fal
 assert.equal(isRunwayAligned(60, 10, 45), true, 'tight centreline and heading capture should establish final');
 assert.equal(isRunwayAligned(180, 4, 45), false, 'large lateral displacement must not be called established');
 assert.equal(isRunwayAligned(40, 18, 45), false, 'large heading error must not be called established');
+
+for (const feature of ['mountain', 'cliff', 'mesa', 'valley', 'fjord', 'forest']) {
+  assert.equal(isComplexArrivalFeature(feature), true, feature + ' airports must use a staged terrain-aware arrival');
+}
+for (const feature of ['urban', 'coast', 'bay', 'beach', 'rural']) {
+  assert.equal(isComplexArrivalFeature(feature), false, feature + ' airports retain the standard arrival path');
+}
 
 console.log('AI approach guidance checks passed.');
