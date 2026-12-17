@@ -91,6 +91,8 @@ function earthAnchorForObject(object) {
 export class SphericalWorld {
   constructor(scene) {
     this.scene = scene;
+    scene.userData ||= {};
+    scene.userData.sphericalWorld = this;
     this.origin = new THREE.Vector3();
     this.east = new THREE.Vector3(1, 0, 0);
     this.up = new THREE.Vector3(0, 1, 0);
