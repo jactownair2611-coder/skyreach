@@ -55,7 +55,7 @@ const directLength = greatCircleDistance(worldPoint(-45, 22), worldPoint(128, -1
 assert.ok(Math.abs(routeLength - directLength) < 2, 'great-circle waypoints must stay on the spherical route');
 
 assert.equal(mapEastScaleAt(0, 0), 1, 'local runway and airport coordinates must remain flat');
-assert.ok(mapEastScaleAt(worldPoint(55, 50).x, worldPoint(55, 50).z) > 1.4,
+assert.ok(mapEastScaleAt(worldPoint(80, 65).x, worldPoint(80, 65).z) > 2.2,
   'global eastward travel should use latitude projection away from airports');
 assert.ok(Math.abs(wrapWorldX(Math.PI * 2 * EARTH_RADIUS + 1234) - 1234) < 1e-6);
 
