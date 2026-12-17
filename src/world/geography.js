@@ -44,6 +44,19 @@ export function greatCircleInterpolate(a, b, t) {
   const lat = Math.atan2(v.y, Math.hypot(v.x, v.z));
   return { x: EARTH_RADIUS * lon, z: EARTH_RADIUS * lat };
 }
+export function greatCircleDestinationPoint(origin, bearingDeg, distanceM) {
+  const A = worldToLatLon(origin.x, origin.z);
+  const bearing = (Number(bearingDeg) || 0) * Math.PI / 180;
+  const delta = Math.max(0, Number(distanceM) || 0) / EARTH_RADIUS;
+  const sinLat = Math.sin(A.lat), cosLat = Math.cos(A.lat);
+  const sinDelta = Math.sin(delta), cosDelta = Math.cos(delta);
+  const lat = Math.asin(clamp(sinLat * cosDelta + cosLat * sinDelta * Math.cos(bearing), -1, 1));
+  const lon = A.lon + Math.atan2(
+    Math.sin(bearing) * sinDelta * cosLat,
+    cosDelta - sinLat * Math.sin(lat)
+  );
+  return { x: wrapWorldX(EARTH_RADIUS * lon), z: EARTH_RADIUS * lat };
+}
 export function greatCircleInitialBearing(a, b) {
   const A = worldToLatLon(a.x, a.z), B = worldToLatLon(b.x, b.z);
   const dLon = ((B.lon - A.lon + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
