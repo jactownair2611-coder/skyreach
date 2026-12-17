@@ -1259,7 +1259,8 @@ export class Traffic {
       // Advance when the aircraft crosses the fix's inbound course, not only
       // when it gets within a tiny radius of the waypoint. Otherwise a wide
       // pass can make the AI orbit the missed point indefinitely.
-      const latitudeScale = Math.max(0.22, Math.cos(f.z / EARTH_RADIUS));
+      const localApproach = d <= 85000;
+      const latitudeScale = localApproach ? 1 : Math.max(0.22, Math.cos(f.z / EARTH_RADIUS));
       const localPoint = (point) => ({ x: point.x * latitudeScale, z: point.z });
       const passedFix = waypointPassed(
         previous ? localPoint(previous) : null, localPoint(w), localPoint({ x: f.x, z: f.z }),
