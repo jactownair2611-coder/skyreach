@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { readFile, stat } from 'node:fs/promises';
+import { mkdir, readFile, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
-import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
@@ -78,33 +77,79 @@ try {
     { timeout: 180000 },
   );
 
+  const instrumentation = await page.evaluate(() => {
+    const renderer = window.G.renderer;
+    const gl = renderer?.getContext();
+    if (!renderer || !gl) throw new Error('Renderer or WebGL context unavailable');
+    const drain = () => {
+      const out = [];
+      for (let i = 0; i < 16; i++) {
+        const code = gl.getError();
+        if (code === gl.NO_ERROR) break;
+        out.push(code);
+      }
+      return out;
+    };
+    const preexisting = drain();
+    const trace = [];
+    let traced = false;
+    let phase = 'menu';
+    const original = renderer.renderBufferDirect;
+    if (typeof original !== 'function') {
+      throw new Error('Three.js renderer.renderBufferDirect is unavailable for draw-level diagnostics');
+    }
+    renderer.renderBufferDirect = function (...args) {
+      if (traced) return original.apply(this, args);
+      const before = drain();
+      const object = args[4];
+      const material = args[3];
+      const result = original.apply(this, args);
+      const after = drain();
+      if (before.length || after.length) {
+        trace.push({
+          phase,
+          before,
+          after,
+          objectName: object?.name || '',
+          objectType: object?.type || '',
+          objectUuid: object?.uuid || '',
+          materialName: material?.name || '',
+          materialType: material?.type || '',
+          geometryType: object?.geometry?.type || '',
+        });
+        if (after.length) traced = true;
+      }
+      return result;
+    };
+    window.__skyGlDiagnostics = {
+      preexisting,
+      trace,
+      setPhase(value) { phase = value; },
+      drain,
+      contextLost: () => gl.isContextLost(),
+    };
+    return { preexisting, renderBufferDirect: typeof original };
+  });
+  console.log('Initial menu WebGL diagnostics: ' + JSON.stringify(instrumentation));
+
   const states = ['ready', 'running', 'cold', 'runway', 'final'];
+  const failures = [];
   for (const state of states) {
     if (state !== states[0]) {
       await page.evaluate((nextState) => {
         window.G.lastError = null;
         window.G.started = false;
         document.getElementById('mState').value = nextState;
+        window.__skyGlDiagnostics.setPhase(nextState);
       }, state);
     } else {
-      await page.evaluate(() => { window.G.lastError = null; });
+      await page.evaluate(() => {
+        window.G.lastError = null;
+        window.__skyGlDiagnostics.setPhase('ready');
+      });
     }
 
-    // Discard any WebGL errors already raised by the menu. The assertions below
-    // only attribute errors that occur after the Start Flight click.
     const beforeErrors = errors.length;
-    const glErrorsBefore = await page.evaluate(() => {
-      const gl = window.G.renderer?.getContext();
-      if (!gl) return ['no WebGL context'];
-      const found = [];
-      for (let i = 0; i < 16; i++) {
-        const code = gl.getError();
-        if (code === gl.NO_ERROR) break;
-        found.push(code);
-      }
-      return found;
-    });
-    console.log('WebGL errors before state ' + state + ': ' + JSON.stringify(glErrorsBefore));
     await page.locator('#mFly').click();
     await page.waitForFunction(() =>
       window.G?.started && window.G?.player?.fm && window.G?.player?.vis
@@ -112,7 +157,10 @@ try {
       null,
       { timeout: 30000 },
     );
-    await page.waitForTimeout(1400);
+    await page.waitForTimeout(1100);
+
+    // Capture before assertions so a failing browser run still leaves usable evidence.
+    await page.screenshot({ path: resolve(artifactDir, 'skyreach-start-' + state + '.png') });
 
     const snapshot = await page.evaluate(() => {
       const p = window.G.player;
@@ -125,16 +173,8 @@ try {
         sceneChildren: window.G.scene?.children?.length ?? 0,
         positionFinite: !!p && [p.fm.pos.x, p.fm.pos.y, p.fm.pos.z].every(Number.isFinite),
         lastError: window.G.lastError || null,
-        glErrors: (() => {
-          if (!gl) return ['no WebGL context'];
-          const found = [];
-          for (let i = 0; i < 16; i++) {
-            const code = gl.getError();
-            if (code === gl.NO_ERROR) break;
-            found.push(code);
-          }
-          return found;
-        })(),
+        glErrorsRemaining: window.__skyGlDiagnostics.drain(),
+        glTrace: window.__skyGlDiagnostics.trace.slice(0, 8),
         webglContextLost: gl ? gl.isContextLost() : true,
         renderCalls: window.G.renderer?.info?.render?.calls ?? null,
         shaderPrograms: window.G.renderer?.info?.programs?.length ?? null,
@@ -143,18 +183,19 @@ try {
       };
     });
     console.log('Start state ' + state + ': ' + JSON.stringify(snapshot));
-    assert.equal(snapshot.started, true, state + ': simulation did not enter started state');
-    assert.ok(snapshot.playerVisualChildren > 0, state + ': aircraft visual did not populate');
-    assert.ok(snapshot.positionFinite, state + ': aircraft position contains NaN/Infinity');
-    assert.equal(snapshot.lastError, null, state + ': simulation frame error: ' + snapshot.lastError);
-    assert.deepEqual(snapshot.glErrors, [], state + ': WebGL errors after start: ' + JSON.stringify(snapshot.glErrors));
-    assert.equal(snapshot.webglContextLost, false, state + ': WebGL context was lost');
-    assert.ok(snapshot.renderCalls > 0, state + ': renderer did not draw a frame');
-    assert.equal(snapshot.menuHidden, true, state + ': menu did not hide');
-    assert.equal(snapshot.hudVisible, true, state + ': HUD did not appear');
-    assert.deepEqual(errors.slice(beforeErrors), [], state + ': browser errors: ' + errors.slice(beforeErrors).join('\n'));
+    const stateErrors = errors.slice(beforeErrors);
+    if (!snapshot.started) failures.push(state + ': simulation did not enter started state');
+    if (!snapshot.playerVisualChildren) failures.push(state + ': aircraft visual did not populate');
+    if (!snapshot.positionFinite) failures.push(state + ': aircraft position contains NaN/Infinity');
+    if (snapshot.lastError) failures.push(state + ': simulation frame error: ' + snapshot.lastError);
+    if (snapshot.webglContextLost) failures.push(state + ': WebGL context was lost');
+    if (!snapshot.renderCalls) failures.push(state + ': renderer did not draw a frame');
+    if (!snapshot.menuHidden) failures.push(state + ': menu did not hide');
+    if (!snapshot.hudVisible) failures.push(state + ': HUD did not appear');
+    if (stateErrors.length) failures.push(state + ': browser errors: ' + stateErrors.join('\n'));
+    if (snapshot.glTrace.length) failures.push(state + ': draw-level WebGL error: ' + JSON.stringify(snapshot.glTrace));
+    if (snapshot.glErrorsRemaining.length) failures.push(state + ': remaining WebGL errors: ' + JSON.stringify(snapshot.glErrorsRemaining));
 
-    await page.screenshot({ path: resolve(artifactDir, 'skyreach-start-' + state + '.png') });
     if (state !== states[states.length - 1]) {
       await page.evaluate(() => document.getElementById('pMenu').click());
       await page.waitForFunction(() => !window.G.started
@@ -163,6 +204,13 @@ try {
     }
   }
 
+  const finalDiagnostics = await page.evaluate(() => ({
+    preexisting: window.__skyGlDiagnostics.preexisting,
+    trace: window.__skyGlDiagnostics.trace,
+    contextLost: window.__skyGlDiagnostics.contextLost(),
+  }));
+  console.log('Final WebGL trace: ' + JSON.stringify(finalDiagnostics));
+  assert.deepEqual(failures, [], failures.join('\n'));
   console.log('Browser start-flight smoke test passed for gate-ready, engines-running, cold-and-dark, runway and 10 nm final starts.');
 } finally {
   await browser?.close();
