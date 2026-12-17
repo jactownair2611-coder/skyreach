@@ -150,17 +150,17 @@ export function bestRunwayEnd(ap, windDir = 270, windSpd = 0, aircraft = null, o
 export function buildRoute(orig, depRw, dest, arrRw, cruiseFt) {
   const legs = [];
   const de = depRw.end, ae = arrRw.end;
-  legs.push(wpAt('RW' + de.name, de.far.x, de.far.z, { kind: 'rwy', alt: null }));
+  legs.push(wpAt('RW' + de.name, de.far.x, de.far.z, { kind: 'rwy', local: true, alt: null }));
   // SID and arrival fixes are placed by direct geodesic bearings from the runway.
   const depVector = headingVec(de.hdg), arrVector = headingVec(ae.hdg);
   const sidFix = { x: de.thr.x + depVector.x * 6 * NM, z: de.thr.z + depVector.z * 6 * NM };
-  legs.push(wpAt(orig.id.slice(1) + '1D', sidFix.x, sidFix.z, { kind: 'sid', alt: { above: 4000 * FT } }));
+  legs.push(wpAt(orig.id.slice(1) + '1D', sidFix.x, sidFix.z, { kind: 'sid', local: true, alt: { above: 4000 * FT } }));
   const fafPoint = { x: ae.thr.x - arrVector.x * 5 * NM, z: ae.thr.z - arrVector.z * 5 * NM };
   const iafPoint = { x: ae.thr.x - arrVector.x * 11 * NM, z: ae.thr.z - arrVector.z * 11 * NM };
   const starPoint = { x: ae.thr.x - arrVector.x * 20 * NM, z: ae.thr.z - arrVector.z * 20 * NM };
-  const faf = wpAt('FF' + ae.name, fafPoint.x, fafPoint.z, { kind: 'faf', alt: { at: dest.elev + 1600 * FT }, spd: 160 });
-  const iaf = wpAt('IF' + ae.name, iafPoint.x, iafPoint.z, { kind: 'iaf', alt: { at: dest.elev + 3000 * FT }, spd: 200 });
-  const star = wpAt(dest.id.slice(1) + '1A', starPoint.x, starPoint.z, { kind: 'star', alt: { below: dest.elev + 7000 * FT }, spd: 230 });
+  const faf = wpAt('FF' + ae.name, fafPoint.x, fafPoint.z, { kind: 'faf', local: true, alt: { at: dest.elev + 1600 * FT }, spd: 160 });
+  const iaf = wpAt('IF' + ae.name, iafPoint.x, iafPoint.z, { kind: 'iaf', local: true, alt: { at: dest.elev + 3000 * FT }, spd: 200 });
+  const star = wpAt(dest.id.slice(1) + '1A', starPoint.x, starPoint.z, { kind: 'star', local: true, alt: { below: dest.elev + 7000 * FT }, spd: 230 });
   // Global enroute fixes follow a great-circle arc rather than a straight line
   // through the equirectangular map. Short legs keep LNAV corrections manageable.
   const a = legs[1], b = star;
@@ -169,7 +169,7 @@ export function buildRoute(orig, depRw, dest, arrRw, cruiseFt) {
     legs.push(wpAt('GC' + String(index + 1).padStart(2, '0'), point.x, point.z, { kind: 'fix' }));
   });
   legs.push(star, iaf, faf);
-  legs.push(wpAt('RW' + ae.name, ae.thr.x, ae.thr.z, { kind: 'rwy', alt: { at: dest.elev + 50 * FT }, spd: null, thr: true }));
+  legs.push(wpAt('RW' + ae.name, ae.thr.x, ae.thr.z, { kind: 'rwy', local: true, alt: { at: dest.elev + 50 * FT }, spd: null, thr: true }));
   // distances
   let tot = 0;
   for (let i = 1; i < legs.length; i++) {
