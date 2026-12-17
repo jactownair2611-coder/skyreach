@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { AircraftVisual } from '../aircraft/model.js?v=wing-cloud-wisps-01';
 import { TYPES, AIRLINES, liveriesFor, aircraftIdFor } from '../aircraft/types.js';
-import { AIRPORTS, WORLD, surfaceAt, cityInfluence, EARTH_RADIUS, greatCircleDistance, greatCircleInitialBearing, greatCircleInterpolate, navigationDistance, navigationBearing, mapEastScaleAt, wrapWorldX } from '../world/geography.js?airport-gate-frame-01';
+import { AIRPORTS, WORLD, surfaceAt, cityInfluence, EARTH_RADIUS, greatCircleDistance, greatCircleInitialBearing, greatCircleInterpolate, navigationDistance, navigationBearing, mapEastScaleAt, wrapWorldX } from '../world/geography.js?airport-gate-frame-02';
 import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js?v=gate-nose-bridge-alignment-02';
 import { bestRunwayEnd } from '../sim/nav.js?airport-gate-frame-01';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, wrap360, angDiff, headingVec, vecHeading, headingToRotY, rng } from '../core/math.js';
