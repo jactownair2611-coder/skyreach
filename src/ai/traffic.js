@@ -95,7 +95,7 @@ function airlineFor(t, ap, cargo) {
     const pool = local.length && R() < 0.82 ? local : eligible;
     return pick(pool.length ? pool : CARGO_AIRLINES.filter((airline) => airline.fleet?.includes(typeId)));
   }
-  if (t.cat === 'bizjet' || t.cat === 'ga') return pick(liveriesFor(t));
+  if (t.cat === 'bizjet' || t.cat === 'ga' || t.cat === 'turboprop') return pick(liveriesFor(t));
   const eligible = PAX_AIRLINES.filter((airline) => airline.fleet?.includes(typeId));
   const local = eligible.filter((airline) => (AIRLINE_HUBS[airline.id] || []).includes(ap.id));
   const regional = eligible.filter((airline) => (AIRLINE_HUBS[airline.id] || []).some((id) => {
