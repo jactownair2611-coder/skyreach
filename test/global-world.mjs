@@ -56,14 +56,18 @@ const routeLength = longRoute.reduce((sum, point, i) =>
 const directLength = greatCircleDistance(worldPoint(-45, 22), worldPoint(128, -18));
 assert.ok(Math.abs(routeLength - directLength) < 2, 'great-circle waypoints must stay on the spherical route');
 
-const localAirportA = worldPoint(55, 50);
-const localAirportB = { x: localAirportA.x + 50000, z: localAirportA.z + 20000 };
+const localAirportA = { ...worldPoint(55, 50), local: true };
+const localAirportB = { x: localAirportA.x + 50000, z: localAirportA.z + 20000, local: true };
 assert.equal(navigationDistance(localAirportA, localAirportB), Math.hypot(50000, 20000),
   'short airport-region legs must retain their local planar geometry');
 assert.ok(Math.abs(navigationBearing(localAirportA, localAirportB)
   - ((Math.atan2(50000, -20000) * 180 / Math.PI + 360) % 360)) < 1e-8,
   'short airport-region bearings must match local runway coordinates');
 const globalB = worldPoint(128, -18);
+const highLatitudeEnrouteA = worldPoint(55, 65), highLatitudeEnrouteB = worldPoint(57, 65);
+assert.equal(navigationDistance(highLatitudeEnrouteA, highLatitudeEnrouteB),
+  greatCircleDistance(highLatitudeEnrouteA, highLatitudeEnrouteB),
+  'high-latitude enroute fixes must remain spherical even when close together');
 assert.equal(navigationDistance(worldPoint(-45, 22), globalB),
   greatCircleDistance(worldPoint(-45, 22), globalB),
   'long-haul navigation must use spherical distances');
