@@ -25,7 +25,7 @@ import { FlightTablet } from './cockpit/tablet.js?flight-deck-tablet-01';
 import { GroundOps } from './ground/ground.js?airport-gate-frame-02';
 import { Traffic } from './ai/traffic.js?ai-wing-cloud-wisps-02';
 import { GlobeMap } from './world/globeMap.js?global-globe-map-03';
-import { SphericalWorld } from './world/sphericalWorld.js?curved-earth-render-01';
+import { SphericalWorld } from './world/sphericalWorld.js?curved-earth-render-02';
 import { ATC } from './atc/atc.js?airport-gate-frame-02';
 import { JoystickPanel } from './ui/joystickPanel.js';
 import { QUALITY, detectTier, gpuName, DynamicResolution } from './core/quality.js';
