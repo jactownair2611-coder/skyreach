@@ -5,6 +5,7 @@ import {
   greatCircleDestinationPoint, greatCircleWaypoints, navigationDistance, navigationBearing, mapEastScaleAt, wrapWorldX, coastDist,
 } from '../src/world/geography.js';
 import { sampleContinentCoastline } from '../src/world/globeMap.js';
+import { flatToEcef, flatToLocalTangent } from '../src/world/sphericalWorld.js';
 import { TYPES, AIRLINES, fleetForAirline, liveriesFor } from '../src/aircraft/types.js';
 
 assert.equal(CONTINENTS.length, 5, 'Aerisia, Solaria and three added continents must exist');
@@ -47,6 +48,40 @@ const cargoTypes = Object.entries(TYPES).filter(([, type]) => type.cargo);
 assert.ok(cargoTypes.length >= 12, 'cargo and PAX expansion must include a substantial freighter fleet');
 assert.ok(cargoTypes.some(([id]) => ['A21F','A30F','A332F','B738F','B752F','B744F','M11F'].includes(id)),
   'new cargo conversions must be present');
+
+// The simulator's north axis is -Z. Geographic north, navigation bearings and
+// the spherical renderer must all agree on that convention.
+const northOneDegree = worldPoint(0, 1);
+const southOneDegree = worldPoint(0, -1);
+assert.ok(northOneDegree.z < 0, 'one degree north must be negative world Z');
+assert.ok(southOneDegree.z > 0, 'one degree south must be positive world Z');
+assert.ok(Math.abs(worldToLatLon(northOneDegree.x, northOneDegree.z).lat - Math.PI / 180) < 1e-10);
+assert.ok(Math.abs(navigationBearing(worldPoint(0, 0), northOneDegree)) < 1e-7,
+  'true north must match the simulator heading-zero direction');
+assert.ok(Math.abs(navigationBearing(worldPoint(0, 0), southOneDegree) - 180) < 1e-7,
+  'true south must match the simulator south axis');
+
+const equatorEcef = flatToEcef({ x: 0, y: 0, z: 0 });
+assert.ok(Math.abs(equatorEcef.x) < 1e-8 && Math.abs(equatorEcef.y) < 1e-8);
+assert.ok(Math.abs(equatorEcef.z - EARTH_RADIUS) < 1e-6,
+  'the equatorial sea-level origin must lie on the Earth sphere');
+const tangentOrigin = { x: 0, y: 0, z: 0 };
+const samePoint = flatToLocalTangent(tangentOrigin, tangentOrigin);
+assert.ok(Math.hypot(samePoint.x, samePoint.y, samePoint.z) < 1e-8,
+  'the render tangent frame must put its anchor at the origin');
+const east100km = flatToLocalTangent({ x: 100000, y: 0, z: 0 }, tangentOrigin);
+assert.ok(east100km.x > 99900 && east100km.x < 100000,
+  '100 km east must stay near 100 km in the local tangent frame');
+assert.ok(east100km.y < -770 && east100km.y > -800,
+  '100 km east must visibly curve below the tangent plane');
+const north100km = flatToLocalTangent({ x: 0, y: 0, z: -100000 }, tangentOrigin);
+assert.ok(north100km.z < -99900 && north100km.y < -700,
+  'northward travel must curve down onto the spherical surface');
+const localAirfieldPoint = flatToLocalTangent({ x: 250, y: 12, z: -500 }, tangentOrigin);
+assert.ok(Math.abs(localAirfieldPoint.x - 250) < 0.01);
+assert.ok(Math.abs(localAirfieldPoint.z + 500) < 0.01);
+assert.ok(Math.abs(localAirfieldPoint.y - 11.98) < 0.03,
+  'short runway-region coordinates must retain their local tangent distances');
 
 const quarterEarth = greatCircleDistance(worldPoint(0, 0), worldPoint(90, 0));
 assert.ok(Math.abs(quarterEarth - Math.PI * EARTH_RADIUS / 2) < 1, 'equatorial quarter-circumference distance must be spherical');
