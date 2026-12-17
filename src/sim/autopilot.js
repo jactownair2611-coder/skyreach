@@ -2,7 +2,7 @@
 // autoland (flare/retard/rollout) and autobrake.
 import { DEG, RAD, KT, FT, NM, G, clamp, lerp, angDiff, headingVec, vecHeading, wrap360 } from '../core/math.js';
 import { routeDistRemaining } from './nav.js';
-import { EARTH_RADIUS, navigationDistance, navigationBearing } from '../world/geography.js?airport-gate-frame-01';
+import { EARTH_RADIUS, navigationDistance, navigationBearing } from '../world/geography.js?airport-gate-frame-02';
 
 const kRoll = (ias) => clamp(Math.pow(150 / Math.max(ias, 60), 1.5), 0.3, 2.2);
 export class Autopilot {
