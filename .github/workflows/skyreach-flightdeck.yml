@@ -18,6 +18,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install Playwright Chromium for start-flight browser smoke test
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
       - name: Link the bundled Three.js module for Node tests
         run: |
           mkdir -p node_modules/three
@@ -49,6 +53,9 @@ jobs:
           node --check test/approach-guidance.mjs
           node --check test/global-world.mjs
           node --check test/startup-regression.mjs
+          node --check test/e2e-start-flight.mjs
+      - name: Run real-browser start-flight smoke test
+        run: node test/e2e-start-flight.mjs
       - name: Test flight deck systems and copilot profiles
         run: node test/flightdeck.mjs
       - name: Run flight dynamics regression test
