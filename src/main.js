@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, smoothstep, wrap360, angDiff, headingVec, pad } from './core/math.js';
 import { Input } from './core/input.js';
 import { Audio } from './core/audio.js?v=ai-focused-engine-audio-01';
-import { AIRPORTS, CITIES, CONTINENTS, WORLD, airportById, surfaceAt, heightAt, nearestAirport, MAP_HALF, greatCircleDistance } from './world/geography.js?airport-gate-frame-01';
+import { AIRPORTS, CITIES, CONTINENTS, WORLD, airportById, surfaceAt, heightAt, nearestAirport, MAP_HALF, greatCircleDistance, mapEastScaleAt, wrapWorldX } from './world/geography.js?airport-gate-frame-01';
 import { Terrain } from './world/terrain.js?winter-ground-snow-fix-02';
 import { Water } from './world/water.js?winter-water-tint-01';
 import { SkySystem } from './world/sky.js?winter-blue-dawn-01';
@@ -702,6 +702,8 @@ G.worldIf = {
     return { h: s.h, water: s.water, surface: s.water ? 'water' : 'ground' };
   },
   windAt: (x, y, z, out) => G.weather ? G.weather.windAt(x, y, z, out) : out.set(0, 0, 0),
+  eastScaleAt: mapEastScaleAt,
+  wrapX: wrapWorldX,
   turb: new THREE.Vector3(),
 };
 
