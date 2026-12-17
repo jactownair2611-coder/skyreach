@@ -186,7 +186,7 @@ export function routeDistRemaining(route, x, z) {
   if (!route) return 0;
   const a = route.legs[route.active];
   if (!a) return 0;
-  let d = Math.hypot(a.x - x, a.z - z);
+  let d = greatCircleDistance({ x, z }, a);
   for (let i = route.active + 1; i < route.legs.length; i++) d += route.legs[i].dist;
   return d;
 }
