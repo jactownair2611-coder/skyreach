@@ -6,7 +6,7 @@ import { Audio } from './core/audio.js?v=ai-focused-engine-audio-01';
 import { AIRPORTS, CITIES, CONTINENTS, WORLD, airportById, surfaceAt, heightAt, nearestAirport, MAP_HALF, greatCircleDistance, mapEastScaleAt, wrapWorldX } from './world/geography.js?airport-gate-frame-02';
 import { Terrain } from './world/terrain.js?winter-ground-snow-fix-03';
 import { Water } from './world/water.js?winter-water-tint-02';
-import { SkySystem } from './world/sky.js?winter-blue-dawn-01';
+import { SkySystem } from './world/sky.js?winter-blue-dawn-02';
 import { Vegetation } from './world/vegetation.js?scenery-density-02';
 import { Cities } from './world/cities.js?scenery-density-02';
 import { Airports } from './world/airports.js?winter-airport-snow-03';
