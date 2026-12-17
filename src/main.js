@@ -4,7 +4,7 @@ import { DEG, RAD, KT, FT, NM, clamp, lerp, smoothstep, wrap360, angDiff, headin
 import { Input } from './core/input.js';
 import { Audio } from './core/audio.js?v=ai-focused-engine-audio-01';
 import { AIRPORTS, CITIES, CONTINENTS, WORLD, airportById, surfaceAt, heightAt, nearestAirport, MAP_HALF, greatCircleDistance, mapEastScaleAt, wrapWorldX } from './world/geography.js?airport-gate-frame-02';
-import { Terrain } from './world/terrain.js?winter-ground-snow-fix-03';
+import { Terrain } from './world/terrain.js?winter-ground-snow-fix-04';
 import { Water } from './world/water.js?winter-water-tint-02';
 import { SkySystem } from './world/sky.js?winter-blue-dawn-02';
 import { Vegetation } from './world/vegetation.js?scenery-density-02';
@@ -25,7 +25,7 @@ import { FlightTablet } from './cockpit/tablet.js?flight-deck-tablet-01';
 import { GroundOps } from './ground/ground.js?airport-gate-frame-02';
 import { Traffic } from './ai/traffic.js?ai-wing-cloud-wisps-02';
 import { GlobeMap } from './world/globeMap.js?global-globe-map-03';
-import { SphericalWorld } from './world/sphericalWorld.js?curved-earth-render-02';
+import { SphericalWorld } from './world/sphericalWorld.js?curved-earth-render-03';
 import { ATC } from './atc/atc.js?airport-gate-frame-02';
 import { JoystickPanel } from './ui/joystickPanel.js';
 import { QUALITY, detectTier, gpuName, DynamicResolution } from './core/quality.js';
