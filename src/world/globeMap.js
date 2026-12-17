@@ -1,5 +1,5 @@
 // Orthographic globe picker for the global airport network.
-import { worldToLatLon, greatCircleInterpolate, greatCircleDistance, coastDist } from './geography.js?airport-gate-frame-01';
+import { worldToLatLon, greatCircleInterpolate, greatCircleDistance, coastDist } from './geography.js?airport-gate-frame-02';
 
 
 export function sampleContinentCoastline(continent, segments = 144) {
