@@ -303,7 +303,7 @@ function ventralStations(t, tip, side) {
 }
 // Build one wing side. Returns { group, surfaces, tipLE, lightPts, enginePoint(eta) }
 function wingSurfaceProfile(t) {
-  const id = t.id;
+  const id = t.baseId || t.id;
   const panels = (ranges, options = {}) => {
     const groundOnly = new Set(options.groundOnly || []);
     const speedOff = new Set(options.speedOff || []);
