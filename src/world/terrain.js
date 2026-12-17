@@ -225,6 +225,7 @@ export class Terrain {
     const m = new THREE.Mesh(g, this.mat);
     m.name = 'terrain-far';
     m.userData.earthGeographicGeometry = true;
+    m.frustumCulled = false;
     m.receiveShadow = false;
     this.scene.add(m);
     return m;
@@ -237,6 +238,10 @@ export class Terrain {
       const g = buildTileGeometry(x0, z0, size);
       const mesh = new THREE.Mesh(g, this.mat);
       mesh.userData.earthGeographicGeometry = true;
+      // Spherical projection happens in the vertex shader, after Three.js frustum
+      // culling. The flat-world bounding sphere is therefore invalid here; keeping
+      // a newly streamed tile culled can make the ground appear to vanish at range.
+      mesh.frustumCulled = false;
       mesh.position.set(x0, 0, z0);
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
