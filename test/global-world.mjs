@@ -2,11 +2,20 @@ import assert from 'node:assert/strict';
 import {
   AIRPORTS, CITIES, CONTINENTS, EARTH_RADIUS, worldPoint, worldToLatLon,
   greatCircleDistance, greatCircleInterpolate, greatCircleInitialBearing,
-  greatCircleDestinationPoint, greatCircleWaypoints, navigationDistance, navigationBearing, mapEastScaleAt, wrapWorldX,
+  greatCircleDestinationPoint, greatCircleWaypoints, navigationDistance, navigationBearing, mapEastScaleAt, wrapWorldX, coastDist,
 } from '../src/world/geography.js';
+import { sampleContinentCoastline } from '../src/world/globeMap.js';
 import { TYPES, AIRLINES, fleetForAirline, liveriesFor } from '../src/aircraft/types.js';
 
 assert.equal(CONTINENTS.length, 5, 'Aerisia, Solaria and three added continents must exist');
+for (const continent of CONTINENTS) {
+  const outline = sampleContinentCoastline(continent, 64);
+  assert.equal(outline.length, 64, continent.name + ': globe coastline should contain a closed sampled outline');
+  for (const point of outline) {
+    assert.ok(Math.abs(coastDist(point.x, point.z)) < 18000,
+      continent.name + ': globe coastline must follow the simulator coast mask');
+  }
+}
 assert.ok(CITIES.length >= 55, 'global city count should include the new continental cities');
 assert.ok(AIRPORTS.length >= 60, 'global airport count should include at least 20 new fields');
 assert.ok(Object.keys(TYPES).length >= 85, 'the expanded aircraft catalog must add at least 20 aircraft');
