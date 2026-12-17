@@ -2,7 +2,7 @@
 // autoland (flare/retard/rollout) and autobrake.
 import { DEG, RAD, KT, FT, NM, G, clamp, lerp, angDiff, headingVec, vecHeading, wrap360 } from '../core/math.js';
 import { routeDistRemaining } from './nav.js';
-import { EARTH_RADIUS, greatCircleDistance, greatCircleInitialBearing } from '../world/geography.js?airport-gate-frame-01';
+import { EARTH_RADIUS, navigationDistance, navigationBearing } from '../world/geography.js?airport-gate-frame-01';
 
 const kRoll = (ias) => clamp(Math.pow(150 / Math.max(ias, 60), 1.5), 0.3, 2.2);
 export class Autopilot {
@@ -167,9 +167,9 @@ export class Autopilot {
       const r = this.route;
       let a = r.legs[r.active], p = r.legs[r.active - 1];
       if (a && p) {
-        const crs = greatCircleInitialBearing(p, a);
-        const distFromStart = greatCircleDistance(p, { x: fm.pos.x, z: fm.pos.z });
-        const bearingFromStart = greatCircleInitialBearing(p, { x: fm.pos.x, z: fm.pos.z });
+        const crs = navigationBearing(p, a);
+        const distFromStart = navigationDistance(p, { x: fm.pos.x, z: fm.pos.z });
+        const bearingFromStart = navigationBearing(p, { x: fm.pos.x, z: fm.pos.z });
         const angularOffset = angDiff(crs, bearingFromStart) * DEG;
         const xte = Math.asin(clamp(Math.sin(distFromStart / EARTH_RADIUS) * Math.sin(angularOffset), -1, 1)) * EARTH_RADIUS;
         const toGo = Math.atan2(
@@ -180,7 +180,7 @@ export class Autopilot {
         const n = r.legs[r.active + 1];
         let antic = 300;
         if (n) {
-          const nc = greatCircleInitialBearing(a, n);
+          const nc = navigationBearing(a, n);
           const dA = Math.abs(angDiff(crs, nc));
           const radius = tas * tas / (G * Math.tan(bl * DEG));
           antic = Math.min(radius * Math.tan(dA * DEG / 2), 8000) + tas * 1.5;
