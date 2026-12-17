@@ -64,6 +64,10 @@ assert.ok(Math.abs(navigationBearing(localAirportA, localAirportB)
   - ((Math.atan2(50000, -20000) * 180 / Math.PI + 360) % 360)) < 1e-8,
   'short airport-region bearings must match local runway coordinates');
 const globalB = worldPoint(128, -18);
+const dateLineLocalA = { ...worldPoint(179.9, 0), local: true };
+const dateLineLocalB = { ...worldPoint(-179.9, 0), local: true };
+assert.ok(Math.abs(navigationDistance(dateLineLocalA, dateLineLocalB) - 22239) < 100,
+  'short local legs crossing the date line must use the wrapped local map distance');
 const highLatitudeEnrouteA = worldPoint(55, 65), highLatitudeEnrouteB = worldPoint(57, 65);
 assert.equal(navigationDistance(highLatitudeEnrouteA, highLatitudeEnrouteB),
   greatCircleDistance(highLatitudeEnrouteA, highLatitudeEnrouteB),
