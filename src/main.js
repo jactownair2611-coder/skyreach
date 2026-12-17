@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, smoothstep, wrap360, angDiff, headingVec, pad } from './core/math.js';
 import { Input } from './core/input.js';
 import { Audio } from './core/audio.js?v=ai-focused-engine-audio-01';
-import { AIRPORTS, CITIES, WORLD, airportById, surfaceAt, heightAt, nearestAirport, MAP_HALF } from './world/geography.js?airport-gate-frame-01';
+import { AIRPORTS, CITIES, CONTINENTS, WORLD, airportById, surfaceAt, heightAt, nearestAirport, MAP_HALF, greatCircleDistance } from './world/geography.js?airport-gate-frame-01';
 import { Terrain } from './world/terrain.js?winter-ground-snow-fix-02';
 import { Water } from './world/water.js?winter-water-tint-01';
 import { SkySystem } from './world/sky.js?winter-blue-dawn-01';
@@ -12,7 +12,7 @@ import { Cities } from './world/cities.js?scenery-density-01';
 import { Airports } from './world/airports.js?winter-airport-snow-02';
 import { Weather } from './world/weather.js?winter-snowfall-cloud-light-02';
 import { AircraftVisual } from './aircraft/model.js?v=a321neo-sharklet-curvature-03';
-import { TYPES, AIRLINES, liveriesFor } from './aircraft/types.js?v=restore-reference-winglets-02';
+import { TYPES, AIRLINES, liveriesFor, fleetForAirline } from './aircraft/types.js?v=global-fleet-wave-01';
 import { FlightModel, flapDetents } from './sim/flight.js';
 import { Systems } from './sim/systems.js';
 import { Autopilot } from './sim/autopilot.js';
@@ -24,6 +24,7 @@ import { Copilot } from './cockpit/copilot.js?flight-deck-copilot-01';
 import { FlightTablet } from './cockpit/tablet.js?flight-deck-tablet-01';
 import { GroundOps } from './ground/ground.js?airport-gate-frame-01';
 import { Traffic } from './ai/traffic.js?ai-wing-cloud-wisps-01';
+import { GlobeMap } from './world/globeMap.js?global-globe-map-01';
 import { ATC } from './atc/atc.js?airport-gate-frame-01';
 import { JoystickPanel } from './ui/joystickPanel.js';
 import { QUALITY, detectTier, gpuName, DynamicResolution } from './core/quality.js';
@@ -133,7 +134,10 @@ function buildMenu() {
   let lastAircraftId = q.get('type') || 'A20N';
   const fillAircraftOptions = (query = '') => {
     const needle = query.trim().toLowerCase();
-    const matches = Object.entries(TYPES).filter(([id, t]) => !needle || [id, t.name, t.maker, t.cat].join(' ').toLowerCase().includes(needle));
+    const allowedFleet = mAir.value ? new Set(fleetForAirline(mAir.value)) : null;
+    const matches = Object.entries(TYPES).filter(([id, t]) =>
+      (!allowedFleet || allowedFleet.has(id))
+      && (!needle || [id, t.name, t.maker, t.cat].join(' ').toLowerCase().includes(needle)));
     const previous = TYPES[mType.value] ? mType.value : lastAircraftId;
     mType.innerHTML = '';
     for (const [label, cat] of aircraftGroups) {
@@ -183,12 +187,15 @@ function buildMenu() {
     mWingtipLabel.style.display = choices.length > 1 ? '' : 'none';
   };
   const fillAirlines = () => {
-    const t = TYPES[mType.value]; mAir.innerHTML = '';
+    const t = TYPES[mType.value], previous = mAir.value;
+    mAir.innerHTML = '';
     for (const a of liveriesFor(t)) opt(mAir, a.id, a.private && a.title === false ? `Private owner (${a.id})` : a.name);
-    if (!mAir.options.length) for (const a of AIRLINES) opt(mAir, a.id, a.name);
+    if (mAir.options.length) {
+      mAir.value = [...mAir.options].some((o) => o.value === previous) ? previous : mAir.options[0].value;
+    }
   };
   for (const ap of AIRPORTS) { opt(mDep, ap.id, `${ap.id}  ${ap.name}`); opt(mDest, ap.id, `${ap.id}  ${ap.name}`); }
-  fillAircraftOptions($('mAircraftSearch')?.value || ''); fillAirlines(); fillWingtip();
+  fillAircraftOptions($('mAircraftSearch')?.value || ''); fillAirlines(); fillAircraftOptions($('mAircraftSearch')?.value || ''); fillWingtip();
   { const g = $('mGfx'); g.value = String(G.gfx);
     for (const o of g.options) if (+o.value === G.autoGfx) o.textContent += ' (recommended)';
     g.onchange = () => applyQuality(+g.value); }
@@ -211,10 +218,43 @@ function buildMenu() {
     }
   };
   fillStands();
-  mType.onchange = () => { if (!TYPES[mType.value]) return; lastAircraftId = mType.value; fillAirlines(); fillWingtip(); fillStands(); info(); };
-  $('mAircraftSearch').oninput = () => { const before = lastAircraftId; const hasMatches = fillAircraftOptions($('mAircraftSearch').value); if (hasMatches && mType.value !== before) { fillAirlines(); fillWingtip(); fillStands(); info(); } };
-  mDep.onchange = () => { fillStands(); fillRunways(airportById(mDep.value), $('mDepRwy')); info(); };
-  mDest.onchange = () => { fillRunways(airportById(mDest.value), $('mArrRwy')); info(); };
+  const globeCanvas = $('mGlobeMap');
+  G.globeMap?.destroy?.();
+  const globe = G.globeMap = new GlobeMap(globeCanvas, {
+    airports: AIRPORTS, continents: CONTINENTS,
+    onSelect: (id) => {
+      const select = $('mGlobeTarget').value === 'dest' ? mDest : mDep;
+      select.value = id;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    },
+  });
+  const updateGlobe = () => globe.setRoute(mDep.value, mDest.value);
+  $('mGlobeTarget').onchange = () => globe.setTarget($('mGlobeTarget').value);
+  globe.setTarget($('mGlobeTarget').value);
+  updateGlobe();
+  mType.onchange = () => {
+    if (!TYPES[mType.value]) return;
+    lastAircraftId = mType.value;
+    fillAirlines();
+    fillAircraftOptions($('mAircraftSearch')?.value || '');
+    fillWingtip(); fillStands(); info();
+  };
+  mAir.onchange = () => {
+    const before = mType.value;
+    fillAircraftOptions($('mAircraftSearch')?.value || '');
+    if (mType.value !== before) { lastAircraftId = mType.value; fillWingtip(); fillStands(); }
+    info();
+  };
+  $('mAircraftSearch').oninput = () => {
+    const before = lastAircraftId;
+    const hasMatches = fillAircraftOptions($('mAircraftSearch').value);
+    if (hasMatches && mType.value !== before) {
+      lastAircraftId = mType.value; fillAirlines(); fillAircraftOptions($('mAircraftSearch').value);
+      fillWingtip(); fillStands(); info();
+    }
+  };
+  mDep.onchange = () => { fillStands(); fillRunways(airportById(mDep.value), $('mDepRwy')); info(); updateGlobe(); };
+  mDest.onchange = () => { fillRunways(airportById(mDest.value), $('mArrRwy')); info(); updateGlobe(); };
   const mTime = $('mTime');
   mTime.value = q.has('time') ? q.get('time') : 9.5;
   const tv = () => { const h = +mTime.value; $('mTimeV').textContent = `${pad(Math.floor(h), 2)}:${pad(Math.round((h % 1) * 60), 2)}`; G.hours = h; };
@@ -236,7 +276,7 @@ function buildMenu() {
   $('mWx').onchange = () => { applyWeather($('mWx').value); };
   function info() {
     const t = TYPES[mType.value], a = airportById(mDep.value), b = airportById(mDest.value);
-    const d = Math.hypot(a.x - b.x, a.z - b.z) / NM;
+    const d = greatCircleDistance(a.C, b.C) / NM;
     $('mInfo').textContent = `${t.name} - ${t.engines.single ? 1 : t.engines.n || (t.engines.type === 'rear' ? 2 : t.engines.pos.length * 2)} engine${t.engines.single ? '' : 's'}, MTOW ${(t.mass.mtow / 1000).toFixed(0)} t. ${a.name} to ${b.name}, ${d.toFixed(0)} nm direct.`;
   }
   info();
@@ -324,6 +364,11 @@ function startFlight() {
   const typeId = $('mType').value, airline = $('mAirline').value;
   const dep = airportById($('mDep').value), dest = airportById($('mDest').value);
   const state = $('mState').value;
+  const selectedType = TYPES[typeId];
+  if (!selectedType || !dep || !dest || !liveriesFor(selectedType).some((carrier) => carrier.id === airline)) {
+    $('mInfo').textContent = 'Choose an aircraft that belongs to the selected airline fleet.';
+    return;
+  }
   if (+$('mGfx').value !== G.gfx) applyQuality(+$('mGfx').value);
   applySceneryDensity($('mDensity').value);
   G.trafficLevel = +$('mTraffic').value;
