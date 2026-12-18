@@ -224,13 +224,8 @@ export class SphericalWorld {
     this.patchedMaterials.add(material);
     material.uniforms ||= {};
     Object.assign(material.uniforms, {
-      uEarthOrigin: { value: this.origin },
-      uEarthEast: { value: this.east },
-      uEarthUp: { value: this.up },
-      uEarthSouth: { value: this.south },
-      uEarthCameraRight: { value: this.cameraRight },
-      uEarthCameraUp: { value: this.cameraUp },
-      uEarthCameraBack: { value: this.cameraBack },
+      uEarthCameraFlatAnchor: { value: this.cameraFlatAnchor },
+      uEarthCameraCosLatitude: this.cameraCosLatitudeUniform,
     });
     material.vertexShader = vertex.replace('#include <common>', '#include <common>\n' + EARTH_SHADER);
     if (material.vertexShader.includes(cloudBillboard)) {

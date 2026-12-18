@@ -100,6 +100,18 @@ assert.ok(!shaderSourceProbe.vertexShader.includes('#include <project_vertex>'),
 assert.ok(shaderSourceProbe.vertexShader.includes('#include <defaultnormal_vertex>'),
   'normal processing should retain Three.js’s standard normal shader chunk');
 
+const cloudShaderProbe = new THREE.ShaderMaterial({
+  vertexShader: '#include <common>\\nvoid main(){ vec4 p = modelViewMatrix * vec4(iPos.xyz, 1.0); vView = normalize(iPos.xyz - cameraPosition); gl_Position = projectionMatrix * p; }',
+  fragmentShader: 'void main(){ gl_FragColor = vec4(1.0); }',
+});
+sphericalRenderer.patchCustomShader(cloudShaderProbe);
+assert.ok(cloudShaderProbe.uniforms.uEarthCameraFlatAnchor?.value?.isVector3,
+  'custom cloud shaders must receive the live camera flat anchor');
+assert.equal(typeof cloudShaderProbe.uniforms.uEarthCameraCosLatitude?.value, 'number',
+  'custom cloud shaders must receive the current latitude scale');
+assert.ok(cloudShaderProbe.vertexShader.includes('skyEarthToLocal(iPos.xyz)'),
+  'cloud billboards must use the same fast spherical projection');
+
 const sourceLambert = new THREE.MeshLambertMaterial();
 sphericalRenderer.patchBuiltinMaterial(sourceLambert);
 const clonedLambert = sourceLambert.clone();
