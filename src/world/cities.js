@@ -548,7 +548,8 @@ export class CityCars {
     if (this.updateAcc < 0.05) return;
     dt = this.updateAcc;
     this.updateAcc = 0;
-    const renderAnchor = { x: cam.x, y: 0, z: cam.z };
+    const renderAnchor = this.renderAnchor || (this.renderAnchor = {});
+    renderAnchor.x = cam.x; renderAnchor.y = 0; renderAnchor.z = cam.z;
     this.mesh.userData.earthAnchor = renderAnchor;
     this.lights.userData.earthAnchor = renderAnchor;
     const far = cam.y > 4500 || this.limit <= 0;
