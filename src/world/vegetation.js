@@ -5,6 +5,21 @@ import { heightAt, inAirportBounds, cityInfluence } from './geography.js?airport
 import { forestDensity, speciesAt, moisture } from './biomes.js?spherical-earth-01';
 import { hash2, rng, clamp } from '../core/math.js';
 
+function worldPositionVarying(varyingName, localName) {
+  return [
+    'vec4 ' + localName + ' = vec4(transformed, 1.0);',
+    '#ifdef USE_BATCHING',
+    '  ' + localName + ' = batchingMatrix * ' + localName + ';',
+    '#endif',
+    '#ifdef USE_INSTANCING',
+    '  ' + localName + ' = instanceMatrix * ' + localName + ';',
+    '#endif',
+    localName + ' = modelMatrix * ' + localName + ';',
+    varyingName + ' = ' + localName + '.xyz;',
+  ].join('\\n');
+}
+
+
 function colorize(g, hex, jitter = 0.08, seed = 1) {
   g = g.index ? g.toNonIndexed() : g;
   const c = new THREE.Color(hex);

@@ -18,6 +18,9 @@ for (const [path, pattern] of [
   const source = await readFile(new URL(path, import.meta.url), 'utf8');
   assert.doesNotMatch(source, pattern, path + ': custom shaders must not depend on optional worldPosition');
 }
+assert.match(await readFile(new URL('../src/world/cities.js', import.meta.url), 'utf8'), /USE_INSTANCING/);
+assert.match(await readFile(new URL('../src/world/airports.js', import.meta.url), 'utf8'), /worldPositionVarying/);
+assert.match(await readFile(new URL('../src/world/vegetation.js', import.meta.url), 'utf8'), /worldPositionVarying/);
 assert.equal(CONTINENTS.length, 5, 'Aerisia, Solaria and three added continents must exist');
 for (const continent of CONTINENTS) {
   const outline = sampleContinentCoastline(continent, 64);

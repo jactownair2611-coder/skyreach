@@ -5,21 +5,22 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AIRPORTS, surfaceAt, heightAt } from './geography.js?airport-gate-frame-02';
 import { headingVec, DEG, rng, clamp, wrap360 } from '../core/math.js';
 
+import { makeGlowPointsMaterial } from './cities.js?airport-gate-frame-02';
+
 function worldPositionVarying(varyingName, localName) {
-  return \`
-    vec4 \${localName} = vec4(transformed, 1.0);
-    #ifdef USE_BATCHING
-      \${localName} = batchingMatrix * \${localName};
-    #endif
-    #ifdef USE_INSTANCING
-      \${localName} = instanceMatrix * \${localName};
-    #endif
-    \${localName} = modelMatrix * \${localName};
-    \${varyingName} = \${localName}.xyz;
-  \`;
+  return [
+    'vec4 ' + localName + ' = vec4(transformed, 1.0);',
+    '#ifdef USE_BATCHING',
+    '  ' + localName + ' = batchingMatrix * ' + localName + ';',
+    '#endif',
+    '#ifdef USE_INSTANCING',
+    '  ' + localName + ' = instanceMatrix * ' + localName + ';',
+    '#endif',
+    localName + ' = modelMatrix * ' + localName + ';',
+    varyingName + ' = ' + localName + '.xyz;',
+  ].join('\\n');
 }
 
-import { makeGlowPointsMaterial } from './cities.js?airport-gate-frame-02';
 
 function canvasTex(w, h, draw, rep = true) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
