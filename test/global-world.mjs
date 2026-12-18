@@ -93,24 +93,28 @@ assert.ok(shaderSourceProbe.vertexShader.includes('vec4 skyEarthFlatPosition'),
   'spherical projection must replace the project_vertex include before chunk expansion');
 assert.ok(shaderSourceProbe.vertexShader.includes('skyEarthToLocal'),
   'project_vertex replacement must call the spherical tangent-frame transform');
-assert.ok(shaderSourceProbe.vertexShader.includes('uEarthCameraFlatAnchor'),
-  'spherical projection must use the current camera anchor');
+assert.ok(shaderSourceProbe.vertexShader.includes('uEarthOrigin'),
+  'spherical projection must use the exact camera ECEF origin');
+assert.ok(shaderSourceProbe.vertexShader.includes('skyEarthNormalToLocal'),
+  'spherical projection must transform surface normals into the curved-world frame');
 assert.ok(!shaderSourceProbe.vertexShader.includes('#include <project_vertex>'),
   'project_vertex include must be replaced, not left in flat-world space');
-assert.ok(shaderSourceProbe.vertexShader.includes('#include <defaultnormal_vertex>'),
-  'normal processing should retain Three.js’s standard normal shader chunk');
+assert.ok(!shaderSourceProbe.vertexShader.includes('#include <defaultnormal_vertex>'),
+  'the spherical normal transform must replace the default normal chunk');
 
 const cloudShaderProbe = new THREE.ShaderMaterial({
   vertexShader: '#include <common>\\nvoid main(){ vec4 p = modelViewMatrix * vec4(iPos.xyz, 1.0); vView = normalize(iPos.xyz - cameraPosition); gl_Position = projectionMatrix * p; }',
   fragmentShader: 'void main(){ gl_FragColor = vec4(1.0); }',
 });
 sphericalRenderer.patchCustomShader(cloudShaderProbe);
-assert.ok(cloudShaderProbe.uniforms.uEarthCameraFlatAnchor?.value?.isVector3,
-  'custom cloud shaders must receive the live camera flat anchor');
-assert.equal(typeof cloudShaderProbe.uniforms.uEarthCameraCosLatitude?.value, 'number',
-  'custom cloud shaders must receive the current latitude scale');
+assert.ok(cloudShaderProbe.uniforms.uEarthOrigin?.value?.isVector3,
+  'custom cloud shaders must receive the live camera ECEF origin');
+assert.ok(cloudShaderProbe.uniforms.uEarthEast?.value?.isVector3
+  && cloudShaderProbe.uniforms.uEarthUp?.value?.isVector3
+  && cloudShaderProbe.uniforms.uEarthSouth?.value?.isVector3,
+  'custom cloud shaders must receive the exact tangent-frame basis');
 assert.ok(cloudShaderProbe.vertexShader.includes('skyEarthToLocal(iPos.xyz)'),
-  'cloud billboards must use the same fast spherical projection');
+  'cloud billboards must use the same exact spherical projection');
 
 const sourceLambert = new THREE.MeshLambertMaterial();
 sphericalRenderer.patchBuiltinMaterial(sourceLambert);
