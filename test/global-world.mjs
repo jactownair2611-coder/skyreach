@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import {
   AIRPORTS, CITIES, CONTINENTS, EARTH_RADIUS, worldPoint, worldToLatLon,
   greatCircleDistance, greatCircleInterpolate, greatCircleInitialBearing,
-  greatCircleDestinationPoint, greatCircleWaypoints, navigationDistance, navigationBearing, mapEastScaleAt, wrapWorldX, coastDist,
+  greatCircleDestinationPoint, greatCircleWaypoints, navigationDistance, navigationBearing, mapEastScaleAt, wrapWorldX, coastDist, heightAt,
 } from '../src/world/geography.js';
 import { sampleContinentCoastline } from '../src/world/globeMap.js';
 import { SphericalWorld, flatToEcef, flatToLocalTangent } from '../src/world/sphericalWorld.js';
@@ -103,8 +103,51 @@ assert.ok(shaderSourceProbe.vertexShader.includes('uEarthNormalToCamera * skyFla
   'anchored local geometry must retain the curved-world normal transform');
 assert.ok(!shaderSourceProbe.vertexShader.includes('#include <project_vertex>'),
   'project_vertex include must be replaced, not left in flat-world space');
-assert.ok(!shaderSourceProbe.vertexShader.includes('#include <defaultnormal_vertex>'),
-  'the spherical normal transform must replace the default normal chunk');
+
+const highLatitudeAirport = AIRPORTS.find((airport) =>
+  Math.abs(worldToLatLon(airport.C.x, airport.C.z).lat) > 0.55);
+assert.ok(highLatitudeAirport, 'a high-latitude airport is required for local projection regression coverage');
+const localAirportAnchor = {
+  x: highLatitudeAirport.C.x, y: highLatitudeAirport.elev, z: highLatitudeAirport.C.z,
+};
+sphericalRenderer.updateFrame(localAirportAnchor);
+const localAirportFrame = sphericalRenderer.anchorFrameFor(localAirportAnchor, false);
+const localAirportEastScale = 1 / mapEastScaleAt(localAirportAnchor.x, localAirportAnchor.z);
+assert.ok(Math.abs(localAirportFrame.position.elements[0] - localAirportEastScale) < 1e-8,
+  'airport geometry must use the local east/west map scale at high latitudes');
+
+const remoteHighLatitude = { ...worldPoint(0, 75), y: 0 };
+sphericalRenderer.updateFrame(remoteHighLatitude);
+const remoteFrame = sphericalRenderer.anchorFrameFor(remoteHighLatitude, false);
+const remoteEastScale = 1 / mapEastScaleAt(remoteHighLatitude.x, remoteHighLatitude.z);
+assert.ok(remoteEastScale < 0.5, 'remote high latitudes must use geographic east/west scale');
+assert.ok(Math.abs(remoteFrame.position.elements[0] - remoteEastScale) < 1e-8,
+  'local anchors must smoothly return to geographic scale away from airports');
+
+const terrainSource = await readFile(new URL('../src/world/terrain.js', import.meta.url), 'utf8');
+assert.ok(terrainSource.includes('mesh.userData.earthAnchor = { x: x0 + size / 2, y: 0, z: z0 + size / 2 }'),
+  'detailed terrain tiles must share the local projection metric with nearby airports');
+
+for (const airport of AIRPORTS) {
+  const samples = [airport.C];
+  for (const runway of airport.runways) {
+    const along = runway.len / 2 + 20, across = runway.width / 2 + 10;
+    const U = { x: Math.sin(runway.hdg * Math.PI / 180), z: -Math.cos(runway.hdg * Math.PI / 180) };
+    const V = { x: Math.sin((runway.hdg + 90) * Math.PI / 180), z: -Math.cos((runway.hdg + 90) * Math.PI / 180) };
+    for (const a of [-along, along]) for (const v of [-across, across]) {
+      samples.push({ x: runway.center.x + U.x * a + V.x * v, z: runway.center.z + U.z * a + V.z * v });
+    }
+  }
+  for (const point of samples) {
+    assert.ok(Math.abs(heightAt(point.x, point.z) - airport.elev) < 0.05,
+      airport.id + ': runway/field terrain must be flattened to the airport reference elevation');
+  }
+}
+assert.ok(shaderSourceProbe.vertexShader.includes('#include <defaultnormal_vertex>'),
+  'the standard normal chunk must initialize normals before spherical correction');
+assert.ok(shaderSourceProbe.vertexShader.indexOf('#include <defaultnormal_vertex>')
+  < shaderSourceProbe.vertexShader.indexOf('vec3 skyFlatNormal'),
+  'the spherical normal correction must run after the standard normal setup');
 
 const cloudShaderProbe = new THREE.ShaderMaterial({
   vertexShader: '#include <common>\\nvoid main(){ vec4 p = modelViewMatrix * vec4(iPos.xyz, 1.0); vView = normalize(iPos.xyz - cameraPosition); gl_Position = projectionMatrix * p; }',
