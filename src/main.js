@@ -1379,7 +1379,9 @@ function toggleHelp(force) {
 }
 
 // ------------------------------------------------------------------ world update
-let worldAcc = 0;
+const WORLD_UPDATE_INTERVAL = 1 / 30;
+let worldAcc = WORLD_UPDATE_INTERVAL; // run once immediately, then at 30 Hz
+let trafficAcc = 0;
 function updateWorld(dt) {
   const P = G.player;
   const cp = camera.position;
@@ -1436,9 +1438,17 @@ function frame(dt) {
     const n = Math.max(1, Math.round(G.simRate * Math.ceil(dt / (1 / 60))));
     const sdt = (dt * G.simRate) / n;
     for (let i = 0; i < n; i++) simPlayer(sdt);
-    G.traffic?.update(dt * G.simRate);
-    G.ground?.update(dt * G.simRate);
-    G.atc?.update(dt * G.simRate);
+    // These systems already substep internally. Updating them at 30 Hz with
+    // accumulated elapsed time avoids duplicating expensive AI/ground work at
+    // 60–144 Hz display refresh rates without slowing their simulation clock.
+    trafficAcc += dt * G.simRate;
+    if (trafficAcc >= WORLD_UPDATE_INTERVAL) {
+      const trafficDt = trafficAcc;
+      trafficAcc = 0;
+      G.traffic?.update(trafficDt);
+      G.ground?.update(trafficDt);
+      G.atc?.update(trafficDt);
+    }
   } else if (!G.started) {
     G.hours = +$('mTime').value || G.hours;
   }
@@ -1453,7 +1463,12 @@ function frame(dt) {
     P.vis.update(dt, camera.position, G.t);
   }
   updateCamera(dt);
-  updateWorld(dt);
+  worldAcc += dt;
+  if (worldAcc >= WORLD_UPDATE_INTERVAL) {
+    const worldDt = worldAcc;
+    worldAcc = 0;
+    updateWorld(worldDt);
+  }
   if (P) {
     const flapLabel = P.fm.detents[P.fm.ctl.flapIdx].name;
     const wx = G.weather.sample(P.fm.pos.x, P.fm.pos.z);
