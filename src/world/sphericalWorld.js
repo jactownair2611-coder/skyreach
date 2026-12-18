@@ -6,22 +6,42 @@ import { EARTH_RADIUS } from './geography.js?airport-gate-frame-02';
 
 const HALF_PI = Math.PI * 0.5;
 const EARTH_SHADER = `
-  uniform vec3 uEarthCameraFlatAnchor;
-  uniform float uEarthCameraCosLatitude;
+  uniform vec3 uEarthOrigin;
+  uniform vec3 uEarthEast;
+  uniform vec3 uEarthUp;
+  uniform vec3 uEarthSouth;
+  uniform vec3 uEarthCameraRight;
+  uniform vec3 uEarthCameraUp;
+  uniform vec3 uEarthCameraBack;
   uniform vec3 uEarthLocalAnchor;
   uniform float uEarthHasAnchor;
   uniform float uEarthCompensateLocalX;
 
   const float SKY_EARTH_RADIUS = 6371000.0;
-  const float SKY_EARTH_HALF_PI = 1.5707963267948966;
+  const float SKY_EARTH_HALF_PI = 1.57079632679;
 
-  // Fast tangent-frame projection of a spherical surface. The quadratic
-  // sagitta term preserves visible Earth curvature without sin/cos per vertex.
+  vec3 skyEarthEcef(vec3 p) {
+    float lon = p.x / SKY_EARTH_RADIUS;
+    float lat = clamp(-p.z / SKY_EARTH_RADIUS, -SKY_EARTH_HALF_PI, SKY_EARTH_HALF_PI);
+    float c = cos(lat);
+    float r = SKY_EARTH_RADIUS + p.y;
+    return vec3(r * c * sin(lon), r * sin(lat), r * c * cos(lon));
+  }
+
   vec3 skyEarthToLocal(vec3 p) {
-    float east = (p.x - uEarthCameraFlatAnchor.x) * uEarthCameraCosLatitude;
-    float south = p.z - uEarthCameraFlatAnchor.z;
-    float curvatureDrop = (east * east + south * south) / (2.0 * SKY_EARTH_RADIUS);
-    return vec3(east, p.y - uEarthCameraFlatAnchor.y - curvatureDrop, south);
+    vec3 d = skyEarthEcef(p) - uEarthOrigin;
+    return vec3(dot(d, uEarthEast), dot(d, uEarthUp), dot(d, uEarthSouth));
+  }
+
+  vec3 skyEarthNormalToLocal(vec3 flatNormal, vec3 at) {
+    float lon = at.x / SKY_EARTH_RADIUS;
+    float lat = clamp(-at.z / SKY_EARTH_RADIUS, -SKY_EARTH_HALF_PI, SKY_EARTH_HALF_PI);
+    float cl = cos(lat), sl = sin(lat), co = cos(lon), so = sin(lon);
+    vec3 east = vec3(co, 0.0, -so);
+    vec3 up = vec3(cl * so, sl, cl * co);
+    vec3 south = vec3(sl * so, -cl, sl * co);
+    vec3 ecefNormal = east * flatNormal.x + up * flatNormal.y + south * flatNormal.z;
+    return normalize(vec3(dot(ecefNormal, uEarthEast), dot(ecefNormal, uEarthUp), dot(ecefNormal, uEarthSouth)));
   }
 `;
 
@@ -87,9 +107,6 @@ export class SphericalWorld {
     this.materialUniforms = new WeakMap();
     this.patchedObjects = new WeakSet();
     this.lastAnchor = { x: 0, y: 0, z: 0 };
-    this.cameraFlatAnchor = new THREE.Vector3();
-    this.cameraCosLatitude = 1;
-    this.cameraCosLatitudeUniform = { value: 1 };
 
     this.earthGroup = new THREE.Group();
     this.earthGroup.name = 'Spherical Earth reference ocean';
@@ -113,12 +130,9 @@ export class SphericalWorld {
   updateFrame(anchor) {
     const a = xyz(anchor);
     this.lastAnchor = a;
-    this.cameraFlatAnchor.set(a.x, a.y, a.z);
     const lon = a.x / EARTH_RADIUS;
     const lat = Math.max(-HALF_PI, Math.min(HALF_PI, -a.z / EARTH_RADIUS));
     const cl = Math.cos(lat), sl = Math.sin(lat), co = Math.cos(lon), so = Math.sin(lon);
-    this.cameraCosLatitude = Math.max(cl, 0.22);
-    this.cameraCosLatitudeUniform.value = this.cameraCosLatitude;
 
     this.origin.set(
       (EARTH_RADIUS + a.y) * cl * so,
@@ -148,8 +162,13 @@ export class SphericalWorld {
     let uniforms = this.materialUniforms.get(material);
     if (!uniforms) {
       uniforms = {
-        uEarthCameraFlatAnchor: { value: this.cameraFlatAnchor },
-        uEarthCameraCosLatitude: this.cameraCosLatitudeUniform,
+        uEarthOrigin: { value: this.origin },
+        uEarthEast: { value: this.east },
+        uEarthUp: { value: this.up },
+        uEarthSouth: { value: this.south },
+        uEarthCameraRight: { value: this.cameraRight },
+        uEarthCameraUp: { value: this.cameraUp },
+        uEarthCameraBack: { value: this.cameraBack },
         uEarthLocalAnchor: { value: new THREE.Vector3() },
         uEarthHasAnchor: { value: 0 },
         uEarthCompensateLocalX: { value: 1 },
@@ -173,6 +192,47 @@ export class SphericalWorld {
 
       // Shader chunks are expanded after onBeforeCompile. Patch the include
       // boundaries, not statements that are hidden inside those chunks.
+      const normalChunk = '#include <defaultnormal_vertex>';
+      if (shader.vertexShader.includes(normalChunk)) {
+        const normalTransform = `
+          vec4 skyNormalFlatPosition = modelMatrix * vec4(position, 1.0);
+          #ifdef USE_BATCHING
+            skyNormalFlatPosition = modelMatrix * batchingMatrix * vec4(position, 1.0);
+          #endif
+          #ifdef USE_INSTANCING
+            skyNormalFlatPosition = modelMatrix * instanceMatrix * vec4(position, 1.0);
+          #endif
+          vec3 skyNormalAnchor = uEarthLocalAnchor;
+          if (uEarthHasAnchor < 0.5) {
+            #ifdef USE_BATCHING
+              skyNormalAnchor = (modelMatrix * batchingMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+            #endif
+            #ifdef USE_INSTANCING
+              skyNormalAnchor = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+            #endif
+            #if !defined(USE_BATCHING) && !defined(USE_INSTANCING)
+              skyNormalAnchor = modelMatrix[3].xyz;
+            #endif
+          }
+          vec3 skyNormalAt = skyNormalFlatPosition.xyz;
+          if (uEarthCompensateLocalX > 0.5) {
+            float skyNormalLat = clamp(-skyNormalAnchor.z / SKY_EARTH_RADIUS, -SKY_EARTH_HALF_PI, SKY_EARTH_HALF_PI);
+            skyNormalFlatPosition.x = skyNormalAnchor.x
+              + (skyNormalFlatPosition.x - skyNormalAnchor.x) / max(cos(skyNormalLat), 0.22);
+            skyNormalAt = skyNormalAnchor;
+          }
+          vec3 skyFlatNormal = normalize(uEarthCameraRight * transformedNormal.x
+            + uEarthCameraUp * transformedNormal.y + uEarthCameraBack * transformedNormal.z);
+          vec3 skyLocalNormal = skyEarthNormalToLocal(skyFlatNormal, skyNormalAt);
+          transformedNormal = vec3(dot(skyLocalNormal, uEarthCameraRight),
+            dot(skyLocalNormal, uEarthCameraUp), dot(skyLocalNormal, uEarthCameraBack));
+        `;
+        shader.vertexShader = shader.vertexShader.replace(
+          normalChunk,
+          normalChunk + '\n' + normalTransform,
+        );
+      }
+
       const projectChunk = '#include <project_vertex>';
       if (shader.vertexShader.includes(projectChunk)) {
         const projectTransform = `
@@ -225,8 +285,13 @@ export class SphericalWorld {
     this.patchedMaterials.add(material);
     material.uniforms ||= {};
     Object.assign(material.uniforms, {
-      uEarthCameraFlatAnchor: { value: this.cameraFlatAnchor },
-      uEarthCameraCosLatitude: this.cameraCosLatitudeUniform,
+      uEarthOrigin: { value: this.origin },
+      uEarthEast: { value: this.east },
+      uEarthUp: { value: this.up },
+      uEarthSouth: { value: this.south },
+      uEarthCameraRight: { value: this.cameraRight },
+      uEarthCameraUp: { value: this.cameraUp },
+      uEarthCameraBack: { value: this.cameraBack },
     });
     material.vertexShader = vertex.replace('#include <common>', '#include <common>\n' + EARTH_SHADER);
     if (material.vertexShader.includes(cloudBillboard)) {
@@ -251,8 +316,13 @@ export class SphericalWorld {
     if (!material) return;
     if (material.isShaderMaterial) {
       // Custom global-space effects use the same camera tangent transform.
-      if (material.uniforms?.uEarthCameraFlatAnchor) material.uniforms.uEarthCameraFlatAnchor.value = this.cameraFlatAnchor;
-      if (material.uniforms?.uEarthCameraCosLatitude) material.uniforms.uEarthCameraCosLatitude.value = this.cameraCosLatitude;
+      if (material.uniforms?.uEarthOrigin) material.uniforms.uEarthOrigin.value = this.origin;
+      if (material.uniforms?.uEarthEast) material.uniforms.uEarthEast.value = this.east;
+      if (material.uniforms?.uEarthUp) material.uniforms.uEarthUp.value = this.up;
+      if (material.uniforms?.uEarthSouth) material.uniforms.uEarthSouth.value = this.south;
+      if (material.uniforms?.uEarthCameraRight) material.uniforms.uEarthCameraRight.value = this.cameraRight;
+      if (material.uniforms?.uEarthCameraUp) material.uniforms.uEarthCameraUp.value = this.cameraUp;
+      if (material.uniforms?.uEarthCameraBack) material.uniforms.uEarthCameraBack.value = this.cameraBack;
       return;
     }
     const u = this.materialUniforms.get(material);
