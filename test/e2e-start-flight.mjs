@@ -222,6 +222,52 @@ try {
     }
   }
 
+  // Exercise every aircraft's lightweight model and a broad set of detailed
+  // passenger, cargo, regional and general-aviation models in a real browser.
+  const aircraftModels = await page.evaluate(async () => {
+    const { AircraftVisual, TYPES, AIRLINES } = await import('/src/aircraft/model.js');
+    const ids = Object.keys(TYPES);
+    const carrierFor = (id) => AIRLINES.find((a) => a.fleet?.includes(id))?.id || AIRLINES[0]?.id;
+    const inspect = (root) => {
+      let meshes = 0, bad = 0, vertices = 0;
+      root.traverse((object) => {
+        const position = object.isMesh && object.geometry?.attributes?.position;
+        if (!position) return;
+        meshes++;
+        vertices += position.count;
+        for (let i = 0; i < position.array.length; i++) if (!Number.isFinite(position.array[i])) { bad++; break; }
+        const normal = object.geometry.attributes.normal;
+        if (normal) for (let i = 0; i < normal.array.length; i++) if (!Number.isFinite(normal.array[i])) { bad++; break; }
+      });
+      return { meshes, vertices, bad };
+    };
+    const failures = [];
+    for (const id of ids) {
+      try {
+        const visual = new AircraftVisual(id, carrierFor(id), { player: false, lodDist: 1 });
+        const result = inspect(visual.lo);
+        if (visual.hiT !== null) failures.push(id + ': AI model eagerly built high LOD');
+        if (!result.meshes || !result.vertices || result.bad) failures.push(id + ': invalid low-detail geometry ' + JSON.stringify(result));
+        visual.dispose();
+      } catch (error) { failures.push(id + ': ' + (error?.stack || error?.message || String(error))); }
+    }
+    const detailed = ['A20N','A21N','A359','A35K','A388','A333','B738','B38M','B744','B77W','B789','B763','B752','E175','E190','CRJ9','SF34','S2000','DH8D','AT76','C172','C208'];
+    const checkedHigh = [];
+    for (const id of detailed) {
+      if (!TYPES[id]) continue;
+      try {
+        const visual = new AircraftVisual(id, carrierFor(id), { player: true });
+        const result = inspect(visual.hi);
+        if (!result.meshes || !result.vertices || result.bad) failures.push(id + ': invalid detailed geometry ' + JSON.stringify(result));
+        checkedHigh.push(id);
+        visual.dispose();
+      } catch (error) { failures.push(id + ' detailed: ' + (error?.stack || error?.message || String(error))); }
+    }
+    return { types: ids.length, checkedHigh, failures };
+  });
+  console.log('Aircraft model geometry smoke test: ' + JSON.stringify(aircraftModels));
+  assert.deepEqual(aircraftModels.failures, [], aircraftModels.failures.join('\\n'));
+
   const finalDiagnostics = await page.evaluate(() => ({
     preexisting: window.__skyGlDiagnostics.preexisting,
     trace: window.__skyGlDiagnostics.trace,
