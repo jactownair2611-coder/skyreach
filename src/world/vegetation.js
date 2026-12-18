@@ -279,6 +279,11 @@ export class Vegetation {
     if (!moved && !force) return;
     this.center = { x: camPos.x, z: camPos.z };
     this.lastRadius = radius;
+    const renderAnchor = { x: camPos.x, y: 0, z: camPos.z };
+    for (const sp of SPECIES) {
+      this.meshes[sp].hi.userData.earthAnchor = renderAnchor;
+      this.meshes[sp].lo.userData.earthAnchor = renderAnchor;
+    }
     const counts = {};
     for (const sp of SPECIES) counts[sp] = { hi: 0, lo: 0 };
     if (radius > 0) {
