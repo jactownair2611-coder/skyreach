@@ -304,6 +304,9 @@ export class Cities {
         this.group.add(rmesh);
       }
       const c = CITIES[ci];
+      const cityAnchor = { x: c.x, y: 0, z: c.z };
+      tmesh.userData.earthAnchor = cityAnchor;
+      if (rmesh) rmesh.userData.earthAnchor = cityAnchor;
       this.towerSets.push({ mesh: tmesh, roof: rmesh, count: list.length, roofCount: tall.length, x: c.x, z: c.z, r: c.r });
     }
 
@@ -330,10 +333,13 @@ export class Cities {
         cx += h.x; cz += h.z;
       });
       hi.computeBoundingSphere(); lo.computeBoundingSphere();
+      const cellAnchor = { x: cx / list.length, y: 0, z: cz / list.length };
+      hi.userData.earthAnchor = cellAnchor;
+      lo.userData.earthAnchor = cellAnchor;
       hi.castShadow = true; hi.receiveShadow = true; lo.receiveShadow = true;
       hi.visible = false; lo.visible = false;
       this.group.add(hi, lo);
-      this.houseCells.push({ hi, lo, count: list.length, x: cx / list.length, z: cz / list.length });
+      this.houseCells.push({ hi, lo, count: list.length, x: cellAnchor.x, z: cellAnchor.z });
     }
     this.counts = { towers: towers.length, houses: houses.length };
 
@@ -542,6 +548,9 @@ export class CityCars {
     if (this.updateAcc < 0.05) return;
     dt = this.updateAcc;
     this.updateAcc = 0;
+    const renderAnchor = { x: cam.x, y: 0, z: cam.z };
+    this.mesh.userData.earthAnchor = renderAnchor;
+    this.lights.userData.earthAnchor = renderAnchor;
     const far = cam.y > 4500 || this.limit <= 0;
     this.mesh.visible = !far; this.lights.visible = !far && night > 0.15;
     if (far) return;
