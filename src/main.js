@@ -1,2 +1,2 @@
-// Skyreach local entry — plain modules only, no CDN, no base64.
-import './boot.js';
+// Skyreach Flight Simulator - local entry only.
+import './main.local.js';
