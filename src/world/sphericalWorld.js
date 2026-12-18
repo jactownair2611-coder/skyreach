@@ -195,12 +195,12 @@ export class SphericalWorld {
       const normalChunk = '#include <defaultnormal_vertex>';
       if (shader.vertexShader.includes(normalChunk)) {
         const normalTransform = `
-          vec4 skyNormalFlatPosition = modelMatrix * vec4(transformed, 1.0);
+          vec4 skyNormalFlatPosition = modelMatrix * vec4(position, 1.0);
           #ifdef USE_BATCHING
-            skyNormalFlatPosition = modelMatrix * batchingMatrix * vec4(transformed, 1.0);
+            skyNormalFlatPosition = modelMatrix * batchingMatrix * vec4(position, 1.0);
           #endif
           #ifdef USE_INSTANCING
-            skyNormalFlatPosition = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+            skyNormalFlatPosition = modelMatrix * instanceMatrix * vec4(position, 1.0);
           #endif
           vec3 skyNormalAnchor = uEarthLocalAnchor;
           if (uEarthHasAnchor < 0.5) {
@@ -229,7 +229,7 @@ export class SphericalWorld {
         `;
         shader.vertexShader = shader.vertexShader.replace(
           normalChunk,
-          normalChunk + '\\n' + normalTransform,
+          normalChunk + '\n' + normalTransform,
         );
       }
 
