@@ -81,6 +81,23 @@ const newlyStreamedTerrainMesh = new THREE.Mesh(new THREE.BufferGeometry(), new 
 sphericalRenderer.patchObject(newlyStreamedTerrainMesh);
 assert.equal(newlyStreamedTerrainMesh.frustumCulled, false,
   'newly streamed geometry must bypass flat-space frustum culling after spherical projection');
+const shaderProbe = new THREE.MeshStandardMaterial();
+sphericalRenderer.patchBuiltinMaterial(shaderProbe);
+const shaderSourceProbe = {
+  uniforms: {},
+  vertexShader: '#include <common>\\n#include <defaultnormal_vertex>\\n#include <project_vertex>',
+  fragmentShader: '#include <common>',
+};
+shaderProbe.onBeforeCompile(shaderSourceProbe, {});
+assert.ok(shaderSourceProbe.vertexShader.includes('vec4 skyEarthFlatPosition'),
+  'spherical projection must replace the project_vertex include before chunk expansion');
+assert.ok(shaderSourceProbe.vertexShader.includes('skyEarthNormalToLocal'),
+  'spherical normal transform must replace the defaultnormal_vertex include');
+assert.ok(!shaderSourceProbe.vertexShader.includes('#include <project_vertex>'),
+  'project_vertex include must be replaced, not left in flat-world space');
+assert.ok(!shaderSourceProbe.vertexShader.includes('#include <defaultnormal_vertex>'),
+  'defaultnormal_vertex include must be expanded before spherical normals are transformed');
+
 const sourceLambert = new THREE.MeshLambertMaterial();
 sphericalRenderer.patchBuiltinMaterial(sourceLambert);
 const clonedLambert = sourceLambert.clone();

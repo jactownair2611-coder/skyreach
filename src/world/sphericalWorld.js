@@ -190,9 +190,11 @@ export class SphericalWorld {
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\n' + EARTH_SHADER + '\nvarying vec3 vSkyEarthLocalPosition;');
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSkyEarthLocalPosition;');
 
-      const normalNeedle = 'transformedNormal = normalMatrix * transformedNormal;';
-      if (shader.vertexShader.includes(normalNeedle)) {
-        const normalTransform = `transformedNormal = normalMatrix * transformedNormal;
+      // Shader chunks are expanded after onBeforeCompile. Patch the include
+      // boundaries, not statements that are hidden inside those chunks.
+      const normalChunk = '#include <defaultnormal_vertex>';
+      if (shader.vertexShader.includes(normalChunk)) {
+        const normalTransform = `
           vec4 skyNormalFlatPosition = modelMatrix * vec4(transformed, 1.0);
           #ifdef USE_BATCHING
             skyNormalFlatPosition = modelMatrix * batchingMatrix * vec4(transformed, 1.0);
@@ -202,9 +204,13 @@ export class SphericalWorld {
           #endif
           vec3 skyNormalAnchor = uEarthLocalAnchor;
           if (uEarthHasAnchor < 0.5) {
+            #ifdef USE_BATCHING
+              skyNormalAnchor = (modelMatrix * batchingMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+            #endif
             #ifdef USE_INSTANCING
               skyNormalAnchor = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-            #else
+            #endif
+            #if !defined(USE_BATCHING) && !defined(USE_INSTANCING)
               skyNormalAnchor = modelMatrix[3].xyz;
             #endif
           }
@@ -219,18 +225,34 @@ export class SphericalWorld {
             + uEarthCameraUp * transformedNormal.y + uEarthCameraBack * transformedNormal.z);
           vec3 skyLocalNormal = skyEarthNormalToLocal(skyFlatNormal, skyNormalAt);
           transformedNormal = vec3(dot(skyLocalNormal, uEarthCameraRight),
-            dot(skyLocalNormal, uEarthCameraUp), dot(skyLocalNormal, uEarthCameraBack));`;
-        shader.vertexShader = shader.vertexShader.replace(normalNeedle, normalTransform);
+            dot(skyLocalNormal, uEarthCameraUp), dot(skyLocalNormal, uEarthCameraBack));
+        `;
+        shader.vertexShader = shader.vertexShader.replace(
+          normalChunk,
+          normalChunk + '\\n' + normalTransform,
+        );
       }
 
-      const projectNeedle = 'mvPosition = modelViewMatrix * mvPosition;';
-      if (shader.vertexShader.includes(projectNeedle)) {
-        const projectTransform = `vec4 skyEarthFlatPosition = modelMatrix * mvPosition;
+      const projectChunk = '#include <project_vertex>';
+      if (shader.vertexShader.includes(projectChunk)) {
+        const projectTransform = `
+          vec4 mvPosition = vec4(transformed, 1.0);
+          #ifdef USE_BATCHING
+            mvPosition = batchingMatrix * mvPosition;
+          #endif
+          #ifdef USE_INSTANCING
+            mvPosition = instanceMatrix * mvPosition;
+          #endif
+          vec4 skyEarthFlatPosition = modelMatrix * mvPosition;
           vec3 skyEarthAnchor = uEarthLocalAnchor;
           if (uEarthHasAnchor < 0.5) {
+            #ifdef USE_BATCHING
+              skyEarthAnchor = (modelMatrix * batchingMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+            #endif
             #ifdef USE_INSTANCING
               skyEarthAnchor = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-            #else
+            #endif
+            #if !defined(USE_BATCHING) && !defined(USE_INSTANCING)
               skyEarthAnchor = modelMatrix[3].xyz;
             #endif
           }
@@ -241,8 +263,10 @@ export class SphericalWorld {
           }
           vec3 skyEarthLocalPosition = skyEarthToLocal(skyEarthFlatPosition.xyz);
           vSkyEarthLocalPosition = skyEarthLocalPosition;
-          mvPosition = viewMatrix * vec4(skyEarthLocalPosition, 1.0);`;
-        shader.vertexShader = shader.vertexShader.replace(projectNeedle, projectTransform);
+          mvPosition = viewMatrix * vec4(skyEarthLocalPosition, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+        `;
+        shader.vertexShader = shader.vertexShader.replace(projectChunk, projectTransform);
       }
     };
     const priorKey = material.customProgramCacheKey?.bind(material);
