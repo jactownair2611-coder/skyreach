@@ -97,6 +97,10 @@ assert.ok(shaderSourceProbe.vertexShader.includes('uEarthOrigin'),
   'spherical projection must use the exact camera ECEF origin');
 assert.ok(shaderSourceProbe.vertexShader.includes('skyEarthNormalToLocal'),
   'spherical projection must transform surface normals into the curved-world frame');
+assert.ok(shaderSourceProbe.vertexShader.includes('uEarthAnchorToCamera * skyAnchorDelta'),
+  'anchored local geometry must use the precomputed tangent-frame transform');
+assert.ok(shaderSourceProbe.vertexShader.includes('uEarthNormalToCamera * skyFlatNormal'),
+  'anchored local geometry must retain the curved-world normal transform');
 assert.ok(!shaderSourceProbe.vertexShader.includes('#include <project_vertex>'),
   'project_vertex include must be replaced, not left in flat-world space');
 assert.ok(!shaderSourceProbe.vertexShader.includes('#include <defaultnormal_vertex>'),
