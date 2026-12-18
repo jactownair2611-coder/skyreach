@@ -607,7 +607,7 @@ export class Weather {
     const vy = -fall * 0.06 - (camVel?.y || 0) * 0.04;
     const vz = -((camVel?.z || 0) * 0.025 + wind.z * 0.14);
 
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; i < cnt; i++) {
       const k = i * 6;
       const sx = this.rainSeeds[i * 3], sy = this.rainSeeds[i * 3 + 1], sz = this.rainSeeds[i * 3 + 2];
       const y = ((sy * box - this.rainT * fall * (0.8 + sx * 0.4)) % box + box) % box - box / 2;
