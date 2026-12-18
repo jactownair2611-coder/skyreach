@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Skyreach Flight Simulator</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="src/ui/style.css?v=flat-plane-01">
-<link rel="stylesheet" href="src/ui/mobile.css?v=flat-plane-01">
+<link rel="stylesheet" href="src/ui/style.css?v=flat-plane-02">
+<link rel="stylesheet" href="src/ui/mobile.css?v=flat-plane-02">
 <script>
 (function () {
   function show(msg) {
@@ -27,16 +27,10 @@
   window.addEventListener('unhandledrejection', function (e) {
     show('Error while loading: ' + (e.reason && e.reason.message || e.reason));
   });
-  var c = document.createElement('canvas');
-  if (!(c.getContext('webgl2') || c.getContext('webgl'))) {
-    setTimeout(function () {
-      show('WebGL is not available. Enable hardware acceleration or try Chrome/Edge/Firefox.');
-    }, 0);
-  }
   setTimeout(function () {
     var t = document.getElementById('loadText');
     if (t && /Starting|Loading/i.test(t.textContent || '')) {
-      show('Still loading… if this hangs, hard-refresh (Ctrl+Shift+R). First load downloads world + aircraft models.');
+      show('Still loading… hard-refresh (Ctrl+Shift+R) if this hangs. First load pulls aircraft models + world data.');
     }
   }, 20000);
 })();
@@ -45,23 +39,19 @@
   "imports": {
     "three": "./src/vendor/three.module.min.js",
     "three/addons/": "./src/vendor/addons/",
-    "https://cdn.jsdelivr.net/gh/jactownair2611-coder/skyreach@91b079c46c/src/world/geography.js": "./src/world/geography.js",
     "https://cdn.jsdelivr.net/gh/jactownair2611-coder/skyreach@91b079c46c/src/world/geography.js?airport-gate-frame-02": "./src/world/geography.js"
   }
 }</script>
 </head>
 <body>
 <div id="app"></div>
-
 <div id="loading" class="screen">
   <div class="brand"><span class="logo"></span>SKYREACH</div>
   <div class="sub">Flight Simulator</div>
   <div class="bar"><div id="loadBar"></div></div>
   <div id="loadText">Starting...</div>
 </div>
-
-<!-- Menu + HUD markup is injected by main.js from the known-good build -->
-<script type="module" src="src/main.js?v=flat-plane-01"></script>
-<script type="module" src="src/mobileBoot.js?v=flat-plane-01"></script>
+<script type="module" src="src/main.js?v=flat-plane-02"></script>
+<script type="module" src="src/mobileBoot.js?v=flat-plane-02"></script>
 </body>
 </html>
