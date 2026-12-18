@@ -25,8 +25,9 @@ jobs:
       - name: Link the bundled Three.js module for Node tests
         run: |
           mkdir -p node_modules/three
-          printf '{"name":"three","type":"module","exports":"./index.js"}' > node_modules/three/package.json
+          printf '{"name":"three","type":"module","exports":{".":"./index.js","./addons/*":"./addons/*"}}' > node_modules/three/package.json
           ln -s "$GITHUB_WORKSPACE/src/vendor/three.module.min.js" node_modules/three/index.js
+          ln -s "$GITHUB_WORKSPACE/src/vendor/addons" node_modules/three/addons
       - name: Check modified module syntax
         run: |
           node --check src/main.js
