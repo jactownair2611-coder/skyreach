@@ -462,7 +462,11 @@ export class Weather {
         const dome = 1 - (px * px + pz * pz) * 0.75;
         puffs.push({ px, pz, py: py * dome, size: 0.55 + R() * 0.6, rot: R() * 6.28 });
       }
-      list.push({ x, z, rank, sx, sz, puffs, seed: R() });
+      // Cluster coordinates are deterministic for this cell; terrain elevation
+      // does not change, so sample it once instead of calling heightAt on every
+      // 4 Hz cloud-buffer rebuild.
+      const ground = Math.max(0, heightAt(x, z));
+      list.push({ x, z, ground, rank, sx, sz, puffs, seed: R() });
     }
     this.clusterCache.set(key, list);
     return list;
@@ -501,7 +505,7 @@ export class Weather {
         // fade in clusters by rank vs cover
         const vis = smoothstep(cl.rank, cl.rank + 0.12, s.cover * 1.08);
         if (vis <= 0.01) continue;
-        const ground = Math.max(0, heightAt(cl.x, cl.z));
+        const ground = cl.ground ?? Math.max(0, heightAt(cl.x, cl.z));
         const fog = s.type === 'FOG' || s.base < 80;
         const base = ground + (fog ? 15 : s.base);
         const thick = s.thick * (0.55 + cl.seed * 0.7);
