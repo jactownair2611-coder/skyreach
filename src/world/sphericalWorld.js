@@ -16,6 +16,9 @@ const EARTH_SHADER = `
   uniform vec3 uEarthLocalAnchor;
   uniform float uEarthHasAnchor;
   uniform float uEarthCompensateLocalX;
+  uniform vec3 uEarthAnchorOriginLocal;
+  uniform mat3 uEarthAnchorToCamera;
+  uniform mat3 uEarthNormalToCamera;
 
   const float SKY_EARTH_RADIUS = 6371000.0;
   const float SKY_EARTH_HALF_PI = 1.57079632679;
@@ -106,6 +109,8 @@ export class SphericalWorld {
     this.patchedMaterials = new WeakSet();
     this.materialUniforms = new WeakMap();
     this.patchedObjects = new WeakSet();
+    this.anchorFrameCache = new WeakMap();
+    this.renderFrameNo = 0;
     this.lastAnchor = { x: 0, y: 0, z: 0 };
 
     this.earthGroup = new THREE.Group();
@@ -155,6 +160,48 @@ export class SphericalWorld {
     this.earthGroup.updateMatrixWorld(true);
   }
 
+  anchorFrameFor(anchor, geographic) {
+    let cached = this.anchorFrameCache.get(anchor);
+    if (!cached) {
+      cached = {
+        frame: -1,
+        geographic: null,
+        origin: new THREE.Vector3(),
+        position: new THREE.Matrix3(),
+        normal: new THREE.Matrix3(),
+      };
+      this.anchorFrameCache.set(anchor, cached);
+    }
+    if (cached.frame === this.renderFrameNo && cached.geographic === geographic) return cached;
+
+    const a = xyz(anchor);
+    const lon = a.x / EARTH_RADIUS;
+    const lat = Math.max(-HALF_PI, Math.min(HALF_PI, -a.z / EARTH_RADIUS));
+    const cl = Math.cos(lat), sl = Math.sin(lat), co = Math.cos(lon), so = Math.sin(lon);
+    const xScale = geographic ? cl : 1;
+
+    // Unit tangent axes at this object's geographic anchor, expressed in ECEF.
+    const ex = { x: co * xScale, y: 0, z: -so * xScale };
+    const ey = { x: cl * so, y: sl, z: cl * co };
+    const ez = { x: sl * so, y: -cl, z: sl * co };
+    const ce = this.east, cu = this.up, cs = this.south;
+    const dot = (v, b) => v.x * b.x + v.y * b.y + v.z * b.z;
+
+    const position = cached.position;
+    position.set(
+      dot(ex, ce), dot(ey, ce), dot(ez, ce),
+      dot(ex, cu), dot(ey, cu), dot(ez, cu),
+      dot(ex, cs), dot(ey, cs), dot(ez, cs),
+    );
+    // The normal matrix is the inverse-transpose of the position basis.
+    cached.normal.copy(position).invert().transpose();
+    const origin = flatToLocalTangent(a, this.lastAnchor);
+    cached.origin.set(origin.x, origin.y, origin.z);
+    cached.frame = this.renderFrameNo;
+    cached.geographic = geographic;
+    return cached;
+  }
+
   uniformsFor(material) {
     // Keep renderer-only uniform wrappers outside material.userData. Three.js
     // material.clone() JSON-clones userData and would turn Vector3 values into
@@ -172,6 +219,9 @@ export class SphericalWorld {
         uEarthLocalAnchor: { value: new THREE.Vector3() },
         uEarthHasAnchor: { value: 0 },
         uEarthCompensateLocalX: { value: 1 },
+        uEarthAnchorOriginLocal: { value: new THREE.Vector3() },
+        uEarthAnchorToCamera: { value: new THREE.Matrix3() },
+        uEarthNormalToCamera: { value: new THREE.Matrix3() },
       };
       this.materialUniforms.set(material, uniforms);
     }
@@ -195,35 +245,32 @@ export class SphericalWorld {
       const normalChunk = '#include <defaultnormal_vertex>';
       if (shader.vertexShader.includes(normalChunk)) {
         const normalTransform = `
-          vec4 skyNormalFlatPosition = modelMatrix * vec4(position, 1.0);
-          #ifdef USE_BATCHING
-            skyNormalFlatPosition = modelMatrix * batchingMatrix * vec4(position, 1.0);
-          #endif
-          #ifdef USE_INSTANCING
-            skyNormalFlatPosition = modelMatrix * instanceMatrix * vec4(position, 1.0);
-          #endif
-          vec3 skyNormalAnchor = uEarthLocalAnchor;
-          if (uEarthHasAnchor < 0.5) {
-            #ifdef USE_BATCHING
-              skyNormalAnchor = (modelMatrix * batchingMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-            #endif
-            #ifdef USE_INSTANCING
-              skyNormalAnchor = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-            #endif
-            #if !defined(USE_BATCHING) && !defined(USE_INSTANCING)
-              skyNormalAnchor = modelMatrix[3].xyz;
-            #endif
-          }
-          vec3 skyNormalAt = skyNormalFlatPosition.xyz;
-          if (uEarthCompensateLocalX > 0.5) {
-            float skyNormalLat = clamp(-skyNormalAnchor.z / SKY_EARTH_RADIUS, -SKY_EARTH_HALF_PI, SKY_EARTH_HALF_PI);
-            skyNormalFlatPosition.x = skyNormalAnchor.x
-              + (skyNormalFlatPosition.x - skyNormalAnchor.x) / max(cos(skyNormalLat), 0.22);
-            skyNormalAt = skyNormalAnchor;
-          }
           vec3 skyFlatNormal = normalize(uEarthCameraRight * transformedNormal.x
             + uEarthCameraUp * transformedNormal.y + uEarthCameraBack * transformedNormal.z);
-          vec3 skyLocalNormal = skyEarthNormalToLocal(skyFlatNormal, skyNormalAt);
+          vec3 skyLocalNormal;
+          if (uEarthHasAnchor > 0.5) {
+            // Local airport, aircraft, vegetation and city batches use a CPU-built
+            // tangent frame. Transforming normals with this matrix avoids per-vertex
+            // longitude/latitude trigonometry while preserving curved-world lighting.
+            skyLocalNormal = normalize(uEarthNormalToCamera * skyFlatNormal);
+          } else {
+            vec4 skyNormalFlatPosition = modelMatrix * vec4(position, 1.0);
+            #ifdef USE_BATCHING
+              skyNormalFlatPosition = modelMatrix * batchingMatrix * vec4(position, 1.0);
+            #endif
+            #ifdef USE_INSTANCING
+              skyNormalFlatPosition = modelMatrix * instanceMatrix * vec4(position, 1.0);
+            #endif
+            vec3 skyNormalAnchor = modelMatrix[3].xyz;
+            vec3 skyNormalAt = skyNormalFlatPosition.xyz;
+            if (uEarthCompensateLocalX > 0.5) {
+              float skyNormalLat = clamp(-skyNormalAnchor.z / SKY_EARTH_RADIUS, -SKY_EARTH_HALF_PI, SKY_EARTH_HALF_PI);
+              skyNormalFlatPosition.x = skyNormalAnchor.x
+                + (skyNormalFlatPosition.x - skyNormalAnchor.x) / max(cos(skyNormalLat), 0.22);
+              skyNormalAt = skyNormalAnchor;
+            }
+            skyLocalNormal = skyEarthNormalToLocal(skyFlatNormal, skyNormalAt);
+          }
           transformedNormal = vec3(dot(skyLocalNormal, uEarthCameraRight),
             dot(skyLocalNormal, uEarthCameraUp), dot(skyLocalNormal, uEarthCameraBack));
         `;
@@ -244,24 +291,36 @@ export class SphericalWorld {
             mvPosition = instanceMatrix * mvPosition;
           #endif
           vec4 skyEarthFlatPosition = modelMatrix * mvPosition;
-          vec3 skyEarthAnchor = uEarthLocalAnchor;
-          if (uEarthHasAnchor < 0.5) {
+          vec3 skyEarthLocalPosition;
+          if (uEarthHasAnchor > 0.5) {
+            // Anchored objects are small local groups. Project their world-space
+            // vertices through a precomputed tangent frame, then add the second-order
+            // sagitta so their pavement/aircraft still follows the spherical surface.
+            vec3 skyAnchorDelta = skyEarthFlatPosition.xyz - uEarthLocalAnchor;
+            vec3 skyAnchorLinear = uEarthAnchorOriginLocal
+              + uEarthAnchorToCamera * skyAnchorDelta;
+            float skyAnchorCurve = dot(skyAnchorLinear.xz, skyAnchorLinear.xz)
+              / (2.0 * SKY_EARTH_RADIUS);
+            skyEarthLocalPosition = vec3(
+              skyAnchorLinear.x,
+              skyAnchorLinear.y - skyAnchorCurve,
+              skyAnchorLinear.z
+            );
+          } else {
+            vec3 skyEarthAnchor = modelMatrix[3].xyz;
             #ifdef USE_BATCHING
               skyEarthAnchor = (modelMatrix * batchingMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
             #endif
             #ifdef USE_INSTANCING
               skyEarthAnchor = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
             #endif
-            #if !defined(USE_BATCHING) && !defined(USE_INSTANCING)
-              skyEarthAnchor = modelMatrix[3].xyz;
-            #endif
+            if (uEarthCompensateLocalX > 0.5) {
+              float skyEarthAnchorLat = clamp(-skyEarthAnchor.z / SKY_EARTH_RADIUS, -SKY_EARTH_HALF_PI, SKY_EARTH_HALF_PI);
+              skyEarthFlatPosition.x = skyEarthAnchor.x
+                + (skyEarthFlatPosition.x - skyEarthAnchor.x) / max(cos(skyEarthAnchorLat), 0.22);
+            }
+            skyEarthLocalPosition = skyEarthToLocal(skyEarthFlatPosition.xyz);
           }
-          if (uEarthCompensateLocalX > 0.5) {
-            float skyEarthAnchorLat = clamp(-skyEarthAnchor.z / SKY_EARTH_RADIUS, -SKY_EARTH_HALF_PI, SKY_EARTH_HALF_PI);
-            skyEarthFlatPosition.x = skyEarthAnchor.x
-              + (skyEarthFlatPosition.x - skyEarthAnchor.x) / max(cos(skyEarthAnchorLat), 0.22);
-          }
-          vec3 skyEarthLocalPosition = skyEarthToLocal(skyEarthFlatPosition.xyz);
           vSkyEarthLocalPosition = skyEarthLocalPosition;
           mvPosition = viewMatrix * vec4(skyEarthLocalPosition, 1.0);
           gl_Position = projectionMatrix * mvPosition;
@@ -336,6 +395,12 @@ export class SphericalWorld {
     );
     u.uEarthHasAnchor.value = frame.anchor ? 1 : 0;
     u.uEarthCompensateLocalX.value = frame.geographic ? 0 : 1;
+    if (frame.anchor) {
+      const tangent = this.anchorFrameFor(frame.anchor, frame.geographic);
+      u.uEarthAnchorOriginLocal.value.copy(tangent.origin);
+      u.uEarthAnchorToCamera.value.copy(tangent.position);
+      u.uEarthNormalToCamera.value.copy(tangent.normal);
+    }
   }
 
   patchObject(object) {
@@ -387,8 +452,10 @@ export class SphericalWorld {
 
   transformLights(scene, anchor) {
     this.lightRestore.length = 0;
-    scene.traverse((object) => {
-      if (!(object.isDirectionalLight || object.isPointLight || object.isSpotLight) || object.parent !== scene) return;
+    // Only direct scene children are transformed; traversing every airport,
+    // aircraft and instanced world node here was wasting CPU every render frame.
+    for (const object of scene.children) {
+      if (!(object.isDirectionalLight || object.isPointLight || object.isSpotLight)) continue;
       this.lightRestore.push({ object, position: object.position.clone() });
       object.position.copy(flatToLocalTangent(object.position, anchor));
       if (object.target && object.target.parent === scene) {
@@ -397,7 +464,7 @@ export class SphericalWorld {
         object.target.updateMatrixWorld(true);
       }
       object.updateMatrixWorld(true);
-    });
+    }
   }
 
   restoreLights() {
@@ -410,6 +477,7 @@ export class SphericalWorld {
 
   render(renderer, scene, logicalCamera) {
     const anchor = logicalCamera.position;
+    this.renderFrameNo++;
     this.updateFrame(anchor);
     this.cameraRight.set(1, 0, 0).applyQuaternion(logicalCamera.quaternion).normalize();
     this.cameraUp.set(0, 1, 0).applyQuaternion(logicalCamera.quaternion).normalize();
