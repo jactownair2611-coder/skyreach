@@ -110,6 +110,7 @@ export class SphericalWorld {
     this.materialUniforms = new WeakMap();
     this.patchedObjects = new WeakSet();
     this.anchorFrameCache = new WeakMap();
+    this.objectFrameCache = new WeakMap();
     this.renderFrameNo = 0;
     this.lastAnchor = { x: 0, y: 0, z: 0 };
 
@@ -130,6 +131,7 @@ export class SphericalWorld {
     this.tmpPosition = new THREE.Vector3();
     this.tmpEcef = new THREE.Vector3();
     this.lightRestore = [];
+    this.lightRestoreCount = 0;
   }
 
   updateFrame(anchor) {
@@ -415,7 +417,11 @@ export class SphericalWorld {
     }
     const u = this.materialUniforms.get(material);
     if (!u) return;
-    const frame = earthAnchorForObject(object);
+    let frame = this.objectFrameCache.get(object);
+    if (!frame) {
+      frame = earthAnchorForObject(object);
+      this.objectFrameCache.set(object, frame);
+    }
     if (frame.skip) return;
     u.uEarthLocalAnchor.value.set(
       frame.anchor?.x || 0,
@@ -480,15 +486,25 @@ export class SphericalWorld {
   }
 
   transformLights(scene, anchor) {
-    this.lightRestore.length = 0;
+    this.lightRestoreCount = 0;
     // Only direct scene children are transformed; traversing every airport,
     // aircraft and instanced world node here was wasting CPU every render frame.
+    const remember = (object) => {
+      let entry = this.lightRestore[this.lightRestoreCount];
+      if (!entry) {
+        entry = { object: null, position: new THREE.Vector3() };
+        this.lightRestore[this.lightRestoreCount] = entry;
+      }
+      entry.object = object;
+      entry.position.copy(object.position);
+      this.lightRestoreCount++;
+    };
     for (const object of scene.children) {
       if (!(object.isDirectionalLight || object.isPointLight || object.isSpotLight)) continue;
-      this.lightRestore.push({ object, position: object.position.clone() });
+      remember(object);
       object.position.copy(flatToLocalTangent(object.position, anchor));
       if (object.target && object.target.parent === scene) {
-        this.lightRestore.push({ object: object.target, position: object.target.position.clone() });
+        remember(object.target);
         object.target.position.copy(flatToLocalTangent(object.target.position, anchor));
         object.target.updateMatrixWorld(true);
       }
@@ -497,11 +513,12 @@ export class SphericalWorld {
   }
 
   restoreLights() {
-    for (const entry of this.lightRestore) {
+    for (let i = 0; i < this.lightRestoreCount; i++) {
+      const entry = this.lightRestore[i];
       entry.object.position.copy(entry.position);
       entry.object.updateMatrixWorld(true);
     }
-    this.lightRestore.length = 0;
+    this.lightRestoreCount = 0;
   }
 
   render(renderer, scene, logicalCamera) {
