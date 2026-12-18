@@ -79,10 +79,14 @@ export function makeTerrainMaterial() {
   };
   return mat;
 }
-export function terrainColor(x, z, h, slope, out) {
-  heightAt(x, z, tmpOut);
-  const coast = tmpOut.coast;
-  const water = tmpOut.water;
+export function terrainColor(x, z, h, slope, out, terrainInfo = null) {
+  // Tile and far-mesh builders already sampled heightAt for this vertex.
+  // Reuse its coast/water/river metadata instead of recalculating height and
+  // scanning every city and airport a second time.
+  const info = terrainInfo || (heightAt(x, z, tmpOut), tmpOut);
+  const coast = info.coast;
+  const water = info.water;
+  const riverNear = info.riverNear ?? (info.river && info.river.d < info.river.w * 1.6);
   const m = moisture(x, z);
   const ar = aridity(x, z);
   let c = tmpC;
@@ -106,7 +110,7 @@ export function terrainColor(x, z, h, slope, out) {
     const ci = cityInfluence(x, z);
     c.lerp(COL.urban, ci * 0.55);
     if (inAirportBounds(x, z, 0)) c.lerp(COL.airportGrass, 0.7);
-    if (water || (tmpOut.river && tmpOut.river.d < tmpOut.river.w * 1.6)) c.lerp(COL.mud, 0.6);
+    if (water || riverNear) c.lerp(COL.mud, 0.6);
   }
   out[0] = c.r; out[1] = c.g; out[2] = c.b;
 }
@@ -116,9 +120,22 @@ function buildTileGeometry(x0, z0, size) {
   const step = size / SEG;
   // heights with 1-vertex border for normals
   const hb = new Float32Array((n + 2) * (n + 2));
+  const coastMeta = new Float32Array(n * n);
+  const waterMeta = new Uint8Array(n * n);
+  const riverMeta = new Uint8Array(n * n);
+  const heightInfo = {};
   for (let j = -1; j <= n; j++) for (let i = -1; i <= n; i++) {
-    hb[(j + 1) * (n + 2) + (i + 1)] = heightAt(x0 + i * step, z0 + j * step);
+    const x = x0 + i * step, z = z0 + j * step;
+    const h = heightAt(x, z, heightInfo);
+    hb[(j + 1) * (n + 2) + (i + 1)] = h;
+    if (i >= 0 && i < n && j >= 0 && j < n) {
+      const mi = j * n + i;
+      coastMeta[mi] = heightInfo.coast || 0;
+      waterMeta[mi] = heightInfo.water ? 1 : 0;
+      riverMeta[mi] = heightInfo.river && heightInfo.river.d < heightInfo.river.w * 1.6 ? 1 : 0;
+    }
   }
+  const colorInfo = { coast: 0, water: false, riverNear: false };
   const H = (i, j) => hb[(j + 1) * (n + 2) + (i + 1)];
   const vCount = n * n + 4 * n; // + skirt
   const pos = new Float32Array(vCount * 3);
@@ -134,7 +151,11 @@ function buildTileGeometry(x0, z0, size) {
     const nx = -dx / nl, ny = 1 / nl, nz = -dz / nl;
     pos[k * 3] = i * step; pos[k * 3 + 1] = h; pos[k * 3 + 2] = j * step;
     nor[k * 3] = nx; nor[k * 3 + 1] = ny; nor[k * 3 + 2] = nz;
-    terrainColor(x0 + i * step, z0 + j * step, h, 1 - ny, rgb);
+    const mi = j * n + i;
+    colorInfo.coast = coastMeta[mi];
+    colorInfo.water = waterMeta[mi] !== 0;
+    colorInfo.riverNear = riverMeta[mi] !== 0;
+    terrainColor(x0 + i * step, z0 + j * step, h, 1 - ny, rgb, colorInfo);
     col[k * 3] = rgb[0]; col[k * 3 + 1] = rgb[1]; col[k * 3 + 2] = rgb[2];
     k++;
   }
@@ -199,11 +220,11 @@ export class Terrain {
   buildFar() {
     // Local-resolution backdrops for the original region plus low-resolution
     // continent silhouettes. Detailed terrain is still streamed around the camera.
-    this.far = this._farPlane(0, 0, 260000, 200, (x, z) => heightAt(x, z));
-    this.far2 = this._farPlane(SOLARIA.x, SOLARIA.z, 210000, 150, (x, z) => heightAt(x, z));
+    this.far = this._farPlane(0, 0, 260000, 200, (x, z, out) => heightAt(x, z, out));
+    this.far2 = this._farPlane(SOLARIA.x, SOLARIA.z, 210000, 150, (x, z, out) => heightAt(x, z, out));
     this.farContinents = CONTINENTS.slice(2).map((continent) => {
       const size = continent.farSize || Math.max(continent.ax, continent.az) * 2.5;
-      return this._farPlane(continent.x, continent.z, size, 84, (x, z) => heightAt(x, z));
+      return this._farPlane(continent.x, continent.z, size, 84, (x, z, out) => heightAt(x, z, out));
     });
   }
   _farPlane(cx, cz, size, seg, hf) {
@@ -213,11 +234,12 @@ export class Terrain {
     const p = g.attributes.position;
     const col = new Float32Array(p.count * 3);
     const rgb = [0, 0, 0];
+    const terrainInfo = {};
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i);
-      const h = hf(x, z);
+      const h = hf(x, z, terrainInfo);
       p.setY(i, h - 18);
-      terrainColor(x, z, h, 0.1, rgb);
+      terrainColor(x, z, h, 0.1, rgb, terrainInfo);
       col[i * 3] = rgb[0]; col[i * 3 + 1] = rgb[1]; col[i * 3 + 2] = rgb[2];
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
