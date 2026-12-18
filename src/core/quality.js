@@ -2,12 +2,12 @@
 // Tuned hard for school / laptop GPUs: Performance and Balanced stay playable.
 // Tier 0 Performance, 1 Balanced, 2 High, 3 Ultra.
 export const QUALITY = [
-  { name: 'Performance', pr: 0.55, prMin: 0.35, shadows: false, shadowMap: 256, soft: false, shadowEvery: 8,
-    treeR: 700, treeHi: 0, treeCap: { hi: 0, lo: 4000 }, treeShadow: false, treeBuildBudgetMs: 2,
-    houseHi: 500, houseLo: 1600, houseShadow: false, towerDist: 7000, towerShadow: false,
-    apDetail: 2800, apFar: 28000, aiLod: 120, groundDist: 800, groundNear: 40,
-    terrainK: 1.35, terrainRange: 28000, terrainBudget: 0.8,
-    clouds: 900, cloudClusters: 10, cloudPuffs: 5, rain: 600, wisps: 60, cars: 30, aiMaxFlights: [0, 6, 10, 14] },
+  { name: 'Performance', pr: 0.50, prMin: 0.28, shadows: false, shadowMap: 256, soft: false, shadowEvery: 8,
+    treeR: 550, treeHi: 0, treeCap: { hi: 0, lo: 2400 }, treeShadow: false, treeBuildBudgetMs: 1.5,
+    houseHi: 350, houseLo: 1100, houseShadow: false, towerDist: 5200, towerShadow: false,
+    apDetail: 2200, apFar: 22000, aiLod: 90, groundDist: 700, groundNear: 35,
+    terrainK: 1.2, terrainRange: 24000, terrainBudget: 0.65,
+    clouds: 650, cloudClusters: 8, cloudPuffs: 4, rain: 250, wisps: 40, cars: 22, aiMaxFlights: [0, 6, 10, 14] },
   { name: 'Balanced', pr: 0.72, prMin: 0.42, shadows: false, shadowMap: 512, soft: false, shadowEvery: 4,
     treeR: 1400, treeHi: 120, treeCap: { hi: 1200, lo: 9000 }, treeShadow: false, treeBuildBudgetMs: 4,
     houseHi: 1000, houseLo: 3200, houseShadow: false, towerDist: 12000, towerShadow: false,
