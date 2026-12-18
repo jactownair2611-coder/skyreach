@@ -1429,8 +1429,12 @@ export class AircraftVisual {
     this.player = player; this.lodDist = lodDist;
     this.root = new THREE.Group(); this.root.name = 'aircraft-' + typeId;
     this.wingtip = wingtip;
-    this.hiT = getTemplate(typeId, airlineId, true, wingtip);
-    const info = this.hiT.info;
+    // AI aircraft stay on their lightweight mesh until they are close enough
+    // to need full detail. Building a high-detail template for every spawned
+    // traffic aircraft was a large startup hitch and consumed duplicate GPU memory.
+    this.loT = getTemplate(typeId, airlineId, false, wingtip);
+    this.hiT = player ? getTemplate(typeId, airlineId, true, wingtip) : null;
+    const info = (this.hiT || this.loT).info;
     this.info = info;
     this.gearH = info.gearH;
     this.contacts = info.contacts;
@@ -1465,10 +1469,14 @@ export class AircraftVisual {
   }
   _ensureHi() {
     if (this.hi) return;
+    if (!this.hiT) this.hiT = getTemplate(this.typeId, this.airlineId, true, this.wingtip);
     const { dst, map } = cloneWithMap(this.hiT.root);
     this.hi = dst; this.root.add(dst);
     const r = (o) => map.get(o);
     const info = this.hiT.info;
+    this.info = info;
+    this.contacts = info.contacts;
+    this.gearH = info.gearH;
     // per instance tail material (logo light)
     this.tailMat = null;
     dst.traverse((o) => { if (o.isMesh && o.userData.tailMat) { if (!this.tailMat) this.tailMat = o.material.clone(); o.material = this.tailMat; } });
@@ -1676,7 +1684,7 @@ export class AircraftVisual {
   }
   _ensureLo() {
     if (this.lo) return;
-    const lt = getTemplate(this.typeId, this.airlineId, false, this.wingtip);
+    const lt = this.loT || (this.loT = getTemplate(this.typeId, this.airlineId, false, this.wingtip));
     this.lo = lt.root.clone(true);
     this.loGear = this.lo.getObjectByName('loGear');
     this.root.add(this.lo);
