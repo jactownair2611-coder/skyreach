@@ -260,7 +260,10 @@ export class Terrain {
     if (!t && build) {
       const g = buildTileGeometry(x0, z0, size);
       const mesh = new THREE.Mesh(g, this.mat);
-      mesh.userData.earthGeographicGeometry = true;
+      // Detailed terrain follows the same local/globe east-west metric as nearby
+      // airports, aircraft and city geometry. The renderer evaluates the scale
+      // once per tile anchor and blends it back to geographic scale with distance.
+      mesh.userData.earthAnchor = { x: x0 + size / 2, y: 0, z: z0 + size / 2 };
       // Spherical projection happens in the vertex shader, after Three.js frustum
       // culling. The flat-world bounding sphere is therefore invalid here; keeping
       // a newly streamed tile culled can make the ground appear to vanish at range.
