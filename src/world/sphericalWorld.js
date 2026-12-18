@@ -13,6 +13,7 @@ const EARTH_SHADER = `
   uniform float uEarthCompensateLocalX;
 
   const float SKY_EARTH_RADIUS = 6371000.0;
+  const float SKY_EARTH_HALF_PI = 1.5707963267948966;
 
   // Fast tangent-frame projection of a spherical surface. The quadratic
   // sagitta term preserves visible Earth curvature without sin/cos per vertex.
