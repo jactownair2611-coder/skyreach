@@ -101,7 +101,8 @@ export const ISLANDS = [
 export const RIVERS = [{ x0: -40000, z0: -60000, x1: 5000, z1: 10000 }];
 export const LAKES = [{ x: -15000, z: 25000, r: 3500 }, { x: 35000, z: -40000, r: 2800 }];
 
-const N = makeNoise(1), N2 = makeNoise(9);
+const N = makeNoise(1);
+const N2 = makeNoise(9);
 export { N as noiseA, N2 as noiseB, clamp };
 
 export function coastDist(x, z) {
@@ -132,7 +133,9 @@ export function heightAt(x, z, out) {
   else if (cd > 0) h = -2 + (1 - cd / 800) * 4;
   else {
     const land = -cd;
-    h = 8 + N(x * 0.00015, z * 0.00015) * 120;
+    // makeNoise returns { noise2, fbm, ridged } — call noise2, not N itself
+    h = 8 + N.noise2(x * 0.00015, z * 0.00015) * 120
+      + N.fbm(x * 0.0004, z * 0.0004, 3) * 40;
     if (land < 600) h = h * (land / 600) + 1;
   }
   for (const a of AIRPORTS) {
@@ -183,8 +186,7 @@ export function nearestAirport(x, z) {
   return best;
 }
 export function inAirportBounds(x, z, margin = 0) {
-  const a = airportLocal(x, z);
-  return !!a;
+  return !!airportLocal(x, z);
 }
 
 export const AIRPORTS = AIRPORT_SPECS.map((s) => {
