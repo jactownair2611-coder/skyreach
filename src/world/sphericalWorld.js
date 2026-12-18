@@ -262,6 +262,12 @@ export class SphericalWorld {
               skyNormalFlatPosition = modelMatrix * instanceMatrix * vec4(position, 1.0);
             #endif
             vec3 skyNormalAnchor = modelMatrix[3].xyz;
+            #ifdef USE_BATCHING
+              skyNormalAnchor = (modelMatrix * batchingMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+            #endif
+            #ifdef USE_INSTANCING
+              skyNormalAnchor = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+            #endif
             vec3 skyNormalAt = skyNormalFlatPosition.xyz;
             if (uEarthCompensateLocalX > 0.5) {
               float skyNormalLat = clamp(-skyNormalAnchor.z / SKY_EARTH_RADIUS, -SKY_EARTH_HALF_PI, SKY_EARTH_HALF_PI);
