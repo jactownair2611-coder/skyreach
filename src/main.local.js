@@ -1,12 +1,12 @@
-// Skyreach local main (plain ES module, no CDN/base64).
+// Skyreach local main — core systems only for stable load.
 import * as THREE from 'three';
-import { DEG, RAD, KT, FT, NM, clamp, lerp, smoothstep, wrap360, headingVec, pad } from './core/math.js';
+import { clamp, headingVec, pad } from './core/math.js';
 import { Input } from './core/input.js';
 import { Audio } from './core/audio.js';
-import { AIRPORTS, CITIES, CONTINENTS, WORLD, airportById, surfaceAt, heightAt, nearestAirport, MAP_HALF, greatCircleDistance, mapEastScaleAt, wrapWorldX } from './world/geography.js';
+import { AIRPORTS, airportById } from './world/geography.js';
 import { AircraftVisual } from './aircraft/model.js';
-import { TYPES, AIRLINES, liveriesFor, fleetForAirline } from './aircraft/types.js';
-import { FlightModel, flapDetents } from './sim/flight.js';
+import { TYPES, AIRLINES, liveriesFor } from './aircraft/types.js';
+import { FlightModel } from './sim/flight.js';
 import { Systems } from './sim/systems.js';
 import { Autopilot } from './sim/autopilot.js';
 import { QUALITY, detectTier, gpuName, DynamicResolution } from './core/quality.js';
@@ -15,37 +15,42 @@ const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
 const G = window.G = {
   hours: 9.5, dayOfYear: 172, timeScale: 1, simRate: 1, paused: false, started: false, t: 0,
-  view: 'cockpit', gfx: 1, wxMode: 'DYNAMIC', trafficLevel: 2, sceneryDensity: 0.5, msgs: [],
+  view: 'cockpit', gfx: 1, wxMode: 'CLEAR', trafficLevel: 0, sceneryDensity: 0.35, msgs: [],
 };
 
 G.gpu = gpuName();
 G.autoGfx = detectTier(G.gpu);
-G.gfx = QUALITY[+q.get('gfx')] ? +q.get('gfx') : G.autoGfx;
-G.quality = QUALITY[G.gfx] || QUALITY[1];
+G.gfx = QUALITY[+q.get('gfx')] ? +q.get('gfx') : Math.min(G.autoGfx, 1);
+G.quality = QUALITY[G.gfx] || QUALITY[0];
 
-const renderer = new THREE.WebGLRenderer({ antialias: G.gfx >= 2, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: false, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
 const dynRes = new DynamicResolution(renderer);
 dynRes.configure(G.quality);
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.shadowMap.enabled = !!G.quality.shadows;
+renderer.shadowMap.enabled = false;
 $('app').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.05, 600000);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.05, 200000);
 scene.add(camera);
 G.scene = scene; G.renderer = renderer; G.camera = camera;
 function renderScene() { renderer.render(scene, camera); }
-addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+});
 const input = new Input();
 G.input = input;
 G.audio = new Audio();
 
-function say(text, kind = 'atc', who = '') {
+function say(text, kind = 'atc') {
   const el = document.createElement('div');
   el.className = 'msg ' + kind;
-  el.textContent = (who ? who + ': ' : '') + text;
-  const box = $('msgs'); if (box) { box.appendChild(el); setTimeout(() => el.remove(), 15000); }
+  el.textContent = text;
+  const box = $('msgs');
+  if (box) { box.appendChild(el); setTimeout(() => el.remove(), 12000); }
 }
 G.say = say;
 
@@ -53,7 +58,7 @@ const loadStep = async (pct, text) => {
   window.__skyStarted = true;
   const bar = $('loadBar'), lt = $('loadText');
   if (bar) bar.style.width = pct + '%';
-  if (lt) lt.textContent = text;
+  if (lt) { lt.textContent = text; lt.style.color = ''; }
   await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 };
 
@@ -61,112 +66,49 @@ function showError(step, e) {
   console.error(step, e);
   const lt = $('loadText');
   if (lt) {
-    lt.textContent = 'Error in ' + step + ':\n' + (e && e.message || e) + (e && e.stack ? '\n' + String(e.stack).split('\n').slice(0, 4).join('\n') : '');
+    lt.textContent = 'Error in ' + step + ':\n' + (e && e.message || e);
     lt.style.whiteSpace = 'pre-wrap';
     lt.style.color = '#ffb4a8';
   }
 }
 
-function applyQuality(tier) {
-  const Q = QUALITY[tier] || QUALITY[1];
-  G.gfx = tier; G.quality = Q;
-  dynRes.configure(Q);
-  renderer.shadowMap.enabled = !!Q.shadows;
-  try { G.veg?.setQuality?.(Q); } catch (_) {}
-  try { G.cities?.setQuality?.(Q); } catch (_) {}
-  try { G.airports?.setQuality?.(Q); } catch (_) {}
-  try { G.weather?.setQuality?.(Q); } catch (_) {}
-  if (G.terrain) { G.terrain.detailK = Q.terrainK; G.terrain.range = Q.terrainRange; }
-}
-
-async function soft(step, pct, label, fn) {
-  await loadStep(pct, label);
-  try {
-    await fn();
-  } catch (e) {
-    console.warn('Soft-fail', step, e);
-    G._softFails = G._softFails || [];
-    G._softFails.push(step + ': ' + (e && e.message || e));
-  }
-}
-
-async function hard(step, pct, label, fn) {
-  await loadStep(pct, label);
-  try {
-    await fn();
-  } catch (e) {
-    showError(step, e);
-    throw e;
-  }
-}
-
 async function boot() {
   try {
-    await hard('Sky', 5, 'Building sky', async () => {
-      const { SkySystem } = await import('./world/sky.js');
-      G.sky = new SkySystem(scene, renderer);
-    });
-    await hard('Terrain', 18, 'Terrain', async () => {
-      const { Terrain } = await import('./world/terrain.js');
-      G.terrain = new Terrain(scene);
-    });
-    await hard('Water', 30, 'Water', async () => {
-      const { Water } = await import('./world/water.js');
-      G.water = new Water(scene);
-    });
-    await soft('Vegetation', 42, 'Vegetation', async () => {
-      const { Vegetation } = await import('./world/vegetation.js');
-      G.veg = new Vegetation(scene);
-    });
-    await soft('Cities', 55, 'Cities', async () => {
-      const { Cities } = await import('./world/cities.js');
-      G.cities = new Cities(scene);
-    });
-    await hard('Airports', 70, 'Airports', async () => {
-      const { Airports } = await import('./world/airports.js');
-      G.airports = new Airports(scene);
-    });
-    await soft('Weather', 80, 'Weather', async () => {
-      const { Weather } = await import('./world/weather.js');
-      G.weather = new Weather(scene, 1);
-    });
+    await loadStep(8, 'Sky');
+    const { SkySystem } = await import('./world/sky.js');
+    G.sky = new SkySystem(scene, renderer);
+
+    await loadStep(25, 'Terrain');
+    const { Terrain } = await import('./world/terrain.js');
+    G.terrain = new Terrain(scene);
+
+    await loadStep(45, 'Water');
+    const { Water } = await import('./world/water.js');
+    G.water = new Water(scene);
+
+    await loadStep(70, 'Airports');
+    const { Airports } = await import('./world/airports.js');
+    G.airports = new Airports(scene);
+
     for (const ap of AIRPORTS) {
       ap.activeRunwayIds = (ap.runways || []).map((rw) => rw.id);
     }
-    await soft('Ground', 88, 'Ground services', async () => {
-      const { GroundOps } = await import('./ground/ground.js');
-      G.ground = new GroundOps(G);
-    });
-    await soft('ATC', 90, 'ATC', async () => {
-      const { ATC } = await import('./atc/atc.js');
-      G.atc = new ATC(G);
-    });
-    await soft('Traffic', 92, 'AI traffic', async () => {
-      const { Traffic } = await import('./ai/traffic.js');
-      G.traffic = new Traffic(G);
-    });
-    await soft('Joystick', 94, 'Joystick panel', async () => {
-      const { JoystickPanel } = await import('./ui/joystickPanel.js');
-      G.joyPanel = new JoystickPanel(input.joy);
-    });
-    await loadStep(96, 'Menu');
-    applyQuality(G.gfx);
+
+    await loadStep(92, 'Menu');
     buildMenu();
     $('loading')?.classList.add('hidden');
     $('menu')?.classList.remove('hidden');
-    if (G._softFails?.length) {
-      console.warn('Some systems failed to load:', G._softFails);
-      say('Some scenery systems failed: ' + G._softFails.join('; '), 'warn');
-    }
     return true;
   } catch (e) {
-    // hard() already showed the step
-    if (!($('loadText')?.textContent || '').startsWith('Error in')) showError('Boot', e);
+    showError('Boot', e);
     return false;
   }
 }
 
-function opt(sel, v, t) { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); }
+function opt(sel, v, t) {
+  const o = document.createElement('option');
+  o.value = v; o.textContent = t; sel.appendChild(o);
+}
 
 function buildMenu() {
   const mType = $('mType'), mAir = $('mAirline'), mDep = $('mDep'), mDest = $('mDest');
@@ -176,9 +118,8 @@ function buildMenu() {
   const fillAirlines = () => {
     if (!mAir) return;
     mAir.innerHTML = '';
-    const t = TYPES[mType.value];
     try {
-      for (const a of liveriesFor(t) || []) opt(mAir, a.id, a.name || a.id);
+      for (const a of liveriesFor(TYPES[mType.value]) || []) opt(mAir, a.id, a.name || a.id);
     } catch (_) {}
     if (mAir.options.length) mAir.selectedIndex = 0;
   };
@@ -192,7 +133,9 @@ function buildMenu() {
   const fillRunways = (airport, select) => {
     if (!select || !airport) return;
     select.innerHTML = '';
-    for (const rw of airport.runways || []) for (const end of rw.ends || []) opt(select, end.name || end.id, (end.name || end.id) + ' — ' + rw.id);
+    for (const rw of airport.runways || [])
+      for (const end of rw.ends || [])
+        opt(select, end.name || end.id, (end.name || end.id) + ' — ' + rw.id);
     if (select.options.length) select.selectedIndex = 0;
   };
   fillRunways(airportById(mDep.value), $('mDepRwy'));
@@ -219,7 +162,7 @@ function buildMenu() {
     mTime.oninput = tv; tv();
   }
   const mGfx = $('mGfx');
-  if (mGfx) { mGfx.value = String(G.gfx); mGfx.onchange = () => applyQuality(+mGfx.value); }
+  if (mGfx) mGfx.value = String(G.gfx);
   const mFly = $('mFly');
   if (mFly) mFly.onclick = () => startFlight();
 }
@@ -238,11 +181,10 @@ function startFlight() {
     const dep = airportById($('mDep')?.value);
     if (!dep) throw new Error('No departure airport');
     const gates = dep.gates || [];
-    const standId = $('mStand')?.value;
-    const gate = gates.find((g) => g.id === standId) || gates[0];
-    if (!gate) throw new Error('No gate at departure');
+    const gate = gates.find((g) => g.id === $('mStand')?.value) || gates[0];
+    if (!gate) throw new Error('No gate');
     const type = TYPES[typeId];
-    if (!type) throw new Error('Unknown aircraft ' + typeId);
+    if (!type) throw new Error('Unknown aircraft');
     const vis = new AircraftVisual(typeId, airlineId, { player: true });
     scene.add(vis.root);
     const o = gateOrigin(gate, vis);
@@ -254,7 +196,7 @@ function startFlight() {
     G.started = true;
     $('menu')?.classList.add('hidden');
     $('hud')?.classList.remove('hidden');
-    say('Flight started at ' + dep.id + ' gate ' + gate.id, 'pilot');
+    say('Flight started at ' + dep.id, 'pilot');
   } catch (e) {
     console.error(e);
     say('Could not start: ' + (e.message || e), 'warn');
@@ -265,21 +207,18 @@ function frame(dt) {
   G.t += dt;
   try { G.sky?.update?.(G.hours, dt); } catch (_) {}
   try { G.terrain?.update?.(camera.position); } catch (_) {}
-  try { G.water?.update?.(dt); } catch (_) {}
-  try { G.weather?.update?.(dt, camera.position); } catch (_) {}
+  try { G.water?.update?.(dt, camera.position); } catch (_) {}
   const P = G.player;
   if (P && !G.paused) {
     try { input.update?.(dt); } catch (_) {}
     try { P.fm.step?.(dt, input, G); } catch (_) {}
-    try { P.sys?.update?.(dt, P.fm); } catch (_) {}
-    try { P.ap?.update?.(dt); } catch (_) {}
     try {
       if (P.vis && P.fm) {
         P.vis.root.position.copy(P.fm.pos);
         if (P.fm.q) P.vis.root.quaternion.copy(P.fm.q);
       }
     } catch (_) {}
-    camera.position.set(P.fm.pos.x, P.fm.pos.y + 3, P.fm.pos.z + 12);
+    camera.position.set(P.fm.pos.x, P.fm.pos.y + 4, P.fm.pos.z + 14);
     camera.lookAt(P.fm.pos.x, P.fm.pos.y + 2, P.fm.pos.z);
   } else if (!G.started) {
     const ap = AIRPORTS[0];
