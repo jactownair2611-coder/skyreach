@@ -69,25 +69,37 @@ export const CONTINENTS = [
   { ...AURELIA, farSize: 2000000 },
 ];
 
+// Cities must use r + tier (Cities class reads c.r / c.tier)
 export const CITIES = [
-  { id: 'aer_cap', name: 'Aerisia City', x: 0, z: 0, pop: 1200000, radius: 18000 },
-  { id: 'northport', name: 'Northport', x: -22000, z: -48000, pop: 420000, radius: 9000 },
-  { id: 'southbay', name: 'Southbay', x: 18000, z: 52000, pop: 380000, radius: 8500 },
-  { id: 'sol_cap', name: 'Solaria Prime', x: 404000, z: 0, pop: 900000, radius: 14000 },
-  { id: 'vespera_cap', name: 'Vespera Central', ...worldPoint(-45, 22), pop: 800000, radius: 20000 },
-  { id: 'nord_cap', name: 'Nordheim City', ...worldPoint(55, 50), pop: 600000, radius: 16000 },
-  { id: 'aurelia_cap', name: 'Aurelia Port', ...worldPoint(128, -18), pop: 950000, radius: 22000 },
+  { name: 'Port Meridian', x: 52000, z: 30000, tier: 3, r: 7500, coastal: true },
+  { name: 'Halcyon Bay', x: 18000, z: 60000, tier: 3, r: 7000, coastal: true },
+  { name: 'Northgate', x: -2000, z: -68000, tier: 3, r: 6500 },
+  { name: 'Cedar Falls', x: -28000, z: -14000, tier: 2, r: 5000 },
+  { name: 'Ironridge', x: -40000, z: -36000, tier: 2, r: 4000, mountain: true },
+  { name: 'Lakeside', x: -9000, z: 25000, tier: 2, r: 4200 },
+  { name: 'Westhaven', x: -78000, z: 18000, tier: 2, r: 4800 },
+  { name: 'Silverpine', x: -34000, z: -76000, tier: 1, r: 3000 },
+  { name: 'Sunreach', x: 58000, z: -42000, tier: 2, r: 4500, coastal: true },
+  { name: 'Coral Key', x: 88000, z: 47000, tier: 1, r: 2600, coastal: true },
+  { name: 'Redmesa', x: -72000, z: 60000, tier: 1, r: 3200 },
+  { name: 'Brightwater', x: 30000, z: 8000, tier: 2, r: 4200 },
+  { name: 'Ashford', x: -42000, z: 40000, tier: 1, r: 3200 },
+  { name: 'Kestrel Point', x: -13000, z: 67500, tier: 1, r: 3000, coastal: true },
+  { name: 'Highland', x: 12000, z: -38000, tier: 1, r: 3000 },
+  { name: 'Eastmoor', x: 42000, z: -12000, tier: 2, r: 3800 },
+  { name: 'Solaria Prime', x: 404000, z: 0, tier: 3, r: 6500, coastal: true },
+  { name: 'Palm Bay', x: 420000, z: 47000, tier: 1, r: 2200, coastal: true },
 ];
 
 export const AIRPORT_SPECS = [
-  { id: 'SPMI', name: 'Port Meridian Intl', city: 'Aerisia City', x: 8000, z: -6000, hdg: 90, len: 3800, size: 'hub', gates: 18, cargo: 4, elev: 12 },
+  { id: 'SPMI', name: 'Port Meridian Intl', city: 'Port Meridian', x: 8000, z: -6000, hdg: 90, len: 3800, size: 'hub', gates: 18, cargo: 4, elev: 12 },
   { id: 'SBWT', name: 'Brightwater Intl', city: 'Brightwater', x: -24000, z: -50000, hdg: 45, len: 3200, size: 'hub', gates: 14, cargo: 2, elev: 18 },
   { id: 'SCDF', name: 'Cedar Falls', city: 'Cedar Falls', x: 20000, z: 54000, hdg: 180, len: 2800, size: 'regional', gates: 8, elev: 8 },
   { id: 'SWHV', name: 'Westhaven', city: 'Westhaven', x: -64000, z: 14000, hdg: 270, len: 2600, size: 'regional', gates: 6, elev: 22 },
   { id: 'SEMR', name: 'Eastmoor', city: 'Eastmoor', x: 60000, z: -16000, hdg: 110, len: 3000, size: 'regional', gates: 8, cargo: 1, elev: 15 },
   { id: 'SSOL', name: 'Solaria International', city: 'Solaria Prime', x: 410000, z: 5000, hdg: 80, len: 3600, size: 'hub', gates: 14, cargo: 3, elev: 6, solaria: true },
   { id: 'KCRL', name: 'Coral Heights', x: 388000, z: -44000, hdg: 200, len: 2200, size: 'regional', gates: 4, elev: 4, solaria: true },
-  { id: 'KPLM', name: 'Palm Bay', x: 420000, z: 47000, hdg: 15, len: 2100, size: 'regional', gates: 4, elev: 3, solaria: true },
+  { id: 'KPLM', name: 'Palm Bay', city: 'Palm Bay', x: 420000, z: 47000, hdg: 15, len: 2100, size: 'regional', gates: 4, elev: 3, solaria: true },
   { id: 'SVES', name: 'Vespera International', ...worldPoint(-44.5, 21.5), hdg: 70, len: 3600, size: 'hub', gates: 16, cargo: 3, elev: 40 },
   { id: 'SNOR', name: 'Nordheim International', ...worldPoint(55.5, 49.5), hdg: 30, len: 3400, size: 'hub', gates: 12, cargo: 2, elev: 120 },
   { id: 'SAUR', name: 'Aurelia International', ...worldPoint(128.5, -17.5), hdg: 100, len: 3800, size: 'hub', gates: 18, cargo: 4, elev: 10 },
@@ -101,8 +113,16 @@ export const ISLANDS = [
 export const RIVERS = [{ x0: -40000, z0: -60000, x1: 5000, z1: 10000 }];
 export const LAKES = [{ x: -15000, z: 25000, r: 3500 }, { x: 35000, z: -40000, r: 2800 }];
 
-const N = makeNoise(1);
-const N2 = makeNoise(9);
+function makeCallableNoise(seed) {
+  const api = makeNoise(seed);
+  const fn = function noiseFn(x, z) { return api.noise2(x, z); };
+  fn.noise2 = api.noise2.bind(api);
+  fn.fbm = api.fbm.bind(api);
+  fn.ridged = api.ridged.bind(api);
+  return fn;
+}
+const N = makeCallableNoise(1);
+const N2 = makeCallableNoise(9);
 export { N as noiseA, N2 as noiseB, clamp };
 
 export function coastDist(x, z) {
@@ -124,16 +144,17 @@ export function airportLocal(x, z) {
   return null;
 }
 
-const _tmp = { h: 0 };
+const _tmp = { h: 0, coast: 0, water: null };
 export function heightAt(x, z, out) {
   const o = out || _tmp;
   let h = 0;
   const cd = coastDist(x, z);
+  o.coast = cd;
+  o.water = null;
   if (cd > 800) h = -40;
   else if (cd > 0) h = -2 + (1 - cd / 800) * 4;
   else {
     const land = -cd;
-    // makeNoise returns { noise2, fbm, ridged } — call noise2, not N itself
     h = 8 + N.noise2(x * 0.00015, z * 0.00015) * 120
       + N.fbm(x * 0.0004, z * 0.0004, 3) * 40;
     if (land < 600) h = h * (land / 600) + 1;
@@ -150,28 +171,30 @@ export function heightAt(x, z, out) {
   return h;
 }
 
+// Must return { h, ground, water } — Cities/roads read surfaceAt(...).h and .water
 export function surfaceAt(x, z) {
   const h = heightAt(x, z, _tmp);
-  if (h < -1) return 'water';
-  if (airportLocal(x, z)) return 'airport';
-  const cd = coastDist(x, z);
-  if (cd > -200 && cd < 80) return 'beach';
-  return 'grass';
+  let s = h;
+  let water = false;
+  if (h < 0 && (_tmp.coast == null || _tmp.coast < 300)) { s = 0; water = true; }
+  if (h < -1) { s = 0; water = true; }
+  return { h: s, ground: h, water };
 }
 
 export function nearestCity(x, z) {
-  let best = null, bd = Infinity;
+  let best = CITIES[0], bd = Infinity;
   for (const c of CITIES) {
     const d = Math.hypot(x - c.x, z - c.z);
     if (d < bd) { bd = d; best = c; }
   }
-  return best;
+  return { city: best, dist: bd };
 }
 export function cityInfluence(x, z) {
   let u = 0;
   for (const c of CITIES) {
+    const rad = c.r || c.radius || 8000;
     const d = Math.hypot(x - c.x, z - c.z);
-    const t = Math.max(0, 1 - d / ((c.radius || 8000) * 1.4));
+    const t = Math.max(0, 1 - d / (rad * 1.4));
     u = Math.max(u, t * t);
   }
   return u;
@@ -186,20 +209,32 @@ export function nearestAirport(x, z) {
   return best;
 }
 export function inAirportBounds(x, z, margin = 0) {
-  return !!airportLocal(x, z);
+  for (const a of AIRPORTS) {
+    if (!a.bounds) continue;
+    const m = margin || 0;
+    const b = a.bounds;
+    if (x >= b.x0 - m && x <= b.x1 + m && z >= b.z0 - m && z <= b.z1 + m) return true;
+  }
+  return false;
 }
 
 export const AIRPORTS = AIRPORT_SPECS.map((s) => {
   const lay = buildLayout(s);
   const pad = s.size === 'hub' ? 2800 : 1800;
+  for (const rw of (lay.runways || [])) {
+    for (const e of (rw.ends || [])) {
+      if (!e.name) e.name = String(e.id || '01');
+      if (!e.far && e.thr) e.far = e.thr;
+    }
+  }
   return {
     ...s,
     C: { x: s.x, z: s.z },
     layout: lay,
-    gates: lay.gates,
-    runways: lay.runways,
-    nodes: lay.nodes,
-    edges: lay.edges,
+    gates: lay.gates || [],
+    runways: lay.runways || [],
+    nodes: lay.nodes || [],
+    edges: lay.edges || [],
     terminal: lay.terminal,
     bounds: { x0: s.x - pad, x1: s.x + pad, z0: s.z - pad, z1: s.z + pad },
   };
