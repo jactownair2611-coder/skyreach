@@ -18,7 +18,7 @@ function worldPositionVarying(varyingName, localName) {
     '#endif',
     localName + ' = modelMatrix * ' + localName + ';',
     varyingName + ' = ' + localName + '.xyz;',
-  ].join('\\n');
+  ].join('\n');
 }
 
 
