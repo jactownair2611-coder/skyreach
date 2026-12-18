@@ -2,7 +2,7 @@
 // Flight dynamics and airport procedures stay in their local tangent frames; every
 // world-space vertex is projected onto an Earth-sized sphere immediately before drawing.
 import * as THREE from 'three';
-import { EARTH_RADIUS } from './geography.js?airport-gate-frame-02';
+import { EARTH_RADIUS, mapEastScaleAt } from './geography.js?airport-gate-frame-02';
 
 const HALF_PI = Math.PI * 0.5;
 const EARTH_SHADER = `
@@ -110,6 +110,7 @@ export class SphericalWorld {
     this.materialUniforms = new WeakMap();
     this.patchedObjects = new WeakSet();
     this.anchorFrameCache = new WeakMap();
+    this.anchorEastScaleCache = new WeakMap();
     this.objectFrameCache = new WeakMap();
     this.renderFrameNo = 0;
     this.lastAnchor = { x: 0, y: 0, z: 0 };
@@ -180,7 +181,18 @@ export class SphericalWorld {
     const lon = a.x / EARTH_RADIUS;
     const lat = Math.max(-HALF_PI, Math.min(HALF_PI, -a.z / EARTH_RADIUS));
     const cl = Math.cos(lat), sl = Math.sin(lat), co = Math.cos(lon), so = Math.sin(lon);
-    const xScale = geographic ? cl : 1;
+    // Match the same local-to-global east/west metric used by navigation.
+    // Around airports this remains a true local tangent distance; farther away
+    // it smoothly approaches the equirectangular globe's cos(latitude) scale.
+    let xScale = cl;
+    if (!geographic) {
+      let scale = this.anchorEastScaleCache.get(anchor);
+      if (!scale || Math.hypot(a.x - scale.x, a.z - scale.z) > 250) {
+        scale = { x: a.x, z: a.z, value: 1 / mapEastScaleAt(a.x, a.z) };
+        this.anchorEastScaleCache.set(anchor, scale);
+      }
+      xScale = scale.value;
+    }
 
     // Unit tangent axes at this object's geographic anchor, expressed in ECEF.
     const ex = { x: co * xScale, y: 0, z: -so * xScale };
