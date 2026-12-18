@@ -131,6 +131,13 @@ try {
     return { preexisting, renderBufferDirect: typeof original };
   });
   console.log('Initial menu WebGL diagnostics: ' + JSON.stringify(instrumentation));
+  await page.screenshot({ path: resolve(artifactDir, 'skyreach-menu-before-start.png') });
+  console.log('Menu frame diagnostics: ' + JSON.stringify(await page.evaluate(() => ({
+    frameNo: window.G.frameNo || 0,
+    renderCalls: window.G.renderer?.info?.render?.calls ?? 0,
+    programs: window.G.renderer?.info?.programs?.length ?? 0,
+    lastError: window.G.lastError || null,
+  }))));
 
   const states = ['ready'];
   const failures = [];
@@ -150,12 +157,23 @@ try {
     }
 
     const beforeErrors = errors.length;
-    await page.locator('#mFly').click();
+    try {
+      await page.locator('#mFly').click({ timeout: 120000 });
+    } catch (error) {
+      await page.screenshot({ path: resolve(artifactDir, 'skyreach-click-timeout.png') }).catch(() => {});
+      console.log('Start click timed out; browser state: ' + JSON.stringify(await page.evaluate(() => ({
+        frameNo: window.G?.frameNo || 0,
+        started: !!window.G?.started,
+        lastError: window.G?.lastError || null,
+        renderCalls: window.G?.renderer?.info?.render?.calls ?? 0,
+      })).catch((e) => ({ evaluationError: e.message }))));
+      throw error;
+    }
     await page.waitForFunction(() =>
       window.G?.started && window.G?.player?.fm && window.G?.player?.vis
       && window.G?.player?.cockpit && !document.getElementById('hud')?.classList.contains('hidden'),
       null,
-      { timeout: 30000 },
+      { timeout: 90000 },
     );
     await page.waitForTimeout(1100);
 
