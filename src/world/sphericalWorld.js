@@ -357,6 +357,12 @@ export class SphericalWorld {
       uEarthCameraRight: { value: this.cameraRight },
       uEarthCameraUp: { value: this.cameraUp },
       uEarthCameraBack: { value: this.cameraBack },
+      uEarthLocalAnchor: { value: new THREE.Vector3() },
+      uEarthHasAnchor: { value: 0 },
+      uEarthCompensateLocalX: { value: 1 },
+      uEarthAnchorOriginLocal: { value: new THREE.Vector3() },
+      uEarthAnchorToCamera: { value: new THREE.Matrix3() },
+      uEarthNormalToCamera: { value: new THREE.Matrix3() },
     });
     material.vertexShader = vertex.replace('#include <common>', '#include <common>\n' + EARTH_SHADER);
     if (material.vertexShader.includes(cloudBillboard)) {
@@ -371,7 +377,11 @@ export class SphericalWorld {
     } else {
       material.vertexShader = material.vertexShader.replace(
         pointVertex,
-        'viewMatrix * vec4(skyEarthToLocal((modelMatrix * vec4(position, 1.0)).xyz), 1.0)',
+        `viewMatrix * vec4(uEarthHasAnchor > 0.5
+          ? (uEarthAnchorOriginLocal + uEarthAnchorToCamera * ((modelMatrix * vec4(position, 1.0)).xyz - uEarthLocalAnchor)
+              - vec3(0.0, dot((uEarthAnchorOriginLocal + uEarthAnchorToCamera * ((modelMatrix * vec4(position, 1.0)).xyz - uEarthLocalAnchor)).xz,
+                (uEarthAnchorOriginLocal + uEarthAnchorToCamera * ((modelMatrix * vec4(position, 1.0)).xyz - uEarthLocalAnchor)).xz) / (2.0 * SKY_EARTH_RADIUS), 0.0))
+          : skyEarthToLocal((modelMatrix * vec4(position, 1.0)).xyz), 1.0)`,
       );
     }
     material.needsUpdate = true;
@@ -381,13 +391,26 @@ export class SphericalWorld {
     if (!material) return;
     if (material.isShaderMaterial) {
       // Custom global-space effects use the same camera tangent transform.
-      if (material.uniforms?.uEarthOrigin) material.uniforms.uEarthOrigin.value = this.origin;
-      if (material.uniforms?.uEarthEast) material.uniforms.uEarthEast.value = this.east;
-      if (material.uniforms?.uEarthUp) material.uniforms.uEarthUp.value = this.up;
-      if (material.uniforms?.uEarthSouth) material.uniforms.uEarthSouth.value = this.south;
-      if (material.uniforms?.uEarthCameraRight) material.uniforms.uEarthCameraRight.value = this.cameraRight;
-      if (material.uniforms?.uEarthCameraUp) material.uniforms.uEarthCameraUp.value = this.cameraUp;
-      if (material.uniforms?.uEarthCameraBack) material.uniforms.uEarthCameraBack.value = this.cameraBack;
+      const uniforms = material.uniforms || {};
+      if (uniforms.uEarthOrigin) uniforms.uEarthOrigin.value = this.origin;
+      if (uniforms.uEarthEast) uniforms.uEarthEast.value = this.east;
+      if (uniforms.uEarthUp) uniforms.uEarthUp.value = this.up;
+      if (uniforms.uEarthSouth) uniforms.uEarthSouth.value = this.south;
+      if (uniforms.uEarthCameraRight) uniforms.uEarthCameraRight.value = this.cameraRight;
+      if (uniforms.uEarthCameraUp) uniforms.uEarthCameraUp.value = this.cameraUp;
+      if (uniforms.uEarthCameraBack) uniforms.uEarthCameraBack.value = this.cameraBack;
+      const frame = earthAnchorForObject(object);
+      if (uniforms.uEarthLocalAnchor) uniforms.uEarthLocalAnchor.value.set(
+        frame.anchor?.x || 0, frame.anchor?.y || 0, frame.anchor?.z || 0,
+      );
+      if (uniforms.uEarthHasAnchor) uniforms.uEarthHasAnchor.value = frame.anchor ? 1 : 0;
+      if (uniforms.uEarthCompensateLocalX) uniforms.uEarthCompensateLocalX.value = frame.geographic ? 0 : 1;
+      if (frame.anchor) {
+        const tangent = this.anchorFrameFor(frame.anchor, frame.geographic);
+        if (uniforms.uEarthAnchorOriginLocal) uniforms.uEarthAnchorOriginLocal.value.copy(tangent.origin);
+        if (uniforms.uEarthAnchorToCamera) uniforms.uEarthAnchorToCamera.value.copy(tangent.position);
+        if (uniforms.uEarthNormalToCamera) uniforms.uEarthNormalToCamera.value.copy(tangent.normal);
+      }
       return;
     }
     const u = this.materialUniforms.get(material);
