@@ -1,6 +1,7 @@
 // Flat-plane wrapper over the full world database.
 // Continent positions/spacing stay the same; spherical metrics are disabled.
-import * as Base from 'https://cdn.jsdelivr.net/gh/jactownair2611-coder/skyreach@91b079c46c/src/world/geography.js';
+// Base module is loaded from raw.githubusercontent (not importmapped) to avoid cycles.
+import * as Base from 'https://raw.githubusercontent.com/jactownair2611-coder/skyreach/91b079c46c/src/world/geography.js';
 
 export const EARTH_RADIUS = Base.EARTH_RADIUS;
 export const MAP_HALF = Base.MAP_HALF;
@@ -30,7 +31,6 @@ export const noiseA = Base.noiseA;
 export const noiseB = Base.noiseB;
 export const clamp = Base.clamp;
 
-// ---- Flat plane navigation (preserve Euclidean continent distances) ----
 export function greatCircleDistance(a, b) {
   const dx = Base.wrapWorldX((Number(b.x) || 0) - (Number(a.x) || 0));
   const dz = (Number(b.z) || 0) - (Number(a.z) || 0);
@@ -78,8 +78,5 @@ export function greatCircleWaypoints(a, b, spacing = 650 * 1852) {
 }
 
 export function mapEastScaleAt(x, z) {
-  return 1; // uniform scale on the flat plane
+  return 1;
 }
-
-// Pass-through any extra exports the base module may add later
-export const greatCircleDistance_BASE = Base.greatCircleDistance;
