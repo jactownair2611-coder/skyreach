@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
 import {
   AIRPORTS, CITIES, CONTINENTS, EARTH_RADIUS, worldPoint, worldToLatLon,
@@ -9,6 +10,14 @@ import { sampleContinentCoastline } from '../src/world/globeMap.js';
 import { SphericalWorld, flatToEcef, flatToLocalTangent } from '../src/world/sphericalWorld.js';
 import { TYPES, AIRLINES, fleetForAirline, liveriesFor } from '../src/aircraft/types.js';
 
+for (const [path, pattern] of [
+  ['../src/world/cities.js', /v(?:Winter|Snow|Road)World\\s*=\\s*worldPosition\\.xyz/],
+  ['../src/world/airports.js', /vSeasonWorld\\s*=\\s*worldPosition\\.xyz/],
+  ['../src/world/vegetation.js', /vSnowWorld\\s*=\\s*worldPosition\\.xyz/],
+]) {
+  const source = await readFile(new URL(path, import.meta.url), 'utf8');
+  assert.doesNotMatch(source, pattern, path + ': custom shaders must not depend on optional worldPosition');
+}
 assert.equal(CONTINENTS.length, 5, 'Aerisia, Solaria and three added continents must exist');
 for (const continent of CONTINENTS) {
   const outline = sampleContinentCoastline(continent, 64);

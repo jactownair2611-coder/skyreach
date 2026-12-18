@@ -156,7 +156,7 @@ function makeSnowCapMaterial(material, winterUniform, strength) {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vSnowFacing; varying vec3 vSnowWorld;')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvSnowFacing = objectNormal.y;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSnowWorld = worldPosition.xyz;');
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n' + worldPositionVarying('vSnowWorld', 'skyVegetationWorldPosition'));
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vSnowFacing; varying vec3 vSnowWorld; uniform float uWinter; uniform float uSnowStrength;')
       .replace('#include <color_fragment>', `#include <color_fragment>

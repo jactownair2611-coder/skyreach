@@ -4,6 +4,21 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AIRPORTS, surfaceAt, heightAt } from './geography.js?airport-gate-frame-02';
 import { headingVec, DEG, rng, clamp, wrap360 } from '../core/math.js';
+
+function worldPositionVarying(varyingName, localName) {
+  return \`
+    vec4 \${localName} = vec4(transformed, 1.0);
+    #ifdef USE_BATCHING
+      \${localName} = batchingMatrix * \${localName};
+    #endif
+    #ifdef USE_INSTANCING
+      \${localName} = instanceMatrix * \${localName};
+    #endif
+    \${localName} = modelMatrix * \${localName};
+    \${varyingName} = \${localName}.xyz;
+  \`;
+}
+
 import { makeGlowPointsMaterial } from './cities.js?airport-gate-frame-02';
 
 function canvasTex(w, h, draw, rep = true) {
@@ -208,7 +223,7 @@ function addSeasonalSnow(mat, strength) {
     shader.uniforms.uSnowAmount = amount;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vSeasonWorld;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSeasonWorld = worldPosition.xyz;');
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n' + worldPositionVarying('vSeasonWorld', 'skyAirportWorldPosition'));
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vSeasonWorld; uniform float uWinter; uniform float uSnowAmount;')
       .replace('#include <color_fragment>', `#include <color_fragment>

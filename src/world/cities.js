@@ -5,6 +5,21 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITIES, AIRPORTS, heightAt, inAirportBounds, surfaceAt } from './geography.js?airport-gate-frame-02';
 import { rng, clamp, smoothstep } from '../core/math.js';
 
+function worldPositionVarying(varyingName, localName) {
+  return \`
+    vec4 \${localName} = vec4(transformed, 1.0);
+    #ifdef USE_BATCHING
+      \${localName} = batchingMatrix * \${localName};
+    #endif
+    #ifdef USE_INSTANCING
+      \${localName} = instanceMatrix * \${localName};
+    #endif
+    \${localName} = modelMatrix * \${localName};
+    \${varyingName} = \${localName}.xyz;
+  \`;
+}
+
+
 // Building material with procedural windows (per-instance size via instanceColor channel tricks)
 function makeBuildingMaterial(nightU, winterU) {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.25 });
@@ -14,7 +29,7 @@ function makeBuildingMaterial(nightU, winterU) {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aInfo; varying vec4 vInfo; varying vec3 vLocal; varying vec3 vNrm; varying vec3 vWinterWorld;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInfo = aInfo; vLocal = position * vec3(aInfo.x, aInfo.y, aInfo.x * aInfo.w); vNrm = normal;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWinterWorld = worldPosition.xyz;');
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n' + worldPositionVarying('vWinterWorld', 'skyBuildingWorldPosition'));
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uNight; uniform float uWinter;
@@ -59,7 +74,7 @@ function makeHouseSnowMaterial(winterU) {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vSnowFacing; varying vec3 vSnowWorld;')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvSnowFacing = objectNormal.y;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSnowWorld = worldPosition.xyz;');
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n' + worldPositionVarying('vSnowWorld', 'skyHouseWorldPosition'));
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vSnowFacing; varying vec3 vSnowWorld; uniform float uWinter;')
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -75,7 +90,7 @@ function addSeasonalRoadSnow(mat, winterU) {
     shader.uniforms.uWinter = winterU;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRoadWorld;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvRoadWorld = worldPosition.xyz;');
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n' + worldPositionVarying('vRoadWorld', 'skyRoadWorldPosition'));
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRoadWorld; uniform float uWinter;')
       .replace('#include <color_fragment>', `#include <color_fragment>
