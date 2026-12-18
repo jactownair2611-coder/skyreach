@@ -52,6 +52,7 @@ jobs:
           node --check test/reference-geometry.mjs
           node --check test/approach-guidance.mjs
           node --check test/global-world.mjs
+          node --check test/city-cars.mjs
           node --check test/startup-regression.mjs
           node --check test/e2e-start-flight.mjs
       - name: Run real-browser start-flight smoke test
@@ -77,3 +78,5 @@ jobs:
         run: node test/global-world.mjs
       - name: Run startup responsiveness regression test
         run: node test/startup-regression.mjs
+      - name: Run city traffic regression test
+        run: node test/city-cars.mjs

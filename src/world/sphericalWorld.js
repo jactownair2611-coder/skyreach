@@ -104,6 +104,7 @@ export class SphericalWorld {
     this.frame = 0;
     this.lastSceneChildCount = -1;
     this.patchedMaterials = new WeakSet();
+    this.materialUniforms = new WeakMap();
     this.patchedObjects = new WeakSet();
     this.lastAnchor = { x: 0, y: 0, z: 0 };
 
@@ -155,9 +156,12 @@ export class SphericalWorld {
   }
 
   uniformsFor(material) {
-    material.userData ||= {};
-    if (!material.userData.skyEarthUniforms) {
-      material.userData.skyEarthUniforms = {
+    // Keep renderer-only uniform wrappers outside material.userData. Three.js
+    // material.clone() JSON-clones userData and would turn Vector3 values into
+    // plain {x,y,z} objects without Vector3.set().
+    let uniforms = this.materialUniforms.get(material);
+    if (!uniforms) {
+      uniforms = {
         uEarthOrigin: { value: this.origin },
         uEarthEast: { value: this.east },
         uEarthUp: { value: this.up },
@@ -169,8 +173,9 @@ export class SphericalWorld {
         uEarthHasAnchor: { value: 0 },
         uEarthCompensateLocalX: { value: 1 },
       };
+      this.materialUniforms.set(material, uniforms);
     }
-    return material.userData.skyEarthUniforms;
+    return uniforms;
   }
 
   patchBuiltinMaterial(material) {
@@ -296,7 +301,7 @@ export class SphericalWorld {
       if (material.uniforms?.uEarthCameraBack) material.uniforms.uEarthCameraBack.value = this.cameraBack;
       return;
     }
-    const u = material.userData?.skyEarthUniforms;
+    const u = this.materialUniforms.get(material);
     if (!u) return;
     const frame = earthAnchorForObject(object);
     if (frame.skip) return;

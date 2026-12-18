@@ -462,11 +462,11 @@ export function makeGlowPointsMaterial(size = 4, opts = {}) {
 
 // Traffic on city streets and highways: instanced cars that follow the sampled road ribbons in the
 // right-hand lane, turning around at the ends. Only roads near the camera are populated.
-class CityCars {
+export class CityCars {
   constructor(group, paths) {
     const R = rng(77);
     this.R = R;
-    this.paths = paths.filter((p) => p.pts.length >= 6);
+    this.paths = paths.filter((p) => p?.pts?.length >= 6);
     for (const p of this.paths) {
       const n = p.pts.length / 3, a = p.pts;
       p.cum = new Float32Array(n);
@@ -475,6 +475,7 @@ class CityCars {
       p.len = L; p.cx = (a[0] + a[(n - 1) * 3]) / 2; p.cz = (a[2] + a[(n - 1) * 3 + 2]) / 2; p.rad = L / 2;
       p.speed = p.hw ? 26 + R() * 6 : p.w > 12 ? 15 + R() * 3 : 10 + R() * 3;
     }
+    this.paths = this.paths.filter((p) => Number.isFinite(p.len) && p.len > 1);
     this.max = 600;
     const body = new THREE.BoxGeometry(4.4, 1.0, 1.8).translate(0, 0.75, 0);
     const cabin = new THREE.BoxGeometry(2.3, 0.65, 1.6).translate(-0.25, 1.55, 0);
@@ -503,18 +504,23 @@ class CityCars {
   setLimit(n) { this.limit = Math.min(this.max, n); }
   refreshNear(cam) {
     const RAD = 7000;
-    this.near = this.paths.filter((p) => Math.hypot(p.cx - cam.x, p.cz - cam.z) - p.rad < RAD);
+    this.near = this.paths.filter((p) => Number.isFinite(p.len) && p.len > 1
+      && Math.hypot(p.cx - cam.x, p.cz - cam.z) - p.rad < RAD);
     this.nearSet = new Set(this.near);
     this.nearCum = []; let L = 0;
     for (const p of this.near) { L += p.len; this.nearCum.push(L); }
     this.nearLen = L; this.nearAt = { x: cam.x, z: cam.z }; this.nearT = 0;
   }
   spawn(car) {
-    const r = this.R() * this.nearLen, cum = this.nearCum;
+    const cum = this.nearCum;
+    if (!car || !this.near.length || !cum?.length || !(this.nearLen > 1)) return false;
+    const r = this.R() * this.nearLen;
     let lo = 0, hi = cum.length - 1;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < r) lo = mid + 1; else hi = mid; }
     const p = this.near[lo];
+    if (!p || !Number.isFinite(p.len) || p.len <= 1) return false;
     car.p = p; car.s = this.R() * p.len; car.dir = this.R() < 0.5 ? 1 : -1; car.i = 0; car.v = p.speed;
+    return true;
   }
   update(cam, dt, night) {
     this.updateAcc = (this.updateAcc || 0) + dt;
@@ -527,12 +533,30 @@ class CityCars {
     this.nearT += dt;
     if (!this.nearAt || this.nearT > 3 || Math.hypot(cam.x - this.nearAt.x, cam.z - this.nearAt.z) > 1200) {
       this.refreshNear(cam);
-      for (const c of this.cars) if (!this.nearSet.has(c.p)) this.spawn(c);
+      // A flight can move from a city to an airport with no nearby road ribbons.
+      // Clear stale cars before attempting to respawn them on an empty path list.
+      if (!this.near.length || !(this.nearLen > 1) || !this.nearCum.length) {
+        this.cars.length = 0;
+        this.mesh.count = 0;
+        this.lights.geometry.setDrawRange(0, 0);
+        return;
+      }
+      for (const c of this.cars) if (!this.nearSet.has(c.p) && !this.spawn(c)) {
+        this.cars.length = 0;
+        this.mesh.count = 0;
+        this.lights.geometry.setDrawRange(0, 0);
+        return;
+      }
     }
-    if (!this.near.length) { this.mesh.count = 0; this.lights.geometry.setDrawRange(0, 0); return; }
+    if (!this.near.length || !(this.nearLen > 1) || !this.nearCum.length) {
+      this.cars.length = 0;
+      this.mesh.count = 0;
+      this.lights.geometry.setDrawRange(0, 0);
+      return;
+    }
     // density follows the amount of nearby road so suburbs do not look empty and towns are not jammed
     const want = Math.min(this.limit, Math.round(this.nearLen / 90));
-    while (this.cars.length < want) { const c = {}; this.spawn(c); this.cars.push(c); }
+    while (this.cars.length < want) { const c = {}; if (!this.spawn(c)) break; this.cars.push(c); }
     if (this.cars.length > want) this.cars.length = want;
     const m = this.m.elements, lp = this.lp, lit = night > 0.15;
     for (let k = 0; k < this.cars.length; k++) {

@@ -71,6 +71,16 @@ const newlyStreamedTerrainMesh = new THREE.Mesh(new THREE.BufferGeometry(), new 
 sphericalRenderer.patchObject(newlyStreamedTerrainMesh);
 assert.equal(newlyStreamedTerrainMesh.frustumCulled, false,
   'newly streamed geometry must bypass flat-space frustum culling after spherical projection');
+const sourceLambert = new THREE.MeshLambertMaterial();
+sphericalRenderer.patchBuiltinMaterial(sourceLambert);
+const clonedLambert = sourceLambert.clone();
+sphericalRenderer.patchBuiltinMaterial(clonedLambert);
+const clonedUniforms = sphericalRenderer.uniformsFor(clonedLambert);
+assert.equal(typeof clonedUniforms.uEarthLocalAnchor.value.set, 'function',
+  'cloned materials must receive a fresh Vector3 earth anchor uniform');
+sphericalRenderer.setDrawUniforms(clonedLambert,
+  new THREE.Mesh(new THREE.BufferGeometry(), clonedLambert));
+
 const standardMaterial = new THREE.MeshStandardMaterial();
 sphericalRenderer.patchBuiltinMaterial(standardMaterial);
 const standardShader = {
