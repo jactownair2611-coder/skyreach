@@ -1448,6 +1448,7 @@ export class AircraftVisual {
     const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); gg.setAttribute('color', new THREE.BufferAttribute(col, 3));
     this.lightBasePositions = pos.slice();
     this.lightFlexWeights = new Float32Array(n);
+    this._lightFlexApplied = 0;
     const lightHalfSpan = Math.max(1, this.type.span * 0.5);
     for (let i = 0; i < n; i++) this.lightFlexWeights[i] = wingFlexWeight(pos[i * 3 + 2], lightHalfSpan);
     this.glow = new THREE.Points(gg, glowMat); this.glow.frustumCulled = false; this.glow.renderOrder = 10;
@@ -1874,11 +1875,15 @@ export class AircraftVisual {
     const beaconK = lt.beacon ? Math.max(0, Math.sin(beaconT * Math.PI * 2)) ** 6 : 0;
     const vis = 0.35 + 0.65 * st.night; // lights visible less in daylight
     const lightPosition = this.glow.geometry.attributes.position;
-    for (let i = 0; i < Ls.length; i++) {
-      const k = i * 3;
-      lightPosition.setY(i, this.lightBasePositions[k + 1] + (this.wingFlexCurrent || 0) * (this.lightFlexWeights[i] || 0));
+    const flex = this.wingFlexCurrent || 0;
+    if (Math.abs(flex - this._lightFlexApplied) > 0.0005) {
+      for (let i = 0; i < Ls.length; i++) {
+        const k = i * 3;
+        lightPosition.setY(i, this.lightBasePositions[k + 1] + flex * (this.lightFlexWeights[i] || 0));
+      }
+      lightPosition.needsUpdate = true;
+      this._lightFlexApplied = flex;
     }
-    lightPosition.needsUpdate = true;
     Ls.forEach((l, i) => {
       let k = 0;
       switch (l.kind) {
