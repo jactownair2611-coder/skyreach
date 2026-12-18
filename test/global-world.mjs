@@ -10,17 +10,15 @@ import { sampleContinentCoastline } from '../src/world/globeMap.js';
 import { SphericalWorld, flatToEcef, flatToLocalTangent } from '../src/world/sphericalWorld.js';
 import { TYPES, AIRLINES, fleetForAirline, liveriesFor } from '../src/aircraft/types.js';
 
-for (const [path, pattern] of [
-  ['../src/world/cities.js', /v(?:Winter|Snow|Road)World\s*=\s*worldPosition\.xyz/],
-  ['../src/world/airports.js', /vSeasonWorld\\s*=\\s*worldPosition\\.xyz/],
-  ['../src/world/vegetation.js', /vSnowWorld\\s*=\\s*worldPosition\\.xyz/],
+for (const [path, forbidden] of [
+  ['../src/world/cities.js', 'worldPosition.xyz'],
+  ['../src/world/airports.js', 'worldPosition.xyz'],
+  ['../src/world/vegetation.js', 'worldPosition.xyz'],
 ]) {
-  const source = await readFile(new URL(path, import.meta.url), 'utf8');
-  assert.doesNotMatch(source, pattern, path + ': custom shaders must not depend on optional worldPosition');
+  const text = await readFile(new URL(path, import.meta.url), 'utf8');
+  assert.equal(text.includes(forbidden), false, path + ': custom shader must not use optional worldPosition');
+  assert.ok(text.includes('worldPositionVarying'), path + ': safe world-position helper is required');
 }
-  ['../src/world/cities.js', /v(?:Winter|Snow|Road)World\s*=\s*worldPosition\.xyz/],
-assert.match(await readFile(new URL('../src/world/airports.js', import.meta.url), 'utf8'), /worldPositionVarying/);
-assert.match(await readFile(new URL('../src/world/vegetation.js', import.meta.url), 'utf8'), /worldPositionVarying/);
 assert.equal(CONTINENTS.length, 5, 'Aerisia, Solaria and three added continents must exist');
 for (const continent of CONTINENTS) {
   const outline = sampleContinentCoastline(continent, 64);
