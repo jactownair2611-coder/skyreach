@@ -181,11 +181,8 @@ const standardShader = {
     void main() {
       vec3 transformed = position;
       vec3 objectNormal = normal;
-      vec3 transformedNormal = normalMatrix * objectNormal;
-      transformedNormal = normalMatrix * transformedNormal;
-      vec4 mvPosition = vec4(transformed, 1.0);
-      mvPosition = modelViewMatrix * mvPosition;
-      gl_Position = projectionMatrix * mvPosition;
+      #include <defaultnormal_vertex>
+      #include <project_vertex>
     }`,
   fragmentShader: '#include <common>\\nvoid main() { }',
 };
