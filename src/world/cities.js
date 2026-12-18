@@ -451,7 +451,7 @@ export class Cities {
 // Points material with distance-aware glow sprites (for city/airport/runway lights)
 export function makeGlowPointsMaterial(size = 4, opts = {}) {
   return new THREE.ShaderMaterial({
-    uniforms: { uSize: { value: size }, uOpacity: { value: 1 }, uScale: { value: window.innerHeight / 2 }, uTime: { value: 0 } },
+    uniforms: { uSize: { value: size }, uOpacity: { value: 1 }, uScale: { value: (typeof window !== 'undefined' && Number.isFinite(window.innerHeight) ? window.innerHeight : 1024) / 2 }, uTime: { value: 0 } },
     vertexShader: `
       attribute vec3 color; varying vec3 vC; varying float vA;
       uniform float uSize; uniform float uScale;
