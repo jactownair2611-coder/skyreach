@@ -540,6 +540,14 @@ function setSpottingAirport(value, resetTraffic = true) {
 
 function activatePlaneSpotting(ap) {
   document.body.classList.add('spotting-mode');
+  $('spotAirportSelect').onchange = () => setSpottingAirport($('spotAirportSelect').value, true);
+  $('spotPrev').onclick = () => cycleSpotAircraft(-1);
+  $('spotNext').onclick = () => cycleSpotAircraft(1);
+  $('spotRunway').onclick = () => {
+    cam.spotTrackId = null; cam.spotYaw = 0; cam.spotPitch = 0;
+    updateSpottingStatus();
+  };
+  $('spotExit').onclick = exitPlaneSpotting;
   return setSpottingAirport(ap, true);
 }
 
