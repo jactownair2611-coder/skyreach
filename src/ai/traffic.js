@@ -104,6 +104,7 @@ const AIRLINE_HUBS = {
 for (const [specialId, baseId] of Object.entries({
   AERX: 'AER', CSTW: 'CST', ISAA: 'ISA', SOLS: 'SOL',
   SBRH: 'SBR', VSAU: 'VSA', VFCX: 'VFC',
+  MRD30: 'MRD', NGTS: 'NGT', GLC50: 'GLC',
 })) AIRLINE_HUBS[specialId] = AIRLINE_HUBS[baseId] || [];
 export function airlineFor(t, ap, cargo) {
   const typeId = aircraftIdFor(t);
