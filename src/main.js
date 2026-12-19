@@ -709,10 +709,11 @@ const cam = {
   yaw: 0, pitch: -8 * DEG, fov: 62, seat: 0, cabinRow: 8, cabinRows: 24,
   extYaw: 200 * DEG, extPitch: 8 * DEG, extDist: 1.2, flyby: null,
   headOff: new THREE.Vector3(), pos: new THREE.Vector3(), vel: new THREE.Vector3(),
+  spotAirportId: null, spotYaw: 0, spotPitch: 0,
   motion: { time: 0, pulse: 0, pulseAge: 0, player: null, lastTouch: null, wasOnGround: null },
 };
 G.cam = cam;
-const VIEWS = ['cockpit', 'chase', 'orbit', 'tower', 'flyby', 'wing'];
+const VIEWS = ['cockpit', 'chase', 'orbit', 'tower', 'flyby', 'wing', 'spotter'];
 const wingYaw = (side) => (side > 0 ? -118 : 118) * DEG; // look out and slightly aft towards the wingtip
 // move the cockpit eye point: forward/right are relative to where the pilot is looking (level)
 function moveHead(fwd, right, up) {
@@ -722,7 +723,7 @@ function moveHead(fwd, right, up) {
   h.z = clamp(h.z - fwd * sy + right * fy, -0.75, 0.75);
   h.y = clamp(h.y + up, -0.35, 0.3);
 }
-const VIEW_NAMES = { cockpit: 'Cockpit', chase: 'Chase', orbit: 'Orbit', tower: 'Tower', flyby: 'Flyby', wing: 'Wing' };
+const VIEW_NAMES = { cockpit: 'Cockpit', chase: 'Chase', orbit: 'Orbit', tower: 'Tower', flyby: 'Flyby', wing: 'Wing', spotter: 'Spotter' };
 function buildViewBar() {
   const bar = $('viewBar'); if (!bar) return;
   bar.innerHTML = '';
@@ -759,7 +760,13 @@ function setView(v) {
   }
   if (v === 'cockpit') { cam.fov = 62; cam.yaw = 0; cam.pitch = -8 * DEG; }
   else if (v === 'wing') { cam.wingSide = cam.wingSide || 1; cam.fov = 64; cam.yaw = wingYaw(cam.wingSide); cam.pitch = -10 * DEG; }
-  else cam.fov = 55;
+  else if (v === 'spotter') {
+    const focus = G.camFocus && !G.camFocus.dead ? G.camFocus : P;
+    const point = focus?.fm?.pos || focus;
+    const ap = point ? nearestAirport(point.x, point.z).ap : (P?.dep || AIRPORTS[0]);
+    cam.spotAirportId = ap?.id || AIRPORTS[0]?.id || null;
+    cam.spotYaw = 0; cam.spotPitch = 0; cam.fov = 52;
+  } else cam.fov = 55;
   if (v === 'flyby') cam.flyby = null;
   $('tip').style.display = 'none';
 }
@@ -944,6 +951,25 @@ function updateCamera(dt) {
     const a = cam.extYaw + hdg * 0;
     camera.position.set(root.position.x + Math.sin(a) * Math.cos(cam.extPitch) * d, root.position.y + Math.sin(cam.extPitch) * d + 1, root.position.z + Math.cos(a) * Math.cos(cam.extPitch) * d);
     camera.lookAt(root.position.x, root.position.y + 1, root.position.z);
+  } else if (VW === 'spotter') {
+    const ap = airportById(cam.spotAirportId) || nearestAirport(root.position.x, root.position.z).ap;
+    const area = ap.spottingArea;
+    if (area?.position && area?.target) {
+      camera.position.set(area.position.x, ap.elev + 5.4, area.position.z);
+      const dx = area.target.x - area.position.x, dz = area.target.z - area.position.z;
+      const baseYaw = Math.atan2(dx, dz);
+      const basePitch = Math.atan2(-2.2, Math.max(1, Math.hypot(dx, dz)));
+      const yaw = baseYaw + cam.spotYaw;
+      const pitch = clamp(basePitch + cam.spotPitch, -0.8, 0.55);
+      const direction = new THREE.Vector3(
+        Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch),
+      );
+      camera.lookAt(camera.position.clone().add(direction));
+    } else {
+      camera.position.set(ap.tower.x, ap.elev + 18, ap.tower.z);
+      camera.lookAt(ap.C.x, ap.elev + 4, ap.C.z);
+    }
+    cam.fov = clamp(cam.fov, 25, 78);
   } else if (VW === 'tower') {
     const ap = nearestAirport(root.position.x, root.position.z).ap;
     const th = (ap.size === 'hub' ? 70 : ap.size === 'regional' ? 42 : 22) + 8.5;
@@ -1005,7 +1031,10 @@ addEventListener('mousemove', (e) => {
       if (G.view === 'cockpit' && mouse.btn === 2 && !mouse.ctl) moveHead(-dy * 0.004, dx * 0.004, 0);
       else if (G.view === 'cockpit') { cam.yaw -= dx * 0.0042 * (cam.fov / 62); cam.pitch = clamp(cam.pitch - dy * 0.0042 * (cam.fov / 62), -70 * DEG, 75 * DEG); cam.yaw = clamp(cam.yaw, -165 * DEG, 165 * DEG); }
       else if (G.view === 'wing') { cam.yaw -= dx * 0.0042 * (cam.fov / 62); cam.pitch = clamp(cam.pitch - dy * 0.0042 * (cam.fov / 62), -60 * DEG, 45 * DEG); const c0 = wingYaw(cam.wingSide || 1); cam.yaw = clamp(cam.yaw, c0 - 80 * DEG, c0 + 80 * DEG); }
-      else { cam.extYaw -= dx * 0.006; cam.extPitch = clamp(cam.extPitch + dy * 0.004, -0.2, 1.45); }
+      else if (G.view === 'spotter') {
+        cam.spotYaw = clamp(cam.spotYaw - dx * 0.0042, -Math.PI * 0.92, Math.PI * 0.92);
+        cam.spotPitch = clamp(cam.spotPitch - dy * 0.0042, -0.75, 0.55);
+      } else { cam.extYaw -= dx * 0.006; cam.extPitch = clamp(cam.extPitch + dy * 0.004, -0.2, 1.45); }
     }
   } else if (G.view === 'cockpit' && G.player) {
     const c = pickAt(e.clientX, e.clientY);
@@ -1023,6 +1052,7 @@ cv.addEventListener('wheel', (e) => {
     cam.fov = clamp(cam.fov - d * 4, 20, 90);
   } else if (G.view === 'wing') cam.fov = clamp(cam.fov - d * 3.2, 28, 82);
   else if (G.view === 'tower') cam.fov = clamp(cam.fov * (d > 0 ? 0.85 : 1.15), 1, 70);
+  else if (G.view === 'spotter') cam.fov = clamp(cam.fov - d * 3.2, 25, 78);
   else cam.extDist = clamp(cam.extDist * (d > 0 ? 0.9 : 1.1), 0.25, 8);
 }, { passive: false });
 
@@ -1054,7 +1084,7 @@ function handleKeys(P) {
     const fm = P.fm, ap = P.ap, sys = P.sys;
     if (G.atc && G.atc.panelOpen && /^Digit[0-9]$/.test(c)) { G.atc.choose(+c.slice(5)); continue; }
     if (G.ground && G.ground.panelOpen && /^Digit[0-9]$/.test(c)) { G.ground.choose(+c.slice(5)); continue; }
-    if (/^Digit[1-6]$/.test(c)) { setView(VIEWS[+c.slice(5) - 1]); continue; }
+    if (/^Digit[1-7]$/.test(c)) { setView(VIEWS[+c.slice(5) - 1]); continue; }
     switch (c) {
       case 'KeyX': if (G.view === 'cockpit') { cam.headOff.set(0, 0, 0); cam.yaw = 0; cam.pitch = -8 * DEG; } break;
       case 'KeyC': setView(VIEWS[(VIEWS.indexOf(G.view) + 1) % VIEWS.length]); break;
