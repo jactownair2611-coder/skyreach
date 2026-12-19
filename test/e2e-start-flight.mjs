@@ -134,6 +134,10 @@ try {
   const catalogue = await page.evaluate(async () => {
     const { TYPES, liveriesFor, AIRLINES } = await import('/src/aircraft/types.js');
     const { AIRPORTS } = await import('/src/world/geography.js');
+    const { airlineFor } = await import('/src/ai/traffic.js');
+    const spotSampleAirport = AIRPORTS.find((airport) => airport.id === 'SPMI');
+    const specialTrafficSamples = Array.from({ length: 160 }, () => airlineFor(TYPES.A20N, spotSampleAirport, false));
+    const specialTrafficRate = specialTrafficSamples.filter((airline) => airline?.specialLivery).length / specialTrafficSamples.length;
     const select = document.getElementById('mType');
     const allIds = Object.keys(TYPES);
     const selectedId = select.value;
@@ -167,6 +171,7 @@ try {
       specialLiveriesAvailable: ['A20N','A333','E175','B789','B763F'].map((typeId) => ({
         typeId, ids: liveriesFor(TYPES[typeId]).filter((airline) => airline.specialLivery).map((airline) => airline.id),
       })),
+      specialTrafficRate,
     };
   });
   console.log('Full aircraft catalogue menu audit: ' + JSON.stringify(catalogue));
@@ -182,6 +187,46 @@ try {
   assert.equal(catalogue.specialLiveryIdsMissing.length, 0, 'the airline catalog must include every special livery');
   assert.ok(catalogue.specialLiveriesAvailable.every((entry) => entry.ids.length > 0),
     'special liveries must be available to passenger and cargo aircraft types');
+  assert.ok(catalogue.specialTrafficRate > 0.08,
+    'local AI traffic should feature special airline editions often enough to spot');
+
+  assert.equal(await page.locator('#mSpot').count(), 1, 'main menu must offer a dedicated plane-spotting start');
+  await page.locator('#mSpot').click({ timeout: 120000 });
+  await page.waitForFunction(() => window.G?.spotting?.active && window.G.view === 'spotter'
+    && !document.getElementById('spottingPanel')?.classList.contains('hidden'), null, { timeout: 90000 });
+  const standaloneSpotting = await page.evaluate(() => ({
+    airport: window.G.cam.spotAirportId,
+    playerHidden: window.G.player?.vis?.root?.visible === false,
+    trafficCount: window.G.traffic?.flights?.length || 0,
+    airportChoices: document.getElementById('spotAirportSelect')?.options?.length || 0,
+  }));
+  assert.ok(standaloneSpotting.airport, 'standalone spotting must select an airport');
+  assert.ok(standaloneSpotting.playerHidden, 'the spectator anchor aircraft must remain hidden');
+  assert.ok(standaloneSpotting.trafficCount > 0, 'standalone spotting must populate live AI traffic');
+  assert.ok(standaloneSpotting.airportChoices > 1, 'spotting mode must list all available airports');
+  await page.locator('#spotNext').click();
+  await page.waitForFunction(() => !!window.G.cam.spotTrackId, null, { timeout: 10000 });
+  await page.locator('#spotAirportSelect').selectOption('SBWT');
+  await page.waitForFunction(() => window.G.cam.spotAirportId === 'SBWT'
+    && window.G.player?.dep?.id === 'SBWT', null, { timeout: 15000 });
+  const switchedSpot = await page.evaluate(async () => {
+    const { AIRPORTS } = await import('/src/world/geography.js');
+    const ap = AIRPORTS.find((airport) => airport.id === 'SBWT');
+    return {
+      cameraX: window.G.camera.position.x, cameraZ: window.G.camera.position.z,
+      expectedX: ap.spottingArea.position.x, expectedZ: ap.spottingArea.position.z,
+      trafficCount: window.G.traffic.flights.length,
+    };
+  });
+  assert.ok(Math.hypot(switchedSpot.cameraX - switchedSpot.expectedX, switchedSpot.cameraZ - switchedSpot.expectedZ) < 0.5,
+    'switching airports must move the spotter camera to the selected visitor deck');
+  assert.ok(switchedSpot.trafficCount > 0, 'the selected airport must repopulate its AI traffic');
+  await page.locator('#spotRunway').click();
+  assert.equal(await page.evaluate(() => window.G.cam.spotTrackId), null, 'runway view must clear aircraft tracking');
+  await page.screenshot({ path: resolve(artifactDir, 'skyreach-spotter-standalone.png') });
+  await page.locator('#spotExit').click();
+  await page.waitForFunction(() => !window.G.started
+    && document.getElementById('menu')?.classList.contains('hidden') === false, null, { timeout: 30000 });
 
   await page.screenshot({ path: resolve(artifactDir, 'skyreach-menu-before-start.png') });
   console.log('Menu frame diagnostics: ' + JSON.stringify(await page.evaluate(() => ({
