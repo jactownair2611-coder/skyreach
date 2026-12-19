@@ -556,7 +556,12 @@ function cycleSpotAircraft(step) {
   if (!ap || !G.traffic) return;
   const candidates = G.traffic.flights
     .filter((flight) => !flight.dead && Math.hypot(flight.x - ap.C.x, flight.z - ap.C.z) < 115000)
-    .sort((a, b) => Math.hypot(a.x - ap.C.x, a.z - ap.C.z) - Math.hypot(b.x - ap.C.x, b.z - ap.C.z));
+    .sort((a, b) => {
+      const parkedA = ['parked', 'parkedWait', 'departureQueue'].includes(a.state) ? 1 : 0;
+      const parkedB = ['parked', 'parkedWait', 'departureQueue'].includes(b.state) ? 1 : 0;
+      return parkedA - parkedB
+        || Math.hypot(a.x - ap.C.x, a.z - ap.C.z) - Math.hypot(b.x - ap.C.x, b.z - ap.C.z);
+    });
   if (!candidates.length) {
     cam.spotTrackId = null;
     updateSpottingStatus('No aircraft nearby yet. Keep watching the runway or try a busier airport.');
@@ -1164,7 +1169,7 @@ cv.addEventListener('wheel', (e) => {
 
 // ------------------------------------------------------------------ keyboard commands
 function handleKeys(P) {
-  if (G.spotting?.active) { input.joy.events.length = 0; return; }
+  if (G.spotting?.active) { input.joy.events.length = 0; input.takePressed(); return; }
   for (const a of input.joy.events) {
     const P2 = G.player; if (!P2 || G.paused || !G.started) break;
     const fm = P2.fm, ap = P2.ap;
