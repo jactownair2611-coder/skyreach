@@ -105,8 +105,21 @@ for (const [specialId, baseId] of Object.entries({
   AERX: 'AER', CSTW: 'CST', ISAA: 'ISA', SOLS: 'SOL',
   SBRH: 'SBR', VSAU: 'VSA', VFCX: 'VFC',
 })) AIRLINE_HUBS[specialId] = AIRLINE_HUBS[baseId] || [];
-function airlineFor(t, ap, cargo) {
+export function airlineFor(t, ap, cargo) {
   const typeId = aircraftIdFor(t);
+  const specialEligible = AIRLINES.filter((airline) => airline.specialLivery
+    && airline.fleet?.includes(typeId)
+    && (cargo || t.cargo ? !!airline.cargo : !airline.cargo));
+  const localSpecial = specialEligible.filter((airline) => (AIRLINE_HUBS[airline.id] || []).includes(ap.id));
+  if (localSpecial.length && R() < 0.18) return pick(localSpecial);
+  const regionalSpecial = specialEligible.filter((airline) => {
+    if (localSpecial.some((local) => local.id === airline.id)) return false;
+    return (AIRLINE_HUBS[airline.id] || []).some((id) => {
+      const hub = AIRPORTS.find((airport) => airport.id === id);
+      return hub && apDist(hub, ap) < (tropical(ap) ? 175000 : 115000);
+    });
+  });
+  if (regionalSpecial.length && R() < 0.09) return pick(regionalSpecial);
   if (cargo || t.cargo) {
     const eligible = CARGO_AIRLINES.filter((airline) => airline.fleet?.includes(typeId));
     const local = eligible.filter((airline) => (AIRLINE_HUBS[airline.id] || []).includes(ap.id));
