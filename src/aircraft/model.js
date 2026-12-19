@@ -319,7 +319,7 @@ function ventralStations(t, tip, side) {
 }
 // Build one wing side. Returns { group, surfaces, tipLE, lightPts, enginePoint(eta) }
 function wingSurfaceProfile(t) {
-  const id = t.baseId || t.id;
+  const id = t.wingSurfaceFamily || t.baseId || t.id;
   const panels = (ranges, options = {}) => {
     const groundOnly = new Set(options.groundOnly || []);
     const speedOff = new Set(options.speedOff || []);
@@ -1006,7 +1006,7 @@ function buildGearLeg(o, M, hi) {
   }
   g.add(piston);
   // side/drag brace
-  if (!o.nose && hi) {
+  if (!o.nose && hi && Math.abs(o.side) > 0.01) {
     const br = new THREE.Mesh(geomBetween(V(0, -upLen * 0.85, 0), V(0, -0.05, -o.side * o.len * 0.55), 0.05, 8), M.gear);
     g.add(br);
   }
@@ -1235,12 +1235,15 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
   const nW = gr.singleWheel ? 1 : gr.type === 'bogie6' ? 6 : (gr.type === 'bogie4' || gr.type === 'jumbo') ? 4 : 2;
   for (const side of [-1, 1]) mainSpecs.push({ side, z: gr.track / 2 * side, x: xMG, n: nW });
   if (gr.type === 'jumbo') for (const side of [-1, 1]) mainSpecs.push({ side, z: 1.9 * side, x: xMG - 3.6, n: 4, body: true });
+  if (gr.centerBogie) mainSpecs.push({
+    side: 0, z: 0, x: xMG - Math.max(1, gr.centerGearAft || 2.8), n: 2, body: true,
+  });
   for (const m of mainSpecs) {
     let attachY;
     if (gr.type === 'nacelle') { attachY = info.engines.find((en) => en.side === m.side).pos.y - 0.6; }
     else if (gr.spring) attachY = -gr.gearH + rwM + Math.max(0.18, rwM * 0.8); // short stub at the wheel; the spring leg is drawn below
     else if (gr.type === 'sponson') attachY = prof(xN - m.x).yB + Hh * 0.25;
-    else if (m.body) attachY = prof(t.L * 0.5).yB + 0.6;
+    else if (m.body) attachY = prof(xN - m.x).yB + 0.6;
     else { const { st } = wingY(Math.abs(m.z)); attachY = st.le.y - st.tc * st.chord * 0.3; }
     const len = attachY - (-gr.gearH + rwM);
     const leg = buildGearLeg({ len, rw: rwM, ww: wwM, n: m.n, axleHalf: m.n === 2 ? wwM * 0.62 : wwM * 0.75, bogieL, nose: false, side: m.side, noDoor: gr.noDoors || gr.fixed || gr.type === 'nacelle' || gr.type === 'sponson' || m.body }, M, hi);
@@ -1260,6 +1263,7 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
     { name: 'nose', x: xNG, z: 0 },
     { name: 'mainL', x: xMG - (gr.type === 'jumbo' ? 1.8 : 0), z: -gr.track / 2 },
     { name: 'mainR', x: xMG - (gr.type === 'jumbo' ? 1.8 : 0), z: gr.track / 2 },
+    ...(gr.centerBogie ? [{ name: 'center', x: xMG - Math.max(1, gr.centerGearAft || 2.8), z: 0 }] : []),
   ];
 
   // --- doors
@@ -1887,7 +1891,7 @@ export class AircraftVisual {
     const ext = smoothstep(0.2, 1, g);
     P.legs.forEach((l, i) => {
       if (l.kind === 'nose' || l.nacelle) l.group.rotation.z = (1 - ext) * (l.nacelle ? 92 : 95) * DEG * (l.nacelle ? 1 : 1);
-      else l.group.rotation.x = (1 - ext) * 88 * DEG * l.side * (l.kind === 'body' ? 1 : 1) * -1 * -1;
+      else l.group.rotation.x = (1 - ext) * 88 * DEG * (l.kind === 'body' ? (l.side || 1) : l.side);
       const comp = clamp(st.compress[i] ?? 0, 0, l.len * 0.35);
       l.piston.position.y = l.baseY + comp;
       if (l.kind === 'nose') l.piston.rotation.y = st.steer * DEG;
