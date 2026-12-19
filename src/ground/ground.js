@@ -3,7 +3,7 @@
 // belt loaders/container loaders with baggage trains, chocks & cones, walkaround inspections, and
 // pushback with a tug + towbar along a realistic main-gear arc in the direction requested.
 import * as THREE from 'three';
-import { AIRPORTS, surfaceAt } from '../world/geography.js?airport-gate-frame-02';
+import { AIRPORTS, surfaceAt } from '../world/geography.js';
 import { DEG, clamp, lerp, headingVec, headingToRotY, angDiff, wrap360, vecHeading } from '../core/math.js';
 import {
   mats, makeTug, makeTowbar, makeBagTractor, makeBagCart, makeBeltLoader, makeCateringTruck, makeFuelTruck,

@@ -2,10 +2,10 @@
 // hangars, lighting systems (edge, centerline, approach w/ sequenced flashers, PAPI), windsocks.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AIRPORTS, surfaceAt, heightAt } from './geography.js?airport-gate-frame-02';
+import { AIRPORTS, surfaceAt, heightAt } from './geography.js';
 import { headingVec, DEG, rng, clamp, wrap360 } from '../core/math.js';
 
-import { makeGlowPointsMaterial } from './cities.js?airport-gate-frame-02';
+import { makeGlowPointsMaterial } from './cities.js';
 
 function worldPositionVarying(varyingName, localName) {
   return [

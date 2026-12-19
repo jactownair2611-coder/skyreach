@@ -4,11 +4,11 @@
 // runway exit -> taxi in -> gate (and again). Motion is kinematic but follows real procedures, uses
 // runway occupancy locks and taxi spacing, and always points the nose along the direction of travel.
 import * as THREE from 'three';
-import { AircraftVisual } from '../aircraft/model.js?v=wing-cloud-wisps-01';
+import { AircraftVisual } from '../aircraft/model.js';
 import { TYPES, AIRLINES, liveriesFor, aircraftIdFor } from '../aircraft/types.js';
-import { AIRPORTS, WORLD, surfaceAt, cityInfluence, EARTH_RADIUS, greatCircleDistance, greatCircleInitialBearing, greatCircleInterpolate, navigationDistance, navigationBearing, mapEastScaleAt, wrapWorldX } from '../world/geography.js?airport-gate-frame-02';
-import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js?v=gate-nose-bridge-alignment-02';
-import { bestRunwayEnd } from '../sim/nav.js?airport-gate-frame-01';
+import { AIRPORTS, WORLD, surfaceAt, cityInfluence, EARTH_RADIUS, greatCircleDistance, greatCircleInitialBearing, greatCircleInterpolate, navigationDistance, navigationBearing, mapEastScaleAt, wrapWorldX } from '../world/geography.js';
+import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js';
+import { bestRunwayEnd } from '../sim/nav.js';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, wrap360, angDiff, headingVec, vecHeading, headingToRotY, rng } from '../core/math.js';
 import { choosePatternSide, localizerInterceptHeading, turnLeadDistance, waypointPassed, isRunwayAligned, isComplexArrivalFeature } from './approachGuidance.js';
 
