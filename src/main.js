@@ -134,10 +134,10 @@ function buildMenu() {
   let lastAircraftId = q.get('type') || 'A20N';
   const fillAircraftOptions = (query = '') => {
     const needle = query.trim().toLowerCase();
-    const allowedFleet = mAir.value ? new Set(fleetForAirline(mAir.value)) : null;
+    // Keep the full aircraft catalogue available, regardless of the selected airline.
+    // Airline fleets only determine which liveries are compatible with this aircraft.
     const matches = Object.entries(TYPES).filter(([id, t]) =>
-      (!allowedFleet || allowedFleet.has(id))
-      && (!needle || [id, t.name, t.maker, t.cat].join(' ').toLowerCase().includes(needle)));
+      !needle || [id, t.name, t.maker, t.cat].join(' ').toLowerCase().includes(needle));
     const previous = TYPES[mType.value] ? mType.value : lastAircraftId;
     mType.innerHTML = '';
     for (const [label, cat] of aircraftGroups) {
@@ -195,7 +195,7 @@ function buildMenu() {
     }
   };
   for (const ap of AIRPORTS) { opt(mDep, ap.id, `${ap.id}  ${ap.name}`); opt(mDest, ap.id, `${ap.id}  ${ap.name}`); }
-  fillAircraftOptions($('mAircraftSearch')?.value || ''); fillAirlines(); fillAircraftOptions($('mAircraftSearch')?.value || ''); fillWingtip();
+  fillAircraftOptions($('mAircraftSearch')?.value || ''); fillAirlines(); fillWingtip();
   { const g = $('mGfx'); g.value = String(G.gfx);
     for (const o of g.options) if (+o.value === G.autoGfx) o.textContent += ' (recommended)';
     g.onchange = () => applyQuality(+g.value); }
@@ -236,13 +236,10 @@ function buildMenu() {
     if (!TYPES[mType.value]) return;
     lastAircraftId = mType.value;
     fillAirlines();
-    fillAircraftOptions($('mAircraftSearch')?.value || '');
     fillWingtip(); fillStands(); info();
   };
   mAir.onchange = () => {
-    const before = mType.value;
-    fillAircraftOptions($('mAircraftSearch')?.value || '');
-    if (mType.value !== before) { lastAircraftId = mType.value; fillWingtip(); fillStands(); }
+    // Changing a livery never filters or changes the aircraft catalogue.
     info();
   };
   $('mAircraftSearch').oninput = () => {

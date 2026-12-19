@@ -889,7 +889,7 @@ defineVariant('B762F', 'B763F', 'Boeing 767-200F', {
 defineVariant('M11F', 'B77F', 'McDonnell Douglas MD-11F', {
   L: 61.2, span: 51.7, D: 6.0, H: 6.0, wingArea: 338, sweep: 35,
   mass: { empty: 132_000, mtow: 286_000, fuel: 106_500 }, thrust: 270_000,
-  engines: { n: 3, model: 'GE CF6-80C2D1F', fan: 2.54, nacD: 3.0, nacL: 5.4, pos: [0.34, 0.67], blades: 24 },
+  engines: { n: 3, model: 'GE CF6-80C2D1F', fan: 2.54, nacD: 3.0, nacL: 5.4, pos: [0.34], tailMounted: true, tailS: 0.83, blades: 24 },
 });
 defineVariant('AT76F', 'AT76', 'ATR 72-600F', {
   cargo: true, mass: { empty: 13_200, mtow: 23_000, fuel: 5_000 },

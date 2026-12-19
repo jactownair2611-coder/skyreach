@@ -131,6 +131,48 @@ try {
     return { preexisting, renderBufferDirect: typeof original };
   });
   console.log('Initial menu WebGL diagnostics: ' + JSON.stringify(instrumentation));
+  const catalogue = await page.evaluate(async () => {
+    const { TYPES, liveriesFor } = await import('/src/aircraft/types.js');
+    const select = document.getElementById('mType');
+    const allIds = Object.keys(TYPES);
+    const selectedId = select.value;
+    const carrierSelect = document.getElementById('mAirline');
+    const compatibleAtStart = liveriesFor(TYPES[selectedId]).some((carrier) => carrier.id === carrierSelect.value);
+    const checks = [];
+    for (const id of ['A20N', 'B744', 'B748F', 'E175', 'SF34', 'GLF6', 'C172']) {
+      if (!TYPES[id]) continue;
+      select.value = id;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      checks.push({
+        id,
+        present: [...select.options].some((option) => option.value === id),
+        optionCount: [...select.options].filter((option) => option.value).length,
+        airlineCompatible: liveriesFor(TYPES[id]).some((carrier) => carrier.id === carrierSelect.value),
+      });
+    }
+    document.getElementById('mAircraftSearch').value = 'Saab';
+    document.getElementById('mAircraftSearch').dispatchEvent(new Event('input', { bubbles: true }));
+    const saabIds = [...select.options].map((option) => option.value).filter(Boolean);
+    document.getElementById('mAircraftSearch').value = '';
+    document.getElementById('mAircraftSearch').dispatchEvent(new Event('input', { bubbles: true }));
+    select.value = selectedId;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    return {
+      expected: allIds.length,
+      initial: [...document.querySelectorAll('#mType option')].filter((option) => option.value).length,
+      checks, saabIds, compatibleAtStart,
+    };
+  });
+  console.log('Full aircraft catalogue menu audit: ' + JSON.stringify(catalogue));
+  assert.equal(catalogue.initial, catalogue.expected, 'aircraft dropdown must list the full catalogue');
+  assert.ok(catalogue.compatibleAtStart, 'initial airline must be compatible with the selected type');
+  for (const item of catalogue.checks) {
+    assert.ok(item.present, item.id + ' is missing from the aircraft selector');
+    assert.equal(item.optionCount, catalogue.expected, item.id + ' selection unexpectedly hid catalogue entries');
+    assert.ok(item.airlineCompatible, item.id + ' selected an incompatible livery');
+  }
+  assert.ok(catalogue.saabIds.includes('SF34') && catalogue.saabIds.includes('S2000'), 'Saab search must show Saab 340 and Saab 2000');
+
   await page.screenshot({ path: resolve(artifactDir, 'skyreach-menu-before-start.png') });
   console.log('Menu frame diagnostics: ' + JSON.stringify(await page.evaluate(() => ({
     frameNo: window.G.frameNo || 0,
@@ -226,6 +268,8 @@ try {
   // passenger, cargo, regional and general-aviation models in a real browser.
   const aircraftModels = await page.evaluate(async () => {
     const { AircraftVisual, TYPES, AIRLINES } = await import('/src/aircraft/model.js');
+    const THREE = await import('/src/vendor/three.module.min.js');
+    const { applyReferenceGeometry } = await import('/src/aircraft/referenceGeometry.js');
     const ids = Object.keys(TYPES);
     const carrierFor = (id) => AIRLINES.find((a) => a.fleet?.includes(id))?.id || AIRLINES[0]?.id;
     const inspect = (root) => {
@@ -246,12 +290,33 @@ try {
       try {
         const visual = new AircraftVisual(id, carrierFor(id), { player: false, lodDist: 1 });
         const result = inspect(visual.lo);
+        const bounds = new THREE.Box3().setFromObject(visual.lo);
+        const size = bounds.getSize(new THREE.Vector3());
+        const reference = applyReferenceGeometry(TYPES[id]);
+        const lengthRatio = size.x / reference.L;
+        const spanRatio = size.z / reference.span;
+        if (!Number.isFinite(lengthRatio) || lengthRatio < 0.72 || lengthRatio > 1.38) {
+          failures.push(id + ': fuselage length/mesh bounds mismatch ' + lengthRatio.toFixed(2));
+        }
+        if (!Number.isFinite(spanRatio) || spanRatio < 0.72 || spanRatio > 1.38) {
+          failures.push(id + ': wingspan/mesh bounds mismatch ' + spanRatio.toFixed(2));
+        }
+        if (size.y < 0.8 || !Number.isFinite(size.y)) failures.push(id + ': invalid total model height ' + size.y);
         if (visual.hiT !== null) failures.push(id + ': AI model eagerly built high LOD');
         if (!result.meshes || !result.vertices || result.bad) failures.push(id + ': invalid low-detail geometry ' + JSON.stringify(result));
         visual.dispose();
       } catch (error) { failures.push(id + ': ' + (error?.stack || error?.message || String(error))); }
     }
     const detailed = ['A20N','A21N','A359','A35K','A388','A333','B738','B38M','B744','B77W','B789','B763','B752','E175','E190','CRJ9','SF34','S2000','DH8D','AT76','C172','C208'];
+    try {
+      const md11 = new AircraftVisual('M11F', carrierFor('M11F'), { player: true });
+      const engines = md11.info.engines || [];
+      const centerline = engines.filter((engine) => Math.abs(engine.pos?.z || 0) < 0.01);
+      if (engines.length !== 3 || centerline.length !== 1) {
+        failures.push('M11F: expected 3 engines (2 wing + 1 tail), got ' + engines.length + ' total / ' + centerline.length + ' centerline');
+      }
+      md11.dispose();
+    } catch (error) { failures.push('M11F tail engine: ' + (error?.stack || error?.message || String(error))); }
     const checkedHigh = [];
     for (const id of detailed) {
       if (!TYPES[id]) continue;

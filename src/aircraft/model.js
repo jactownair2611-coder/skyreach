@@ -206,7 +206,7 @@ function wingtipHeightFor(typeId, variant, baseType) {
 function wingPlanform(t, side, xN) {
   const b = t.span / 2;
   const raked = t.wingtip === 'raked' || t.wingtip === 'raked787';
-  const rake = raked ? (t.cat === 'regional' ? 1.6 : 3.4) : 0;
+  const rake = raked ? (Number.isFinite(t.referenceGeometry?.rakedSpan) && t.referenceGeometry.rakedSpan > 0.1 ? t.referenceGeometry.rakedSpan : (t.cat === 'regional' ? 1.6 : 3.4)) : 0;
   const tipExt = (t.wingtip === 'none' || raked) ? 0 : 0.3;
   const b0 = b - rake - tipExt;
   const R = t.D / 2, Hh = t.H / 2;
@@ -231,7 +231,7 @@ function wingletStations(t, tip, side) {
   const outward = V(0, -Math.sin(tip.roll * side) * 0, side); // unit lateral
   const c0 = tip.chord;
   if (type === 'raked' || type === 'raked787') {
-    const rake = t.cat === 'regional' ? 1.6 : 3.4;
+    const rake = Number.isFinite(t.referenceGeometry?.rakedSpan) && t.referenceGeometry.rakedSpan > 0.1 ? t.referenceGeometry.rakedSpan : (t.cat === 'regional' ? 1.6 : 3.4);
     const n = 6;
     for (let i = 1; i <= n; i++) {
       const u = i / n;
@@ -1165,6 +1165,17 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
       root.add(new THREE.Mesh(loftBand([p0, p1], 0, 1, { N: hi ? 16 : 6, m: 0 }), M.cowlGrey));
       info.engines.push({ ...eng, side, pos: eng.group.position.clone() });
     }
+  }
+
+  // Centerline tail-mounted turbofan (for trijets such as the MD-11).
+  if (e.tailMounted && e.type === 'turbofan') {
+    const eng = buildTurbofan(t, M, hi);
+    const station = clamp(Number.isFinite(e.tailS) ? e.tailS : 0.83, 0.72, 0.92) * t.L;
+    const crown = prof(station);
+    eng.group.position.set(xN - station, crown.yT - eng.Rm * 0.42, 0);
+    eng.group.name = 'tailEngine';
+    root.add(eng.group);
+    info.engines.push({ ...eng, side: 0, pos: eng.group.position.clone() });
   }
 
   // --- landing gear
