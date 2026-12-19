@@ -132,7 +132,8 @@ try {
   });
   console.log('Initial menu WebGL diagnostics: ' + JSON.stringify(instrumentation));
   const catalogue = await page.evaluate(async () => {
-    const { TYPES, liveriesFor } = await import('/src/aircraft/types.js');
+    const { TYPES, liveriesFor, AIRLINES } = await import('/src/aircraft/types.js');
+    const { AIRPORTS } = await import('/src/world/geography.js');
     const select = document.getElementById('mType');
     const allIds = Object.keys(TYPES);
     const selectedId = select.value;
@@ -161,6 +162,11 @@ try {
       expected: allIds.length,
       initial: [...document.querySelectorAll('#mType option')].filter((option) => option.value).length,
       checks, saabIds, compatibleAtStart,
+      airportsMissingSpottingAreas: AIRPORTS.filter((ap) => !ap.spottingArea?.position || !ap.spottingArea?.target).map((ap) => ap.id),
+      specialLiveryIdsMissing: ['AERX','CSTW','ISAA','SOLS','SBRH','VSAU','VFCX'].filter((id) => !AIRLINES.some((airline) => airline.id === id)),
+      specialLiveriesAvailable: ['A20N','A333','E175','B789','B763F'].map((typeId) => ({
+        typeId, ids: liveriesFor(TYPES[typeId]).filter((airline) => airline.specialLivery).map((airline) => airline.id),
+      })),
     };
   });
   console.log('Full aircraft catalogue menu audit: ' + JSON.stringify(catalogue));
@@ -172,6 +178,10 @@ try {
     assert.ok(item.airlineCompatible, item.id + ' selected an incompatible livery');
   }
   assert.ok(catalogue.saabIds.includes('SF34') && catalogue.saabIds.includes('S2000'), 'Saab search must show Saab 340 and Saab 2000');
+  assert.equal(catalogue.airportsMissingSpottingAreas.length, 0, 'every generated airport must have a spotting area');
+  assert.equal(catalogue.specialLiveryIdsMissing.length, 0, 'the airline catalog must include every special livery');
+  assert.ok(catalogue.specialLiveriesAvailable.every((entry) => entry.ids.length > 0),
+    'special liveries must be available to passenger and cargo aircraft types');
 
   await page.screenshot({ path: resolve(artifactDir, 'skyreach-menu-before-start.png') });
   console.log('Menu frame diagnostics: ' + JSON.stringify(await page.evaluate(() => ({
@@ -218,6 +228,30 @@ try {
       { timeout: 90000 },
     );
     await page.waitForTimeout(1100);
+
+    const spotterButton = page.locator('#viewBar button[data-v="spotter"]');
+    assert.equal(await spotterButton.count(), 1, 'camera bar must include a plane-spotting view');
+    await spotterButton.click();
+    await page.waitForFunction(() => window.G.view === 'spotter' && !!window.G.cam?.spotAirportId);
+    const spotterSnapshot = await page.evaluate(async () => {
+      const { AIRPORTS } = await import('/src/world/geography.js');
+      const ap = AIRPORTS.find((airport) => airport.id === window.G.cam.spotAirportId);
+      return {
+        airportId: ap?.id || null,
+        cameraX: window.G.camera.position.x, cameraZ: window.G.camera.position.z,
+        expectedX: ap?.spottingArea?.position.x ?? null, expectedZ: ap?.spottingArea?.position.z ?? null,
+        cameraHeight: window.G.camera.position.y, groundHeight: ap?.elev ?? null,
+      };
+    });
+    assert.ok(spotterSnapshot.airportId, 'spotter camera must resolve a generated airport');
+    assert.ok(Math.hypot(spotterSnapshot.cameraX - spotterSnapshot.expectedX,
+      spotterSnapshot.cameraZ - spotterSnapshot.expectedZ) < 0.5,
+      'spotter camera must be positioned at the airport viewing deck');
+    assert.ok(spotterSnapshot.cameraHeight > spotterSnapshot.groundHeight + 3,
+      'spotter camera must be above the viewing deck');
+    await page.screenshot({ path: resolve(artifactDir, 'skyreach-spotter-view.png') });
+    await page.locator('#viewBar button[data-v="cockpit"]').click();
+    await page.waitForFunction(() => window.G.view === 'cockpit');
 
     // Capture before assertions so a failing browser run still leaves usable evidence.
     await page.screenshot({ path: resolve(artifactDir, 'skyreach-start-' + state + '.png') });
