@@ -391,7 +391,7 @@ try {
         visual.dispose();
       } catch (error) { failures.push(id + ': ' + (error?.stack || error?.message || String(error))); }
     }
-    const detailed = ['A20N','A21N','A318','A320','B772','A359','A35K','A388','A333','B738','B38M','B744','B77W','B789','B763','B752','E175','E190','CRJ9','SF34','S2000','DH8D','AT76','C172','C208'];
+    const detailed = ['A20N','A21N','A318','A320','A21F','A30F','A31F','B772','A359','A35K','A388','A333','B738','B38M','B744','B744F','B77W','B789','B763','B752','M11F','E175','E190','CRJ9','SF34','S2000','DH8D','AT76','C172','C208'];
     try {
       const md11 = new AircraftVisual('M11F', carrierFor('M11F'), { player: true });
       const engines = md11.info.engines || [];
@@ -402,6 +402,9 @@ try {
       const centerGear = md11.info.gear.legs.find((leg) => leg.kind === 'body' && Math.abs(leg.z || 0) < 0.01);
       if (!centerGear || centerGear.wheels.length !== 2) {
         failures.push('M11F: expected a dedicated centerline two-wheel body landing gear');
+      }
+      if (!md11.info.contacts.some((contact) => contact.name === 'center')) {
+        failures.push('M11F: center body gear must have its own ground-contact point');
       }
       md11.dispose();
     } catch (error) { failures.push('M11F tail engine: ' + (error?.stack || error?.message || String(error))); }
