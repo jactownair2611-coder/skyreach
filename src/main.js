@@ -278,6 +278,7 @@ function buildMenu() {
   }
   info();
   $('mFly').onclick = () => startFlight();
+  $('mSpot').onclick = () => startFlight({ spottingOnly: true });
   $('mHelp').onclick = () => toggleHelp(true);
 }
 function setTurbulenceIntensity(value) {
@@ -355,12 +356,13 @@ function applySceneryDensity(value) {
   if ($('mDensity')) $('mDensity').value = String(density);
   if ($('pDensity')) $('pDensity').value = String(density);
 }
-function startFlight() {
+function startFlight({ spottingOnly = false } = {}) {
   buildViewBar(); cam.headOff.set(0, 0, 0);
+  if (!spottingOnly) { G.spotting = null; document.body.classList.remove('spotting-mode'); $('spottingPanel')?.classList.add('hidden'); }
   audio.start();
   const typeId = $('mType').value, airline = $('mAirline').value;
   const dep = airportById($('mDep').value), dest = airportById($('mDest').value);
-  const state = $('mState').value;
+  const state = spottingOnly ? 'ready' : $('mState').value;
   const selectedType = TYPES[typeId];
   if (!selectedType || !dep || !dest || !liveriesFor(selectedType).some((carrier) => carrier.id === airline)) {
     $('mInfo').textContent = 'Choose an aircraft that belongs to the selected airline fleet.';
@@ -368,7 +370,7 @@ function startFlight() {
   }
   if (+$('mGfx').value !== G.gfx) applyQuality(+$('mGfx').value);
   applySceneryDensity($('mDensity').value);
-  G.trafficLevel = +$('mTraffic').value;
+  G.trafficLevel = spottingOnly ? Math.max(2, +$('mTraffic').value || 0) : +$('mTraffic').value;
   applyWeather($('mWx').value);
   if (G.player) removePlayer();
   const t = TYPES[typeId];
@@ -463,16 +465,23 @@ function startFlight() {
     if (state === 'cold') sys.coldAndDark(); else if (state === 'running') sys.readyToFly(false); else sys.atGate();
     P.phase = 'gate';
   }
-  if (state !== 'final') cdu._build();
-  if (P.cdu.route && state !== 'final') { ap.route = P.cdu.route; }
+  if (!spottingOnly && state !== 'final') cdu._build();
+  if (!spottingOnly && P.cdu.route && state !== 'final') { ap.route = P.cdu.route; }
   G.started = true; G.paused = false;
   $('menu').classList.add('hidden'); $('hud').classList.remove('hidden');
   G.view = q.get('view') || 'cockpit'; setView(G.view);
-  G.traffic?.reset(G.trafficLevel, P);
-  G.ground?.attachPlayer(P);
-  G.atc?.startFlight(P, state);
+  if (spottingOnly) {
+    activatePlaneSpotting(dep);
+    $('spottingPanel').classList.remove('hidden');
+    setView('spotter');
+    say('Plane spotting is live at ' + dep.name + '. Choose another airport or track nearby aircraft from the visitor deck.', 'pilot');
+  } else {
+    G.traffic?.reset(G.trafficLevel, P);
+    G.ground?.attachPlayer(P);
+    G.atc?.startFlight(P, state);
+    say(`${t.name} - ${al.name} as <b>${callsign}</b>. Press <kbd>H</kbd> for controls, <kbd>T</kbd> for ATC, <kbd>Y</kbd> for ground services.`, 'pilot');
+  }
   G.terrain.warm && G.terrain.warm(fm.pos, 2500);
-  say(`${t.name} - ${al.name} as <b>${callsign}</b>. Press <kbd>H</kbd> for controls, <kbd>T</kbd> for ATC, <kbd>Y</kbd> for ground services.`, 'pilot');
 }
 function removePlayer() {
   const P = G.player; if (!P) return;
@@ -483,6 +492,88 @@ function removePlayer() {
   $('flightPlanPanel')?.classList.add('hidden');
   P.vis.dispose(); P.cockpit.group.removeFromParent();
   G.player = null;
+}
+
+function fillSpotAirportSelect(selectedId) {
+  const select = $('spotAirportSelect');
+  if (!select) return;
+  select.innerHTML = '';
+  for (const airport of AIRPORTS) opt(select, airport.id, `${airport.id} — ${airport.name}`);
+  select.value = selectedId || AIRPORTS[0]?.id || '';
+}
+
+function updateSpottingStatus(message) {
+  const status = $('spotStatus'), ap = airportById(cam.spotAirportId);
+  if (status) status.textContent = message || (ap
+    ? `Viewing ${ap.name}. Drag to look around · Scroll to zoom · Select an aircraft to track.`
+    : 'Drag to look around · Scroll to zoom.');
+  const title = $('spottingAirportTitle');
+  if (title) title.textContent = ap ? `${ap.name} · ${ap.id}` : 'Plane spotting';
+}
+
+function setSpottingAirport(value, resetTraffic = true) {
+  const ap = typeof value === 'string' ? airportById(value) : value;
+  const P = G.player;
+  if (!P || !ap?.spottingArea?.position) return false;
+  if (P.gate?.occupied === 'PLR') P.gate.occupied = null;
+  P.gate = null;
+  P.dep = ap;
+  if (P.dest?.id === ap.id) P.dest = AIRPORTS.find((airport) => airport.id !== ap.id) || P.dest;
+  P.phase = 'spotting';
+  const point = ap.spottingArea.position;
+  P.fm.placeOnGround(point.x, surfaceAt(point.x, point.z).h, point.z, ap.H);
+  P.fm.ctl.park = true;
+  P.fm.vel?.set?.(0, 0, 0);
+  P.vis.root.visible = false;
+  if (P.cockpit?.group) P.cockpit.group.visible = false;
+  G.camFocus = null;
+  G.spotting = { active: true, airportId: ap.id };
+  cam.spotAirportId = ap.id;
+  cam.spotTrackId = null;
+  cam.spotYaw = 0; cam.spotPitch = 0; cam.fov = 46;
+  fillSpotAirportSelect(ap.id);
+  if (resetTraffic) G.traffic?.reset(Math.max(2, G.trafficLevel || 2), P);
+  G.terrain.warm && G.terrain.warm(P.fm.pos, 2500);
+  updateSpottingStatus();
+  return true;
+}
+
+function activatePlaneSpotting(ap) {
+  document.body.classList.add('spotting-mode');
+  return setSpottingAirport(ap, true);
+}
+
+function cycleSpotAircraft(step) {
+  const ap = airportById(cam.spotAirportId);
+  if (!ap || !G.traffic) return;
+  const candidates = G.traffic.flights
+    .filter((flight) => !flight.dead && Math.hypot(flight.x - ap.C.x, flight.z - ap.C.z) < 115000)
+    .sort((a, b) => Math.hypot(a.x - ap.C.x, a.z - ap.C.z) - Math.hypot(b.x - ap.C.x, b.z - ap.C.z));
+  if (!candidates.length) {
+    cam.spotTrackId = null;
+    updateSpottingStatus('No aircraft nearby yet. Keep watching the runway or try a busier airport.');
+    return;
+  }
+  const current = candidates.findIndex((flight) => flight.id === cam.spotTrackId);
+  const index = current < 0 ? (step > 0 ? 0 : candidates.length - 1)
+    : (current + step + candidates.length) % candidates.length;
+  const flight = candidates[index];
+  cam.spotTrackId = flight.id;
+  cam.spotYaw = 0; cam.spotPitch = 0;
+  updateSpottingStatus(`Tracking ${flight.callsign} · ${flight.t.name} · ${flight.state.toUpperCase()}`);
+}
+
+function exitPlaneSpotting() {
+  if (!G.spotting?.active) return;
+  G.spotting = null;
+  document.body.classList.remove('spotting-mode');
+  $('spottingPanel')?.classList.add('hidden');
+  G.camFocus = null; cam.spotTrackId = null;
+  G.traffic?.reset(0);
+  removePlayer();
+  G.started = false; G.paused = false;
+  $('hud').classList.add('hidden');
+  $('menu').classList.remove('hidden');
 }
 
 // True only when the aircraft is stopped, parking-braked and physically aligned
@@ -709,7 +800,7 @@ const cam = {
   yaw: 0, pitch: -8 * DEG, fov: 62, seat: 0, cabinRow: 8, cabinRows: 24,
   extYaw: 200 * DEG, extPitch: 8 * DEG, extDist: 1.2, flyby: null,
   headOff: new THREE.Vector3(), pos: new THREE.Vector3(), vel: new THREE.Vector3(),
-  spotAirportId: null, spotYaw: 0, spotPitch: 0,
+  spotAirportId: null, spotYaw: 0, spotPitch: 0, spotTrackId: null;
   motion: { time: 0, pulse: 0, pulseAge: 0, player: null, lastTouch: null, wasOnGround: null },
 };
 G.cam = cam;
@@ -765,7 +856,7 @@ function setView(v) {
     const point = focus?.fm?.pos || focus;
     const ap = point ? nearestAirport(point.x, point.z).ap : (P?.dep || AIRPORTS[0]);
     cam.spotAirportId = ap?.id || AIRPORTS[0]?.id || null;
-    cam.spotYaw = 0; cam.spotPitch = 0; cam.fov = 52;
+    cam.spotYaw = 0; cam.spotPitch = 0; cam.spotTrackId = null; cam.fov = 52;
   } else cam.fov = 55;
   if (v === 'flyby') cam.flyby = null;
   $('tip').style.display = 'none';
@@ -956,9 +1047,16 @@ function updateCamera(dt) {
     const area = ap.spottingArea;
     if (area?.position && area?.target) {
       camera.position.set(area.position.x, ap.elev + 5.4, area.position.z);
-      const dx = area.target.x - area.position.x, dz = area.target.z - area.position.z;
+      const track = G.spotting?.active && cam.spotTrackId
+        ? G.traffic?.flights.find((flight) => flight.id === cam.spotTrackId && !flight.dead)
+        : null;
+      if (cam.spotTrackId && !track) cam.spotTrackId = null;
+      const target = track ? { x: track.x, y: track.y + 3, z: track.z } : area.target;
+      const dx = target.x - area.position.x, dz = target.z - area.position.z;
       const baseYaw = Math.atan2(dx, dz);
-      const basePitch = Math.atan2(-2.2, Math.max(1, Math.hypot(dx, dz)));
+      const basePitch = track
+        ? Math.atan2(target.y - camera.position.y, Math.max(1, Math.hypot(dx, dz)))
+        : Math.atan2(-2.2, Math.max(1, Math.hypot(dx, dz)));
       const yaw = baseYaw + cam.spotYaw;
       const pitch = clamp(basePitch + cam.spotPitch, -0.8, 0.55);
       const direction = new THREE.Vector3(
@@ -1058,6 +1156,7 @@ cv.addEventListener('wheel', (e) => {
 
 // ------------------------------------------------------------------ keyboard commands
 function handleKeys(P) {
+  if (G.spotting?.active) { input.joy.events.length = 0; return; }
   for (const a of input.joy.events) {
     const P2 = G.player; if (!P2 || G.paused || !G.started) break;
     const fm = P2.fm, ap = P2.ap;
@@ -1250,8 +1349,8 @@ function simPlayer(dt) {
 // ------------------------------------------------------------------ HUD
 let hudT = 0;
 function updateHud(dt) {
-  const P = G.player; if (!P) return;
-  hudT -= dt; if (hudT > 0) return; hudT = 0.2;
+  const P = G.player; if (!P || G.spotting?.active) return;
+  hudT -= dt; if (hudT > 0) return;
   const fm = P.fm, o = fm.out, ap = P.ap;
   const f = ap.fma ? ap.fma() : {};
   const pilotButton = $('aiPilotToggle');
@@ -1447,6 +1546,7 @@ function frame(dt) {
   input.update(dt);
   const P = G.player;
   handleKeys(P);
+  const spottingOnly = !!G.spotting?.active;
   if (G.started && !G.paused) {
     const advancedHours = G.hours + dt * G.timeScale / 3600;
     const daysAdvanced = Math.floor(advancedHours / 24);
@@ -1459,14 +1559,13 @@ function frame(dt) {
     G.hours = ((advancedHours % 24) + 24) % 24;
     const n = Math.max(1, Math.round(G.simRate * Math.ceil(dt / (1 / 60))));
     const sdt = (dt * G.simRate) / n;
-    for (let i = 0; i < n; i++) simPlayer(sdt);
+    if (!spottingOnly && P) for (let i = 0; i < n; i++) simPlayer(sdt);
     G.traffic?.update(dt * G.simRate);
-    G.ground?.update(dt * G.simRate);
-    G.atc?.update(dt * G.simRate);
+    if (!spottingOnly) { G.ground?.update(dt * G.simRate); G.atc?.update(dt * G.simRate); }
   } else if (!G.started) {
     G.hours = +$('mTime').value || G.hours;
   }
-  if (P) {
+  if (P && !spottingOnly) {
     syncVisual(P.vis, P.fm, P.sys, {
       night: G.night || 0,
       humidity: G.wx ? 0.4 + G.wx.cover * 0.5 + G.wx.precip * 0.3 : 0.5,
@@ -1478,7 +1577,7 @@ function frame(dt) {
   }
   updateCamera(dt);
   updateWorld(dt);
-  if (P) {
+  if (P && !spottingOnly) {
     const flapLabel = P.fm.detents[P.fm.ctl.flapIdx].name;
     const wx = G.weather.sample(P.fm.pos.x, P.fm.pos.z);
     P.cockpit.update(dt, {
