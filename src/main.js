@@ -95,7 +95,7 @@ async function boot() {
     G.water = new Water(scene);
     await loadStep(40, 'Planting forests');
     G.veg = new Vegetation(scene);
-    await loadStep(52, `Building ${CITIES.length} cities and towns`);
+    await loadStep(52, 'Preparing nearby city scenery');
     G.cities = new Cities(scene);
     await loadStep(68, `Constructing ${AIRPORTS.length} airports`);
     G.airports = new Airports(scene);
