@@ -408,6 +408,43 @@ try {
         const visual = new AircraftVisual(id, carrierFor(id), { player: true });
         const result = inspect(visual.hi);
         if (!result.meshes || !result.vertices || result.bad) failures.push(id + ': invalid detailed geometry ' + JSON.stringify(result));
+        const expectedVisual = applyReferenceGeometry(TYPES[id]);
+        if (!visual.geometryType || Math.abs(visual.geometryType.span - expectedVisual.span) > 1e-6
+          || Math.abs(visual.geometryType.L - expectedVisual.L) > 1e-6) {
+          failures.push(id + ': animation rig is not using the dimensions of the rendered aircraft mesh');
+        }
+        visual.state.wingFlex = 1.1;
+        visual.state.flaps = 0.65;
+        visual.state.slats = 0.7;
+        visual.state.gear = 0.2;
+        visual.update(0.12, new THREE.Vector3(10000, 1000, 10000), 0.5);
+        const movingSurfaces = [
+          ...visual.parts.flaps, ...visual.parts.slats, ...visual.parts.ailerons, ...visual.parts.spoilers,
+        ];
+        for (const surface of movingSurfaces) {
+          const values = [
+            surface.piv.position.x, surface.piv.position.y, surface.piv.position.z,
+            surface.piv.quaternion.x, surface.piv.quaternion.y, surface.piv.quaternion.z, surface.piv.quaternion.w,
+          ];
+          if (values.some((value) => !Number.isFinite(value))) {
+            failures.push(id + ': a flap/slat/wing control pivot became non-finite during flex animation');
+            break;
+          }
+        }
+        for (const engine of visual.parts.engines) {
+          if (TYPES[id].engines.type === 'turbofan' && Math.abs(engine.group.position.z) > 1 && !engine.pylon) {
+            failures.push(id + ': wing-mounted turbofan engine is missing its pylon assembly');
+            break;
+          }
+          if (engine.pylon) {
+            const flexOffset = visual.wingFlexCurrent * (engine.flexWeight || 0);
+            if (Math.abs(engine.group.position.y - engine.flexBaseY - flexOffset) > 1e-5
+              || Math.abs(engine.pylon.position.y - flexOffset) > 1e-5) {
+              failures.push(id + ': engine pylon does not follow the wing-flexed nacelle');
+              break;
+            }
+          }
+        }
         checkedHigh.push(id);
         visual.dispose();
       } catch (error) { failures.push(id + ' detailed: ' + (error?.stack || error?.message || String(error))); }
