@@ -66,8 +66,23 @@
       <label>Trees & buildings<select id="mDensity"><option value="0.25">Low — 25%</option><option value="0.5" selected>Reduced — 50%</option><option value="0.75">Normal — 75%</option><option value="1">Full — 100%</option></select></label>
     </div></section>
     <div id="mInfo" class="info"></div>
-    <div class="menuActions"><button id="mHelp">Controls</button><button id="mJoy">Joystick setup</button><button id="mFly" class="primary">Start flight <span>→</span></button></div>
+    <div class="menuActions"><button id="mHelp">Controls</button><button id="mJoy">Joystick setup</button><button id="mSpot">Plane spotting</button><button id="mFly" class="primary">Start flight <span>→</span></button></div>
   </div>
+</div>
+
+<div id="spottingPanel" class="spottingPanel hidden" aria-label="Plane spotting controls">
+  <div class="spottingPanelHead">
+    <div><div class="spottingEyebrow">SKYREACH · VISITOR DECK</div><strong id="spottingAirportTitle">Plane spotting</strong></div>
+    <span class="spotterLive">LIVE TRAFFIC</span>
+  </div>
+  <label class="spottingAirportField">Airport<select id="spotAirportSelect"></select></label>
+  <div class="spottingActions">
+    <button id="spotPrev">Previous</button>
+    <button id="spotNext" class="primary">Next aircraft</button>
+    <button id="spotRunway">Runway view</button>
+  </div>
+  <div id="spotStatus" class="spottingHint">Drag to look around · Scroll to zoom · Select an aircraft to track.</div>
+  <button id="spotExit" class="spottingExit">Back to main menu</button>
 </div>
 
 <div id="hud" class="hidden">
@@ -110,7 +125,7 @@
   </div>
   <div id="crash" class="panel hidden"></div>
 </div>
-<script type="module" src="src/main.js?v=airport-spotting-special-liveries-01"></script>
+<script type="module" src="src/main.js?v=plane-spotting-live-traffic-02"></script>
 <script type="module" src="src/mobileBoot.js?v=runtime-restore-01"></script>
 </body>
 </html>
