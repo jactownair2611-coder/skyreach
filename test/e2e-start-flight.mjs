@@ -302,12 +302,17 @@ try {
           failures.push(id + ': wingspan/mesh bounds mismatch ' + spanRatio.toFixed(2));
         }
         if (size.y < 0.8 || !Number.isFinite(size.y)) failures.push(id + ': invalid total model height ' + size.y);
+        const expectedEngines = Number(TYPES[id].engines?.n);
+        const actualEngines = visual.loT.info.engines?.length ?? 0;
+        if (Number.isFinite(expectedEngines) && actualEngines !== expectedEngines) {
+          failures.push(id + ': engine-count mismatch; expected ' + expectedEngines + ', generated ' + actualEngines);
+        }
         if (visual.hiT !== null) failures.push(id + ': AI model eagerly built high LOD');
         if (!result.meshes || !result.vertices || result.bad) failures.push(id + ': invalid low-detail geometry ' + JSON.stringify(result));
         visual.dispose();
       } catch (error) { failures.push(id + ': ' + (error?.stack || error?.message || String(error))); }
     }
-    const detailed = ['A20N','A21N','A359','A35K','A388','A333','B738','B38M','B744','B77W','B789','B763','B752','E175','E190','CRJ9','SF34','S2000','DH8D','AT76','C172','C208'];
+    const detailed = ['A20N','A21N','A318','A320','B772','A359','A35K','A388','A333','B738','B38M','B744','B77W','B789','B763','B752','E175','E190','CRJ9','SF34','S2000','DH8D','AT76','C172','C208'];
     try {
       const md11 = new AircraftVisual('M11F', carrierFor('M11F'), { player: true });
       const engines = md11.info.engines || [];

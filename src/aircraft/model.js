@@ -250,6 +250,7 @@ function wingletStations(t, tip, side) {
   if (type === 'none') return out;
   const P = {
     sharklet: { r: 0.55, cant: 8, h: t.wingtipH, sw: 38, ct: 0.42 },
+    a320fence: { r: 0.14, cant: 12, h: t.referenceGeometry?.upperH ?? t.wingtipUpperH ?? t.wingtipH ?? 0.75, sw: 34, ct: 0.38 },
     blended: { r: 1.0, cant: 18, h: t.wingtipH, sw: 42, ct: 0.3 },
     // 737 MAX AT winglet: sharp junction (no big blend), 2.5 m upper blade tapering to a point
     scimitar: { r: 0.22, cant: 14, h: t.wingtipH, sw: 50, ct: 0.2 },
@@ -287,8 +288,23 @@ function wingletStations(t, tip, side) {
   return out;
 }
 function ventralStations(t, tip, side) {
-  // 737 MAX AT winglet lower blade: 1.37 m long, raked down about 60 deg and swept back, tapering to a point
   const out = [];
+  if (t.wingtip === 'a320fence') {
+    // The classic A320 fence is a separate, short lower blade. The matching
+    // upper blade is lofted independently above the wingtip.
+    const L = t.referenceGeometry?.lowerH ?? t.wingtipLowerH ?? 0.55;
+    const down = 78 * DEG, c0 = tip.chord * 0.46;
+    for (let i = 1; i <= 5; i++) {
+      const u = i / 5, le = tip.le.clone();
+      le.x -= tip.chord * 0.08 + u * L * Math.tan(34 * DEG) * 0.35;
+      le.y -= u * L * Math.sin(down);
+      le.z += u * L * Math.cos(down) * side;
+      const chord = lerp(c0, c0 * 0.36, Math.pow(u, 0.88));
+      out.push({ le, chord, tc: 0.085, roll: side * -down, twist: 0, v: 1 });
+    }
+    return out;
+  }
+  // 737 MAX AT winglet lower blade: 1.37 m long, raked down about 60 deg and swept back, tapering to a point
   const L = 1.37, dn = Math.sin(60 * DEG), outw = Math.cos(60 * DEG);
   const c0 = tip.chord * 0.62;
   for (let i = 1; i <= 5; i++) {
@@ -634,8 +650,14 @@ function buildWing(t, M, xN, side, hi) {
   if (wl.length) {
     fixed.push(loft([tip, ...wl], 0, 1, { N, capStart: false }));
     const last = wl[wl.length - 1]; tipLE = last.le.clone(); tipChord = last.chord;
-    if (t.wingtip === 'scimitar') {
-      fixed.push(loft([{ ...tip, le: tip.le.clone().add(V(-tip.chord * 0.12, 0, 0)), chord: tip.chord * 0.62 }, ...ventralStations(t, tip, side)], 0, 1, { N, capStart: true }));
+    if (t.wingtip === 'scimitar' || t.wingtip === 'a320fence') {
+      const fence = t.wingtip === 'a320fence';
+      const lowerRoot = {
+        ...tip,
+        le: tip.le.clone().add(V(-tip.chord * (fence ? 0.08 : 0.12), 0, 0)),
+        chord: tip.chord * (fence ? 0.56 : 0.62),
+      };
+      fixed.push(loft([lowerRoot, ...ventralStations(t, tip, side)], 0, 1, { N, capStart: true }));
     }
   }
   const wingGeo = mergeGeometries(fixed.map((x) => x.index ? x : x), false);

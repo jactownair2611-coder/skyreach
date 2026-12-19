@@ -12,7 +12,7 @@ import { Cities } from './world/cities.js';
 import { Airports } from './world/airports.js';
 import { Weather } from './world/weather.js';
 import { AircraftVisual } from './aircraft/model.js';
-import { TYPES, AIRLINES, liveriesFor, fleetForAirline } from './aircraft/types.js';
+import { TYPES, AIRLINES, liveriesFor } from './aircraft/types.js';
 import { FlightModel, flapDetents } from './sim/flight.js';
 import { Systems } from './sim/systems.js';
 import { Autopilot } from './sim/autopilot.js';

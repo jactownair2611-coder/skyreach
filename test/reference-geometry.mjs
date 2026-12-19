@@ -31,9 +31,15 @@ const a20n = applyReferenceGeometry(TYPES.A20N);
 assert.equal(a20n.wingtipH, TYPES.A20N.wingtipH, 'reference geometry must not change the original wingtip height');
 assert.equal(a20n.referenceGeometry.cantDeg, 75);
 const a320 = applyReferenceGeometry(TYPES.A320);
+assert.equal(TYPES.A320.wingtip, 'a320fence', 'classic A320 must use upper/lower wingtip fences, not neo sharklets');
+assert.equal(a320.wingtip, 'a320fence');
+assert.equal(a320.wingtipH, 0.75);
 assert.equal(a320.referenceGeometry.upperH, 0.75);
 assert.equal(a320.wingtipH, TYPES.A320.wingtipH, 'reference geometry must preserve the original A320 wingtip height');
 assert.equal(a320.referenceGeometry.lowerH, 0.55);
+assert.equal(TYPES.A318.wingtip, 'a320fence', 'classic A318 must use classic Airbus wingtip fences');
+assert.equal(TYPES.B772.wingtip, 'raked', '777-200ER must retain its swept-back raked wingtip');
+
 const max8 = applyReferenceGeometry(TYPES.B38M);
 assert.equal(max8.referenceGeometry.upperH, 2.4);
 assert.equal(max8.wingtipH, TYPES.B38M.wingtipH, 'reference geometry must preserve the original MAX wingtip height');

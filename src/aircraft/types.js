@@ -541,6 +541,7 @@ export const TYPES = {
   // ---------------- More airliners
   A320: {
     name: 'Airbus A320ceo', maker: 'Airbus', icao: 'A320', cat: 'narrow', cockpit: 'airbus', base: 'A20N',
+    wingtip: 'a320fence', wingtipH: 0.75, wingtipUpperH: 0.75, wingtipLowerH: 0.55,
     engines: { n: 2, type: 'turbofan', model: 'CFM56-5B4', fan: 1.73, nacD: 2.0, nacL: 3.9, pos: [0.33], drop: 1.05, fwd: 1.7, blades: 36, chevrons: false, color: 'livery' },
     mass: { empty: 42600, mtow: 78000, fuel: 18700 }, thrust: 120000,
   },
@@ -606,7 +607,7 @@ export const TYPES = {
   // ---------------- More widebodies
   B772: {
     name: 'Boeing 777-200ER', maker: 'Boeing', icao: 'B772', cat: 'wide', cockpit: 'boeing', base: 'B77W',
-    L: 63.73, span: 60.93, wingtip: 'none', wingtipH: 0,
+    L: 63.73, span: 60.93, wingtip: 'raked', wingtipH: 0,
     engines: { n: 2, type: 'turbofan', model: 'Trent 895', fan: 2.8, nacD: 3.45, nacL: 6.8, pos: [0.31], drop: 1.6, fwd: 3.2, blades: 26, chevrons: false, color: 'livery' },
     gear: { type: 'bogie6', track: 10.97, wb: 25.88, gearH: 5.5, noseS: 8.0, mainWheels: 6, wheelD: 1.32 },
     doors: [paxDoor('L1', 'L', 7.3, 1.07, 1.88), paxDoor('R1', 'R', 7.3, 1.07, 1.88), paxDoor('L2', 'L', 18.8, 1.07, 1.88), paxDoor('R2', 'R', 18.8, 1.07, 1.88), paxDoor('L4', 'L', 44.6, 1.07, 1.88), paxDoor('L5', 'L', 55.6, 1.07, 1.88), paxDoor('R5', 'R', 55.6, 1.07, 1.88), cargoDoor('FWD', 15.0, 2.7, 1.7), cargoDoor('AFT', 44.0, 2.7, 1.7)],
@@ -790,6 +791,7 @@ function defineVariant(id, baseId, name, overrides = {}) {
 
 defineVariant('A318', 'A20N', 'Airbus A318-100', {
   L: 31.44, span: 34.10, wingArea: 122.6, rootChord: 6.1, kinkChord: 3.9, tipChord: 1.5,
+  wingtip: 'a320fence', wingtipH: 0.75, wingtipUpperH: 0.75, wingtipLowerH: 0.55,
   mass: { empty: 39500, mtow: 68000, fuel: 24210 }, thrust: 97000, vr: 135, vref: 130,
   gear: { wb: 10.3, gearH: 3.55 }, tail: { len: 2.8 },
 });
