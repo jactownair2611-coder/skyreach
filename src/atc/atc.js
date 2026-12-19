@@ -141,7 +141,8 @@ export class ATC {
     try {
       const u = new SpeechSynthesisUtterance(speechify(m.text));
       const vs = this.voices; if (vs.length) { let h = 0; for (const c of m.voiceKey) h = (h * 31 + c.charCodeAt(0)) >>> 0; u.voice = vs[h % vs.length]; }
-      u.rate = m.who === 'atc' ? 1.12 : 1.05; u.pitch = m.who === 'ai' ? 0.9 + ((m.voiceKey.length * 7) % 5) / 10 : 1; u.volume = m.who === 'ai' ? 0.7 : 0.9;
+      // A measured radio pace is easier to follow, especially for long clearances.
+      u.rate = m.who === 'atc' ? 0.82 : m.who === 'pilot' ? 0.84 : 0.86; u.pitch = m.who === 'ai' ? 0.9 + ((m.voiceKey.length * 7) % 5) / 10 : 1; u.volume = m.who === 'ai' ? 0.7 : 0.9;
       speechSynthesis.speak(u);
     } catch (e) { /* ignore */ }
   }
