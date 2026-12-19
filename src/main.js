@@ -800,7 +800,7 @@ const cam = {
   yaw: 0, pitch: -8 * DEG, fov: 62, seat: 0, cabinRow: 8, cabinRows: 24,
   extYaw: 200 * DEG, extPitch: 8 * DEG, extDist: 1.2, flyby: null,
   headOff: new THREE.Vector3(), pos: new THREE.Vector3(), vel: new THREE.Vector3(),
-  spotAirportId: null, spotYaw: 0, spotPitch: 0, spotTrackId: null;
+  spotAirportId: null, spotYaw: 0, spotPitch: 0, spotTrackId: null,
   motion: { time: 0, pulse: 0, pulseAge: 0, player: null, lastTouch: null, wasOnGround: null },
 };
 G.cam = cam;
