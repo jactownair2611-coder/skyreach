@@ -376,7 +376,7 @@ function wingSurfaceProfile(t) {
 
   // A320 family: five slats, two flap assemblies and five spoiler panels.
   // Panel 1 is ground-only; panel 5 is used for roll, not speed-brake.
-  if (['A319','A320','A20N','A21N'].includes(id)) {
+  if (['A319','A320','A20N','A21N','A321'].includes(id)) {
     const a321=id==='A21N';
     return {
       ...base,
