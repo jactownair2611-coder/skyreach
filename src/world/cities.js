@@ -456,11 +456,12 @@ export class Cities {
     if (!cityGroup) return false;
     cityGroup.removeFromParent();
     const geometries = new Set(), materials = new Set();
+    const sharedMaterials = new Set(Object.values(this.mats || {}).filter(Boolean));
     cityGroup.traverse((object) => {
       if (object.geometry) geometries.add(object.geometry);
       if (object.material) {
         for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
-          if (material && material !== this.bmat) materials.add(material);
+          if (material && material !== this.bmat && !sharedMaterials.has(material)) materials.add(material);
         }
       }
     });
