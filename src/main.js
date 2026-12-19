@@ -1515,7 +1515,10 @@ function toggleHelp(force) {
 }
 
 // ------------------------------------------------------------------ world update
-let worldAcc = 0;
+let worldAcc = 0, trafficAcc = 0, groundAcc = 0, cockpitAcc = 0;
+const WORLD_TICK = 1 / 30;
+const TRAFFIC_TICK = 1 / 30;
+const COCKPIT_TICK = 1 / 20;
 function updateWorld(dt) {
   const P = G.player;
   const cp = camera.position;
@@ -1573,8 +1576,22 @@ function frame(dt) {
     const n = Math.max(1, Math.round(G.simRate * Math.ceil(dt / (1 / 60))));
     const sdt = (dt * G.simRate) / n;
     if (!spottingOnly && P) for (let i = 0; i < n; i++) simPlayer(sdt);
-    G.traffic?.update(dt * G.simRate);
-    if (!spottingOnly) { G.ground?.update(dt * G.simRate); G.atc?.update(dt * G.simRate); }
+    // AI, ground operations and ATC do not need to run at display refresh rate.
+    // Accumulate elapsed simulation time and update at a stable 30 Hz cadence.
+    trafficAcc += dt * G.simRate;
+    if (trafficAcc >= TRAFFIC_TICK) {
+      const step = Math.min(trafficAcc, 0.16);
+      trafficAcc = 0;
+      G.traffic?.update(step);
+    }
+    if (!spottingOnly) {
+      groundAcc += dt * G.simRate;
+      if (groundAcc >= TRAFFIC_TICK) {
+        const step = Math.min(groundAcc, 0.16);
+        groundAcc = 0;
+        G.ground?.update(step); G.atc?.update(step);
+      }
+    }
   } else if (!G.started) {
     G.hours = +$('mTime').value || G.hours;
   }
@@ -1589,15 +1606,27 @@ function frame(dt) {
     P.vis.update(dt, camera.position, G.t);
   }
   updateCamera(dt);
-  updateWorld(dt);
+  // World streaming, weather particles and scenery LOD are CPU-heavy; 30 Hz is
+  // visually smooth while freeing time for flight physics and rendering.
+  worldAcc += dt;
+  if (worldAcc >= WORLD_TICK) {
+    const step = Math.min(worldAcc, 0.12);
+    worldAcc = 0;
+    updateWorld(step);
+  }
   if (P && !spottingOnly) {
     const flapLabel = P.fm.detents[P.fm.ctl.flapIdx].name;
     const wx = G.weather.sample(P.fm.pos.x, P.fm.pos.z);
-    P.cockpit.update(dt, {
-      fm: P.fm, ap: P.ap, sys: P.sys, t: P.t, fam: P.cockpit.fam, wind: { dir: wx.windDir, spd: wx.windSpd / KT }, time: G.hours, hours: G.hours,
-      airports: AIRPORTS, fixes: FIXES, traffic: G.traffic ? G.traffic.tcas(P) : [], weather: G.weather, cdu: P.cdu, flapLabel, doors: P.vis.state.doors, baro: 1013,
-    });
-    P.tablet?.update(dt);
+    cockpitAcc += dt;
+    if (cockpitAcc >= COCKPIT_TICK) {
+      const cockpitDt = Math.min(cockpitAcc, 0.15);
+      cockpitAcc = 0;
+      P.cockpit.update(cockpitDt, {
+        fm: P.fm, ap: P.ap, sys: P.sys, t: P.t, fam: P.cockpit.fam, wind: { dir: wx.windDir, spd: wx.windSpd / KT }, time: G.hours, hours: G.hours,
+        airports: AIRPORTS, fixes: FIXES, traffic: G.traffic ? G.traffic.tcas(P) : [], weather: G.weather, cdu: P.cdu, flapLabel, doors: P.vis.state.doors, baro: 1013,
+      });
+      P.tablet?.update(cockpitDt);
+    }
     const focus = G.camFocus && !G.camFocus.dead && G.traffic?.flights.includes(G.camFocus) ? G.camFocus : null;
     const e0 = P.fm.eng[0];
     const soundWx = focus ? G.weather.sample(focus.x, focus.z) : wx;
