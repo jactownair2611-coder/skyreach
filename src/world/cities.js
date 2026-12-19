@@ -177,7 +177,7 @@ export class Cities {
     this.lightMeshes = [];
     this.cityGroups = new Map();
     this.builtCities = new Set();
-    this.highwayLinksBuilt = new Set();
+    this.highwayLinksBuilt = new Map();
     this._streamAcc = 0;
     this._lodTick = -1;
     this.counts = { towers: 0, houses: 0 };
@@ -399,7 +399,7 @@ export class Cities {
     for (const [i, j] of links) {
       const key = i < j ? i + ':' + j : j + ':' + i;
       if (!loadedCityIds.has(i) || !loadedCityIds.has(j) || this.highwayLinksBuilt.has(key)) continue;
-      this.highwayLinksBuilt.add(key);
+      this.highwayLinksBuilt.set(key, ci);
       const pathOwner = ci;
       const a = CITIES[i], b = CITIES[j];
       // gentle curve with 6 sub-segments
@@ -473,9 +473,8 @@ export class Cities {
     this.lightMeshes = this.lightMeshes.filter((item) => item.mesh.parent !== cityGroup);
     this.paths = this.paths.filter((path) => path.cityId !== cityId);
     this.cars.removePathsForCity(cityId);
-    for (const key of [...this.highwayLinksBuilt]) {
-      const [a, b] = key.split(':').map(Number);
-      if (a === cityId || b === cityId) this.highwayLinksBuilt.delete(key);
+    for (const [key, owner] of this.highwayLinksBuilt) {
+      if (owner === cityId) this.highwayLinksBuilt.delete(key);
     }
     this.counts = {
       towers: this.towerSets.reduce((sum, item) => sum + item.count, 0),
