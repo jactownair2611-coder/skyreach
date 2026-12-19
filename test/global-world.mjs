@@ -140,6 +140,31 @@ for (const airport of AIRPORTS) {
 
 assert.ok(terrainSource.includes('const ROOT = 16000'), 'global terrain must retain streamed tile LOD');
 assert.ok(terrainSource.includes('CONTINENTS.slice(2)'), 'far terrain backdrops must include the three added continents');
+const specialLiveryIds = ['AERX', 'CSTW', 'ISAA', 'SOLS', 'SBRH', 'VSAU', 'VFCX'];
+for (const airport of AIRPORTS) {
+  const area = airport.spottingArea;
+  assert.ok(area && area.position && area.target, airport.id + ': generated airport must have a plane-spotting area');
+  assert.ok([area.position.x, area.position.z, area.target.x, area.target.z].every(Number.isFinite),
+    airport.id + ': spotting-area coordinates must be finite');
+  assert.ok(area.v < 0, airport.id + ': spotting platform must sit opposite the terminal apron');
+  const runway = airport.runways[0];
+  const dx = area.position.x - runway.center.x, dz = area.position.z - runway.center.z;
+  assert.ok(Math.hypot(dx, dz) > runway.width / 2 + 80,
+    airport.id + ': spotting deck must be set back from the runway');
+}
+for (const id of specialLiveryIds) {
+  const edition = AIRLINES.find((airline) => airline.id === id);
+  assert.ok(edition?.specialLivery, id + ': special edition livery must exist');
+  assert.ok(edition.fleet.length > 0, id + ': special livery must inherit an assigned fleet');
+}
+for (const [typeId, editionId] of [
+  ['A20N','AERX'], ['A20N','CSTW'], ['A20N','ISAA'], ['A333','SOLS'],
+  ['E175','SBRH'], ['B789','VSAU'], ['B763F','VFCX'],
+]) {
+  assert.ok(liveriesFor(TYPES[typeId]).some((airline) => airline.id === editionId),
+    editionId + ': special livery must be selectable for ' + typeId);
+}
+
 console.log('Flat global world and fleet regression passed.');
 console.log('Continents: ' + CONTINENTS.length + '; cities: ' + CITIES.length + '; airports: ' + AIRPORTS.length
   + '; aircraft: ' + Object.keys(TYPES).length + '; airlines/liveries: ' + AIRLINES.length
