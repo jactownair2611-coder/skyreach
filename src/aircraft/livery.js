@@ -203,6 +203,44 @@ function paintSide(t, al, flip, reg) {
     x.beginPath(); x.moveTo(PX(0), 0); x.lineTo(PX(nl0 * 1.6), 0); x.quadraticCurveTo(PX(nl0 * 1.1), P(90), PX(nl0 * 2.4), PY(180)); x.lineTo(PX(0), PY(180)); x.closePath(); x.fill();
     x.fillStyle = al.cheat2; x.fillRect(0, P(112), W, PY(5));
   }
+  // Limited-edition artwork is baked into the fuselage texture on both sides.
+  if (al.specialArt) {
+    x.save(); x.globalAlpha = 0.88;
+    const accent = al.specialAccent || al.cheat2 || al.cheat;
+    const line = (color, width, points) => {
+      x.beginPath(); x.moveTo(PX(points[0][0]), P(points[0][1]));
+      x.bezierCurveTo(PX(points[1][0]), P(points[1][1]), PX(points[2][0]), P(points[2][1]), PX(points[3][0]), P(points[3][1]));
+      x.strokeStyle = color; x.lineWidth = width; x.lineCap = 'round'; x.stroke();
+    };
+    if (al.specialArt === 'golden') {
+      line(accent, PY(2.4), [[L*.2,139],[L*.43,132],[L*.69,102],[L*.98,75]]);
+      line('#fff1c7', PY(1), [[L*.2,145],[L*.44,137],[L*.73,108],[L*.98,81]]);
+      line(al.cheat, PY(1.4), [[L*.28,151],[L*.52,142],[L*.75,119],[L*.98,98]]);
+    } else if (al.specialArt === 'aurora') {
+      line(accent, PY(8), [[L*.18,48],[L*.42,18],[L*.66,96],[L*.98,54]]);
+      line('#9a79d8', PY(5), [[L*.2,63],[L*.47,40],[L*.7,116],[L*.98,76]]);
+      line('#d8fff5', PY(2), [[L*.23,72],[L*.48,58],[L*.73,126],[L*.98,91]]);
+    } else if (al.specialArt === 'island') {
+      line(accent, PY(4.5), [[L*.12,139],[L*.38,124],[L*.58,160],[L*.98,127]]);
+      line('#ffffff', PY(2.2), [[L*.12,148],[L*.39,134],[L*.62,169],[L*.98,137]]);
+      line(al.cheat, PY(3), [[L*.26,158],[L*.49,145],[L*.73,178],[L*.98,151]]);
+    } else if (al.specialArt === 'solar') {
+      const sx=PX(L*.77), sy=P(66), radius=PY(12);
+      x.fillStyle=accent; x.beginPath(); x.arc(sx,sy,radius,0,Math.PI*2); x.fill();
+      x.strokeStyle='#f77f00'; x.lineWidth=PY(2.1);
+      for(let i=0;i<12;i++){const a=i*Math.PI/6;x.beginPath();x.moveTo(sx+Math.cos(a)*radius*1.22,sy+Math.sin(a)*radius*1.22);x.lineTo(sx+Math.cos(a)*radius*1.75,sy+Math.sin(a)*radius*1.75);x.stroke();}
+      line('#ffffff', PY(2), [[L*.18,143],[L*.42,137],[L*.63,116],[L*.98,104]]);
+    } else if (al.specialArt === 'heritage') {
+      line(accent, PY(2.4), [[L*.16,112],[L*.42,108],[L*.72,107],[L*.98,91]]);
+      line('#fff5dd', PY(1.2), [[L*.16,119],[L*.42,115],[L*.72,114],[L*.98,98]]);
+      line(al.cheat, PY(1.3), [[L*.16,126],[L*.42,122],[L*.72,121],[L*.98,105]]);
+    } else if (al.specialArt === 'cargo') {
+      x.fillStyle=accent;
+      for(let i=0;i<3;i++){const sx=PX(L*(.57+i*.12)),sy=P(63+i*11);x.beginPath();x.moveTo(sx,sy-PY(9));x.lineTo(sx+(flip?-PY(7):PY(7)),sy);x.lineTo(sx,sy+PY(9));x.lineTo(sx+(flip?PY(4):-PY(4)),sy);x.closePath();x.fill();}
+      line('#ffffff', PY(1.5), [[L*.16,138],[L*.4,136],[L*.64,118],[L*.98,100]]);
+    }
+    x.restore();
+  }
   // style 'euro' paints nothing extra: clean fuselage, colored tail and titles
   // tail-cone color sweep matching fin
   x.fillStyle = al.tail;
@@ -287,6 +325,13 @@ function paintSide(t, al, flip, reg) {
   x.textBaseline = 'middle'; x.textAlign = flip ? 'right' : 'left';
   if (al.title !== false) x.fillText((al.title || al.name).toUpperCase(), 0, 0);
   x.restore();
+  if (al.specialText) {
+    x.save(); x.translate(PX(L * 0.6), P(136)); x.scale(kx / ky, 1);
+    x.fillStyle = al.specialAccent || al.cheat2 || al.cheat;
+    x.font = `800 ${Math.min(0.23, R * 0.15) * ky}px "Barlow", Arial, sans-serif`;
+    x.textAlign = flip ? 'right' : 'left'; x.textBaseline = 'middle';
+    x.fillText(al.specialText.toUpperCase(), 0, 0); x.restore();
+  }
   // logo near the door / type marker on nose
   if (al.private) { x.save(); x.translate(PX(L * 0.7), P(64)); x.scale(kx / ky, 1); x.fillStyle = al.cheat; x.textAlign = flip ? 'right' : 'left'; x.textBaseline = 'middle'; x.font = `700 ${Math.min(0.6, R * 0.3) * ky}px "Barlow", Arial, sans-serif`; x.fillText(reg, 0, 0); x.restore(); }
   x.save(); x.translate(PX(L * 0.86), PY(80)); x.scale(kx / ky, 1); x.fillStyle = '#333'; x.textAlign = flip ? 'right' : 'left'; x.font = `600 ${0.28 * ky}px "Barlow", Arial, sans-serif`; x.fillText(reg, 0, 0); x.restore();
