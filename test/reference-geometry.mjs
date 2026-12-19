@@ -10,6 +10,17 @@ import {
 } from '../src/aircraft/referenceGeometry.js';
 
 assert.equal(REFERENCE_GEOMETRY_COUNT, 63, 'the supplied reference dataset must contain 63 types');
+
+// Variant-family checks prevent freighters from inheriting an unrelated fuselage
+// and wing profile simply because they share a generic engine configuration.
+assert.equal(TYPES.A30F.baseId, 'A332', 'A300 freighter must inherit Airbus widebody geometry');
+assert.equal(TYPES.A31F.baseId, 'A332', 'A310 freighter must inherit Airbus widebody geometry');
+assert.equal(TYPES.A21F.baseId, 'A321', 'A321P2F must inherit A321ceo family geometry');
+assert.equal(TYPES.B744F.baseId, 'B744', '747-400F must inherit classic 747-400 geometry');
+assert.equal(TYPES.M11F.baseId, 'MD82', 'MD-11F must use McDonnell Douglas fuselage and tail geometry');
+assert.equal(TYPES.M11F.engines.type, 'turbofan', 'MD-11F engines must remain turbofans');
+assert.equal(TYPES.M11F.wingSurfaceFamily, 'B763F', 'MD-11F must use a widebody wing-control profile');
+assert.equal(TYPES.M11F.gear.centerBogie, true, 'MD-11F must include its centerline body gear');
 for (const [id, spec] of Object.entries(REFERENCE_GEOMETRY)) {
   assert.ok(TYPES[id], id + ': reference row has no simulator aircraft type');
   for (const [key, value] of Object.entries(spec)) {
