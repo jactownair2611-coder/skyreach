@@ -99,6 +99,12 @@ const AIRLINE_HUBS = {
   PCF:['SAUR','SIND','SKYO','SPMC'], ORF:['SLUM','SBOR','SICE'],
   GCF:['SNOR','SICE','SFJO'], ACF:['SAUR','SGEM','SIND','SICE']
 };
+// Special editions inherit the same hubs as their parent carrier, allowing the
+// normal local/regional traffic selection to place them at the correct airports.
+for (const [specialId, baseId] of Object.entries({
+  AERX: 'AER', CSTW: 'CST', ISAA: 'ISA', SOLS: 'SOL',
+  SBRH: 'SBR', VSAU: 'VSA', VFCX: 'VFC',
+})) AIRLINE_HUBS[specialId] = AIRLINE_HUBS[baseId] || [];
 function airlineFor(t, ap, cargo) {
   const typeId = aircraftIdFor(t);
   if (cargo || t.cargo) {
