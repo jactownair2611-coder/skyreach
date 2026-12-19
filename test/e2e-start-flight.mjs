@@ -399,6 +399,10 @@ try {
       if (engines.length !== 3 || centerline.length !== 1) {
         failures.push('M11F: expected 3 engines (2 wing + 1 tail), got ' + engines.length + ' total / ' + centerline.length + ' centerline');
       }
+      const centerGear = md11.info.gear.legs.find((leg) => leg.kind === 'body' && Math.abs(leg.z || 0) < 0.01);
+      if (!centerGear || centerGear.wheels.length !== 2) {
+        failures.push('M11F: expected a dedicated centerline two-wheel body landing gear');
+      }
       md11.dispose();
     } catch (error) { failures.push('M11F tail engine: ' + (error?.stack || error?.message || String(error))); }
     const checkedHigh = [];
