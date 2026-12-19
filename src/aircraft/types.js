@@ -1092,6 +1092,15 @@ const SPECIAL_LIVERY_VARIANTS = [
   { base: 'VFC', id: 'VFCX', name: 'Vesper Freight — Electric Cargo', title: 'VESPER FREIGHT',
     specialArt: 'cargo', specialText: 'ELECTRIC FLEET', specialAccent: '#a5f3c4',
     top: '#f5fbff', belly: '#dce9ee', cheat: '#087e8b', cheat2: '#f4a261', tail: '#073b4c', tail2: '#18a999', tailStyle: 'split', engine: '#073b4c' },
+  { base: 'MRD', id: 'MRD30', name: 'Meridian Air — 30th Anniversary', title: 'MERIDIAN',
+    specialArt: 'golden', specialText: '30 YEARS IN FLIGHT', specialAccent: '#e3b95d',
+    top: '#fffefa', belly: '#222a3d', cheat: '#b82135', cheat2: '#d9b66d', tail: '#17233b', tail2: '#e0bd70', tailStyle: 'split', engine: '#17233b' },
+  { base: 'NGT', id: 'NGTS', name: 'Northgate Airlines — Winter Lights', title: 'NORTHGATE',
+    specialArt: 'aurora', specialText: 'WINTER LIGHTS', specialAccent: '#75d7f2',
+    top: '#f7fbff', belly: '#17243a', cheat: '#3c6bc2', cheat2: '#a6e8f0', tail: '#25194f', tail2: '#5dc8d9', tail3: '#c8b8f4', tailStyle: 'sunset', engine: '#25194f' },
+  { base: 'GLC', id: 'GLC50', name: 'Globe Cargo — World Network 50', title: 'GLOBE CARGO',
+    specialArt: 'cargo', specialText: 'WORLD NETWORK 50', specialAccent: '#f5c451',
+    top: '#fbfdff', belly: '#d5e0eb', cheat: '#005b91', cheat2: '#f2c14e', tail: '#063b66', tail2: '#f2c14e', tailStyle: 'split', engine: '#063b66' },
 ];
 for (const special of SPECIAL_LIVERY_VARIANTS) {
   const base = AIRLINES.find((airline) => airline.id === special.base);
