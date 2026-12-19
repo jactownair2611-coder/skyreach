@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { CityCars } from '../src/world/cities.js';
+import { Cities, CityCars } from '../src/world/cities.js';
+import { CITIES } from '../src/world/geography.js';
 
 const group = new THREE.Group();
 const emptyRoadTraffic = new CityCars(group, []);
@@ -23,4 +24,32 @@ assert.ok(roadTraffic.near.length > 0, 'nearby roads should be found');
 assert.ok(roadTraffic.cars.length > 0, 'valid nearby paths should still spawn traffic');
 assert.ok(roadTraffic.cars.every((car) => Number.isFinite(car.s) && car.p === roadPath));
 
-console.log('City traffic tests passed: empty roads are safe and valid road paths still spawn traffic.');
+// Full city data remains available, but boot must not synchronously generate every tile.
+const worldScene = new THREE.Scene();
+const streamingCities = new Cities(worldScene);
+assert.equal(streamingCities.cityGroups.size, 0,
+  'Cities constructor must not build all 58 city tiles during startup');
+assert.equal(streamingCities.builtCities.size, 0);
+const firstCity = CITIES[0];
+streamingCities.update(0, { x: firstCity.x, y: 80, z: firstCity.z }, 0.56);
+assert.equal(streamingCities.cityGroups.size, 1,
+  'the nearest city should build after the streaming update interval');
+const loadedId = [...streamingCities.builtCities][0];
+assert.ok(streamingCities.cityGroups.get(loadedId)?.children.length > 0,
+  'a streamed city must contain visible scenery geometry');
+const distantCity = CITIES.find((city, index) => index > 0
+  && Math.hypot(city.x - firstCity.x, city.z - firstCity.z) > 100000);
+assert.ok(distantCity, 'test data should contain a distant city for streaming checks');
+streamingCities.update(0, { x: distantCity.x, y: 80, z: distantCity.z }, 0.56);
+assert.ok(streamingCities.cityGroups.size <= 2,
+  'moving to a distant city must not cause all world cities to load');
+assert.ok(streamingCities.builtCities.size <= 2);
+assert.ok(streamingCities.removeCity(loadedId),
+  'distant city tiles must be removable to release their scenery');
+assert.equal(streamingCities.cityGroups.has(loadedId), false);
+assert.ok(streamingCities.cityGroups.size <= 1,
+  'unloading a city should remove its scene group');
+assert.equal(streamingCities.paths.some((path) => path.cityId === loadedId), false,
+  'unloaded city roads must be removed from local traffic');
+
+console.log('City streaming and traffic tests passed: world data stays complete while nearby tiles load and unload on demand.');
