@@ -169,11 +169,19 @@ export class Cities {
     this.bmat = makeBuildingMaterial(this.nightU, this.winterU);
     this.group = new THREE.Group();
     scene.add(this.group);
-    this.lightPts = [];
     this.q = { houseHi: 5500, houseLo: 17000, houseShadow: true, towerDist: 45000, towerShadow: true, cars: 300 };
     this.density = 0.5;
-    this.build();
-    this.cars = new CityCars(this.group, this.paths);
+    this.towerSets = [];
+    this.houseCells = [];
+    this.paths = [];
+    this.lightMeshes = [];
+    this.cityGroups = new Map();
+    this.builtCities = new Set();
+    this.highwayLinksBuilt = new Set();
+    this._streamAcc = 0;
+    this._lodTick = -1;
+    this.counts = { towers: 0, houses: 0 };
+    this.cars = new CityCars(this.group, []);
   }
   setSeason(winter) { this.winterU.value = clamp(winter, 0, 1); }
   setQuality(q) {
@@ -193,15 +201,20 @@ export class Cities {
       c.lo.count = Math.floor(c.count * this.density);
     }
     if (this.cars && this.q) this.cars.setLimit(Math.floor(this.q.cars * this.density));
-    if (this.lights?.geometry?.attributes?.position) {
-      const count = this.lights.geometry.attributes.position.count;
-      this.lights.geometry.setDrawRange(0, Math.floor(count * this.density));
+    for (const item of this.lightMeshes || []) {
+      item.mesh.geometry.setDrawRange(0, Math.floor(item.count * this.density));
     }
     this._lodTick = -1;
   }
-  build() {
-    const towers = [], houses = [], roads = [];
-    for (const [ci, c] of CITIES.entries()) {
+  build(cityIndices = []) {
+    const ci = cityIndices.find((id) => Number.isInteger(id) && id >= 0 && id < CITIES.length && !this.builtCities.has(id));
+    if (ci === undefined) return false;
+    const c = CITIES[ci];
+    const cityGroup = new THREE.Group();
+    cityGroup.name = 'city-tile-' + ci;
+    const towers = [], houses = [], roads = [], newPaths = [], lightPts = [];
+    const activeCityId = ci;
+    {
       const r = rng(1000 + ci);
       const block = 110;
       const ext = c.r;
@@ -269,7 +282,6 @@ export class Cities {
     const col = new THREE.Color();
     const roofG = mergeGeometries([new THREE.BoxGeometry(0.4, 0.06, 0.4).translate(0, 0.03, 0), new THREE.CylinderGeometry(0.01, 0.015, 0.25, 4).translate(0.1, 0.15, 0.1)]);
     const roofMat = new THREE.MeshStandardMaterial({ color: 0x777777, roughness: 0.6, metalness: 0.5 });
-    this.towerSets = [];
     const byCity = new Map();
     for (const t of towers) { let l = byCity.get(t.ci); if (!l) { l = []; byCity.set(t.ci, l); } l.push(t); }
     for (const [ci, list] of byCity) {
@@ -288,7 +300,7 @@ export class Cities {
       tg.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 4));
       tmesh.computeBoundingSphere();
       tmesh.castShadow = true; tmesh.receiveShadow = true;
-      this.group.add(tmesh);
+      cityGroup.add(tmesh);
       // roof details for tall towers (antennas / mechanical boxes)
       const tall = list.filter((t) => t.h > 80);
       let rmesh = null;
@@ -298,16 +310,16 @@ export class Cities {
           q.setFromAxisAngle(up, -t.rot);
           m.compose(p.set(t.x, t.y + t.h, t.z), q, s.set(t.w, t.w, t.d));
           rmesh.setMatrixAt(i, m);
-          this.lightPts.push([t.x, t.y + t.h + t.w * 0.25, t.z, 1]); // red obstruction light
+          lightPts.push([t.x, t.y + t.h + t.w * 0.25, t.z, 1]); // red obstruction light
         });
         rmesh.computeBoundingSphere();
-        this.group.add(rmesh);
+        cityGroup.add(rmesh);
       }
       const c = CITIES[ci];
       const cityAnchor = { x: c.x, y: 0, z: c.z };
       tmesh.userData.earthAnchor = cityAnchor;
       if (rmesh) rmesh.userData.earthAnchor = cityAnchor;
-      this.towerSets.push({ mesh: tmesh, roof: rmesh, count: list.length, roofCount: tall.length, x: c.x, z: c.z, r: c.r });
+      this.towerSets.push({ mesh: tmesh, roof: rmesh, count: list.length, roofCount: tall.length, x: c.x, z: c.z, r: c.r, cityId: ci });
     }
 
     // houses instanced, bucketed into 3 km cells so they can be frustum + distance culled (LOD)
@@ -318,9 +330,8 @@ export class Cities {
     houses.forEach((h, i) => {
       const k = Math.floor(h.x / CELL) + ',' + Math.floor(h.z / CELL);
       let c = cells.get(k); if (!c) { c = []; cells.set(k, c); } c.push(h);
-      if (i % 3 === 0) this.lightPts.push([h.lx, h.y + 2.2, h.lz, 0]);
+      if (i % 3 === 0) lightPts.push([h.lx, h.y + 2.2, h.lz, 0]);
     });
-    this.houseCells = [];
     for (const list of cells.values()) {
       const hi = new THREE.InstancedMesh(hg, hmat, list.length), lo = new THREE.InstancedMesh(hgLo, hmat, list.length);
       let cx = 0, cz = 0;
@@ -338,15 +349,15 @@ export class Cities {
       lo.userData.earthAnchor = cellAnchor;
       hi.castShadow = true; hi.receiveShadow = true; lo.receiveShadow = true;
       hi.visible = false; lo.visible = false;
-      this.group.add(hi, lo);
-      this.houseCells.push({ hi, lo, count: list.length, x: cellAnchor.x, z: cellAnchor.z });
+      cityGroup.add(hi, lo);
+      this.houseCells.push({ hi, lo, count: list.length, x: cellAnchor.x, z: cellAnchor.z, cityId: ci });
     }
-    this.counts = { towers: towers.length, houses: houses.length };
+    this.counts.towers += towers.length;
+    this.counts.houses += houses.length;
 
     // roads as ribbons sampled across terrain
     const pos = [], idx = [];
-    this.paths = [];
-    const addRibbon = (a, b, w, step = 60, lift = 0.35) => {
+    const addRibbon = (a, b, w, step = 60, lift = 0.35, cityId = activeCityId) => {
       let path = null;
       const L = Math.hypot(b.x - a.x, b.z - a.z);
       const n = Math.max(2, Math.ceil(L / step));
@@ -360,13 +371,13 @@ export class Cities {
         const skip = sf.water || inAirportBounds(x, z, 30);
         if (skip) { started = false; path = null; continue; }
         const y = sf.h + lift;
-        if (!path) { path = { pts: [], w, hw: w > 20 }; this.paths.push(path); }
+        if (!path) { path = { pts: [], w, hw: w > 20, cityId }; newPaths.push(path); }
         path.pts.push(x, y, z);
         const vi = pos.length / 3;
         pos.push(x - tz * w / 2, y, z + tx * w / 2, x + tz * w / 2, y, z - tx * w / 2);
         if (started) idx.push(vi - 2, vi, vi - 1, vi - 1, vi, vi + 1);
         started = true;
-        if (i % 2 === 0 && w > 8 && Math.random() < 0.6) this.lightPts.push([x + tz * (w / 2 + 1), y + 8, z - tx * (w / 2 + 1), 2]);
+        if (i % 2 === 0 && w > 8 && Math.random() < 0.6) lightPts.push([x + tz * (w / 2 + 1), y + 8, z - tx * (w / 2 + 1), 2]);
       }
     };
     for (const rd of roads) {
@@ -380,11 +391,16 @@ export class Cities {
       const k = Math.min(1, lim / half);
       const a = { x: mid.x + (rd.a.x - mid.x) * k, z: mid.z + (rd.a.z - mid.z) * k };
       const b = { x: mid.x + (rd.b.x - mid.x) * k, z: mid.z + (rd.b.z - mid.z) * k };
-      addRibbon(a, b, rd.w);
+      addRibbon(a, b, rd.w, 60, 0.35, rd.ci);
     }
     // highways between neighboring cities
     const links = [[0, 11], [11, 15], [15, 8], [0, 1], [1, 5], [5, 3], [3, 4], [3, 2], [2, 7], [2, 14], [14, 15], [5, 12], [12, 6], [6, 10], [10, 12], [1, 13], [11, 5], [4, 7]];
+    const loadedCityIds = new Set([...this.builtCities, ci]);
     for (const [i, j] of links) {
+      const key = i < j ? i + ':' + j : j + ':' + i;
+      if (!loadedCityIds.has(i) || !loadedCityIds.has(j) || this.highwayLinksBuilt.has(key)) continue;
+      this.highwayLinksBuilt.add(key);
+      const pathOwner = this.builtCities.has(i) ? i : ci;
       const a = CITIES[i], b = CITIES[j];
       // gentle curve with 6 sub-segments
       let prev = { x: a.x, z: a.z };
@@ -394,7 +410,7 @@ export class Cities {
         const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
         const nx = -dz / L, nz = dx / L;
         const cur = { x: a.x + dx * t + nx * off, z: a.z + dz * t + nz * off };
-        addRibbon(prev, cur, 22, 80, 0.6);
+        addRibbon(prev, cur, 22, 80, 0.6, pathOwner);
         prev = cur;
       }
     }
@@ -406,14 +422,14 @@ export class Cities {
     for (let i = 0; i < rn.count; i++) if (rn.getY(i) < 0) rn.setXYZ(i, -rn.getX(i), -rn.getY(i), -rn.getZ(i));
     const roadMat = new THREE.MeshStandardMaterial({ color: 0x3b3c3e, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide });
     addSeasonalRoadSnow(roadMat, this.winterU);
-    this.roads = new THREE.Mesh(rg, roadMat);
-    this.roads.userData.earthGeographicGeometry = true;
-    this.roads.receiveShadow = true;
-    this.group.add(this.roads);
+    const roadMesh = new THREE.Mesh(rg, roadMat);
+    roadMesh.userData.earthGeographicGeometry = true;
+    roadMesh.receiveShadow = true;
+    cityGroup.add(roadMesh);
 
     // night lights (points with warm glow)
     const lp = new Float32Array(this.lightPts.length * 3), lc = new Float32Array(this.lightPts.length * 3);
-    this.lightPts.forEach(([x, y, z, t], i) => {
+    lightPts.forEach(([x, y, z, t], i) => {
       lp.set([x, y, z], i * 3);
       if (t === 1) lc.set([1, 0.1, 0.05], i * 3);
       else if (t === 2) lc.set([1, 0.75, 0.42], i * 3);
@@ -422,14 +438,75 @@ export class Cities {
     const lg = new THREE.BufferGeometry();
     lg.setAttribute('position', new THREE.BufferAttribute(lp, 3));
     lg.setAttribute('color', new THREE.BufferAttribute(lc, 3));
-    this.lights = new THREE.Points(lg, makeGlowPointsMaterial(5.0));
-    this.lights.userData.earthGeographicGeometry = true;
-    this.lights.frustumCulled = false;
-    this.group.add(this.lights);
+    const lightMesh = new THREE.Points(lg, makeGlowPointsMaterial(5.0));
+    lightMesh.userData.earthGeographicGeometry = true;
+    lightMesh.frustumCulled = false;
+    cityGroup.add(lightMesh);
+    this.lightMeshes.push({ mesh: lightMesh, count: lp.length / 3 });
+    this.group.add(cityGroup);
+    this.cityGroups.set(ci, cityGroup);
+    this.builtCities.add(ci);
+    this.paths.push(...newPaths);
+    this.cars.addPaths(newPaths);
+    this.setDensity(this.density);
+    return true;
+  }
+  removeCity(cityId) {
+    const cityGroup = this.cityGroups.get(cityId);
+    if (!cityGroup) return false;
+    cityGroup.removeFromParent();
+    const geometries = new Set(), materials = new Set();
+    cityGroup.traverse((object) => {
+      if (object.geometry) geometries.add(object.geometry);
+      if (object.material) {
+        for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+          if (material && material !== this.bmat) materials.add(material);
+        }
+      }
+    });
+    for (const geometry of geometries) geometry.dispose();
+    for (const material of materials) material.dispose();
+    this.cityGroups.delete(cityId);
+    this.builtCities.delete(cityId);
+    this.towerSets = this.towerSets.filter((item) => item.cityId !== cityId);
+    this.houseCells = this.houseCells.filter((item) => item.cityId !== cityId);
+    this.lightMeshes = this.lightMeshes.filter((item) => item.mesh.parent !== cityGroup);
+    this.paths = this.paths.filter((path) => path.cityId !== cityId);
+    this.cars.removePathsForCity(cityId);
+    for (const key of [...this.highwayLinksBuilt]) {
+      const [a, b] = key.split(':').map(Number);
+      if (a === cityId || b === cityId) this.highwayLinksBuilt.delete(key);
+    }
+    this.counts = {
+      towers: this.towerSets.reduce((sum, item) => sum + item.count, 0),
+      houses: this.houseCells.reduce((sum, item) => sum + item.count, 0),
+    };
+    this._lodTick = -1;
+    return true;
   }
   update(night, cam, dt = 0) {
     this.nightU.value = night;
-    if (cam) this.cars.update(cam, dt, night);
+    if (cam) {
+      this._streamAcc += Math.max(0, dt || 0);
+      if (this._streamAcc >= 0.55) {
+        this._streamAcc = 0;
+        const distances = CITIES.map((city, id) => ({
+          id, distance: Math.hypot(city.x - cam.x, city.z - cam.z), radius: city.r || 0,
+        })).sort((a, b) => a.distance - b.distance);
+        for (const item of distances.slice().reverse()) {
+          if (this.cityGroups.size <= 5) break;
+          if (this.cityGroups.has(item.id) && item.distance > 82000) this.removeCity(item.id);
+        }
+        if (this.cityGroups.size >= 9) {
+          const farthest = distances.slice().reverse().find((item) => this.cityGroups.has(item.id));
+          if (farthest && farthest.distance > 52000) this.removeCity(farthest.id);
+        }
+        const wanted = distances.find((item) =>
+          !this.builtCities.has(item.id) && item.distance < item.radius + this.q.towerDist + 5000);
+        if (wanted && this.cityGroups.size < 9) this.build([wanted.id]);
+      }
+      this.cars.update(cam, dt, night);
+    }
     const lodTick = Math.floor(performance.now() / 220);
     if (cam && this.houseCells && lodTick !== this._lodTick) {
       this._lodTick = lodTick;
@@ -444,7 +521,7 @@ export class Cities {
         if (t.roof) t.roof.visible = d < Math.min(8000, this.q.towerDist) && this.density >= 0.75;
       }
     }
-    this.lights.material.uniforms.uOpacity.value = night;
+    for (const item of this.lightMeshes) item.mesh.material.uniforms.uOpacity.value = night;
   }
 }
 
@@ -487,16 +564,8 @@ export class CityCars {
   constructor(group, paths) {
     const R = rng(77);
     this.R = R;
-    this.paths = paths.filter((p) => p?.pts?.length >= 6);
-    for (const p of this.paths) {
-      const n = p.pts.length / 3, a = p.pts;
-      p.cum = new Float32Array(n);
-      let L = 0;
-      for (let i = 1; i < n; i++) { L += Math.hypot(a[i * 3] - a[i * 3 - 3], a[i * 3 + 2] - a[i * 3 - 1]); p.cum[i] = L; }
-      p.len = L; p.cx = (a[0] + a[(n - 1) * 3]) / 2; p.cz = (a[2] + a[(n - 1) * 3 + 2]) / 2; p.rad = L / 2;
-      p.speed = p.hw ? 26 + R() * 6 : p.w > 12 ? 15 + R() * 3 : 10 + R() * 3;
-    }
-    this.paths = this.paths.filter((p) => Number.isFinite(p.len) && p.len > 1);
+    this.paths = [];
+    this.addPaths(paths);
     this.max = 600;
     const body = new THREE.BoxGeometry(4.4, 1.0, 1.8).translate(0, 0.75, 0);
     const cabin = new THREE.BoxGeometry(2.3, 0.65, 1.6).translate(-0.25, 1.55, 0);
@@ -531,6 +600,38 @@ export class CityCars {
     this.nearCum = []; let L = 0;
     for (const p of this.near) { L += p.len; this.nearCum.push(L); }
     this.nearLen = L; this.nearAt = { x: cam.x, z: cam.z }; this.nearT = 0;
+  }
+  addPaths(paths) {
+    for (const p of paths || []) {
+      if (!p?.pts || p.pts.length < 6 || this.paths.includes(p)) continue;
+      const n = p.pts.length / 3, a = p.pts;
+      p.cum = new Float32Array(n);
+      let L = 0;
+      for (let i = 1; i < n; i++) {
+        L += Math.hypot(a[i * 3] - a[i * 3 - 3], a[i * 3 + 2] - a[i * 3 - 1]);
+        p.cum[i] = L;
+      }
+      p.len = L;
+      p.cx = (a[0] + a[(n - 1) * 3]) / 2;
+      p.cz = (a[2] + a[(n - 1) * 3 + 2]) / 2;
+      p.rad = L / 2;
+      p.speed = p.hw ? 26 + this.R() * 6 : p.w > 12 ? 15 + this.R() * 3 : 10 + this.R() * 3;
+      if (Number.isFinite(p.len) && p.len > 1) this.paths.push(p);
+    }
+    this.nearT = 99;
+    this.nearAt = null;
+  }
+  removePathsForCity(cityId) {
+    this.paths = this.paths.filter((path) => path.cityId !== cityId);
+    this.cars = this.cars.filter((car) => car.p?.cityId !== cityId);
+    this.near = [];
+    this.nearSet.clear();
+    this.nearCum = new Float64Array(0);
+    this.nearLen = 0;
+    this.nearT = 99;
+    this.nearAt = null;
+    this.mesh.count = this.cars.length;
+    this.lights.geometry.setDrawRange(0, this.cars.length * 2);
   }
   spawn(car) {
     const cum = this.nearCum;
