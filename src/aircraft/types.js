@@ -1068,6 +1068,38 @@ for (const [id, type] of Object.entries(TYPES)) {
   if (owner) owner.fleet.push(id);
 }
 
+// Special editions share a carrier's assigned fleet, so they can appear on matching
+// aircraft in the player selector and in the live AI traffic pool.
+const SPECIAL_LIVERY_VARIANTS = [
+  { base: 'AER', id: 'AERX', name: 'Aerisia Airways — Golden Anniversary', title: 'AERISIA',
+    specialArt: 'golden', specialText: 'GOLDEN ANNIVERSARY', specialAccent: '#f2d58a',
+    top: '#fffdf5', belly: '#18283d', cheat: '#c6a85c', cheat2: '#f3e6bd', tail: '#122b4b', tail2: '#d9b65f', tailStyle: 'split', engine: '#122b4b' },
+  { base: 'CST', id: 'CSTW', name: 'Coastline — Reef Series', title: 'COASTLINE',
+    specialArt: 'island', specialText: 'REEF SERIES', specialAccent: '#ff8068',
+    top: '#f7ffff', belly: '#075c70', cheat: '#00a6a6', cheat2: '#ff8068', tail: '#06465c', tail2: '#00c2bd', tailStyle: 'bands', engine: '#06465c' },
+  { base: 'ISA', id: 'ISAA', name: 'Isla Azul — Island Spirit', title: 'ISLA AZUL',
+    specialArt: 'island', specialText: 'ISLAND SPIRIT', specialAccent: '#f7c873',
+    top: '#f8ffff', belly: '#005b82', cheat: '#00a6cf', cheat2: '#7ce0d6', tail: '#00658f', tail2: '#22b8cf', tail3: '#f7c873', tailStyle: 'sunset', engine: '#00658f' },
+  { base: 'SOL', id: 'SOLS', name: 'Solaria — Solar Festival', title: 'SOLARIA',
+    specialArt: 'solar', specialText: 'SOLAR FESTIVAL', specialAccent: '#ffd166',
+    top: '#fff9e8', belly: '#321b45', cheat: '#f77f00', cheat2: '#ffca3a', tail: '#7b2cbf', tail2: '#f77f00', tail3: '#ffd166', tailStyle: 'sunset', engine: '#7b2cbf' },
+  { base: 'SBR', id: 'SBRH', name: 'SkyBridge Regional — Heritage', title: 'SKYBRIDGE',
+    specialArt: 'heritage', specialText: 'HERITAGE COLLECTION', specialAccent: '#bb8b55',
+    top: '#fffaf0', belly: '#e8e1d0', cheat: '#265c48', cheat2: '#c28c55', tail: '#194532', tail2: '#d1a16d', tailStyle: 'bands', engine: '#194532' },
+  { base: 'VSA', id: 'VSAU', name: 'Vesper Airways — Northern Lights', title: 'VESPER',
+    specialArt: 'aurora', specialText: 'NORTHERN LIGHTS', specialAccent: '#66e0c2',
+    top: '#f3f8ff', belly: '#101b36', cheat: '#1a9b88', cheat2: '#9a79d8', tail: '#101b36', tail2: '#2bbf9e', tail3: '#987bd3', tailStyle: 'sunset', engine: '#101b36' },
+  { base: 'VFC', id: 'VFCX', name: 'Vesper Freight — Electric Cargo', title: 'VESPER FREIGHT',
+    specialArt: 'cargo', specialText: 'ELECTRIC FLEET', specialAccent: '#a5f3c4',
+    top: '#f5fbff', belly: '#dce9ee', cheat: '#087e8b', cheat2: '#f4a261', tail: '#073b4c', tail2: '#18a999', tailStyle: 'split', engine: '#073b4c' },
+];
+for (const special of SPECIAL_LIVERY_VARIANTS) {
+  const base = AIRLINES.find((airline) => airline.id === special.base);
+  if (!base) throw new Error('Missing base airline for special livery ' + special.id);
+  const { base: baseId, ...edition } = special;
+  AIRLINES.push({ ...base, ...edition, fleet: [...base.fleet], specialLivery: true });
+}
+
 export function typeList() { return Object.entries(TYPES).map(([id, type]) => ({ ...type, id })); }
 export function fleetForAirline(airlineId) {
   return AIRLINES.find((airline) => airline.id === airlineId)?.fleet || [];
