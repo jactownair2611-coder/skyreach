@@ -400,7 +400,7 @@ export class Cities {
       const key = i < j ? i + ':' + j : j + ':' + i;
       if (!loadedCityIds.has(i) || !loadedCityIds.has(j) || this.highwayLinksBuilt.has(key)) continue;
       this.highwayLinksBuilt.add(key);
-      const pathOwner = this.builtCities.has(i) ? i : ci;
+      const pathOwner = ci;
       const a = CITIES[i], b = CITIES[j];
       // gentle curve with 6 sub-segments
       let prev = { x: a.x, z: a.z };
@@ -428,7 +428,7 @@ export class Cities {
     cityGroup.add(roadMesh);
 
     // night lights (points with warm glow)
-    const lp = new Float32Array(this.lightPts.length * 3), lc = new Float32Array(this.lightPts.length * 3);
+    const lp = new Float32Array(lightPts.length * 3), lc = new Float32Array(lightPts.length * 3);
     lightPts.forEach(([x, y, z, t], i) => {
       lp.set([x, y, z], i * 3);
       if (t === 1) lc.set([1, 0.1, 0.05], i * 3);
