@@ -851,17 +851,23 @@ defineVariant('CRJ5', 'CRJ7', 'Bombardier CRJ550', {
 });
 
 // Freighter conversions and dedicated cargo variants.
-defineVariant('A30F', 'B763F', 'Airbus A300-600F', {
-  L: 54.08, span: 44.84, D: 5.64, H: 5.64, wingArea: 260, sweep: 28.8,
+defineVariant('A30F', 'A332', 'Airbus A300-600F', {
+  L: 54.08, span: 44.84, D: 5.64, H: 5.64, height: 16.6,
+  wingArea: 260, sweep: 28.8, rootChord: 10.6, kinkChord: 6.8, tipChord: 2.0,
   mass: { empty: 89_000, mtow: 170_500, fuel: 68_000 }, thrust: 249_000, cargo: true,
   engines: { n: 2, model: 'CF6-80C2', fan: 2.46, nacD: 2.95, nacL: 5.3, blades: 26 },
+  doors: [mainDeck('MDC', 28.0, 3.6, 2.7), cargoDoor('FWD', 13.0, 2.7, 1.7), cargoDoor('AFT', 39.0, 2.7, 1.7)],
+  windows: { s0: 8.0, s1: 9.0, pitch: 0.55, skip: [] },
 });
-defineVariant('A31F', 'B763F', 'Airbus A310-300F', {
-  L: 46.66, span: 43.9, D: 5.64, H: 5.64, wingArea: 219, sweep: 28,
+defineVariant('A31F', 'A332', 'Airbus A310-300F', {
+  L: 46.66, span: 43.9, D: 5.64, H: 5.64, height: 15.8,
+  wingArea: 219, sweep: 28, rootChord: 10.2, kinkChord: 6.5, tipChord: 1.9,
   mass: { empty: 72_400, mtow: 164_000, fuel: 75_000 }, thrust: 240_000, cargo: true,
   engines: { n: 2, model: 'CF6-80C2', fan: 2.4, nacD: 2.9, nacL: 5.1, blades: 24 },
+  doors: [mainDeck('MDC', 23.0, 3.5, 2.65), cargoDoor('FWD', 11.5, 2.5, 1.65), cargoDoor('AFT', 34.0, 2.5, 1.65)],
+  windows: { s0: 8.0, s1: 9.0, pitch: 0.55, skip: [] },
 });
-defineVariant('A21F', 'A21N', 'Airbus A321P2F', {
+defineVariant('A21F', 'A321', 'Airbus A321P2F', {
   cargo: true, mass: { empty: 49_500, mtow: 93_000, fuel: 23_000 },
   doors: [cargoDoor('FWD', 10.8, 2.9, 2.2), mainDeck('MDC', 24.0, 3.4, 2.45), cargoDoor('AFT', 33.0, 2.4, 1.8)],
   windows: { s0: 6.2, s1: 7.2, pitch: 0.533, skip: [] },
@@ -881,17 +887,45 @@ defineVariant('B752F', 'B752', 'Boeing 757-200PF', {
   doors: [mainDeck('MDC', 22.0, 3.5, 2.6), cargoDoor('FWD', 11.0, 2.0, 1.7), cargoDoor('AFT', 36.0, 2.0, 1.7)],
   windows: { s0: 6.0, s1: 7.0, pitch: 0.54, skip: [] },
 });
-defineVariant('B744F', 'B748F', 'Boeing 747-400F', {
+defineVariant('B744F', 'B744', 'Boeing 747-400F', {
   L: 70.66, span: 64.4, mass: { empty: 178_800, mtow: 396_900, fuel: 216_840 },
-  thrust: 264_000, engines: { n: 4, model: 'CF6-80C2B5F', fan: 2.54, nacD: 3.12, nacL: 5.8, pos: [0.38, 0.66], blades: 24 },
+  thrust: 264_000, cargo: true,
+  engines: { n: 4, model: 'CF6-80C2B5F', fan: 2.54, nacD: 3.12, nacL: 5.8, pos: [0.38, 0.66], blades: 24 },
+  doors: [
+    { name: 'NOSE', side: 'C', s: 0, w: 0, h: 0, a: 0, kind: 'nose' },
+    mainDeck('MDC', 57.0, 3.4, 3.1, 66), cargoDoor('FWD', 14.0, 2.7, 1.7),
+    cargoDoor('AFT', 47.0, 2.7, 1.7), paxDoor('UD', 'L', 13.5, 0.9, 1.6, 30),
+  ],
+  windows: { s0: 10.0, s1: 12.0, pitch: 0.533, skip: [], upper: true },
 });
 defineVariant('B762F', 'B763F', 'Boeing 767-200F', {
   L: 48.51, span: 47.57, mass: { empty: 79_400, mtow: 179_170, fuel: 73_000 },
 });
-defineVariant('M11F', 'B77F', 'McDonnell Douglas MD-11F', {
-  L: 61.2, span: 51.7, D: 6.0, H: 6.0, wingArea: 338, sweep: 35,
+defineVariant('M11F', 'MD82', 'McDonnell Douglas MD-11F', {
+  L: 61.2, span: 51.7, D: 6.0, H: 6.0, height: 17.6, wingArea: 338,
+  sweep: 35, dihedral: 5.5, rootChord: 10.7, kinkChord: 7.0, tipChord: 2.0,
+  kink: 0.32, wingS: 0.39, wingZ: -0.58, tc: [0.15, 0.105],
+  wingSurfaceFamily: 'B763F',
+  nose: { len: 1.8, droop: 0.26, style: 'boeing767' },
+  tail: { len: 3.4, up: 0.55 },
+  htail: { span: 19.0, root: 5.8, tip: 2.0, sweep: 36, dihedral: 5, s: 0.86, z: 0.2 },
+  vtail: { h: 9.2, root: 10.0, tip: 3.2, sweep: 42, s: 0.79 },
+  gear: {
+    type: 'bogie6', track: 10.6, wb: 25.0, gearH: 5.15, noseS: 7.4,
+    mainWheels: 6, wheelD: 1.3, centerBogie: true, centerGearAft: 3.0,
+  },
   mass: { empty: 132_000, mtow: 286_000, fuel: 106_500 }, thrust: 270_000,
-  engines: { n: 3, model: 'GE CF6-80C2D1F', fan: 2.54, nacD: 3.0, nacL: 5.4, pos: [0.34], tailMounted: true, tailS: 0.83, blades: 24 },
+  engines: {
+    n: 3, type: 'turbofan', model: 'GE CF6-80C2D1F', fan: 2.54, nacD: 3.0,
+    nacL: 5.4, pos: [0.34], drop: 1.35, fwd: 2.8, tailMounted: true,
+    tailS: 0.83, blades: 24,
+  },
+  doors: [
+    paxDoor('L1', 'L', 7.2, 1.0, 1.9), paxDoor('R1', 'R', 7.2, 1.0, 1.9),
+    mainDeck('MDC', 38.0, 3.7, 2.8), cargoDoor('FWD', 14.0, 2.7, 1.7),
+    cargoDoor('AFT', 45.0, 2.7, 1.7),
+  ],
+  windows: { s0: 8.4, s1: 10.0, pitch: 0.55, skip: [] },
 });
 defineVariant('AT76F', 'AT76', 'ATR 72-600F', {
   cargo: true, mass: { empty: 13_200, mtow: 23_000, fuel: 5_000 },
