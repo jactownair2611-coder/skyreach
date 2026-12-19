@@ -167,8 +167,8 @@ try {
       initial: [...document.querySelectorAll('#mType option')].filter((option) => option.value).length,
       checks, saabIds, compatibleAtStart,
       airportsMissingSpottingAreas: AIRPORTS.filter((ap) => !ap.spottingArea?.position || !ap.spottingArea?.target).map((ap) => ap.id),
-      specialLiveryIdsMissing: ['AERX','CSTW','ISAA','SOLS','SBRH','VSAU','VFCX'].filter((id) => !AIRLINES.some((airline) => airline.id === id)),
-      specialLiveriesAvailable: ['A20N','A333','E175','B789','B763F'].map((typeId) => ({
+      specialLiveryIdsMissing: ['AERX','CSTW','ISAA','SOLS','SBRH','VSAU','VFCX','MRD30','NGTS','GLC50'].filter((id) => !AIRLINES.some((airline) => airline.id === id)),
+      specialLiveriesAvailable: ['A20N','A333','E175','B789','B763F','B738','B744'].map((typeId) => ({
         typeId, ids: liveriesFor(TYPES[typeId]).filter((airline) => airline.specialLivery).map((airline) => airline.id),
       })),
       specialTrafficRate,
