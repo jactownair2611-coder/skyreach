@@ -37,6 +37,7 @@ jobs:
           node --check src/cockpit/tablet.js
           node --check src/aircraft/referenceGeometry.js
           node --check src/world/geography.js
+          node --check src/world/flatMap.js
           node --check src/world/sphericalWorld.js
           node --check src/world/water.js
           node --check src/world/cities.js

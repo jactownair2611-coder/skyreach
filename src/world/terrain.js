@@ -59,7 +59,7 @@ export function makeTerrainMaterial() {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nuniform sampler2D detailTex;\nuniform float uWinter;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-        float dd = length(vSkyEarthLocalPosition);
+        float dd = length(vWPos - cameraPosition);
         vec4 d1 = texture2D(detailTex, vWPos.xz / 23.0);
         vec4 d2 = texture2D(detailTex, vWPos.xz / 170.0);
         vec4 d3 = texture2D(detailTex, vWPos.xz / 1900.0);
@@ -69,7 +69,8 @@ export function makeTerrainMaterial() {
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 1.0, 0.86), d3.r * 0.5);
         // A continuous snow blanket with fine natural mottling. Tropical islands
         // and Solaria retain a warm climate instead of receiving winter snow.
-        float latitude = abs(vWPos.z) / 6371000.0;\n        float temperate = smoothstep(0.12, 0.82, latitude);
+        float latitude = abs(vWPos.z) / 6371000.0;
+        float temperate = smoothstep(0.12, 0.82, latitude);
         float snowMottle = texture2D(detailTex, vWPos.xz / 430.0).g;
         float snowCover = clamp(uWinter * temperate * (0.84 + snowMottle * 0.13), 0.0, 0.96);
         vec3 snowColor = vec3(0.76, 0.84, 0.94);
