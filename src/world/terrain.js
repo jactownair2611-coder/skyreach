@@ -1,7 +1,7 @@
 // Quadtree LOD terrain with skirts, biome vertex colors and a detail shader.
 import * as THREE from 'three';
-import { heightAt, MAP_HALF, WORLD, SOLARIA, CONTINENTS, EARTH_RADIUS, inAirportBounds, cityInfluence, noiseA as N, noiseB as N2 } from './geography.js?airport-gate-frame-02';
-import { moisture, aridity, forestDensity } from './biomes.js?airport-gate-frame-01';
+import { heightAt, MAP_HALF, WORLD, SOLARIA, CONTINENTS, EARTH_RADIUS, inAirportBounds, cityInfluence, noiseA as N, noiseB as N2 } from './geography.js';
+import { moisture, aridity, forestDensity } from './biomes.js';
 import { clamp, smoothstep, lerp } from '../core/math.js';
 
 const SEG = 32;

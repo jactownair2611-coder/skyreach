@@ -2,7 +2,7 @@
 // Flight dynamics and airport procedures stay in their local tangent frames; every
 // world-space vertex is projected onto an Earth-sized sphere immediately before drawing.
 import * as THREE from 'three';
-import { EARTH_RADIUS, mapEastScaleAt } from './geography.js?airport-gate-frame-02';
+import { EARTH_RADIUS, mapEastScaleAt } from './geography.js';
 
 const HALF_PI = Math.PI * 0.5;
 const EARTH_SHADER = `

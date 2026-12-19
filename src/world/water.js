@@ -1,6 +1,6 @@
 // Ocean, lakes and rivers with an animated normal-mapped PBR water surface.
 import * as THREE from 'three';
-import { RIVERS, LAKES, inAirportBounds, noiseA as N, noiseB as N2 } from './geography.js?airport-gate-frame-02';
+import { RIVERS, LAKES, inAirportBounds, noiseA as N, noiseB as N2 } from './geography.js';
 
 function makeNormalMap(size = 512) {
   const data = new Uint8Array(size * size * 4);
