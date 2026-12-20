@@ -6,6 +6,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 GOOD=a86004b10bf46bb6f3e27f19670c6f2197353954
 
+echo "==> Writing wingtip/stations.js"
+node scripts/write-stations.mjs
+
 echo "==> Restoring model.js and types.js from $GOOD"
 git show "$GOOD:src/aircraft/model.js" > src/aircraft/model.js
 git show "$GOOD:src/aircraft/types.js" > src/aircraft/types.js
@@ -82,12 +85,14 @@ p.write_text(new_model)
 print('model.js updated')
 PY
 
-if [ ! -f src/aircraft/wingtipGeometry.js ]; then
-  echo "ERROR: src/aircraft/wingtipGeometry.js missing."
-  exit 1
-fi
+for f in src/aircraft/wingtipGeometry.js src/aircraft/wingtip/planform.js src/aircraft/wingtip/ventral.js src/aircraft/wingtip/stations.js; do
+  if [ ! -f "$f" ]; then
+    echo "ERROR: missing $f"
+    exit 1
+  fi
+done
 
 echo "==> Done. Review and commit:"
-echo "    git add src/aircraft/model.js src/aircraft/types.js src/aircraft/wingtipGeometry.js"
+echo "    git add src/aircraft/model.js src/aircraft/types.js src/aircraft/wingtipGeometry.js src/aircraft/wingtip"
 echo "    git commit -m 'Realistic wingtip overhaul + 737NG split scimitar'"
 echo "    git push"
