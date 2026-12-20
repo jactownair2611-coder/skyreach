@@ -31,6 +31,7 @@ function materials(t, al) {
     cowlGrey: std('cowlGrey', { color: '#c9cdd2', metalness: 0.3, roughness: 0.35, side: THREE.DoubleSide }),
     lip: std('lip', { color: '#dfe3e8', metalness: 0.95, roughness: 0.18, side: THREE.DoubleSide }),
     dark: std('dark', { color: '#151617', metalness: 0.2, roughness: 0.85, side: THREE.DoubleSide }),
+    deiceBoot: std('deiceBoot', { color: '#17191b', metalness: 0, roughness: 0.94, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }),
     liner: std('liner', { color: '#2a2c2f', metalness: 0.3, roughness: 0.7, side: THREE.DoubleSide }),
     bladeTi: std('bladeTi', { color: '#8e959c', metalness: 0.9, roughness: 0.3, side: THREE.DoubleSide }),
     bladeComp: std('bladeComp', { color: '#1d1f22', metalness: 0.4, roughness: 0.35, side: THREE.DoubleSide }),
@@ -506,10 +507,18 @@ function wingSurfaceProfile(t) {
   }
 
   if (t.engines.type==='turboprop') {
+    const atr = id === 'AT76';
     return {
-      ...base,slatSpans:[],leadingEdgeFlapSpans:[],
-      flapSpans:[[.04,.36],[.37,.72]],
-      flapElements:[{x0:.68,x1:1,travel:.14,drop:.025,angleDeg:30}],
+      ...base,
+      // These aircraft use pneumatic leading-edge boots, not deployable slats.
+      slatSpans:[], leadingEdgeFlapSpans:[],
+      flapSpans:atr ? [[.045,.35],[.36,.735]] : [[.045,.34],[.35,.72]],
+      // ATR 72 uses double-slotted flaps; Saab 340/2000 use single-slotted flaps.
+      flapElements:atr
+        ? [{x0:.63,x1:.81,travel:.105,drop:.022,angleDeg:23},{x0:.835,x1:1,travel:.195,drop:.045,angleDeg:38}]
+        : [{x0:.68,x1:1,travel:.14,drop:.025,angleDeg:30}],
+      flapTrackCount:atr ? 3 : (['SF34','S2000'].includes(id) ? 2 : 0),
+      trackLength:atr ? .23 : .20,
       spoilerPanels:panels([[.18,.31],[.43,.56]],{speedAngleDeg:24,groundAngleDeg:40,rollAngleDeg:16})
     };
   }
@@ -604,13 +613,14 @@ function buildWing(t, M, xN, side, hi) {
 
     // Track fairings are placed under each flap assembly; quantity and scale
     // vary by aircraft family instead of using the same generic canoe everywhere.
-    if (hi && !isProp) {
+    if (hi && (!isProp || layout.flapTrackCount)) {
       const count = layout.flapTrackCount || 2;
       for (let j = 0; j < count; j++) {
         const u = (j + 0.5) / count;
         const st = pf.st(lerp(ea, eb, u)), c = st.chord;
         const fg = new THREE.SphereGeometry(1, 18, 12);
-        fg.scale(c * (layout.trackLength ?? 0.34), c * 0.052, c * 0.032);
+        const length = layout.trackLength ?? (isProp ? 0.20 : 0.34);
+        fg.scale(c * length, c * (isProp ? 0.038 : 0.052), c * (isProp ? 0.024 : 0.032));
         fg.translate(st.le.x - c * 0.84, st.le.y - st.tc * c * 0.66, st.le.z);
         fixed.push(fg);
       }
@@ -663,6 +673,19 @@ function buildWing(t, M, xN, side, hi) {
   const wingGeo = mergeGeometries(fixed.map((x) => x.index ? x : x), false);
   const wm = new THREE.Mesh(wingGeo, M.wing); wm.name = 'wingFixed';
   g.add(wm);
+  // ATR and Saab turboprops have flush pneumatic de-icing boots rather than
+  // movable leading-edge slats. Model the three independently protected sections.
+  if (t.leadingEdgeBoot) {
+    for (const [a, b] of [[.025,.31],[.33,.64],[.66,.965]]) {
+      const bootGeo = loft(spanStations(a, b, hi ? 14 : 7), .004, .058, {
+        N: hi ? 12 : 7, m: .008
+      });
+      const boot = new THREE.Mesh(bootGeo, M.deiceBoot);
+      boot.name = 'wing-deice-boot';
+      boot.renderOrder = 1;
+      g.add(boot);
+    }
+  }
   // nav light at main tip LE (slightly outboard), strobe there too
   const navPos = (t.wingtip === 'raked' || t.wingtip === 'raked787' || t.wingtip === 'none') ? tipLE.clone() : tip.le.clone().add(V(-tip.chord * 0.05, 0, side * 0.15));
   return { group: g, surfaces, pf, tipLE, tipChord, navPos, wingtipTop: tipLE };
@@ -731,6 +754,18 @@ function buildTail(t, M, xN, prof, hi) {
     };
     const eA = ht.ttail ? 0.02 : 0.06, eB = 0.97, xe = 0.7;
     const fu2 = [0, eA, eB, 1];
+    if (t.leadingEdgeBoot) {
+      const bootStations = Array.from({ length: hi ? 13 : 7 }, (_, i) =>
+        hst(lerp(.025, .975, i / (hi ? 12 : 6)))
+      );
+      const boot = new THREE.Mesh(
+        loft(bootStations, .004, .058, { N: hi ? 12 : 7, m: .008 }),
+        M.deiceBoot
+      );
+      boot.name = 'tailplane-deice-boot';
+      boot.renderOrder = 1;
+      g.add(boot);
+    }
     for (let i = 0; i < 3; i++) {
       const sts = [hst(fu2[i]), hst(fu2[i + 1])];
       if (i === 1) {
@@ -891,7 +926,9 @@ function buildTurboprop(t, M, hi, side) {
   // nacelle body: front spinner area -> top cowl -> long aft section containing gear
   const k = Ln / 7.4; // nacelle stations scale with nacelle length (Q400 = 7.4 m)
   const model = String(e.model || '').toUpperCase();
-  const largeTurboprop = /PW150|AE 2100|CT7/.test(model), compactTurboprop = /PT6|PW127|PT6E/.test(model);
+  // CT7-9B is the compact Saab 340 installation, not a PW150/AE2100-class nacelle.
+  const largeTurboprop = /PW150|AE[\s-]?2100/.test(model);
+  const compactTurboprop = /CT7|PW127|PT6/.test(model);
   const prof = [[Rm*.40,-.025*Ln],[Rm*.70,-.055*Ln],[Rm*.91,-.13*Ln],[Rm*1.015,-.25*Ln],[Rm*(largeTurboprop?1.06:1.035),-.43*Ln],[Rm*1.025,-.60*Ln],[Rm*.97,-.77*Ln],[Rm*.78,-.92*Ln],[Rm*.38,-Ln]];
   const nac = latheX(prof.reverse(), seg);
   // make nacelle taller (oval) & intake scoop below
@@ -899,8 +936,16 @@ function buildTurboprop(t, M, hi, side) {
   for (let i = 0; i < p.count; i++) { const y=p.getY(i); p.setY(i,y*(compactTurboprop?(y<0?1.20:1.10):(y<0?1.30:1.13))); }
   nac.computeVertexNormals();
   g.add(new THREE.Mesh(nac, M.cowl));
-  const scoop = new THREE.SphereGeometry(1, 16, 10); scoop.scale(0.9 * k, 0.22 * Math.min(1, Rm / 0.6), 0.32 * Math.min(1, Rm / 0.6)); scoop.translate(-1.1 * k, -Rm * 1.1, 0);
-  const scoopHole = new THREE.CircleGeometry(0.2, 12); scoopHole.rotateY(Math.PI / 2); scoopHole.scale(1, 0.6, 1); scoopHole.scale(Math.min(1, Rm / 0.6), Math.min(1, Rm / 0.6), 1); scoopHole.translate(-0.25 * k, -Rm * 1.1, 0);
+  const scoop = new THREE.SphereGeometry(1, 16, 10);
+  scoop.scale(0.9 * k, 0.22 * Math.min(1, Rm / 0.6), 0.32 * Math.min(1, Rm / 0.6));
+  scoop.translate(-1.1 * k, -Rm * 1.1, 0);
+  const scoopHole = new THREE.CircleGeometry(0.2, 12);
+  scoopHole.rotateY(Math.PI / 2);
+  scoopHole.scale(1, 0.6, 1);
+  scoopHole.scale(Math.min(1, Rm / 0.6), Math.min(1, Rm / 0.6), 1);
+  scoopHole.translate(-0.25 * k, -Rm * 1.1, 0);
+  // The inlet hood was previously constructed but never attached to the nacelle.
+  g.add(new THREE.Mesh(scoop, M.cowlGrey));
   g.add(new THREE.Mesh(scoopHole, M.dark));
   // exhaust stub (outboard side)
   const ex = latheX([[0.18, 0], [0.2, -0.5]], 12); ex.rotateY(side * 0.6); ex.translate(-2.6 * k, Rm * 0.2, side * Rm * 0.9);
@@ -1883,7 +1928,13 @@ export class AircraftVisual {
     P.engines.forEach((e, i) => {
       const n1 = st.n1[i] ?? 0;
       if (e.fan) { e.fan.rotation.x += (n1 / 100) * 9 * Math.PI * 2 * dt * (e.side > 0 ? 1 : 1); if (e.blur) e.blur.material.opacity = smoothstep(55, 95, n1) * 0.35; }
-      if (e.prop) { e.prop.rotation.x -= (n1 / 100) * 6 * Math.PI * 2 * dt; if (e.blur) e.blur.material.opacity = smoothstep(30, 80, n1) * 0.3; }
+      if (e.prop) {
+        // Twin turboprops use counter-rotating propellers; retain the original
+        // rotation sense for single-engine aircraft.
+        const direction = e.side === 0 ? -1 : (e.side > 0 ? -1 : 1);
+        e.prop.rotation.x += (n1 / 100) * 6 * Math.PI * 2 * dt * direction;
+        if (e.blur) e.blur.material.opacity = smoothstep(30, 80, n1) * 0.3;
+      }
       if (e.rev) e.rev.position.x = -(st.rev[i] ?? 0) * 0.6;
     });
     // gear
