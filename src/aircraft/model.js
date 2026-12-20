@@ -1648,7 +1648,11 @@ export class AircraftVisual {
     const t = this.geometryType, perSide = 12, count = perSide * 2;
     const halfSpan = Math.max(1, (t.span || 30) * 0.5);
     const raked = t.wingtip === 'raked' || t.wingtip === 'raked787';
-    const rake = raked ? (t.cat === 'regional' ? 1.6 : 3.4) : 0;
+    const rake = raked
+      ? (Number.isFinite(t.referenceGeometry?.rakedSpan) && t.referenceGeometry.rakedSpan > 0.1
+        ? t.referenceGeometry.rakedSpan
+        : (t.cat === 'regional' ? 1.6 : 3.4))
+      : 0;
     const tipExt = (t.wingtip === 'none' || raked) ? 0 : 0.3;
     const z0 = t.highWing ? 0 : (t.D || 3) * 0.375;
     const b0 = Math.max(z0 + 1, halfSpan - rake - tipExt);
