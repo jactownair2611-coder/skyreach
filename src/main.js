@@ -168,9 +168,9 @@ function buildMenu() {
       E170: [['canted', 'Embraer canted winglets'], ['none', 'Clean wingtip']],
       E190: [['canted', 'Embraer canted winglets'], ['none', 'Clean wingtip']],
       E195: [['canted', 'Embraer canted winglets'], ['none', 'Clean wingtip']],
-      E290: [['raked787', 'E2 swept-back wingtip']],
-      E175E2: [['raked787', 'E2 swept-back wingtip']],
-      E195E2: [['raked787', 'E2 swept-back wingtip']],
+      E290: [['raked', 'Swept-back wingtip (no winglet)']],
+      E175E2: [['raked', 'Swept-back wingtip (no winglet)']],
+      E195E2: [['raked', 'Swept-back wingtip (no winglet)']],
       S2000: [['none', 'Clean wingtip']],
       SF34: [['none', 'Clean wingtip']],
     };
