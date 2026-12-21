@@ -808,7 +808,7 @@ export class Cockpit {
     sec(0, row(0) + 0.01, ow - 0.03, 0.09, 'EXT LT');
     const L = s.lights;
     const ext = [
-      ['STROBE', () => (L.strobe ? 2 : 0), (v) => { L.strobe = v > 0; }, 3, ['OFF', 'AUTO', 'ON']],
+      ['STROBE', () => (L.strobe === 'AUTO' ? 1 : L.strobe ? 2 : 0), (v) => { L.strobe = ['OFF', 'AUTO', 'ON'][v]; }, 3, ['OFF', 'AUTO', 'ON']],
       ['BEACON', () => (L.beacon ? 1 : 0), (v) => { L.beacon = !!v; }, 2, ['OFF', 'ON']],
       ['WING', () => (L.wing ? 1 : 0), (v) => { L.wing = !!v; }, 2, ['OFF', 'ON']],
       ['NAV & LOGO', () => (L.nav ? (L.logo ? 2 : 1) : 0), (v) => { L.nav = v > 0; L.logo = v > 1; }, 3, ['OFF', '1', '2']],
