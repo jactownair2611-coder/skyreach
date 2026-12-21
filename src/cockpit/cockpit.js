@@ -918,7 +918,14 @@ export class Cockpit {
       get: () => s.readingLights[0] ? 1 : 0, set: (v) => { s.readingLights[0] = !!v; s.lights.reading = s.readingLights.some(Boolean); }, labels: ['OFF', 'ON'] });
     this.toggle(panel, 0.15, -0.085, { id: 'auxReadR', label: 'READ R', n: 2,
       get: () => s.readingLights[1] ? 1 : 0, set: (v) => { s.readingLights[1] = !!v; s.lights.reading = s.readingLights.some(Boolean); }, labels: ['OFF', 'ON'] });
-    this.annun(panel, 0, -0.135, { text: 'AC ' + (sys.ac ? 'ON' : 'OFF') + ' / DC ' + (sys.dc ? 'ON' : 'OFF'), w: 0.24, h: 0.018, col: GREEN, get: () => sys.ac && sys.dc });
+    if (sys.engineArchitecture === 'piston') {
+      this.toggle(panel, -0.13, -0.135, { id: 'auxMagnetos', label: 'MAGNETOS', n: 2,
+        get: () => s.mag.every(Boolean) ? 1 : 0, set: (v) => { s.mag.fill(!!v); }, labels: ['OFF', 'BOTH'] });
+    } else if (sys.engineArchitecture === 'turboprop') {
+      this.toggle(panel, -0.13, -0.135, { id: 'auxPropSync', label: 'PROP SYNC', n: 2,
+        get: () => s.propSync ? 1 : 0, set: (v) => { s.propSync = !!v; }, labels: ['OFF', 'ON'] });
+    }
+    this.annun(panel, 0.12, -0.135, { text: 'AC / DC', w: 0.1, h: 0.018, col: GREEN, get: () => sys.ac && sys.dc });
   }
 
   // ------------------------------------------------------------------------------ sidesticks / yokes / tiller
