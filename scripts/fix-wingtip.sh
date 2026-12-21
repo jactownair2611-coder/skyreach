@@ -4,10 +4,11 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-GOOD=a86004b10bf46bb6f3e27f19670c6f2197353954
+GOOD="${SKYREACH_RESTORE_REF:-5f312e768042601c3bc557c4a7c9bfe4410567a4}"
 
-echo "==> Writing wingtip/stations.js"
-node scripts/write-stations.mjs
+echo "==> Checking tracked wingtip station geometry"
+test -s src/aircraft/wingtip/stations.js
+node --check src/aircraft/wingtip/stations.js
 
 echo "==> Restoring model.js and types.js from $GOOD"
 git show "$GOOD:src/aircraft/model.js" > src/aircraft/model.js
