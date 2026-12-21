@@ -56,7 +56,7 @@ export class Copilot {
     const procedure = listed || fallback;
     return {
       name: p.t.name || p.typeId,
-      procedureName: procedure.title,
+      procedureName: (procedure.title.includes(' — ') ? (p.t.name || p.typeId) + ' — ' + procedure.title.split(' — ').slice(1).join(' — ') : procedure.title),
       procedurePlatform: procedure.platform,
       engineOrder: procedure.order.slice(),
       electricalFlow: procedure.electrical,
