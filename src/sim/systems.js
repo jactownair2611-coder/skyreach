@@ -61,7 +61,7 @@ export class Systems {
   coldAndDark() {
     const s = this.sw;
     s.bat = false; s.extPwr = false; s.apuMaster = false; s.apuStart = false; s.apuBleed = false; s.apuGen = false;
-    s.engMaster.fill(false); s.engStart.fill(false); s.mag.fill(false); s.fuelPump = false; s.propDeice = false; s.propSync = false; s.pumpL = [false, false]; s.pumpC = [false, false]; s.pumpR = [false, false];
+    s.engMaster.fill(false); s.engStart.fill(false); s.mag.fill(false); s.fuelPump = false; s.propDeice = false; s.propSync = false; s.cabinMode = 'AUTO'; s.readingLights = [false, false]; s.lights.cabin = false; s.lights.reading = false; s.pumpL = [false, false]; s.pumpC = [false, false]; s.pumpR = [false, false];
     s.hydElec = [false, false]; s.irMode = [0, 0, 0];
     this.irAlignment = [0, 0, 0]; this.irAligned = [false, false, false];
     for (const k of Object.keys(s.lights)) if (typeof s.lights[k] === 'boolean') s.lights[k] = false;
@@ -201,6 +201,8 @@ export class Systems {
     if (fm.ctl.spoilersArmed) Mm.push('GND SPLRS ARMED');
     if (s.autobrake !== 'OFF') Mm.push('AUTO BRK ' + s.autobrake);
     if (s.wingAI) Mm.push('WING A.ICE'); if (s.engAI) Mm.push('ENG A.ICE');
+    if (s.propDeice) Mm.push('PROP DEICE');
+    if (this.iceProtectionRemaining > 0) Mm.push('DE-ICE FLUID ACTIVE');
     if (fm.surf.spoiler > 0.05 && !fm.onGround) Mm.push('SPEED BRK');
     const newW = W.some((w) => !this.warnings.includes(w));
     const newC = C.some((c) => !this.cautions.includes(c));
