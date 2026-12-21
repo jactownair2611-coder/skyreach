@@ -1,7 +1,7 @@
 import { DEG, lerp } from '../../core/math.js';
 import { hasDualWingtip } from './planform.js';
 
-export function ventralStations(t, tip, side) {
+function currentVentralStations(t, tip, side) {
   const out = [];
   const type = t.wingtip;
   if (!hasDualWingtip(type) && type !== 'a380fence') return out;
@@ -72,4 +72,28 @@ export function ventralStations(t, tip, side) {
     }
     return out;
   }
+}
+
+
+// Original lower 737 MAX blade from the stable aircraft geometry.
+function legacyVentralStations(t, tip, side) {
+  const out = [];
+  const L = 1.37, dn = Math.sin(60 * DEG), outw = Math.cos(60 * DEG);
+  const c0 = tip.chord * 0.62;
+  for (let i = 1; i <= 5; i++) {
+    const u = i / 5;
+    const le = tip.le.clone();
+    le.x -= tip.chord * 0.12 + u * L * Math.tan(48 * DEG) * 0.75;
+    le.y -= u * L * dn;
+    le.z += u * L * outw * side;
+    const chord = lerp(c0, c0 * 0.28, Math.pow(u, 0.9));
+    out.push({ le, chord, tc: 0.09, roll: side * (-60 * DEG), twist: 0, v: 1 });
+  }
+  return out;
+}
+const KEEP_CURRENT_LOWER_TIPS = new Set(['scimitar', 'a320fence']);
+export function ventralStations(t, tip, side) {
+  return KEEP_CURRENT_LOWER_TIPS.has(t.wingtip)
+    ? currentVentralStations(t, tip, side)
+    : legacyVentralStations(t, tip, side);
 }
