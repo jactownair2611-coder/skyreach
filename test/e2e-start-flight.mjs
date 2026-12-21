@@ -213,8 +213,25 @@ try {
 
   assert.equal(await page.locator('#mSpot').count(), 1, 'main menu must offer a dedicated plane-spotting start');
   await page.locator('#mSpot').click({ timeout: 120000 });
-  await page.waitForFunction(() => window.G?.spotting?.active && window.G.view === 'spotter'
-    && !document.getElementById('spottingPanel')?.classList.contains('hidden'), null, { timeout: 90000 });
+  try {
+    await page.waitForFunction(() => window.G?.spotting?.active && window.G.view === 'spotter'
+      && !document.getElementById('spottingPanel')?.classList.contains('hidden'), null, { timeout: 90000 });
+  } catch (error) {
+    const diagnostics = await page.evaluate(() => ({
+      started: window.G?.started,
+      view: window.G?.view,
+      spotting: window.G?.spotting,
+      playerType: window.G?.player?.typeId,
+      playerPhase: window.G?.player?.phase,
+      trafficCount: window.G?.traffic?.flights?.length,
+      info: document.getElementById('mInfo')?.textContent,
+      panelHidden: document.getElementById('spottingPanel')?.classList.contains('hidden'),
+      playerVisible: window.G?.player?.vis?.root?.visible,
+    }));
+    console.error('Plane-spotting startup diagnostics: ' + JSON.stringify(diagnostics));
+    console.error('Browser errors before spotting timeout: ' + JSON.stringify(errors));
+    throw error;
+  }
   const standaloneSpotting = await page.evaluate(() => ({
     airport: window.G.cam.spotAirportId,
     playerHidden: window.G.player?.vis?.root?.visible === false,
