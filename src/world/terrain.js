@@ -1,6 +1,6 @@
 // Quadtree LOD terrain with skirts, biome vertex colors and a detail shader.
 import * as THREE from 'three';
-import { heightAt, MAP_HALF, WORLD, SOLARIA, CONTINENTS, EARTH_RADIUS, inAirportBounds, cityInfluence, noiseA as N, noiseB as N2 } from './geography.js';
+import { heightAt, MAP_HALF, WORLD, SOLARIA, CONTINENTS, EARTH_RADIUS, inAirportBounds, tileIntersectsAirportTerrain, cityInfluence, noiseA as N, noiseB as N2 } from './geography.js';
 import { moisture, aridity, forestDensity } from './biomes.js';
 import { clamp, smoothstep, lerp } from '../core/math.js';
 
@@ -298,7 +298,12 @@ export class Terrain {
       const dx = Math.max(Math.abs(cx - mx) - size / 2, 0), dz = Math.max(Math.abs(cz - mz) - size / 2, 0);
       const d = Math.hypot(dx, dz, hgt * 0.8);
       if (d > this.range) return;
-      if (size > MIN_SIZE && d < size * this.detailK) {
+      // Near an airport, do not leave a coarse terrain tile over the field.
+      // A low-resolution triangle can span a whole runway even though heightAt()
+      // is flat at its sample points; refine every intersecting tile to MIN_SIZE.
+      const airportNear = Math.hypot(cx - mx, cz - mz) < 18000;
+      const airportDetail = airportNear && size > MIN_SIZE && tileIntersectsAirportTerrain(x0, z0, size);
+      if (size > MIN_SIZE && (d < size * this.detailK || airportDetail)) {
         const h = size / 2;
         // only subdivide if children exist (or can be built) — otherwise keep parent
         const kids = [[x0, z0], [x0 + h, z0], [x0, z0 + h], [x0 + h, z0 + h]];
