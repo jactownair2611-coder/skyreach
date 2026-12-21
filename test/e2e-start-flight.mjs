@@ -445,7 +445,7 @@ try {
       normal737.dispose();
     } catch (error) { failures.push('MAX/737 wingtip configuration: ' + (error?.stack || error?.message || String(error))); }
 
-    const detailed = ['A20N','A21N','A318','A320','A21F','A30F','A31F','B772','A359','A35K','A388','A333','B738','B38M','B744','B744F','B77W','B789','B763','B752','M11F','E175','E190','E290','E175E2','E195E2','CRJ9','SF34','S2000','DH8D','AT76','C172','C208'];
+    const detailed = ['A20N','A21N','A318','A320','A21F','A30F','A31F','B772','A359','A35K','A388','A333','B738','B38M','B744','B744F','B77W','B789','B763','B752','M11F','E170','E175','E190','E195','E145','E290','E175E2','E195E2','CRJ2','CRJ7','CRJ9','SF34','S2000','DH8D','AT76','C172','C208'];
     try {
       const md11 = new AircraftVisual('M11F', carrierFor('M11F'), { player: true });
       const engines = md11.info.engines || [];
@@ -479,6 +479,22 @@ try {
           failures.push(id + ': E2 should have a swept-back clean tip, not an upturned winglet');
         }
         const turboprop = ['SF34','S2000','AT76'].includes(id);
+        const bootedLeadingEdge = turboprop;
+        const wingLeft = visual.hi.getObjectByName('wingL');
+        const wingRight = visual.hi.getObjectByName('wingR');
+        if (!wingLeft?.getObjectByName('wingFixed') || !wingRight?.getObjectByName('wingFixed')) {
+          failures.push(id + ': one or both main wing skins are missing');
+        }
+        const hasBothSides = (surfaces) => [-1, 1].every((side) => surfaces.some((surface) => surface.side === side));
+        if (!visual.parts.flaps.length || !hasBothSides(visual.parts.flaps)) {
+          failures.push(id + ': trailing-edge flaps must be present on both wings');
+        }
+        if (!visual.parts.ailerons.length || !hasBothSides(visual.parts.ailerons)) {
+          failures.push(id + ': ailerons must be present on both wings');
+        }
+        if (!bootedLeadingEdge && (!visual.parts.slats.length || !hasBothSides(visual.parts.slats))) {
+          failures.push(id + ': movable leading-edge slats must be present on both wings');
+        }
         if (turboprop) {
           const namedParts = [];
           visual.hi.traverse((object) => { if (object.name === 'wing-deice-boot' || object.name === 'tailplane-deice-boot') namedParts.push(object.name); });
@@ -495,7 +511,19 @@ try {
         visual.state.slats = 0.7;
         visual.state.gear = 0.2;
         const propStart = turboprop ? visual.parts.engines.map((engine) => engine.prop.rotation.x) : [];
+        const flapRest = visual.parts.flaps.map((surface) => surface.piv.quaternion.clone());
+        const slatRest = visual.parts.slats.map((surface) => surface.piv.quaternion.clone());
         visual.update(0.12, new THREE.Vector3(10000, 1000, 10000), 0.5);
+        const movedFlaps = visual.parts.flaps.filter((surface, index) =>
+          surface.piv.quaternion.angleTo(flapRest[index]) > 0.01).length;
+        if (visual.parts.flaps.length && movedFlaps !== visual.parts.flaps.length) {
+          failures.push(id + ': not every trailing-edge flap segment deployed from its rest position');
+        }
+        const movedSlats = visual.parts.slats.filter((surface, index) =>
+          surface.piv.quaternion.angleTo(slatRest[index]) > 0.01).length;
+        if (visual.parts.slats.length && movedSlats !== visual.parts.slats.length) {
+          failures.push(id + ': not every leading-edge slat segment deployed from its rest position');
+        }
         if (turboprop) {
           const propDelta = visual.parts.engines.map((engine, index) => engine.prop.rotation.x - propStart[index]);
           if (propDelta.length !== 2 || Math.abs(propDelta[0]) < 1e-5 || Math.abs(propDelta[1]) < 1e-5
@@ -514,6 +542,21 @@ try {
           if (values.some((value) => !Number.isFinite(value))) {
             failures.push(id + ': a flap/slat/wing control pivot became non-finite during flex animation');
             break;
+          }
+        }
+        const expectedReferenceWingMount = ['E170','E175','E190','E195','E290','E175E2','E195E2'];
+        if (expectedReferenceWingMount.includes(id)) {
+          const audited = visual.parts.engines.filter((engine) => engine.mountAudit);
+          if (audited.length !== 2) {
+            failures.push(id + ': both reference-positioned wing engines need an under-wing clearance audit; got ' + audited.length);
+          }
+          for (const engine of audited) {
+            const audit = engine.mountAudit;
+            const measuredClearance = audit.wingLowerY - (engine.group.position.y + audit.nacelleTopRadius);
+            if (!Number.isFinite(measuredClearance) || measuredClearance < audit.clearance - 0.015
+              || measuredClearance > audit.clearance + 0.015) {
+              failures.push(id + ': engine nacelle is not consistently placed below the local wing skin (' + measuredClearance + ' m)');
+            }
           }
         }
         for (const engine of visual.parts.engines) {
