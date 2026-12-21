@@ -32,11 +32,13 @@ export class Systems {
       gen: new Array(nE).fill(true), engMaster: new Array(nE).fill(false), engStart: new Array(nE).fill(false),
       ignSel: 'NORM', pumpL: [false, false], pumpC: [false, false], pumpR: [false, false], xfeed: false,
       hydElec: [false, false], packs: [true, true], wingAI: false, engAI: false, probeHeat: false,
-      lights: { nav: false, beacon: false, strobe: false, landing: false, taxi: false, turnoff: false, logo: false, wing: false, panel: 0.6, flood: 0.4, dome: false },
+      lights: { nav: false, beacon: false, strobe: false, landing: false, taxi: false, turnoff: false, logo: false, wing: false, panel: 0.6, flood: 0.4, dome: false, cabin: false, reading: false },
+      cabinMode: 'AUTO', readingLights: [false, false], propDeice: false, propSync: false,
       seatbelt: false, noSmoking: true, xpdr: 'STBY', squawk: '2000', autobrake: 'OFF', fdOn: true,
       emerLights: 'ARM', wipers: 0, cabinSigns: true, yawDamper: true,
     };
     this.gpuAvail = false;
+    this.iceProtectionRemaining = 0;
     this.irAlignment = [0, 0, 0]; this.irAligned = [false, false, false];
     this.apuN = 0; this.apuAvail = false; this.apuEgt = 20;
     this.ac = false; this.dc = false; this.bleed = false;
@@ -85,6 +87,7 @@ export class Systems {
   fuelTotal() { return this.tanks.L + this.tanks.C + this.tanks.R; }
   update(dt) {
     const s = this.sw, fm = this.fm;
+    this.iceProtectionRemaining = Math.max(0, this.iceProtectionRemaining - Math.max(0, dt || 0));
     // ---- APU
     if (s.apuMaster && s.bat) {
       if (s.apuStart && this.apuN < 1) this.apuStarting = true;
