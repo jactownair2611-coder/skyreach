@@ -1092,7 +1092,7 @@ export class GroundOps {
       const state = c.svc.passengers;
       if (!state) return;
       state.cancelled = true;
-      for (const w of state.walkers) w.leave = true;
+      for (const w of state.walkers) { w.clear(); w.leave = true; }
       if (state.bus) this.vehLeave(c, state.bus, 5);
       delete c.svc.passengers;
       return;
@@ -1117,7 +1117,10 @@ export class GroundOps {
   updPassengers(c, dt) {
     const p = c.svc.passengers;
     if (!p || p.cancelled) return;
-    if (p.phase === 'bus-arriving' && p.bus.done) {
+    const bridge = this.bridgeFor(c, 0);
+    const bridgeReady = !bridge || (bridge.client === c && bridge.state === 'docked');
+    const stairsReady = !c.svc.stairs || c.svc.stairs.units.every((u) => u.v.done);
+    if (p.phase === 'bus-arriving' && p.bus.done && bridgeReady && stairsReady) {
       c.vis.door(p.door, true);
       p.phase = 'boarding'; p.timer = 0;
       if (c.isPlayer) this.G.say('Ground: Shuttle on stand. Passengers are walking to the aircraft entrance.', 'ai', 'Ground');
