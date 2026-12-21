@@ -346,11 +346,26 @@ try {
   // Exercise every aircraft's lightweight model and a broad set of detailed
   // passenger, cargo, regional and general-aviation models in a real browser.
   const aircraftModels = await page.evaluate(async () => {
-    const { AircraftVisual, TYPES, AIRLINES } = await import('/src/aircraft/model.js');
+    const { AircraftVisual, TYPES, AIRLINES, fuselageProfile } = await import('/src/aircraft/model.js');
     const THREE = await import('/src/vendor/three.module.min.js');
     const { applyReferenceGeometry } = await import('/src/aircraft/referenceGeometry.js');
     const ids = Object.keys(TYPES);
     const carrierFor = (id) => AIRLINES.find((a) => a.fleet?.includes(id))?.id || AIRLINES[0]?.id;
+    if (typeof fuselageProfile !== 'function') failures.push('model.js: fuselageProfile export is missing');
+    let profilesChecked = 0;
+    for (const id of ids) {
+      try {
+        const profile = fuselageProfile(applyReferenceGeometry(TYPES[id]));
+        for (const station of [0, TYPES[id].L * 0.08, TYPES[id].L * 0.35, TYPES[id].L * 0.72, TYPES[id].L]) {
+          const section = profile(station);
+          if (![section.yT, section.yB, section.hw, section.yM].every(Number.isFinite) || section.hw <= 0) {
+            failures.push(id + ': fuselage profile has invalid section data at station ' + station);
+            break;
+          }
+        }
+        profilesChecked++;
+      } catch (error) { failures.push(id + ': fuselage profile failed: ' + (error?.message || String(error))); }
+    }
     const inspect = (root) => {
       let meshes = 0, bad = 0, vertices = 0;
       root.traverse((object) => {
@@ -391,7 +406,7 @@ try {
         visual.dispose();
       } catch (error) { failures.push(id + ': ' + (error?.stack || error?.message || String(error))); }
     }
-    const detailed = ['A20N','A21N','A318','A320','A21F','A30F','A31F','B772','A359','A35K','A388','A333','B738','B38M','B744','B744F','B77W','B789','B763','B752','M11F','E175','E190','CRJ9','SF34','S2000','DH8D','AT76','C172','C208'];
+    const detailed = ['A20N','A21N','A318','A320','A21F','A30F','A31F','B772','A359','A35K','A388','A333','B738','B38M','B744','B744F','B77W','B789','B763','B752','M11F','E175','E190','E290','E175E2','E195E2','CRJ9','SF34','S2000','DH8D','AT76','C172','C208'];
     try {
       const md11 = new AircraftVisual('M11F', carrierFor('M11F'), { player: true });
       const engines = md11.info.engines || [];
@@ -420,11 +435,35 @@ try {
           || Math.abs(visual.geometryType.L - expectedVisual.L) > 1e-6) {
           failures.push(id + ': animation rig is not using the dimensions of the rendered aircraft mesh');
         }
+        if (['E290','E175E2','E195E2'].includes(id)
+          && (visual.geometryType.wingtip !== 'raked' || (visual.geometryType.wingtipH || 0) > 0.1)) {
+          failures.push(id + ': E2 should have a swept-back clean tip, not an upturned winglet');
+        }
+        const turboprop = ['SF34','S2000','AT76'].includes(id);
+        if (turboprop) {
+          const namedParts = [];
+          visual.hi.traverse((object) => { if (object.name === 'wing-deice-boot' || object.name === 'tailplane-deice-boot') namedParts.push(object.name); });
+          if (!namedParts.length) failures.push(id + ': missing fixed pneumatic de-icing boot geometry');
+          if (visual.parts.slats.length !== 0) failures.push(id + ': turboprop booted leading edge must not animate as slats');
+          if (!visual.parts.flaps.length) failures.push(id + ': trailing-edge flap assemblies were not generated');
+          if (visual.parts.engines.length !== 2 || visual.parts.engines.some((engine) => !engine.prop)) {
+            failures.push(id + ': expected two complete turboprop propeller engine assemblies');
+          }
+          visual.state.n1 = visual.state.n1.map(() => 80);
+        }
         visual.state.wingFlex = 1.1;
         visual.state.flaps = 0.65;
         visual.state.slats = 0.7;
         visual.state.gear = 0.2;
+        const propStart = turboprop ? visual.parts.engines.map((engine) => engine.prop.rotation.x) : [];
         visual.update(0.12, new THREE.Vector3(10000, 1000, 10000), 0.5);
+        if (turboprop) {
+          const propDelta = visual.parts.engines.map((engine, index) => engine.prop.rotation.x - propStart[index]);
+          if (propDelta.length !== 2 || Math.abs(propDelta[0]) < 1e-5 || Math.abs(propDelta[1]) < 1e-5
+            || Math.sign(propDelta[0]) === Math.sign(propDelta[1])) {
+            failures.push(id + ': twin turboprop propellers are not both rotating in opposite directions');
+          }
+        }
         const movingSurfaces = [
           ...visual.parts.flaps, ...visual.parts.slats, ...visual.parts.ailerons, ...visual.parts.spoilers,
         ];
@@ -456,7 +495,7 @@ try {
         visual.dispose();
       } catch (error) { failures.push(id + ' detailed: ' + (error?.stack || error?.message || String(error))); }
     }
-    return { types: ids.length, checkedHigh, failures };
+    return { types: ids.length, profilesChecked, checkedHigh, failures };
   });
   console.log('Aircraft model geometry smoke test: ' + JSON.stringify(aircraftModels));
   assert.deepEqual(aircraftModels.failures, [], aircraftModels.failures.join('\\n'));
