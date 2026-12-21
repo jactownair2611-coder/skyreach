@@ -77,6 +77,27 @@ try {
     { timeout: 180000 },
   );
 
+  // Wave 3: verify airport service and ATC systems are instantiated in the
+  // actual running application, with their essential service APIs connected.
+  const serviceSystems = await page.evaluate(() => {
+    const G = window.G;
+    return {
+      groundReady: !!G.ground && G.ground.group?.parent === G.scene,
+      groundMapsReady: G.ground?.bridges instanceof Map && G.ground?.clients instanceof Map,
+      groundTurnaroundApi: ['aiArrive','aiPrepare','aiPush','aiReady','svcWalkaround','svcFuel','svcBaggage']
+        .every((name) => typeof G.ground?.[name] === 'function'),
+      atcReady: !!G.atc && G.atc.fac instanceof Map && G.atc.fac.size > 0,
+      atcOperations: ['initialCall','atis','reqClearance','reqPush','reqTaxi','reqTakeoff','reqApproach','reqLanding','goAround','reqTaxiIn']
+        .every((name) => typeof G.atc?.[name] === 'function'),
+    };
+  });
+  console.log('Ground and ATC initialization audit: ' + JSON.stringify(serviceSystems));
+  assert.equal(serviceSystems.groundReady, true, 'GroundOps scene group must be attached');
+  assert.equal(serviceSystems.groundMapsReady, true, 'GroundOps bridge/client registries must be initialized');
+  assert.equal(serviceSystems.groundTurnaroundApi, true, 'GroundOps turnaround APIs must be available');
+  assert.equal(serviceSystems.atcReady, true, 'ATC facilities must be initialized');
+  assert.equal(serviceSystems.atcOperations, true, 'ATC operational request APIs must be available');
+
   const instrumentation = await page.evaluate(() => {
     const renderer = window.G.renderer;
     const gl = renderer?.getContext();
