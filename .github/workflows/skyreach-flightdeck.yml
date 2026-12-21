@@ -61,6 +61,7 @@ jobs:
           node --check src/aircraft/model.js
           node --check src/ai/approachGuidance.js
           node --check src/ai/traffic.js
+          node --check test/wingtip-regression.mjs
           node --check test/reference-geometry.mjs
           node --check test/approach-guidance.mjs
           node --check test/global-world.mjs
@@ -84,6 +85,8 @@ jobs:
         run: node test/fdm.mjs A20N
       - name: Run autopilot / route regression test
         run: node test/ap.mjs A20N SPMI SBWT
+      - name: Run wingtip restore regression test
+        run: node test/wingtip-regression.mjs
       - name: Run aircraft reference geometry regression test
         run: node test/reference-geometry.mjs
       - name: Run AI approach guidance regression test
