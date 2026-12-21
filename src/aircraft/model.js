@@ -11,6 +11,8 @@ import { makeGlowPointsMaterial } from '../world/cities.js';
 import { DEG, clamp, smoothstep, lerp } from '../core/math.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const ACTIVE_AI_BEAM_VISUALS = new Set();
+const MAX_AI_BEAM_VISUALS = 4;
 
 // ---------------------------------------------------------------- materials
 const matCache = new Map();
@@ -1475,16 +1477,17 @@ export class AircraftVisual {
     this.state = defaultVisualState(this.type);
     this.strobePhase = Math.random(); this.beaconPhase = Math.random();
     this.spots = [];
-    if (player) {
-      for (const l of info.lights) if (l.kind === 'landing' || l.kind === 'taxi') {
-        const s = new THREE.SpotLight(0xfff4e0, 0, l.kind === 'taxi' ? 260 : 900, l.kind === 'taxi' ? 0.5 : 0.22, 0.5, 1.2);
-        s.position.copy(l.pos); s.target.position.copy(l.pos).add(V(60, l.kind === 'taxi' ? -l.pos.y - this.gearH : -6, 0));
-        this.root.add(s, s.target); this.spots.push({
-          s, kind: l.kind, base: l.kind === 'taxi' ? 60 : 900,
-          baseY: l.pos.y, baseTargetY: s.target.position.y,
-          flexWeight: wingFlexWeight(l.pos.z, Math.max(1, this.geometryType.span * 0.5)),
-        });
-      }
+    this.player = !!player;
+    this._beamDist = Infinity;
+    this._beamActive = false;
+    this.cabinGlow = null;
+    if (this.player) {
+      this._attachBeamLights();
+      // Only the player aircraft gets a true cabin spill source; AI traffic retains
+      // low-cost emissive window points to avoid multiplying dynamic lights by fleet size.
+      this.cabinGlow = new THREE.PointLight(0xffdfb5, 0, Math.max(9, this.type.L * 0.32), 1.7);
+      this.cabinGlow.position.set(-this.type.L * 0.2, 0.15, 0);
+      this.root.add(this.cabinGlow);
     }
   }
   _ensureHi() {
@@ -1902,8 +1905,52 @@ export class AircraftVisual {
     // logo light on tail
     if (this.tailMat) this.tailMat.emissiveIntensity = st.lights.logo ? 0.35 * st.night : 0;
   }
+  _attachBeamLights() {
+    if (this._beamActive || !this.info?.lights) return;
+    this.spots = [];
+    for (const l of this.info.lights) {
+      if (!['landing', 'taxi', 'turnoff'].includes(l.kind)) continue;
+      const taxi = l.kind === 'taxi' || l.kind === 'turnoff';
+      const s = new THREE.SpotLight(0xfff4e0, 0, taxi ? 320 : 900, l.kind === 'turnoff' ? 0.38 : taxi ? 0.5 : 0.22, 0.55, 1.2);
+      s.position.copy(l.pos);
+      s.target.position.copy(l.pos).add(V(l.kind === 'turnoff' ? 38 : 60, taxi ? -l.pos.y - this.gearH : -6, 0));
+      this.root.add(s, s.target);
+      this.spots.push({
+        s, kind: l.kind, baseY: l.pos.y, baseTargetY: s.target.position.y,
+        flexWeight: wingFlexWeight(l.pos.z, Math.max(1, this.geometryType.span * 0.5)),
+      });
+    }
+    this._beamActive = true;
+  }
+  _detachBeamLights() {
+    if (!this._beamActive) return;
+    for (const item of this.spots) {
+      this.root.remove(item.s, item.s.target);
+      item.s.dispose?.();
+    }
+    this.spots.length = 0;
+    this._beamActive = false;
+    if (!this.player) ACTIVE_AI_BEAM_VISUALS.delete(this);
+  }
+  _updateBeamAccess(dist) {
+    const night = this.state.night || 0;
+    if (this.player) { this._attachBeamLights(); return; }
+    const wants = night > 0.12 && dist < 850;
+    if (!wants) { this._detachBeamLights(); return; }
+    this._beamDist = dist;
+    if (this._beamActive) return;
+    if (ACTIVE_AI_BEAM_VISUALS.size >= MAX_AI_BEAM_VISUALS) {
+      let far = null, farDist = -1;
+      for (const v of ACTIVE_AI_BEAM_VISUALS) if (v._beamDist > farDist) { far = v; farDist = v._beamDist; }
+      if (!far || dist >= farDist) return;
+      far._detachBeamLights();
+    }
+    ACTIVE_AI_BEAM_VISUALS.add(this);
+    this._attachBeamLights();
+  }
   _lights(dt, time, dist) {
     const st = this.state, Ls = this.info.lights, col = this.glow.geometry.attributes.color;
+    this._updateBeamAccess(dist);
     const lt = st.lights;
     const strobeT = (time + this.strobePhase) % 1.2;
     const strobeOn = lt.strobe && (strobeT < 0.05 || (strobeT > 0.12 && strobeT < 0.17));
@@ -1940,11 +1987,15 @@ export class AircraftVisual {
       const flexY = (this.wingFlexCurrent || 0) * (s.flexWeight || 0);
       s.s.position.y = s.baseY + flexY;
       s.s.target.position.y = s.baseTargetY + flexY;
-      const on = s.kind === 'taxi' ? lt.taxi : lt.landing;
-      s.s.intensity = on && st.gear > 0.9 ? (s.kind === 'taxi' ? 60 : 400) * (0.3 + st.night) : 0;
+      const on = s.kind === 'taxi' ? lt.taxi : s.kind === 'turnoff' ? lt.turnoff : lt.landing;
+      const scale = s.kind === 'turnoff' ? 26 : s.kind === 'taxi' ? 60 : 400;
+      s.s.intensity = on && st.gear > 0.9 ? scale * (0.15 + st.night * 0.85) : 0;
     }
+    if (this.cabinGlow) this.cabinGlow.intensity = this.player && st.lights.cabin ? 1.35 * (0.22 + st.night * 0.78) : 0;
   }
   dispose() {
+    this._detachBeamLights();
+    if (this.cabinGlow) { this.root.remove(this.cabinGlow); this.cabinGlow.dispose?.(); this.cabinGlow = null; }
     this.root.removeFromParent();
     this.glow.geometry.dispose();
     // Dynamic wing skins and control-surface buffers are unique to this aircraft instance.
