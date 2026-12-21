@@ -324,7 +324,7 @@ export const TYPES = {
     name: 'Airbus A380-800', maker: 'Airbus', icao: 'A388', cat: 'jumbo', cockpit: 'airbus',
     L: 72.72, span: 79.75, D: 7.14, H: 8.41, height: 24.09, wingArea: 845, sweep: 33.5, dihedral: 5.6,
     rootChord: 17.6, kinkChord: 10.6, tipChord: 4.0, kink: 0.3, wingS: 0.35, wingZ: -0.58, tc: [0.14, 0.1],
-    wingtip: 'a380fence', wingtipH: 1.8,
+    wingtip: 'a330', wingtipH: 1.8,
     nose: { len: 1.35, droop: 0.12, style: 'airbus' }, tail: { len: 2.7, up: 0.6 },
     engines: { n: 4, type: 'turbofan', model: 'Trent 970', fan: 2.95, nacD: 3.35, nacL: 6.6, pos: [0.27, 0.53], drop: 1.7, fwd: 3.3, blades: 24, chevrons: false, color: 'livery' },
     htail: { span: 30.4, root: 9.6, tip: 3.3, sweep: 35, dihedral: 7, s: 0.88, z: 0.2 },
@@ -610,7 +610,7 @@ export const TYPES = {
   // ---------------- More widebodies
   B772: {
     name: 'Boeing 777-200ER', maker: 'Boeing', icao: 'B772', cat: 'wide', cockpit: 'boeing', base: 'B77W',
-    L: 63.73, span: 60.93, wingtip: 'raked', wingtipH: 0,
+    L: 63.73, span: 60.93, wingtip: 'none', wingtipH: 0,
     engines: { n: 2, type: 'turbofan', model: 'Trent 895', fan: 2.8, nacD: 3.45, nacL: 6.8, pos: [0.31], drop: 1.6, fwd: 3.2, blades: 26, chevrons: false, color: 'livery' },
     gear: { type: 'bogie6', track: 10.97, wb: 25.88, gearH: 5.5, noseS: 8.0, mainWheels: 6, wheelD: 1.32 },
     doors: [paxDoor('L1', 'L', 7.3, 1.07, 1.88), paxDoor('R1', 'R', 7.3, 1.07, 1.88), paxDoor('L2', 'L', 18.8, 1.07, 1.88), paxDoor('R2', 'R', 18.8, 1.07, 1.88), paxDoor('L4', 'L', 44.6, 1.07, 1.88), paxDoor('L5', 'L', 55.6, 1.07, 1.88), paxDoor('R5', 'R', 55.6, 1.07, 1.88), cargoDoor('FWD', 15.0, 2.7, 1.7), cargoDoor('AFT', 44.0, 2.7, 1.7)],
