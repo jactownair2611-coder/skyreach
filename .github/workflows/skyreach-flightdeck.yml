@@ -63,6 +63,8 @@ jobs:
           node --check test/city-cars.mjs
           node --check test/startup-regression.mjs
           node --check test/e2e-start-flight.mjs
+      - name: Validate aircraft restore scripts
+        run: bash -n scripts/fix-wingtip.sh scripts/apply-wingtip.sh
       - name: Run real-browser start-flight smoke test
         run: node test/e2e-start-flight.mjs
       - name: Upload start-flight browser screenshots
