@@ -158,7 +158,7 @@ export class Copilot {
     if (this.engineOrder.length !== this.profile.engines) this.engineOrder = Array.from({ length: this.profile.engines }, (_, i) => i);
     for (const index of this.engineOrder) {
       const engineAction = this.profile.engine === 'piston' ? 'Piston engine' : this.profile.engine === 'turboprop' ? 'Turboprop engine' : 'Turbofan engine';
-      this._step(engineAction + ' ' + (index + 1) + ' — starter and stabilization', () => {
+      this._step('Start engine ' + (index + 1) + ' — ' + engineAction + ' starter and stabilization', () => {
         sys.sw.gen[index] = true;
         if (sys.family === 'airbus') sys.sw.ignSel = 'START';
         if (sys.sw.mag && this.profile.engine === 'piston') sys.sw.mag[index] = true;
@@ -199,7 +199,7 @@ export class Copilot {
       }
     }, () => fm.eng.every((e) => e.running) && sys.ac && sys.dc, 18);
     this.phase = 'running';
-    this._say('Copilot: ' + this.profile.procedureName + ' started. This simulator flow follows the selected airframe’s configured electrical, alignment and engine-start architecture.');
+    this._say('Copilot: ' + this.profile.procedureName + ' startup checklist started. This simulator flow follows the selected airframe’s configured electrical, alignment and engine-start architecture.');
     return this.status;
   }
   _step(name, action, done, timeout, guard = null) {
