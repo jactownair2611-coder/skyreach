@@ -963,8 +963,11 @@ const templates = new Map();
 function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
   const rawType = TYPES[typeId];
   const baseType = applyReferenceGeometry(rawType);
-  const t = wingtipOverride
-    ? { ...baseType, wingtip: wingtipOverride, wingtipH: wingtipHeightFor(typeId, wingtipOverride, baseType) }
+  // The menu label for the MAX Advanced Technology device is an alias;
+  // the geometry engine's canonical name is "scimitar".
+  const resolvedWingtip = wingtipOverride === 'maxAT' ? 'scimitar' : wingtipOverride;
+  const t = resolvedWingtip
+    ? { ...baseType, wingtip: resolvedWingtip, wingtipH: wingtipHeightFor(typeId, resolvedWingtip, baseType) }
     : baseType;
   const al = AIRLINES.find((a) => a.id === airlineId) || AIRLINES[0];
   const M = materials(t, al);
