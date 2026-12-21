@@ -480,6 +480,7 @@ try {
         }
         const turboprop = ['SF34','S2000','AT76'].includes(id);
         const bootedLeadingEdge = turboprop;
+        const hasMovableSlats = !['SF34','S2000','AT76','DH8D','C172','C208'].includes(id);
         const wingLeft = visual.hi.getObjectByName('wingL');
         const wingRight = visual.hi.getObjectByName('wingR');
         if (!wingLeft?.getObjectByName('wingFixed') || !wingRight?.getObjectByName('wingFixed')) {
@@ -492,7 +493,7 @@ try {
         if (!visual.parts.ailerons.length || !hasBothSides(visual.parts.ailerons)) {
           failures.push(id + ': ailerons must be present on both wings');
         }
-        if (!bootedLeadingEdge && (!visual.parts.slats.length || !hasBothSides(visual.parts.slats))) {
+        if (hasMovableSlats && !bootedLeadingEdge && (!visual.parts.slats.length || !hasBothSides(visual.parts.slats))) {
           failures.push(id + ': movable leading-edge slats must be present on both wings');
         }
         if (turboprop) {
