@@ -1015,8 +1015,11 @@ const templates = new Map();
 
 function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
   const baseType = TYPES[typeId];
-  const t = wingtipOverride
-    ? { ...baseType, wingtip: wingtipOverride, wingtipH: wingtipHeightFor(typeId, wingtipOverride, baseType) }
+  // The selector uses a friendly alias for the MAX Advanced Technology
+  // winglet; geometry is built with the canonical scimitar profile.
+  const resolvedWingtip = wingtipOverride === 'maxAT' ? 'scimitar' : wingtipOverride;
+  const t = resolvedWingtip
+    ? { ...baseType, wingtip: resolvedWingtip, wingtipH: wingtipHeightFor(typeId, resolvedWingtip, baseType) }
     : baseType;
   const al = AIRLINES.find((a) => a.id === airlineId) || AIRLINES[0];
   const M = materials(t, al);
@@ -1148,6 +1151,17 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
     }
   }
 
+  // Centerline tail-mounted turbofan for trijets such as the MD-11.
+  if (e.tailMounted && e.type === 'turbofan') {
+    const eng = buildTurbofan(t, M, hi);
+    const station = clamp(Number.isFinite(e.tailS) ? e.tailS : 0.83, 0.72, 0.92) * t.L;
+    const crown = prof(station);
+    eng.group.position.set(xN - station, crown.yT - eng.Rm * 0.42, 0);
+    eng.group.name = 'tailEngine';
+    root.add(eng.group);
+    info.engines.push({ ...eng, side: 0, pos: eng.group.position.clone() });
+  }
+
   // --- landing gear
   info.gear = { legs: [] };
   const rwM = gr.wheelD / 2, wwM = gr.wheelD * 0.36;
@@ -1176,12 +1190,15 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
   const nW = gr.singleWheel ? 1 : gr.type === 'bogie6' ? 6 : (gr.type === 'bogie4' || gr.type === 'jumbo') ? 4 : 2;
   for (const side of [-1, 1]) mainSpecs.push({ side, z: gr.track / 2 * side, x: xMG, n: nW });
   if (gr.type === 'jumbo') for (const side of [-1, 1]) mainSpecs.push({ side, z: 1.9 * side, x: xMG - 3.6, n: 4, body: true });
+  if (gr.centerBogie) mainSpecs.push({
+    side: 0, z: 0, x: xMG - Math.max(1, gr.centerGearAft || 2.8), n: 2, body: true,
+  });
   for (const m of mainSpecs) {
     let attachY;
     if (gr.type === 'nacelle') { attachY = info.engines.find((en) => en.side === m.side).pos.y - 0.6; }
     else if (gr.spring) attachY = -gr.gearH + rwM + Math.max(0.18, rwM * 0.8); // short stub at the wheel; the spring leg is drawn below
     else if (gr.type === 'sponson') attachY = prof(xN - m.x).yB + Hh * 0.25;
-    else if (m.body) attachY = prof(t.L * 0.5).yB + 0.6;
+    else if (m.body) attachY = prof(xN - m.x).yB + 0.6;
     else { const { st } = wingY(Math.abs(m.z)); attachY = st.le.y - st.tc * st.chord * 0.3; }
     const len = attachY - (-gr.gearH + rwM);
     const leg = buildGearLeg({ len, rw: rwM, ww: wwM, n: m.n, axleHalf: m.n === 2 ? wwM * 0.62 : wwM * 0.75, bogieL, nose: false, side: m.side, noDoor: gr.noDoors || gr.fixed || gr.type === 'nacelle' || gr.type === 'sponson' || m.body }, M, hi);
@@ -1201,6 +1218,7 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
     { name: 'nose', x: xNG, z: 0 },
     { name: 'mainL', x: xMG - (gr.type === 'jumbo' ? 1.8 : 0), z: -gr.track / 2 },
     { name: 'mainR', x: xMG - (gr.type === 'jumbo' ? 1.8 : 0), z: gr.track / 2 },
+    ...(gr.centerBogie ? [{ name: 'center', x: xMG - Math.max(1, gr.centerGearAft || 2.8), z: 0 }] : []),
   ];
 
   // --- doors
