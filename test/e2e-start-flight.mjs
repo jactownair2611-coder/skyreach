@@ -351,6 +351,7 @@ try {
     const { applyReferenceGeometry } = await import('/src/aircraft/referenceGeometry.js');
     const ids = Object.keys(TYPES);
     const carrierFor = (id) => AIRLINES.find((a) => a.fleet?.includes(id))?.id || AIRLINES[0]?.id;
+    const failures = [];
     if (typeof fuselageProfile !== 'function') failures.push('model.js: fuselageProfile export is missing');
     let profilesChecked = 0;
     for (const id of ids) {
@@ -379,7 +380,6 @@ try {
       });
       return { meshes, vertices, bad };
     };
-    const failures = [];
     for (const id of ids) {
       try {
         const visual = new AircraftVisual(id, carrierFor(id), { player: false, lodDist: 1 });
