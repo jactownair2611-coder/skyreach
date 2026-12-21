@@ -514,7 +514,8 @@ export class ATC {
       const next = route[i + 1];
       this.pilotSay(fc, `${fc.name}, ${cs}, request progressive taxi.`);
       this.atcSay(fc, `${cs}, continue via ${seg}${next ? ', next taxiway ' + next : ', then continue to holding point ' + c.holdPoint + ', hold short runway ' + c.runway}.`);
-      this.pilotSay(fc, `Continue via ${seg}${next ? ', next taxiway ' + next : ', holding point ' + c.holdPoint, hold short runway ' + c.runway}, ${cs}.`);
+      const readback = next ? ', next taxiway ' + next : ', holding point ' + c.holdPoint + ', hold short runway ' + c.runway;
+      this.pilotSay(fc, `Continue via ${seg}${readback}, ${cs}.`);
     } else {
       this.atcSay(fc, `${cs}, continue to holding point ${c.holdPoint}, hold short runway ${c.runway}. Report ready.`);
       this.pilotSay(fc, `Continuing to holding point ${c.holdPoint}, holding short runway ${c.runway}, ${cs}.`);
