@@ -296,6 +296,10 @@ export class ATC {
         o.push({ label: 'Request pushback, straight back', fn: () => this.reqPush(cur, 'straight') });
       }
       if (atDep && s.phase !== 'taxi' && s.phase !== 'landed' && s.phase !== 'taxiIn') o.push({ label: 'Request taxi for departure', fn: () => this.reqTaxi(cur) });
+      if (s.phase === 'taxi' && s.taxiClearance) {
+        o.push({ label: 'Repeat taxi clearance / readback', fn: () => this.repeatTaxi(cur) });
+        o.push({ label: 'Progressive taxi — next segment', fn: () => this.progressiveTaxi(cur) });
+      }
       if (s.phase === 'landed' || (atDest && s.phase !== 'taxiIn')) o.push({ label: 'Request taxi to gate', fn: () => this.reqTaxiIn(cur) });
       const crossing = s.taxiCrossings?.[0];
       if (s.phase === 'taxiIn' && crossing && !s.playerCrossing
@@ -304,6 +308,7 @@ export class ATC {
       }
     }
     if (k === 'twr') {
+      if (fm.onGround && ['holding','lineup','luaw'].includes(s.phase)) o.push({ label: 'Request runway traffic status', fn: () => this.reportRunwayStatus(cur) });
       if (fm.onGround && (s.phase === 'taxi' || s.phase === 'pushed' || s.phase === 'gate' || s.phase === 'lineup' || s.phase === 'holding' || s.phase === 'luaw')) o.push({ label: `Ready for departure${s.depRw ? ', runway ' + s.depRw.end.name : ''}`, fn: () => this.reqTakeoff(cur) });
       if (!fm.onGround && (atDest || s.phase === 'final' || s.phase === 'arrival')) {
         o.push({ label: 'Report established on final, request landing', fn: () => this.reqLanding(cur) });
@@ -483,10 +488,56 @@ export class ATC {
     this.atcSay(fc, `${cs}, runway ${s.depRw.end.name}, taxi to holding point via ${routeText}, hold short runway ${s.depRw.end.name} at ${hp}.`);
     this.pilotSay(fc, `Runway ${s.depRw.end.name}, via ${routeText}, hold short at ${hp}, ${cs}.`);
     s.phase = 'taxi'; s.taxiPath = tp; s.holdNode = hold; s._holdBarRestored = false;
+    s.taxiClearance = { runway: s.depRw.end.name, route: route.slice(), holdPoint: hp, progress: 0 };
     this.G.airports?.setStopBar?.(ap, hold.id, true);
     const twr = this.facFor(ap, 'twr');
     this.queue[this.queue.length - 1].then = () => { if (twr.freq !== fc.freq) { s.pendingTwr = twr; } };
     this.G.player.taxiRoute = tp.path;
+  }
+  repeatTaxi(fc) {
+    const P = this.P, s = this.flight, c = s.taxiClearance;
+    if (!P || !c) return;
+    const cs = P.callsign;
+    const route = c.route.length ? c.route.map((v, i) => (i ? 'then ' : '') + v).join(', ') : 'the apron taxiway';
+    this.pilotSay(fc, `${fc.name}, ${cs}, request repeat taxi clearance.`);
+    this.atcSay(fc, `${cs}, runway ${c.runway}, taxi via ${route}, hold short at ${c.holdPoint}.`);
+    this.pilotSay(fc, `Runway ${c.runway}, via ${route}, hold short at ${c.holdPoint}, ${cs}.`);
+  }
+  progressiveTaxi(fc) {
+    const P = this.P, s = this.flight, c = s.taxiClearance;
+    if (!P || !c) return;
+    const cs = P.callsign, route = c.route || [];
+    const i = c.progress || 0;
+    if (i < route.length) {
+      const seg = route[i];
+      c.progress = i + 1;
+      const next = route[i + 1];
+      this.pilotSay(fc, `${fc.name}, ${cs}, request progressive taxi.`);
+      this.atcSay(fc, `${cs}, continue via ${seg}${next ? ', next taxiway ' + next : ', then continue to holding point ' + c.holdPoint + ', hold short runway ' + c.runway}.`);
+      this.pilotSay(fc, `Continue via ${seg}${next ? ', next taxiway ' + next : ', holding point ' + c.holdPoint, hold short runway ' + c.runway}, ${cs}.`);
+    } else {
+      this.atcSay(fc, `${cs}, continue to holding point ${c.holdPoint}, hold short runway ${c.runway}. Report ready.`);
+      this.pilotSay(fc, `Continuing to holding point ${c.holdPoint}, holding short runway ${c.runway}, ${cs}.`);
+    }
+  }
+  reportRunwayStatus(fc) {
+    const P = this.P, s = this.flight;
+    const ap = fc.ap || P.dep;
+    const r = s.depRw || (ap && this.G.traffic?.selectRunway(ap, P.t, 'departure'));
+    if (!r) { this.atcSay(fc, `${P.callsign}, runway status unavailable. Remain clear until a runway is assigned.`); return; }
+    const T = this.G.traffic;
+    const key = T?.rwKey?.(ap, r.rw);
+    const owner = key && T.locks?.get(key);
+    const crossing = key && T.crossingLocks?.get(key);
+    const arrival = T?.arrivalClose?.(ap, r.rw, 7);
+    let condition = 'no conflicting traffic reported';
+    if (arrival) condition = 'arrival traffic on short final';
+    else if (crossing) condition = 'runway crossing traffic active';
+    else if (owner && owner !== 'PLR') condition = 'runway occupied by traffic';
+    else if (owner === 'PLR') condition = 'runway reserved for your departure';
+    this.pilotSay(fc, `${fc.name}, ${P.callsign}, request runway status.`);
+    this.atcSay(fc, `${P.callsign}, runway ${r.end.name}, ${condition}. Continue to hold short until cleared.`);
+    this.pilotSay(fc, `Runway ${r.end.name}, ${condition}, holding short, ${P.callsign}.`);
   }
   reqTakeoff(fc, silentReq) {
     const P = this.P, cs = P.callsign, s = this.flight, ap = fc.ap;
