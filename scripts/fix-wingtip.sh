@@ -13,22 +13,7 @@ echo "==> Restoring model.js and types.js from $GOOD"
 git show "$GOOD:src/aircraft/model.js" > src/aircraft/model.js
 git show "$GOOD:src/aircraft/types.js" > src/aircraft/types.js
 
-echo "==> types.js: 737NG split scimitar"
-python3 - <<'PY'
-from pathlib import Path
-p = Path('src/aircraft/types.js')
-t = p.read_text()
-old = "wingtip: 'blended', wingtipH: 2.44,\n    nose: { len: 1.75, droop: 0.28, style: 'boeing737' }"
-new = "wingtip: 'splitScimitar', wingtipH: 2.55, wingtipLowerLen: 1.05, wingtipBlendR: 0.72,\n    nose: { len: 1.75, droop: 0.28, style: 'boeing737' }"
-if old not in t:
-    if "splitScimitar" in t:
-        print('types.js already has splitScimitar')
-    else:
-        raise SystemExit('types.js: expected blended wingtip line not found')
-else:
-    p.write_text(t.replace(old, new, 1))
-    print('types.js updated')
-PY
+echo "==> Preserve Boeing 737-800 factory blended winglets; MAX 8 stays on its own scimitar configuration"
 
 echo "==> model.js: wire wingtipGeometry module"
 python3 - <<'PY'
