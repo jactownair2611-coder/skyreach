@@ -27,6 +27,8 @@ export function syncVisual(ac, fm, sys, { night = 0, humidity = 0.5, turbulenceY
   if (sys) {
     const L = sys.sw.lights, pw = sys.ac || sys.batV > 20;
     for (const k of Object.keys(st.lights)) st.lights[k] = !!(pw && L[k]);
+    st.lights.cabin = pw && !!L.cabin;
+    st.lights.reading = pw && !!L.reading;
     if (L.strobe === 'AUTO') st.lights.strobe = pw && !fm.onGround;
   }
   st.night = night;
