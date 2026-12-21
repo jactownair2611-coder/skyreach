@@ -1,6 +1,12 @@
 #!/usr/bin/env node
-import { writeFileSync } from 'fs';
-import { gunzipSync } from 'zlib';
-const data = gunzipSync(Buffer.from('PLACEHOLDER_B64', 'base64'));
-writeFileSync('src/aircraft/types.js', data);
-console.log('Restored src/aircraft/types.js (' + data.length + ' bytes)');
+import { writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+
+const ref = process.env.SKYREACH_RESTORE_REF || 'a86004b10bf46bb6f3e27f19670c6f2197353954';
+const path = ref + ':src/aircraft/types.js';
+const source = execFileSync('git', ['show', path], { encoding: 'utf8' });
+if (!source.includes('export const TYPES') || !source.includes('export const AIRLINES')) {
+  throw new Error('The selected Git revision does not contain a complete aircraft type catalogue.');
+}
+writeFileSync('src/aircraft/types.js', source);
+console.log('Restored src/aircraft/types.js from ' + ref + ' (' + source.length + ' characters)');
