@@ -1948,9 +1948,56 @@ export class AircraftVisual {
     ACTIVE_AI_BEAM_VISUALS.add(this);
     this._attachBeamLights();
   }
+  _updateWindowGlow(dist) {
+    const st = this.state, cat = this.type.cat;
+    const passengerCabin = ['narrow', 'wide', 'jumbo', 'regional', 'bizjet'].includes(cat) && cat !== 'cargo';
+    const poweredCabin = passengerCabin && st.lights.cabin && st.night > 0.08 && (this.player || dist < 1700);
+    if (!poweredCabin) {
+      if (this.windowGlow) {
+        this.windowGlow.material.opacity = 0;
+        if (!this.player && dist > 2200) {
+          this.root.remove(this.windowGlow);
+          this.windowGlow.geometry.dispose();
+          this.windowGlow.material.dispose();
+          this.windowGlow = null;
+        }
+      }
+      return;
+    }
+    if (!this.windowGlow) {
+      const prof = fuselageProfile(this.type);
+      const xN = this.info.xN;
+      const s0 = this.type.nose.len * this.type.D + Math.max(1.2, this.type.D * 0.28);
+      const s1 = this.type.L - this.type.tail.len * this.type.D - 2.0;
+      const count = Math.min(36, Math.max(8, Math.floor((s1 - s0) / (cat === 'wide' || cat === 'jumbo' ? 1.15 : 0.95))));
+      const positions = [];
+      for (let side = -1; side <= 1; side += 2) {
+        for (let n = 0; n < count; n++) {
+          const along = s0 + (s1 - s0) * (n / Math.max(1, count - 1));
+          const p = fusPoint(prof, xN, along, side * 1.12, 1.004);
+          positions.push(p.x, p.y, p.z);
+        }
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      const material = new THREE.PointsMaterial({
+        color: 0xffc98b, size: 2.8, sizeAttenuation: false,
+        transparent: true, opacity: 0, depthWrite: false,
+      });
+      this.windowGlow = new THREE.Points(geometry, material);
+      this.windowGlow.name = 'illuminated-passenger-windows';
+      this.windowGlow.frustumCulled = false;
+      this.windowGlow.renderOrder = 11;
+      this.root.add(this.windowGlow);
+    }
+    const brightness = st.cabinBrightness ?? 0.55;
+    this.windowGlow.material.opacity = Math.max(0, Math.min(0.82, brightness * (0.18 + st.night * 0.82) * 0.72));
+    this.windowGlow.material.size = dist < 600 ? 3.2 : 2.3;
+  }
   _lights(dt, time, dist) {
     const st = this.state, Ls = this.info.lights, col = this.glow.geometry.attributes.color;
     this._updateBeamAccess(dist);
+    this._updateWindowGlow(dist);
     const lt = st.lights;
     const strobeT = (time + this.strobePhase) % 1.2;
     const strobeOn = lt.strobe && (strobeT < 0.05 || (strobeT > 0.12 && strobeT < 0.17));
@@ -1996,6 +2043,7 @@ export class AircraftVisual {
   dispose() {
     this._detachBeamLights();
     if (this.cabinGlow) { this.root.remove(this.cabinGlow); this.cabinGlow.dispose?.(); this.cabinGlow = null; }
+    if (this.windowGlow) { this.root.remove(this.windowGlow); this.windowGlow.geometry.dispose(); this.windowGlow.material.dispose(); this.windowGlow = null; }
     this.root.removeFromParent();
     this.glow.geometry.dispose();
     // Dynamic wing skins and control-surface buffers are unique to this aircraft instance.
@@ -2009,7 +2057,8 @@ export function defaultVisualState(t) {
   return {
     flaps: 0, slats: 0, ailL: 0, ailR: 0, elev: 0, rudder: 0, speedbrake: 0, groundSpoilers: 0,
     gear: 1, n1: new Array(n).fill(0), rev: new Array(n).fill(0), steer: 0, wheelRot: [0, 0], compress: [0, 0, 0, 0, 0],
-    lights: { nav: false, beacon: false, strobe: false, landing: false, taxi: false, turnoff: false, logo: false, wing: false },
+    lights: { nav: false, beacon: false, strobe: false, landing: false, taxi: false, turnoff: false, logo: false, wing: false, cabin: false, reading: false },
+    cabinBrightness: 0.55,
     doors: {}, doorPos: {}, vapor: 0, wingFlex: 0, night: 0,
   };
 }
