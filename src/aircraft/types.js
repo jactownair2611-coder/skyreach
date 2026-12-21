@@ -905,6 +905,7 @@ defineVariant('B762F', 'B763F', 'Boeing 767-200F', {
   L: 48.51, span: 47.57, mass: { empty: 79_400, mtow: 179_170, fuel: 73_000 },
 });
 defineVariant('M11F', 'MD82', 'McDonnell Douglas MD-11F', {
+  cargo: true,
   L: 61.2, span: 51.7, D: 6.0, H: 6.0, height: 17.6, wingArea: 338,
   sweep: 35, dihedral: 5.5, rootChord: 10.7, kinkChord: 7.0, tipChord: 2.0,
   kink: 0.32, wingS: 0.39, wingZ: -0.58, tc: [0.15, 0.105],
