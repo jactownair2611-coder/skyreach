@@ -1344,6 +1344,39 @@ const approachN = (c, t, s) => c + clamp(t - c, -s, s);
 // control surface, so their hinges remain connected while the wing bends.
 // Smooth cantilever-style displacement: zero slope at the wing root, with
 // progressively increasing curvature toward the tip (no artificial hinge point).
+let WING_CLOUD_TEXTURE = null;
+function getWingCloudTexture() {
+  if (WING_CLOUD_TEXTURE) return WING_CLOUD_TEXTURE;
+  const width = 256, height = 96;
+  const pixels = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const u = x / (width - 1) * 2 - 1;
+      const v = y / (height - 1) * 2 - 1;
+      const edge = Math.max(0, Math.sin((u + 1) * Math.PI * 0.5));
+      const bend = 0.11 * Math.sin(u * 5.4) + 0.045 * Math.sin(u * 13.2 + 1.1);
+      const a = Math.exp(-Math.pow((v - bend) * 5.2, 2));
+      const b = 0.56 * Math.exp(-Math.pow((v + 0.30 + bend * 0.5) * 8.8, 2));
+      const c = 0.30 * Math.exp(-Math.pow((v - 0.48 + bend * 0.3) * 11.5, 2));
+      const breakup = 0.68 + 0.32 * (0.5 + 0.5 * Math.sin(x * 0.19 + Math.sin(y * 0.17) * 2.4));
+      const feather = Math.pow(Math.max(0, 1 - Math.abs(v) * 0.8), 1.6);
+      const alpha = clamp((a + b + c) * edge * breakup * feather * 0.82, 0, 0.86);
+      const k = (y * width + x) * 4;
+      pixels[k] = 255; pixels[k + 1] = 255; pixels[k + 2] = 255;
+      pixels[k + 3] = Math.round(alpha * 255);
+    }
+  }
+  WING_CLOUD_TEXTURE = new THREE.DataTexture(pixels, width, height, THREE.RGBAFormat);
+  WING_CLOUD_TEXTURE.colorSpace = THREE.NoColorSpace;
+  WING_CLOUD_TEXTURE.wrapS = THREE.ClampToEdgeWrapping;
+  WING_CLOUD_TEXTURE.wrapT = THREE.ClampToEdgeWrapping;
+  WING_CLOUD_TEXTURE.magFilter = THREE.LinearFilter;
+  WING_CLOUD_TEXTURE.minFilter = THREE.LinearMipmapLinearFilter;
+  WING_CLOUD_TEXTURE.generateMipmaps = true;
+  WING_CLOUD_TEXTURE.needsUpdate = true;
+  return WING_CLOUD_TEXTURE;
+}
+
 function wingFlexWeight(z, halfSpan) {
   const span = clamp(Math.abs(z) / halfSpan, 0, 1);
   const s2 = span * span;
