@@ -406,6 +406,21 @@ try {
         visual.dispose();
       } catch (error) { failures.push(id + ': ' + (error?.stack || error?.message || String(error))); }
     }
+    // The aircraft selector sends the display alias "maxAT"; the renderer must
+    // normalize that to the canonical upper/lower split-scimitar model.
+    try {
+      const maxAT = new AircraftVisual('B38M', carrierFor('B38M'), { player: true, wingtip: 'maxAT' });
+      if (maxAT.geometryType.wingtip !== 'scimitar') {
+        failures.push('B38M maxAT selector override did not resolve to split-scimitar geometry');
+      }
+      maxAT.dispose();
+      const normal737 = new AircraftVisual('B738', carrierFor('B738'), { player: true });
+      if (normal737.geometryType.wingtip !== 'blended') {
+        failures.push('B738 factory configuration was changed from its blended winglets');
+      }
+      normal737.dispose();
+    } catch (error) { failures.push('MAX/737 wingtip configuration: ' + (error?.stack || error?.message || String(error))); }
+
     const detailed = ['A20N','A21N','A318','A320','A21F','A30F','A31F','B772','A359','A35K','A388','A333','B738','B38M','B744','B744F','B77W','B789','B763','B752','M11F','E175','E190','E290','E175E2','E195E2','CRJ9','SF34','S2000','DH8D','AT76','C172','C208'];
     try {
       const md11 = new AircraftVisual('M11F', carrierFor('M11F'), { player: true });
