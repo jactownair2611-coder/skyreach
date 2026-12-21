@@ -29,6 +29,7 @@ export function syncVisual(ac, fm, sys, { night = 0, humidity = 0.5, turbulenceY
     for (const k of Object.keys(st.lights)) st.lights[k] = !!(pw && L[k]);
     st.lights.cabin = pw && !!L.cabin;
     st.lights.reading = pw && !!L.reading;
+    st.cabinBrightness = sys.sw.cabinMode === 'BRIGHT' ? 1 : sys.sw.cabinMode === 'DIM' || sys.sw.cabinMode === 'AUTO' ? 0.52 : 0;
     if (L.strobe === 'AUTO') st.lights.strobe = pw && !fm.onGround;
   }
   st.night = night;
