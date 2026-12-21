@@ -14,7 +14,7 @@ export function wingtipHeightFor(typeId, variant, baseType) {
 }
 
 export function hasDualWingtip(type) {
-  return type === 'scimitar' || type === 'splitScimitar' || type === 'a320fence';
+  return type === 'scimitar' || type === 'splitScimitar' || type === 'a320fence' || type === 'a380fence';
 }
 
 export function wingPlanform(t, side, xN) {
