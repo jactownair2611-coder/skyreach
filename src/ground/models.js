@@ -560,7 +560,7 @@ export function makeWorker(seed = 0, role = 'ramp') {
   const spine = new THREE.Group(); spine.position.y = 0.06; hips.add(spine); J.spine = spine;
   const torso = cap(0.16, 0.26, vest, spine, 0.24); torso.scale.set(1.05, 1, 0.68);
   // under-shirt at waist & collar
-  const waist = cap(0.15, 0.06, 'navy', spine, 0.06); waist.scale.set(1.05, 1, 0.7);
+  const waist = cap(0.15, 0.06, passenger ? 'trouser' : 'navy', spine, 0.06); waist.scale.set(1.05, 1, 0.7);
   // reflective bands around torso
   if (!passenger) {
     for (const y of [0.16, 0.32]) { const b = mesh(cyl(0.167, 0.167, 0.04, 16, 1, true), 'reflect', 0, y, 0, spine); b.scale.set(1.06, 1, 0.7); }
@@ -591,7 +591,7 @@ export function makeWorker(seed = 0, role = 'ramp') {
     const sh = new THREE.Group(); sh.position.set(0, -0.02, sz * 0.2); chest.add(sh); J['sh' + s] = sh;
     mesh(new THREE.SphereGeometry(0.065, 10, 8), vest, 0, 0, 0, sh);
     const ua = cap(0.05, 0.22, vest, sh, -0.15); void ua;
-    const rb = mesh(cyl(0.054, 0.054, 0.035, 10, 1, true), 'reflect', 0, -0.2, 0, sh); void rb;
+    if (!passenger) { const rb = mesh(cyl(0.054, 0.054, 0.035, 10, 1, true), 'reflect', 0, -0.2, 0, sh); void rb; }
     const el = new THREE.Group(); el.position.y = -0.3; sh.add(el); J['el' + s] = el;
     cap(0.042, 0.2, 'navy', el, -0.13);
     const hand = new THREE.Group(); hand.position.y = -0.28; el.add(hand); J['hand' + s] = hand;
