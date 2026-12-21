@@ -1090,10 +1090,48 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
       const { st } = wingY(z);
       const eng = e.type === 'turbofan' ? buildTurbofan(t, M, hi) : buildTurboprop(t, M, hi, side);
       const mount = e.referenceMount;
-      const ycl = Number.isFinite(mount?.z)
+      const xf = Number.isFinite(mount?.x) ? xN - mount.x : st.le.x + e.fwd;
+      let ycl = Number.isFinite(mount?.z)
         ? mount.z
         : (e.type === 'turbofan' ? st.le.y - Math.max(e.drop, eng.Rm + 0.05) : st.le.y - e.drop);
-      const xf = Number.isFinite(mount?.x) ? xN - mount.x : st.le.x + e.fwd;
+      let mountAudit = null;
+
+      // Reference datasets use aircraft-specific datums, while this model's
+      // wing and engine frames are CG-local. When a wing-mounted turbofan
+      // actually overlaps the wing chord, anchor the nacelle just below the
+      // real local lower airfoil surface instead of trusting a mismatched
+      // vertical datum that can bury the cowl inside the wing.
+      if (e.type === 'turbofan' && !e.tailMounted) {
+        const wingFront = st.le.x;
+        const wingAft = st.le.x - st.chord;
+        const nacelleFront = xf;
+        const nacelleAft = xf - eng.Ln;
+        const overlapFront = Math.min(wingFront, nacelleFront);
+        const overlapAft = Math.max(wingAft, nacelleAft);
+        const overlap = overlapFront - overlapAft;
+        if (overlap > Math.max(0.45, eng.Rm * 0.2)) {
+          const sampleX = (overlapFront + overlapAft) * 0.5;
+          const chordFraction = clamp((wingFront - sampleX) / st.chord, 0.025, 0.975);
+          const axialFraction = clamp((nacelleFront - sampleX) / eng.Ln, 0, 1);
+          const lowerSkin = sectionPoint(st, chordFraction, -naca(chordFraction, st.tc));
+          const radiusFactor = axialFraction < 0.18 ? 0.99
+            : axialFraction < 0.52 ? 0.97
+            : axialFraction < 0.78 ? 0.91 : 0.82;
+          const nacelleTopRadius = eng.Rm * radiusFactor;
+          const clearance = Math.max(0.06, eng.Rm * 0.035);
+          ycl = lowerSkin.y - nacelleTopRadius - clearance;
+          mountAudit = {
+            referenceY: Number.isFinite(mount?.z) ? mount.z : null,
+            wingLowerY: lowerSkin.y,
+            nacelleTopRadius,
+            clearance,
+            sampleX,
+            chordFraction,
+            overlap,
+            targetEngineY: ycl,
+          };
+        }
+      }
       eng.group.position.set(xf, ycl, z * side);
       root.add(eng.group);
       // pylon
@@ -1112,7 +1150,7 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
         root.add(pylon);
         eng.pylon = pylon;
       }
-      info.engines.push({ ...eng, side, pos: eng.group.position.clone() });
+      info.engines.push({ ...eng, side, pos: eng.group.position.clone(), mountAudit });
     }
   } else if (e.type === 'rear') {
     for (const side of [-1, 1]) {
@@ -1491,7 +1529,7 @@ export class AircraftVisual {
       engines: info.engines.map((e) => ({
         side: e.side, fan: e.fan && r(e.fan), prop: e.prop && r(e.prop),
         rev: e.rev && r(e.rev), blur: e.blur && r(e.blur),
-        pylon: e.pylon && r(e.pylon), group: r(e.group),
+        pylon: e.pylon && r(e.pylon), group: r(e.group), mountAudit: e.mountAudit || null,
       })),
       legs: info.gear.legs.map((l) => ({ ...l, group: r(l.group), piston: r(l.piston), wheels: l.wheels.map(r), bogie: l.bogie && r(l.bogie), baseY: l.piston.position.y })),
       noseDoors: info.gear.noseDoors.map((d) => ({ ...d, piv: r(d.piv) })),
