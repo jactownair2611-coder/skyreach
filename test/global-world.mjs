@@ -5,7 +5,7 @@ import {
   worldPoint, worldToLatLon, greatCircleDistance, greatCircleInterpolate,
   greatCircleInitialBearing, greatCircleDestinationPoint, greatCircleWaypoints,
   navigationDistance, navigationBearing, mapEastScaleAt, wrapWorldX,
-  coastDist, heightAt,
+  coastDist, heightAt, tileIntersectsAirportTerrain,
 } from '../src/world/geography.js';
 import { sampleContinentCoastline, projectFlatPoint } from '../src/world/flatMap.js';
 import { TYPES, AIRLINES, fleetForAirline, liveriesFor } from '../src/aircraft/types.js';
@@ -122,6 +122,15 @@ assert.ok(Math.abs(wrapWorldX(Math.PI * 2 * EARTH_RADIUS + 1234) - 1234) < 1e-6)
 for (const [id, feature] of [['SIRR', 'mountain'], ['SSPN', 'forest'], ['SNOR', 'fjord']]) {
   assert.equal(AIRPORTS.find((airport) => airport.id === id)?.approachFeature, feature);
 }
+for (const airport of AIRPORTS) {
+  assert.ok(tileIntersectsAirportTerrain(airport.C.x - 250, airport.C.z - 250, 500),
+    airport.id + ': terrain tile at airport centre must be refined');
+  assert.ok(!tileIntersectsAirportTerrain(airport.C.x + 50000, airport.C.z + 50000, 500),
+    airport.id + ': distant terrain tiles must not be forced to airport detail');
+}
+assert.ok(terrainSource.includes('tileIntersectsAirportTerrain(x0, z0, size)'),
+  'terrain LOD must refine tiles intersecting airport footprints');
+
 for (const airport of AIRPORTS) {
   const samples = [airport.C];
   for (const runway of airport.runways) {
