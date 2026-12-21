@@ -29,7 +29,7 @@ export class Systems {
     const nE = fm.eng.length;
     this.sw = {
       bat: false, extPwr: false, apuMaster: false, apuStart: false, apuBleed: false, apuGen: false, irMode: [0, 0, 0],
-      gen: new Array(nE).fill(true), engMaster: new Array(nE).fill(false), engStart: new Array(nE).fill(false),
+      gen: new Array(nE).fill(true), engMaster: new Array(nE).fill(false), engStart: new Array(nE).fill(false), mag: new Array(nE).fill(false), fuelPump: false,
       ignSel: 'NORM', pumpL: [false, false], pumpC: [false, false], pumpR: [false, false], xfeed: false,
       hydElec: [false, false], packs: [true, true], wingAI: false, engAI: false, probeHeat: false,
       lights: { nav: false, beacon: false, strobe: false, landing: false, taxi: false, turnoff: false, logo: false, wing: false, panel: 0.6, flood: 0.4, dome: false, cabin: false, reading: false },
@@ -61,7 +61,7 @@ export class Systems {
   coldAndDark() {
     const s = this.sw;
     s.bat = false; s.extPwr = false; s.apuMaster = false; s.apuStart = false; s.apuBleed = false; s.apuGen = false;
-    s.engMaster.fill(false); s.engStart.fill(false); s.pumpL = [false, false]; s.pumpC = [false, false]; s.pumpR = [false, false];
+    s.engMaster.fill(false); s.engStart.fill(false); s.mag.fill(false); s.fuelPump = false; s.propDeice = false; s.propSync = false; s.pumpL = [false, false]; s.pumpC = [false, false]; s.pumpR = [false, false];
     s.hydElec = [false, false]; s.irMode = [0, 0, 0];
     this.irAlignment = [0, 0, 0]; this.irAligned = [false, false, false];
     for (const k of Object.keys(s.lights)) if (typeof s.lights[k] === 'boolean') s.lights[k] = false;
