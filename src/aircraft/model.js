@@ -1991,7 +1991,7 @@ export class AircraftVisual {
       const scale = s.kind === 'turnoff' ? 26 : s.kind === 'taxi' ? 60 : 400;
       s.s.intensity = on && st.gear > 0.9 ? scale * (0.15 + st.night * 0.85) : 0;
     }
-    if (this.cabinGlow) this.cabinGlow.intensity = this.player && st.lights.cabin ? 1.35 * (0.22 + st.night * 0.78) : 0;
+    if (this.cabinGlow) this.cabinGlow.intensity = this.player && st.lights.cabin ? 1.5 * (st.cabinBrightness ?? 0.55) * (0.22 + st.night * 0.78) : 0;
   }
   dispose() {
     this._detachBeamLights();
