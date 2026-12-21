@@ -7,7 +7,7 @@ import { AIRPORTS, surfaceAt } from '../world/geography.js';
 import { DEG, clamp, lerp, headingVec, headingToRotY, angDiff, wrap360, vecHeading } from '../core/math.js';
 import {
   mats, makeTug, makeTowbar, makeBagTractor, makeBagCart, makeBeltLoader, makeCateringTruck, makeFuelTruck,
-  makeStairs, makeGPU, makeCargoLoader, makeCone, makeChock, makeWorker, poseWorker, makeJetbridge, makeBag,
+  makeStairs, makeGPU, makeCargoLoader, makeCone, makeChock, makeWorker, poseWorker, makeJetbridge, makeBag, makePassengerBus, makeDeiceTruck,
 } from './models.js';
 import { AIRLINES } from '../aircraft/types.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -220,11 +220,12 @@ class Trailer {
 class Crew {
   constructor(ops, role, gy, seed) {
     this.ops = ops; this.w = makeWorker(seed, role); this.root = this.w.root; this.gy = gy;
-    this.x = 0; this.z = 0; this.hdg = 0; this.tasks = []; this.t = Math.random() * 10; this.anim = 'idle'; this.speed = 1.4;
+    this.x = 0; this.y = gy; this.z = 0; this.hdg = 0; this.tasks = []; this.t = Math.random() * 10; this.anim = 'idle'; this.speed = 1.4;
     ops.group.add(this.root);
   }
-  place(x, z, hdg = 0) { this.x = x; this.z = z; this.hdg = hdg; }
+  place(x, z, hdg = 0) { this.x = x; this.y = this.gy; this.z = z; this.hdg = hdg; }
   walk(x, z, speed = 1.4) { this.tasks.push({ k: 'walk', x, z, speed }); return this; }
+  walk3D(x, y, z, speed = 1.2) { this.tasks.push({ k: 'walk', x, y, z, speed }); return this; }
   act(anim, dur, face = null) { this.tasks.push({ k: 'act', anim, dur, face }); return this; }
   call(fn) { this.tasks.push({ k: 'fn', fn }); return this; }
   follow(fn, anim = 'wingwalk') { this.tasks.push({ k: 'follow', fn, anim }); return this; }
@@ -237,13 +238,17 @@ class Crew {
     if (k) {
       if (k.k === 'walk') {
         const dx = k.x - this.x, dz = k.z - this.z, d = Math.hypot(dx, dz);
-        if (d < 0.15) this.tasks.shift();
+        const targetY = Number.isFinite(k.y) ? k.y : this.gy;
+        this.y = lerp(this.y ?? this.gy, targetY, 1 - Math.exp(-dt * 2.8));
+        if (d < 0.15 && Math.abs(this.y - targetY) < 0.07) this.tasks.shift();
         else {
-          const want = vecHeading(dx, dz);
-          this.hdg = wrap360(this.hdg + clamp(angDiff(this.hdg, want), -400 * dt, 400 * dt));
-          const s = Math.min(k.speed, d * 2 + 0.3);
-          this.x += (dx / d) * s * dt; this.z += (dz / d) * s * dt;
-          anim = this.carry ? 'carry' : 'walk'; spd = s;
+          if (d >= 0.02) {
+            const want = vecHeading(dx, dz);
+            this.hdg = wrap360(this.hdg + clamp(angDiff(this.hdg, want), -400 * dt, 400 * dt));
+            const s = Math.min(k.speed, d * 2 + 0.3);
+            this.x += (dx / d) * s * dt; this.z += (dz / d) * s * dt;
+            anim = this.carry ? 'carry' : 'walk'; spd = s;
+          } else { anim = 'walk'; spd = 0.2; }
         }
       } else if (k.k === 'act') {
         k.dur -= dt; anim = k.anim;
@@ -260,7 +265,7 @@ class Crew {
         }
       }
     }
-    this.root.position.set(this.x, this.gy, this.z);
+    this.root.position.set(this.x, this.y ?? this.gy, this.z);
     this.root.rotation.y = headingToRotY(this.hdg);
     poseWorker(this.w, anim, this.t, spd);
   }
@@ -818,20 +823,38 @@ export class GroundOps {
     const w = this.crewMember(c, 'inspector', -1);
     const eng = (c.vis.info.engines || []).filter((e) => e.pos);
     const s = c.span / 2;
-    const stops = [
-      [c.xN + 2.5, 0, 180], [c.xNG + 1.2, 1.2, 270], [c.xN - c.t.wingS * c.t.L + 1, c.R + 2.5, 270],
-      ...eng.filter((e) => e.pos.z > 0).map((e) => [e.pos.x + 2.8, e.pos.z, 180]),
-      [c.xMG - 3, s - 1, 180], [c.xMG + 0.5, c.t.gear.track / 2 + 1.6, 270], [c.xMG - c.t.L * 0.4, 2.5, 0], [c.xMG - c.t.L * 0.52, 0, 0],
-      [c.xMG - c.t.L * 0.4, -2.5, 0], [c.xMG + 0.5, -c.t.gear.track / 2 - 1.6, 90], [c.xMG - 3, -s + 1, 0],
-      ...eng.filter((e) => e.pos.z < 0).map((e) => [e.pos.x + 2.8, e.pos.z, 180]),
-      [c.xN - c.t.wingS * c.t.L + 1, -c.R - 2.5, 90], [c.xN + 3, -2, 180],
+    // Explicit walkaround stations. The inspector pauses, turns toward the
+    // component and performs a visible inspection/kneel action at each stop.
+    const stations = [
+      { label: 'Nose, radome and forward fuselage', points: [[c.xN + 2.5, 0, 180], [c.xNG + 1.2, 1.2, 270]] },
+      { label: 'Pitot/static probes and left wing leading edge', points: [[c.xN - 1.8, -2.1, 90], [c.xN - c.t.wingS * c.t.L + 1, c.R + 2.5, 270]] },
+      { label: 'Left engine nacelle and inlet area', points: eng.filter((e) => e.pos.z < 0).map((e) => [e.pos.x + 2.8, e.pos.z - 1.5, 180]) },
+      { label: 'Left wing, control surfaces and tip', points: [[c.xMG - 3, -s + 1, 0], [c.xMG - c.t.L * 0.25, -s * 0.72, 0]] },
+      { label: 'Left main gear, tyres and brake assemblies', points: [[c.xMG + 0.5, -c.t.gear.track / 2 - 1.6, 90], [c.xMG + 0.7, -c.t.gear.track / 2 - 1.0, 90]] },
+      { label: 'Aft fuselage, tailplane and APU area', points: [[c.xMG - c.t.L * 0.4, 2.5, 0], [c.xMG - c.t.L * 0.52, 0, 0]] },
+      { label: 'Right main gear, tyres and brake assemblies', points: [[c.xMG + 0.5, c.t.gear.track / 2 + 1.6, 270], [c.xMG + 0.7, c.t.gear.track / 2 + 1.0, 270]] },
+      { label: 'Right wing, control surfaces and tip', points: [[c.xMG - 3, s - 1, 180], [c.xMG - c.t.L * 0.25, s * 0.72, 180]] },
+      { label: 'Right engine nacelle and inlet area', points: eng.filter((e) => e.pos.z > 0).map((e) => [e.pos.x + 2.8, e.pos.z + 1.5, 180]) },
+      { label: 'Right wing leading edge and lights', points: [[c.xN - c.t.wingS * c.t.L + 1, -c.R - 2.5, 90], [c.xN + 3, 2, 0]] },
     ];
-    for (const [lx, lz, rel] of stops) {
-      const p = c.local(lx, lz);
-      w.walk(p.x, p.z, 1.3).act('inspect', 3.5 + Math.random() * 2.5, () => c.hdgRel(rel));
+    const state = c.svc.walk = { w, phase: 'inspection', station: 0, completed: [] };
+    for (const station of stations) {
+      for (const [lx, lz, rel] of station.points) {
+        const p = c.local(lx, lz);
+        w.walk(p.x, p.z, 1.25).act('inspect', 3.2, () => c.hdgRel(rel))
+          .act('kneel', station.label.includes('gear') ? 2.0 : 0.7, () => c.hdgRel(rel));
+      }
+      w.call(() => {
+        state.station++;
+        state.completed.push(station.label);
+        if (c.isPlayer) this.G.say('Ground inspection: ' + station.label + ' checked.', 'ai', 'Ground');
+      });
     }
-    w.call(() => { if (c.isPlayer) this.G.say('Ground: Walkaround complete, aircraft looks good.', 'ai', 'Ground'); delete c.svc.walk; }).walk(w.home.x, w.home.z, 1.5).call((ww) => { ww.leave = true; });
-    c.svc.walk = { w };
+    w.call(() => {
+      state.phase = 'complete';
+      if (c.isPlayer) this.G.say('Ground: Detailed exterior walkaround complete. Review any reported defects before dispatch.', 'ai', 'Ground');
+      delete c.svc.walk;
+    }).walk(w.home.x, w.home.z, 1.5).call((ww) => { ww.leave = true; });
   }
   fullTurnaround(c) {
     this.svcBridge(c, true);
@@ -840,6 +863,7 @@ export class GroundOps {
     setTimeoutSim(this, 10, () => this.svcCatering(c, true));
     setTimeoutSim(this, 16, () => this.svcFuel(c, true));
     setTimeoutSim(this, 22, () => this.svcWalkaround(c));
+    setTimeoutSim(this, 26, () => this.svcPassengers(c, true));
   }
   busy(c) {
     let n = 0;
@@ -1044,6 +1068,7 @@ export class GroundOps {
       }
       for (const w of [...c.crew]) { w.update(dt); if (w.leave && w.idle) { w.dispose(); c.crew = c.crew.filter((x) => x !== w); } }
       this.updCatering(c, dt); this.updFuel(c, dt); this.updBags(c, dt); this.updPush(c, dt);
+      this.updPassengers(c, dt); this.updDeice(c, dt);
       if (!c.towing && !(c.push && c.push.phase === 'push')) this.placeProps(c);
       // stairs follow aircraft door height (auto)
       if (c.svc.stairs) for (const u of c.svc.stairs.units) { if (u.v.done && u.v.onDone == null && !u.opened) { u.opened = true; c.vis.door(u.door, true); } }
@@ -1059,12 +1084,147 @@ export class GroundOps {
   playerClient() { return this.clients.get('PLR'); }
   togglePanel() { this.panelOpen = !this.panelOpen; this.menu = 'main'; $('groundPanel').classList.toggle('hidden', !this.panelOpen); this._lastHtml = ''; if (this.panelOpen) this.renderPanel(); }
   closePanel() { this.panelOpen = false; $('groundPanel').classList.add('hidden'); }
+  // Passenger and de-icing services use a small state machine so they remain deterministic
+  // under pause / simulation-rate changes and all actors are disposed with their gate client.
+  svcPassengers(c, on = true) {
+    if (!c || c.t.cat === 'cargo' || c.t.cat === 'ga' || !c.gate || c.pushFinished) return;
+    if (!on) {
+      const state = c.svc.passengers;
+      if (!state) return;
+      state.cancelled = true;
+      for (const w of state.walkers) w.leave = true;
+      if (state.bus) this.vehLeave(c, state.bus, 5);
+      delete c.svc.passengers;
+      return;
+    }
+    if (c.svc.passengers) return;
+    const door = c.doors.find((d) => c.vis.info.doors[d]?.kind === 'pax') || (c.doors.includes('L1') ? 'L1' : null);
+    if (!door) { if (c.isPlayer) this.G.say('Ground: This aircraft has no passenger boarding door configured.', 'warn'); return; }
+    if (!c.svc.bridge && !c.svc.stairs) this.svcBridge(c, true);
+    const dl = c.vis.doorLocal(door);
+    if (!dl) return;
+    const side = dl.side || -1;
+    const dx = c.doorX(door), dz = c.doorZ(door);
+    const m = makePassengerBus();
+    const bus = this.spawnVeh(c, m, side < 0 ? -1 : 1);
+    const parking = c.local(dx + 3.0, dz + side * 7.4);
+    const approach = this.approach(c, side < 0 ? -1 : 1, dx, dz);
+    bus.driveTo([...approach, c.local(dx + 5.5, dz + side * 12), parking], c.hdgRel(side < 0 ? 90 : 270), { vmax: 5, align: 12 });
+    const seats = Math.max(6, Math.min(14, Math.round((c.t.seats || (c.t.cat === 'wide' || c.t.cat === 'jumbo' ? 260 : 120)) / 24)));
+    c.svc.passengers = { phase: 'bus-arriving', bus, door, dl, side, seats, spawned: 0, boarded: 0, timer: 0, walkers: [], total: seats, target: c.sillH(door) };
+    if (c.isPlayer) this.G.say('Ground: Passenger shuttle dispatched. Boarding will start when the bus is on stand.', 'ai', 'Ground');
+  }
+  updPassengers(c, dt) {
+    const p = c.svc.passengers;
+    if (!p || p.cancelled) return;
+    if (p.phase === 'bus-arriving' && p.bus.done) {
+      c.vis.door(p.door, true);
+      p.phase = 'boarding'; p.timer = 0;
+      if (c.isPlayer) this.G.say('Ground: Shuttle on stand. Passengers are walking to the aircraft entrance.', 'ai', 'Ground');
+    }
+    if (p.phase !== 'boarding') return;
+    p.timer -= dt;
+    if (p.spawned < p.total && p.timer <= 0) {
+      p.timer = 0.85;
+      const i = p.spawned++;
+      const lateral = headingVec(p.bus.hdg + 90);
+      const start = { x: p.bus.x + lateral.x * 1.8 + Math.sin(i * 1.7) * 0.55, z: p.bus.z + lateral.z * 1.8 + Math.cos(i * 1.7) * 0.55 };
+      const w = new Crew(this, 'passenger', c.gy, (i * 7 + 3) % 97);
+      w.place(start.x, start.z, c.hdgRel(p.side < 0 ? 90 : 270));
+      c.crew.push(w); p.walkers.push(w);
+      const ext = c.local(c.doorX(p.door), c.doorZ(p.door) + p.side * 1.6);
+      const sill = Math.max(1.5, p.target);
+      const sillMid = c.local(c.doorX(p.door), c.doorZ(p.door) + p.side * 0.65);
+      const door = c.local(c.doorX(p.door), c.doorZ(p.door) - p.side * 0.1);
+      const inside = c.local(c.doorX(p.door) - 0.85, c.doorZ(p.door));
+      w.walk(start.x + lateral.x * 0.3, start.z + lateral.z * 0.3, 1.05)
+        .act('talk', 0.25)
+        .walk(ext.x, ext.z, 1.1)
+        .walk3D(sillMid.x, c.gy + sill * 0.45, sillMid.z, 0.95)
+        .walk3D(door.x, c.gy + sill * 0.9, door.z, 0.85)
+        .walk3D(inside.x, c.gy + sill, inside.z, 0.75)
+        .call(() => { p.boarded++; w.leave = true; });
+    }
+    if (p.spawned >= p.total && p.boarded >= p.total) {
+      p.phase = 'complete';
+      this.vehLeave(c, p.bus, 7);
+      if (c.isPlayer) this.G.say('Cabin: Boarding complete. ' + p.boarded + ' passengers have boarded via the ground shuttle.', 'ai', 'Ground');
+      delete c.svc.passengers;
+    }
+  }
+  svcDeice(c, on = true) {
+    if (!c || !c.gate || c.t.cat === 'ga' || c.t.cat === 'cargo' || c.pushFinished) return;
+    if (!on) {
+      const p = c.svc.deice; if (!p) return;
+      p.cancelled = true;
+      if (p.fx) { this.group.remove(p.fx); p.fx.geometry.dispose(); p.fx.material.dispose(); }
+      this.vehLeave(c, p.v, 5); delete c.svc.deice;
+      return;
+    }
+    if (c.svc.deice) return;
+    if (c.P?.fm.eng.some((e) => e.running)) {
+      if (c.isPlayer) this.G.say('Ground: De-icing is unavailable while an engine is running. Shut down first.', 'warn');
+      return;
+    }
+    const m = makeDeiceTruck();
+    const v = this.spawnVeh(c, m, 1);
+    const lx = c.xMG - c.t.L * 0.3, lz = c.span * 0.28;
+    const target = c.local(lx, lz + 4);
+    v.driveTo([...this.approach(c, 1, lx, lz), target], c.hdgRel(270), { vmax: 3.2, align: 10 });
+    const n = 72, positions = new Float32Array(n * 3);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const material = new THREE.PointsMaterial({ color: 0xc9f1ff, size: 0.22, transparent: true, opacity: 0.62, depthWrite: false, sizeAttenuation: true });
+    const fx = new THREE.Points(geometry, material); fx.frustumCulled = false; fx.visible = false; this.group.add(fx);
+    c.svc.deice = { v, m, fx, phase: 'approaching', elapsed: 0, duration: 28, source: new THREE.Vector3(), target: new THREE.Vector3(target.x, c.gy + Math.max(2.3, c.t.D * 0.55), target.z), n, positions };
+    if (c.isPlayer) this.G.say('Ground: De-icing truck requested. Keep engines shut down and brakes set during treatment.', 'ai', 'Ground');
+  }
+  updDeice(c, dt) {
+    const p = c.svc.deice; if (!p || p.cancelled) return;
+    if (p.phase === 'approaching' && p.v.done) {
+      p.phase = 'spraying'; p.elapsed = 0; p.fx.visible = true;
+      p.m.boom.rotation.z = -0.75; p.m.boomUpper.rotation.z = 0.55;
+      p.v.g.updateMatrixWorld(true);
+      p.source.copy(p.v.g.localToWorld(p.m.sprayOrigin.clone()));
+      if (c.P?.sys) c.P.sys.iceProtectionRemaining = 0;
+      if (c.isPlayer) this.G.say('Ground: De-icing fluid application started. Visible spray is covering the wing and forward airframe.', 'ai', 'Ground');
+    }
+    if (p.phase !== 'spraying') return;
+    p.elapsed += dt;
+    const attr = p.fx.geometry.attributes.position;
+    const duration = p.duration;
+    for (let i = 0; i < p.n; i++) {
+      const phase = (p.elapsed * 0.48 + i / p.n) % 1;
+      const spread = (i % 9) * 0.16;
+      attr.setXYZ(i,
+        p.source.x + (p.target.x - p.source.x) * phase + Math.sin(i * 12.7 + p.elapsed * 4) * spread,
+        p.source.y + (p.target.y - p.source.y) * phase + Math.cos(i * 4.3 + p.elapsed * 3) * spread,
+        p.source.z + (p.target.z - p.source.z) * phase + Math.sin(i * 3.9 + p.elapsed * 5) * spread);
+    }
+    attr.needsUpdate = true;
+    p.fx.material.opacity = 0.45 + Math.sin(p.elapsed * 2.2) * 0.12;
+    p.m.boom.rotation.z = -0.75 + Math.sin(p.elapsed * 0.65) * 0.035;
+    if (p.elapsed >= duration) {
+      p.phase = 'complete';
+      if (c.P?.sys) { c.P.sys.iceProtectionRemaining = 1800; c.P.sys.deicedAt = this.t; }
+      this.group.remove(p.fx); p.fx.geometry.dispose(); p.fx.material.dispose();
+      this.vehLeave(c, p.v, 6);
+      if (c.isPlayer) this.G.say('Ground: De-icing complete. Fluid coverage inspection finished; anti-ice systems remain the pilot’s responsibility.', 'ai', 'Ground');
+      delete c.svc.deice;
+    }
+  }
+
   options() {
     const c = this.playerClient();
     const P = this.G.player;
     if (!c || !P) return [{ label: P && P.fm.onGround && P.fm.out.gs < 1 ? 'Not at a gate - ground services unavailable' : 'Ground services available only at the gate', fn: null }];
     if (c.push && c.push.phase !== 'done') return [{ label: `Pushback in progress (${c.push.phase})`, fn: null }];
     if (c.pushFinished) return [{ label: 'Pushback complete - contact ground for taxi', fn: null }];
+    if (this.menu === 'services') return [
+      { label: `Passenger shuttle ${c.svc.passengers ? 'boarding' : 'request boarding'}`, fn: () => this.svcPassengers(c, !c.svc.passengers) },
+      { label: `De-icing truck ${c.svc.deice ? c.svc.deice.phase : 'request treatment'}`, fn: () => this.svcDeice(c, !c.svc.deice) },
+      { label: 'Back to ground services', fn: () => { this.menu = 'main'; } },
+    ];
     if (this.menu === 'push') return [
       { label: 'Push back - tail LEFT (nose ends pointing right)', fn: () => this.startPush(c, 'left') },
       { label: 'Push back - tail RIGHT (nose ends pointing left)', fn: () => this.startPush(c, 'right') },
@@ -1082,6 +1242,7 @@ export class GroundOps {
       { label: `Baggage / cargo loading ${s.bags ? 'stop' : 'request'} ${st(s.bags)}`, fn: () => this.svcBaggage(c, !s.bags) },
       { label: `Walkaround inspection ${st(s.walk)}`, fn: () => this.svcWalkaround(c) },
       { label: 'Full turnaround (all services)', fn: () => this.fullTurnaround(c) },
+      { label: 'Passengers / de-icing services...', fn: () => { this.menu = 'services'; } },
       { label: 'Request pushback...', fn: () => { this.menu = 'push'; } },
       { label: 'Toggle passenger / cargo doors (K)', fn: () => this.toggleDoors(P) },
     ];
@@ -1110,7 +1271,7 @@ export class GroundOps {
   textState(P) {
     const c = this.clients.get('PLR');
     const out = { clients: this.clients.size, bridges: [...this.bridges.values()].filter((b) => b instanceof Bridge).length };
-    if (c) out.player = { svc: Object.keys(c.svc), push: c.push ? c.push.phase : null, veh: c.veh.length, crew: c.crew.length };
+    if (c) out.player = { svc: Object.keys(c.svc), push: c.push ? c.push.phase : null, veh: c.veh.length, crew: c.crew.length, passengers: c.svc.passengers ? { phase: c.svc.passengers.phase, boarded: c.svc.passengers.boarded, total: c.svc.passengers.total } : null, deice: c.svc.deice ? { phase: c.svc.deice.phase, elapsed: Math.round(c.svc.deice.elapsed || 0) } : null };
     void P;
     return out;
   }
