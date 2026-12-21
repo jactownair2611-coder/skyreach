@@ -846,7 +846,7 @@ defineVariant('E95E', 'E195', 'Embraer E195-E2', {
 });
 defineVariant('AT46', 'AT76', 'ATR 42-600', {
   L: 22.67, span: 24.57, wingArea: 54.5, mass: { empty: 11_250, mtow: 18_600, fuel: 4_500 },
-  thrust: 36_000, vr: 105, vref: 100, engines: { model: 'PW127M', propD: 3.93, nacD: 1.4, nacL: 2.4, n: 2, blades: 6 },
+  thrust: 36_000, vr: 105, vref: 100, engines: { model: 'PW127M', propD: 3.93, nacD: 1.4, nacL: 5.2, n: 2, blades: 6 },
 });
 defineVariant('CRJ5', 'CRJ7', 'Bombardier CRJ550', {
   L: 32.3, span: 23.2, mass: { empty: 21_500, mtow: 38_330, fuel: 9_800 },
