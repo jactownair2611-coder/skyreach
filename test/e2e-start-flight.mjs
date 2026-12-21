@@ -552,7 +552,7 @@ try {
           }
           for (const engine of audited) {
             const audit = engine.mountAudit;
-            const measuredClearance = audit.wingLowerY - (engine.group.position.y + audit.nacelleTopRadius);
+            const measuredClearance = audit.wingLowerY - ((engine.flexBaseY ?? engine.group.position.y) + audit.nacelleTopRadius);
             if (!Number.isFinite(measuredClearance) || measuredClearance < audit.clearance - 0.015
               || measuredClearance > audit.clearance + 0.015) {
               failures.push(id + ': engine nacelle is not consistently placed below the local wing skin (' + measuredClearance + ' m)');
