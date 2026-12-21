@@ -53,7 +53,7 @@ assert.equal(system.sw.apuGen, false);
 assert.deepEqual(system.sw.irMode, [0, 0, 0]);
 assert.deepEqual(system.sw.engMaster, [false, false]);
 
-function fakeCopilotAircraft({ family, architecture, name, maker, count = 2, pressurized = true, gpu = true }) {
+function fakeCopilotAircraft({ typeId = 'TEST', family, architecture, name, maker, count = 2, pressurized = true, gpu = true }) {
   const fm = fakeFlightModel(count);
   const sw = {
     bat: false, extPwr: false, apuMaster: false, apuStart: false, apuBleed: false, apuGen: false,
@@ -68,15 +68,15 @@ function fakeCopilotAircraft({ family, architecture, name, maker, count = 2, pre
     irAligned: [true, true, true], tanks: { C: 10 }, sw, fuelTotal: () => 500,
   };
   const t = { name, icao: 'TEST', maker, mass: { fuel: 1000 }, engines: { n: count, type: architecture } };
-  return { typeId: 'TEST', t, fm, sys, towed: false };
+  return { typeId, t, fm, sys, towed: false };
 }
 const cases = [
-  { family: 'airbus', architecture: 'turbofan', name: 'Airbus A320neo', maker: 'Airbus', count: 2, pressurized: true, apu: true, irs: true, order: [2, 1] },
-  { family: 'boeing', architecture: 'turbofan', name: 'Boeing 737-800', maker: 'Boeing', count: 2, pressurized: true, apu: true, irs: true, order: [2, 1] },
-  { family: '787', architecture: 'turbofan', name: 'Boeing 787-9', maker: 'Boeing', count: 2, pressurized: true, apu: false, irs: true, order: [2, 1] },
-  { family: 'regional-turboprop', architecture: 'turboprop', name: 'De Havilland Dash 8 Q400', maker: 'De Havilland', count: 2, pressurized: true, apu: false, irs: true, order: [2, 1] },
-  { family: 'general-aviation', architecture: 'piston', name: 'Cessna 172', maker: 'Cessna', count: 1, pressurized: false, apu: false, irs: false, order: [1] },
-  { family: 'boeing', architecture: 'turbofan', name: 'Boeing 747-400', maker: 'Boeing', count: 4, pressurized: true, apu: true, irs: true, order: [2, 3, 1, 4] },
+  { typeId: 'A20N', family: 'airbus', architecture: 'turbofan', name: 'Airbus A320neo', maker: 'Airbus', count: 2, pressurized: true, apu: true, irs: true, order: [2, 1] },
+  { typeId: 'B738', family: 'boeing', architecture: 'turbofan', name: 'Boeing 737-800', maker: 'Boeing', count: 2, pressurized: true, apu: true, irs: true, order: [2, 1] },
+  { typeId: 'B789', family: '787', architecture: 'turbofan', name: 'Boeing 787-9', maker: 'Boeing', count: 2, pressurized: true, apu: false, irs: true, order: [2, 1] },
+  { typeId: 'DH8D', family: 'regional-turboprop', architecture: 'turboprop', name: 'De Havilland Dash 8 Q400', maker: 'De Havilland', count: 2, pressurized: true, apu: false, irs: true, order: [2, 1] },
+  { typeId: 'C172', family: 'general-aviation', architecture: 'piston', name: 'Cessna 172', maker: 'Cessna', count: 1, pressurized: false, apu: false, irs: false, order: [1] },
+  { typeId: 'B744', family: 'boeing', architecture: 'turbofan', name: 'Boeing 747-400', maker: 'Boeing', count: 4, pressurized: true, apu: true, irs: true, order: [2, 3, 1, 4] },
 ];
 for (const item of cases) {
   const P = fakeCopilotAircraft(item);
