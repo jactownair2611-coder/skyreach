@@ -87,9 +87,12 @@ export function legacyWingPlanform(t, side, xN) {
   };
   return { st, b0, z0, rake, xLE0, sweepLE, yRoot, G, chordAt, side };
 }
-const KEEP_CURRENT_PLANFORM = new Set(['scimitar', 'sharklet', 'a330', 'a350', 'a320fence']);
+function keepApprovedCurrentPlanform(t) {
+  const id = t.id || t.typeId || '';
+  return id === 'B38M' || /^A33|^A34|^A35/.test(id) || id === 'A318' || id === 'A320';
+}
 export function wingPlanform(t, side, xN) {
-  return KEEP_CURRENT_PLANFORM.has(t.wingtip)
+  return keepApprovedCurrentPlanform(t)
     ? currentWingPlanform(t, side, xN)
     : legacyWingPlanform(t, side, xN);
 }

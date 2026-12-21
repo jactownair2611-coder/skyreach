@@ -160,9 +160,12 @@ function legacyWingletStations(t, tip, side) {
   }
   return out;
 }
-const KEEP_CURRENT_WINGTIP = new Set(['scimitar', 'sharklet', 'a330', 'a350', 'a320fence']);
+function keepApprovedCurrentWingtip(t) {
+  const id = t.id || t.typeId || '';
+  return id === 'B38M' || /^A33|^A34|^A35/.test(id) || id === 'A318' || id === 'A320';
+}
 export function wingletStations(t, tip, side) {
-  return KEEP_CURRENT_WINGTIP.has(t.wingtip)
+  return keepApprovedCurrentWingtip(t)
     ? currentWingletStations(t, tip, side)
     : legacyWingletStations(t, tip, side);
 }

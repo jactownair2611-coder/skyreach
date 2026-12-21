@@ -29,6 +29,7 @@ assert.equal(wingletStations(TYPES.B38M, tip, 1).length, 16,
   '737 MAX 8 keeps its approved scimitar');
 assert.equal(wingletStations(TYPES.A359, tip, 1).length, 19,
   'A350 family keeps its approved winglet');
+assert.equal(wingletStations(TYPES.A388, tip, 1).length, 12, 'A380 uses the baseline A330-style 8+4 stations');
 assert.equal(wingletStations(TYPES.B772, tip, 1).length, 0,
   '777-200 must not gain a vertical winglet');
 

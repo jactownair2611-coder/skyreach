@@ -91,9 +91,12 @@ function legacyVentralStations(t, tip, side) {
   }
   return out;
 }
-const KEEP_CURRENT_LOWER_TIPS = new Set(['scimitar', 'a320fence']);
+function keepApprovedCurrentLowerTip(t) {
+  const id = t.id || t.typeId || '';
+  return id === 'B38M' || id === 'A318' || id === 'A320';
+}
 export function ventralStations(t, tip, side) {
-  return KEEP_CURRENT_LOWER_TIPS.has(t.wingtip)
+  return keepApprovedCurrentLowerTip(t)
     ? currentVentralStations(t, tip, side)
     : legacyVentralStations(t, tip, side);
 }
