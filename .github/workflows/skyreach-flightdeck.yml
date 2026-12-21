@@ -36,6 +36,12 @@ jobs:
           node --check src/cockpit/copilot.js
           node --check src/cockpit/tablet.js
           node --check src/aircraft/referenceGeometry.js
+          node --check src/aircraft/types.js
+          node --check src/aircraft/wingtipGeometry.js
+          node --check src/aircraft/wingtip/planform.js
+          node --check src/aircraft/wingtip/ventral.js
+          node --check src/aircraft/wingtip/stations.js
+          node --check scripts/restore-types.mjs
           node --check src/world/geography.js
           node --check src/world/flatMap.js
           node --check src/world/sphericalWorld.js
