@@ -359,7 +359,10 @@ try {
         const profile = fuselageProfile(applyReferenceGeometry(TYPES[id]));
         for (const station of [0, TYPES[id].L * 0.08, TYPES[id].L * 0.35, TYPES[id].L * 0.72, TYPES[id].L]) {
           const section = profile(station);
-          if (![section.yT, section.yB, section.hw, section.yM].every(Number.isFinite) || section.hw <= 0) {
+          const noseApex = station === 0;
+          const invalid = ![section.yT, section.yB, section.hw, section.yM].every(Number.isFinite)
+            || section.hw < 0 || (!noseApex && section.hw <= 0);
+          if (invalid) {
             failures.push(id + ': fuselage profile has invalid section data at station ' + station);
             break;
           }
