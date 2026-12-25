@@ -70,6 +70,18 @@ function makeBuildingMaterial(nightU, winterU) {
 const CIVIC_SIGN_TEXTURES = new Map();
 function civicSignTexture(type) {
   if (CIVIC_SIGN_TEXTURES.has(type)) return CIVIC_SIGN_TEXTURES.get(type);
+  // Node-based geometry tests have no DOM canvas. A solid labelled-color
+  // fallback lets them exercise complete campus creation without browser APIs.
+  if (typeof document === 'undefined') {
+    const pixel = type === 'hospital'
+      ? new Uint8Array([233, 241, 245, 255])
+      : new Uint8Array([232, 226, 208, 255]);
+    const texture = new THREE.DataTexture(pixel, 1, 1, THREE.RGBAFormat);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+    CIVIC_SIGN_TEXTURES.set(type, texture);
+    return texture;
+  }
   const canvas = document.createElement('canvas');
   canvas.width = 512; canvas.height = 128;
   const ctx = canvas.getContext('2d');
