@@ -27,8 +27,13 @@ for (const [id, spec] of Object.entries(REFERENCE_GEOMETRY)) {
     if (Array.isArray(value)) assert.ok(value.every(Number.isFinite), id + ': non-finite array value in ' + key);
     else if (typeof value === 'number') assert.ok(Number.isFinite(value), id + ': non-finite value in ' + key);
   }
+  const factoryWingtip = TYPES[id].wingtip;
+  const factoryWingtipHeight = TYPES[id].wingtipH;
   const visual = applyReferenceGeometry(TYPES[id]);
   assert.equal(visual.id, id);
+  assert.equal(visual.wingtip, factoryWingtip, id + ': reference data must preserve the factory wingtip type');
+  assert.equal(visual.wingtipH, factoryWingtipHeight, id + ': reference data must preserve the factory wingtip height');
+  assert.equal(TYPES[id].wingtip, factoryWingtip, id + ': reference application must not mutate the source wingtip');
   if (Number.isFinite(spec.span)) assert.equal(visual.span, spec.span, id + ': span reference not applied');
   if (Number.isFinite(spec.L)) assert.equal(visual.L, spec.L, id + ': length reference not applied');
   assert.notEqual(visual.gear, TYPES[id].gear, id + ': visual gear clone must not mutate the source type');
