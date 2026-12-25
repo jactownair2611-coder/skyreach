@@ -236,11 +236,15 @@ try {
     airport: window.G.cam.spotAirportId,
     playerHidden: window.G.player?.vis?.root?.visible === false,
     trafficCount: window.G.traffic?.flights?.length || 0,
+    trafficStates: (window.G.traffic?.flights || []).map((flight) => flight.state),
     airportChoices: document.getElementById('spotAirportSelect')?.options?.length || 0,
   }));
   assert.ok(standaloneSpotting.airport, 'standalone spotting must select an airport');
   assert.ok(standaloneSpotting.playerHidden, 'the spectator anchor aircraft must remain hidden');
   assert.ok(standaloneSpotting.trafficCount > 0, 'standalone spotting must populate live AI traffic');
+  assert.ok(standaloneSpotting.trafficStates.some((state) =>
+    ['pushback','taxiOut','takeoffRoll','lineup','final','flare','rollout'].includes(state)),
+  'standalone spotting must start with active airport movement, not only parked aircraft');
   assert.ok(standaloneSpotting.airportChoices > 1, 'spotting mode must list all available airports');
   await page.locator('#spotNext').click();
   await page.waitForFunction(() => !!window.G.cam.spotTrackId, null, { timeout: 10000 });
