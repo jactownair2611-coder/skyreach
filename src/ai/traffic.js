@@ -5,7 +5,7 @@
 // runway occupancy locks and taxi spacing, and always points the nose along the direction of travel.
 import * as THREE from 'three';
 import { AircraftVisual } from '../aircraft/model.js?stable-flex-response-01';
-import { TYPES, AIRLINES, liveriesFor } from '../aircraft/types.js';
+import { TYPES, AIRLINES, liveriesFor, aircraftIdFor } from '../aircraft/types.js';
 import { AIRPORTS, surfaceAt, cityInfluence } from '../world/geography.js';
 import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js';
 import { bestRunwayEnd } from '../sim/nav.js?takeoff-performance-runway-selection-01';
@@ -13,17 +13,17 @@ import { DEG, RAD, KT, FT, NM, clamp, lerp, wrap360, angDiff, headingVec, vecHea
 
 const R = rng(7771);
 const pick = (a) => a[Math.floor(R() * a.length)];
-const CARGO_TYPES = ['B77F', 'B748F', 'B763F'];
+const CARGO_TYPES = ['B77F', 'B748F', 'B763F', 'A30F', 'A31F', 'A21F', 'A332F', 'B738F', 'B752F', 'B744F', 'B762F', 'M11F', 'AT76F'];
 const PAX_BY_SIZE = {
-  hub: ['A20N', 'A21N', 'A319', 'A332', 'A333', 'A343', 'A359', 'A35K', 'A388', 'B736', 'B737', 'B738', 'B739', 'B38M', 'B39M', 'B752', 'B744', 'B77W', 'B788', 'B789', 'B78X', 'E175', 'E290', 'CRJ7', 'CRJ9', 'CRJX', 'BCS3', 'DH8D', 'AT76', 'GLF6', 'GL7T', 'A320', 'A320', 'B753', 'B712', 'MD88', 'MD90', 'B772', 'B77L', 'B763', 'B764', 'A339', 'A346', 'B748', 'E145', 'PC12'],
-  regional: ['A20N', 'A319', 'A21N', 'B737', 'B738', 'B38M', 'B739', 'B752', 'E175', 'E290', 'CRJ2', 'CRJ7', 'CRJ9', 'CRJX', 'BCS3', 'DH8D', 'AT76', 'C68A', 'GLF6', 'LJ75', 'A320', 'B712', 'B712', 'MD82', 'MD88', 'B753', 'E145', 'E145', 'C208', 'PC12', 'BE58', 'SR22'],
-  small: ['E175', 'CRJ2', 'CRJ7', 'CRJ9', 'DH8D', 'AT76', 'E290', 'C68A', 'LJ75', 'E55P', 'E145', 'E145', 'C172', 'C172', 'SR22', 'PA28', 'BE58', 'C208', 'PC12'],
+  hub: ['A20N', 'A21N', 'A318', 'A19N', 'A321', 'A319', 'A332', 'A333', 'A338', 'A343', 'A345', 'A359', 'A35U', 'A35K', 'A388', 'B736', 'B735', 'B737', 'B738', 'B739', 'B38M', 'B39M', 'B752', 'B744', 'B77W', 'B772', 'B778', 'B788', 'B789', 'B78X', 'E175', 'E190', 'E195', 'E75E', 'E90E', 'E95E', 'E290', 'CRJ7', 'CRJ9', 'CRJX', 'BCS3', 'BCS1', 'DH8D', 'AT76', 'GLF6', 'GL7T', 'A320', 'B753', 'B712', 'MD88', 'MD90', 'B763', 'B764', 'A339', 'A346', 'B748', 'E145', 'PC12'],
+  regional: ['A318', 'A19N', 'A20N', 'A21N', 'A321', 'A319', 'B735', 'B737', 'B738', 'B38M', 'B739', 'B39M', 'B752', 'E175', 'E190', 'E195', 'E75E', 'E90E', 'E95E', 'E290', 'CRJ2', 'CRJ5', 'CRJ7', 'CRJ9', 'CRJX', 'BCS3', 'BCS1', 'DH8D', 'AT76', 'AT46', 'C68A', 'GLF6', 'LJ75', 'A320', 'B712', 'MD82', 'MD88', 'B753', 'E145', 'C208', 'PC12', 'BE58', 'SR22'],
+  small: ['E175', 'CRJ2', 'CRJ5', 'CRJ7', 'CRJ9', 'DH8D', 'AT76', 'AT46', 'E290', 'C68A', 'LJ75', 'E55P', 'E145', 'C172', 'SR22', 'PA28', 'BE58', 'C208', 'PC12'],
 };
 // island strips are short-hop country: turboprops, small regionals and business jets
 const ISLAND_FLEET = {
   hub: PAX_BY_SIZE.hub,
-  regional: ['A319', 'A20N', 'B737', 'B738', 'E175', 'E290', 'CRJ7', 'CRJ9', 'BCS3', 'DH8D', 'AT76', 'AT76', 'DHC6', 'GLF6', 'C68A', 'LJ75', 'C208', 'PC12', 'E145', 'B712'],
-  small: ['DHC6', 'DHC6', 'AT76', 'AT76', 'DH8D', 'CRJ2', 'E175', 'C68A', 'LJ75', 'E55P', 'E55P', 'C208', 'C208', 'C208', 'BE58', 'PC12', 'C172', 'SR22'],
+  regional: ['A319', 'A20N', 'A21N', 'B737', 'B738', 'E175', 'E190', 'E75E', 'E90E', 'E290', 'CRJ5', 'CRJ7', 'CRJ9', 'BCS3', 'BCS1', 'DH8D', 'AT76', 'AT46', 'DHC6', 'GLF6', 'C68A', 'LJ75', 'C208', 'PC12', 'E145', 'B712'],
+  small: ['DHC6', 'DHC6', 'AT76', 'AT46', 'DH8D', 'CRJ2', 'CRJ5', 'E175', 'C68A', 'LJ75', 'E55P', 'C208', 'BE58', 'PC12', 'C172', 'SR22'],
 };
 const TROPIC_IDS = ['ISA', 'PLM', 'HBS', 'CRL', 'SUN', 'LAG', 'MNG', 'TRT', 'REF', 'KAI', 'SOL', 'VRD', 'BRS', 'CAS', 'OCN', 'HRZ', 'CST'];
 const PAX_AIRLINES = AIRLINES.filter((a) => !a.cargo && !a.private);
@@ -73,22 +73,32 @@ const AIRLINE_HUBS = {
   AUR:['SPMI','SHBY','SOLM'], RYL:['SPMI','SNGT'], TRN:['SHBY','SPMI','SOLM'], ZPH:['SNGT','SBWT','SOLM'],
   BLT:['SWHV','SHBY','SGLD'], RDR:['SBWT','SWHV','SNGT'], SMT:['SIRR','SNGT','SHLD'], EMR:['SBWT','SEMR','SOLM'],
   VAL:['SBWT','SSRC','SPLY'], PRP:['SIRR','SHLD','SNGT'], ORN:['SWHV','SSRC','SPBR'], STL:['SNGT','SSRC','SPMI'],
-  ISF:['SAZL','SHBS','SPMC'], SWC:['SPMC','SPMI','SOLM']
+  ISF:['SAZL','SHBS','SPMC'], IAT:['SAZL','SHBS','SPMC'], SWC:['SPMC','SPMI','SOLM']
 };
+function eligibleAirlinesFor(t, cargo = false) {
+  const typeId = aircraftIdFor(t);
+  if (!typeId) return [];
+  const freighter = cargo || !!t.cargo;
+  const privateType = t.cat === 'bizjet' || t.cat === 'ga';
+  return AIRLINES.filter((airline) => airline.fleet?.includes(typeId)
+    && (freighter ? !!airline.cargo : privateType ? !!airline.private : !airline.cargo && !airline.private));
+}
 function airlineFor(t, ap, cargo) {
-  if (cargo) {
-    const local = CARGO_AIRLINES.filter((a) => (AIRLINE_HUBS[a.id] || []).includes(ap.id));
-    const pool = local.length && Math.random() < 0.82 ? local : CARGO_AIRLINES;
-    return pick(pool.length ? pool : AIRLINES);
+  const eligible = eligibleAirlinesFor(t, cargo);
+  if (!eligible.length) return AIRLINES.find((a) => a.id === (cargo || t.cargo ? 'AFR' : 'AER'));
+  if (cargo || t.cargo) {
+    const local = eligible.filter((a) => (AIRLINE_HUBS[a.id] || []).includes(ap.id));
+    return pick(local.length && R() < 0.82 ? local : eligible);
   }
   if (t.cat === 'bizjet' || t.cat === 'ga') return pick(liveriesFor(t));
-  const local = PAX_AIRLINES.filter((a) => (AIRLINE_HUBS[a.id] || []).includes(ap.id));
-  const regional = PAX_AIRLINES.filter((a) => (AIRLINE_HUBS[a.id] || []).some((id) => {
+  const local = eligible.filter((a) => (AIRLINE_HUBS[a.id] || []).includes(ap.id));
+  const regional = eligible.filter((a) => (AIRLINE_HUBS[a.id] || []).some((id) => {
     const hub = AIRPORTS.find((x) => x.id === id);
     return hub && apDist(hub, ap) < (tropical(ap) ? 175000 : 115000);
   }));
-  const pool = local.length && Math.random() < 0.78 ? local : regional.length ? regional : (tropical(ap) ? TROPIC_AIRLINES : PAX_AIRLINES);
-  return pick(pool.length ? pool : PAX_AIRLINES);
+  const tropicalPool = eligible.filter((a) => TROPIC_IDS.includes(a.id));
+  return pick(local.length && R() < 0.78 ? local : regional.length ? regional
+    : tropical(ap) && tropicalPool.length ? tropicalPool : eligible);
 }
 const isCargoType = (id) => CARGO_TYPES.includes(id);
 
@@ -145,9 +155,15 @@ function fitsGate(g, ap, typeId) {
   return true;
 }
 function typesFor(ap, cargo) {
-  if (cargo) return ap.size === 'hub' ? CARGO_TYPES : ['B763F'];
-  const fleet = ap.island ? ISLAND_FLEET : PAX_BY_SIZE;
-  return fleet[ap.size] || fleet.small;
+  let selected;
+  if (cargo) selected = ap.size === 'hub' ? CARGO_TYPES
+    : ap.size === 'regional' ? ['A21F','B738F','B752F','B763F','AT76F'] : ['A21F','B738F','AT76F'];
+  else {
+    const fleet = ap.island ? ISLAND_FLEET : PAX_BY_SIZE;
+    selected = fleet[ap.size] || fleet.small;
+    if (ap.superHeavyCapable) selected = [...selected, 'A388'];
+  }
+  return [...new Set(selected)].filter((id) => TYPES[id] && eligibleAirlinesFor(TYPES[id], cargo).length);
 }
 function gateOriginFor(g, vis) { const f = headingVec(g.hdg); return { x: g.nose.x - f.x * (vis.info.xN + 1.2), z: g.nose.z - f.z * (vis.info.xN + 1.2) }; }
 function groundY(x, z) { return surfaceAt(x, z).h; }
@@ -238,7 +254,8 @@ export class Traffic {
   }
   // ---- spawning
   newFlight(ap, dest, cargo = R() < 0.18) {
-    const types = typesFor(ap, cargo).filter((id) => TYPES[id]);
+    const types = typesFor(ap, cargo);
+    if (!types.length) return null;
     const typeId = pick(types);
     const airline = airlineFor(TYPES[typeId], ap, isCargoType(typeId));
     if (!dest) dest = this.pickDest(ap, typeId, airline);
