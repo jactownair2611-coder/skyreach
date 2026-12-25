@@ -403,7 +403,7 @@ export class Cities {
     const activeCityId = ci;
     {
       const r = rng(1000 + ci);
-      const block = 110;
+      const block = c.tier === 3 ? 130 : c.tier === 2 ? 120 : 110;
       const ext = c.r;
       const rot = r() * Math.PI;
       const ca = Math.cos(rot), sa = Math.sin(rot);
@@ -451,7 +451,7 @@ export class Cities {
           }
         } else {
           // suburbs: homes around block perimeter
-          const per = 5;
+          const per = 4;
           for (let a = 0; a < per; a++) for (const side of [-1, 1]) {
             if (r() < 0.12) continue;
             const hu = u0 + 14 + a * ((block - 28) / (per - 1));
@@ -480,6 +480,21 @@ export class Cities {
           if (!sf.water && sf.h > 1.5 && !inAirportBounds(p.x, p.z, 260)) {
             chosen = { x: p.x, y: sf.h, z: p.z, type: site.type, rot };
             break;
+          }
+        }
+        // If the preferred city-edge parcel is water or inside an airport
+        // reserve, search a wider ring so every normally buildable city can
+        // still receive its school or hospital.
+        if (!chosen) {
+          for (let attempt = 0; attempt < 24; attempt++) {
+            const angle = attempt / 24 * Math.PI * 2 + (site.type === 'hospital' ? Math.PI / 12 : 0);
+            const radius = ext * (0.34 + (attempt % 3) * 0.07);
+            const p = toW(Math.cos(angle) * radius, Math.sin(angle) * radius);
+            const sf = surfaceAt(p.x, p.z);
+            if (!sf.water && sf.h > 1.5 && !inAirportBounds(p.x, p.z, 260)) {
+              chosen = { x: p.x, y: sf.h, z: p.z, type: site.type, rot };
+              break;
+            }
           }
         }
         if (chosen) civicSites.push(chosen);
