@@ -18,6 +18,43 @@ export function dirFromAltAz(alt, az, out = new THREE.Vector3()) {
   return out.set(Math.sin(az) * Math.cos(alt), Math.sin(alt), -Math.cos(az) * Math.cos(alt));
 }
 
+// Approximate synodic cycle for the simulator's day-of-year clock.
+export function lunarPhase(dayOfYear = 172) {
+  const cycle = 29.530588;
+  const age = ((Number(dayOfYear) % cycle) + cycle) % cycle;
+  return age / cycle; // 0=new, .25=first quarter, .5=full, .75=last quarter
+}
+
+function paintMoonPhase(canvas, phase) {
+  const ctx = canvas.getContext('2d');
+  const size = canvas.width;
+  const image = ctx.createImageData(size, size);
+  const angle = phase * Math.PI * 2;
+  const sx = Math.sin(angle), sz = -Math.cos(angle);
+  const half = size * 0.5;
+  for (let py = 0; py < size; py++) for (let px = 0; px < size; px++) {
+    const nx = (px + 0.5 - half) / half;
+    const ny = (py + 0.5 - half) / half;
+    const r2 = nx * nx + ny * ny;
+    if (r2 > 1) continue;
+    const nz = Math.sqrt(Math.max(0, 1 - r2));
+    const lit = nx * sx + nz * sz;
+    const illumination = smoothstep(-0.035, 0.035, lit);
+    // Subtle fixed surface variation gives the lit disc texture without
+    // changing randomly when the lunar phase is refreshed.
+    const crater = 0.94 + 0.035 * Math.sin(nx * 17 + ny * 9) * Math.cos(ny * 21 - nx * 5);
+    const earthshine = 0.055;
+    const brightness = (earthshine + illumination * 0.945) * crater;
+    const edge = clamp((1 - Math.sqrt(r2)) * size * 0.7, 0, 1);
+    const k = (py * size + px) * 4;
+    image.data[k] = Math.round(20 + 220 * brightness);
+    image.data[k + 1] = Math.round(24 + 213 * brightness);
+    image.data[k + 2] = Math.round(34 + 192 * brightness);
+    image.data[k + 3] = Math.round(255 * edge);
+  }
+  ctx.putImageData(image, 0, 0);
+}
+
 export class SkySystem {
   constructor(scene, renderer) {
     this.scene = scene;
@@ -56,15 +93,21 @@ export class SkySystem {
     this.stars.userData.skipSphericalRender = true;
     scene.add(this.stars);
 
-    // moon
-    const mc = document.createElement('canvas'); mc.width = mc.height = 128;
-    const mx = mc.getContext('2d');
-    const gr = mx.createRadialGradient(64, 64, 10, 64, 64, 62);
-    gr.addColorStop(0, '#f4f1e6'); gr.addColorStop(0.75, '#d9d4c4'); gr.addColorStop(0.95, 'rgba(220,215,200,0.6)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-    mx.fillStyle = gr; mx.beginPath(); mx.arc(64, 64, 62, 0, 7); mx.fill();
-    for (let i = 0; i < 14; i++) { mx.fillStyle = `rgba(150,145,135,${0.15 + Math.random() * 0.2})`; mx.beginPath(); mx.arc(30 + Math.random() * 70, 30 + Math.random() * 70, 4 + Math.random() * 12, 0, 7); mx.fill(); }
-    this.moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(mc), transparent: true, depthWrite: false, fog: false }));
-    this.moon.scale.setScalar(9000); this.moon.renderOrder = -7;
+    // Phase-aware lunar sprite. The image is repainted only when the
+    // day-of-year phase changes enough to be visible, never on every frame.
+    this.moonCanvas = document.createElement('canvas');
+    this.moonCanvas.width = this.moonCanvas.height = 128;
+    this.moonTexture = new THREE.CanvasTexture(this.moonCanvas);
+    this.moonTexture.colorSpace = THREE.SRGBColorSpace;
+    this.lastMoonPhase = NaN;
+    paintMoonPhase(this.moonCanvas, 0);
+    this.moonTexture.needsUpdate = true;
+    this.moon = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: this.moonTexture, transparent: true, depthWrite: false, fog: false,
+      color: 0xffffff,
+    }));
+    // 0.5-degree apparent diameter at the 380 km celestial-shell distance.
+    this.moon.scale.setScalar(3600); this.moon.renderOrder = -7;
     this.moon.userData.skipSphericalRender = true;
     scene.add(this.moon);
 
@@ -107,6 +150,12 @@ export class SkySystem {
   update(hours, camPos, focus, { dayOfYear = 172, cover = 0.2, vis = 40000, precip = 0, inCloud = 0 } = {}) {
     const { alt, az } = sunPosition(hours, dayOfYear);
     dirFromAltAz(alt, az, this.sunDir);
+    const phase = lunarPhase(dayOfYear);
+    if (!Number.isFinite(this.lastMoonPhase) || Math.abs(phase - this.lastMoonPhase) > 0.006) {
+      paintMoonPhase(this.moonCanvas, phase);
+      this.moonTexture.needsUpdate = true;
+      this.lastMoonPhase = phase;
+    }
     const elev = alt / DEG;
     const day = smoothstep(-6, 8, elev);
     const golden = smoothstep(18, 2, elev) * smoothstep(-6, 2, elev);
