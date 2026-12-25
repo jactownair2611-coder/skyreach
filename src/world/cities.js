@@ -67,6 +67,175 @@ function makeBuildingMaterial(nightU, winterU) {
   return mat;
 }
 
+const CIVIC_SIGN_TEXTURES = new Map();
+function civicSignTexture(type) {
+  if (CIVIC_SIGN_TEXTURES.has(type)) return CIVIC_SIGN_TEXTURES.get(type);
+  const canvas = document.createElement('canvas');
+  canvas.width = 512; canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  const hospital = type === 'hospital';
+  ctx.fillStyle = hospital ? '#e9f1f5' : '#e8e2d0';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = hospital ? '#24536e' : '#294f74';
+  ctx.fillRect(0, 0, canvas.width, 20);
+  ctx.fillRect(0, canvas.height - 20, canvas.width, 20);
+  if (hospital) {
+    ctx.fillStyle = '#c83235';
+    ctx.fillRect(44, 36, 20, 56);
+    ctx.fillRect(26, 54, 56, 20);
+  } else {
+    ctx.fillStyle = '#d3a93a';
+    ctx.beginPath(); ctx.arc(54, 65, 22, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#294f74';
+    ctx.beginPath(); ctx.arc(54, 65, 12, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#172a38';
+  ctx.font = '700 54px Arial, sans-serif';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText(hospital ? 'HOSPITAL' : 'SCHOOL', 105, 66);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  CIVIC_SIGN_TEXTURES.set(type, texture);
+  return texture;
+}
+
+// Distinct, recognizable civic campuses: a school has a low multi-wing block,
+// gymnasium and marked sports court; a hospital has a taller windowed ward block,
+// emergency wing, ambulance canopy and rooftop helipad.
+function makeCivicComplex(spec) {
+  const hospital = spec.type === 'hospital';
+  const root = new THREE.Group();
+  root.name = hospital ? 'city-hospital' : 'city-school';
+  root.position.set(spec.x, spec.y, spec.z);
+  root.rotation.y = -spec.rot;
+  root.userData.earthAnchor = { x: spec.x, y: 0, z: spec.z };
+
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: hospital ? 0xd6e0e5 : 0xcfc7ae, roughness: 0.76, metalness: 0.04,
+  });
+  const wingMat = new THREE.MeshStandardMaterial({
+    color: hospital ? 0xb9cbd2 : 0xb7b4a6, roughness: 0.8,
+  });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x606b70, roughness: 0.82 });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: hospital ? 0x4d7e99 : 0x527d93, roughness: 0.24, metalness: 0.18,
+    emissive: 0x10212b, emissiveIntensity: 0.12,
+  });
+  const groundMat = new THREE.MeshStandardMaterial({
+    color: hospital ? 0x64796b : 0x64834e, roughness: 1,
+  });
+  const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x343a3d, roughness: 0.94 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xe7e8df, roughness: 0.8 });
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: hospital ? 0xc43d3d : 0x3d719a, roughness: 0.62,
+  });
+  const unitWindow = new THREE.BoxGeometry(1.25, 1.0, 0.14);
+  const signMat = new THREE.MeshBasicMaterial({
+    map: civicSignTexture(spec.type), side: THREE.DoubleSide, toneMapped: false,
+  });
+  const box = (x, y, z, w, h, d, material, name = '') => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    if (name) mesh.name = name;
+    root.add(mesh);
+    return mesh;
+  };
+  const block = (x, z, w, h, d, floors, material = bodyMat) => {
+    box(x, h / 2, z, w, h, d, material, 'civic-building-wing');
+    box(x, h + 0.16, z, w + 0.55, 0.32, d + 0.55, roofMat, 'civic-roof');
+    const placements = [];
+    const nx = Math.max(3, Math.floor((w - 7) / 4.3));
+    const nz = Math.max(2, Math.floor((d - 7) / 4.3));
+    for (let floor = 0; floor < floors; floor++) {
+      const wy = 2.0 + floor * (Math.max(2, h - 3.2) / Math.max(1, floors));
+      for (let i = 0; i < nx; i++) {
+        const wx = x - w / 2 + 4 + i * ((w - 8) / Math.max(1, nx - 1));
+        placements.push([wx, wy, z + d / 2 + 0.09, 0]);
+        placements.push([wx, wy, z - d / 2 - 0.09, Math.PI]);
+      }
+      for (let i = 0; i < nz; i++) {
+        const wz = z - d / 2 + 4 + i * ((d - 8) / Math.max(1, nz - 1));
+        placements.push([x + w / 2 + 0.09, wy, wz, Math.PI / 2]);
+        placements.push([x - w / 2 - 0.09, wy, wz, -Math.PI / 2]);
+      }
+    }
+    const windows = new THREE.InstancedMesh(unitWindow, glassMat, placements.length);
+    const obj = new THREE.Object3D();
+    placements.forEach(([wx, wy, wz, angle], i) => {
+      obj.position.set(wx, wy, wz); obj.rotation.set(0, angle, 0); obj.scale.set(1, 1, 1);
+      obj.updateMatrix(); windows.setMatrixAt(i, obj.matrix);
+    });
+    windows.instanceMatrix.needsUpdate = true;
+    windows.computeBoundingSphere();
+    windows.castShadow = false; windows.receiveShadow = false;
+    root.add(windows);
+    return h;
+  };
+
+  // Campus base and clearly defined parking / service access.
+  box(0, 0.02, 0, hospital ? 112 : 118, 0.16, hospital ? 92 : 96, groundMat, 'civic-campus');
+  box(0, 0.13, hospital ? -52 : -51, 70, 0.14, 17, asphaltMat, 'civic-parking');
+  for (let i = -3; i <= 3; i++) {
+    box(i * 9, 0.23, hospital ? -52 : -51, 0.18, 0.025, 14, whiteMat, 'parking-line');
+  }
+
+  if (hospital) {
+    const wardH = 26;
+    block(0, 0, 58, wardH, 38, 6, bodyMat);
+    block(39, 7, 27, 9, 24, 2, wingMat);
+    block(-36, 7, 22, 8, 22, 2, wingMat);
+    // Emergency department canopy and marked ambulance approach.
+    box(39, 5.2, 21, 22, 0.7, 13, accentMat, 'emergency-canopy');
+    box(39, 0.12, 42, 24, 0.14, 25, asphaltMat, 'ambulance-access');
+    for (let i = -1; i <= 1; i++) box(39 + i * 7, 0.23, 41, 0.18, 0.025, 18, whiteMat, 'ambulance-bay-line');
+    // Rooftop helipad with a clear H marking.
+    box(0, wardH + 0.48, -3, 19, 0.25, 19, asphaltMat, 'hospital-helipad');
+    box(-2.2, wardH + 0.64, -3, 2.4, 0.04, 9, whiteMat, 'helipad-marking');
+    box(2.2, wardH + 0.64, -3, 2.4, 0.04, 9, whiteMat, 'helipad-marking');
+    box(0, wardH + 0.64, -3, 8.8, 0.04, 2.3, whiteMat, 'helipad-marking');
+    // Roof plant and the red emergency identifier give the building a distinct skyline.
+    for (let i = -1; i <= 1; i++) box(i * 11, wardH + 1.2, 13, 5.5, 1.1, 4.5, wingMat, 'hospital-rooftop-plant');
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(20, 5), signMat);
+    sign.position.set(0, 20, 19.25); root.add(sign);
+    box(0, 17.5, 19.42, 20.5, 5.6, 0.22, accentMat, 'hospital-sign-back');
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(19.7, 4.7), signMat);
+    face.position.set(0, 20, 19.56); root.add(face);
+    // A compact cross is an additional long-distance visual cue.
+    box(-20, 18, 19.3, 1.7, 9, 1.4, accentMat, 'hospital-cross');
+    box(-20, 18, 19.3, 8.5, 1.7, 1.4, accentMat, 'hospital-cross');
+  } else {
+    block(0, 0, 54, 10, 28, 2, bodyMat);
+    block(-35, 8, 29, 8, 24, 1, wingMat);
+    block(33, 7, 23, 7, 19, 1, wingMat);
+    // Covered entrance and a visible gymnasium make the campus read as a school.
+    box(0, 4.8, 16.5, 18, 0.55, 7, accentMat, 'school-entrance-canopy');
+    block(-27, -28, 30, 8, 24, 1, wingMat);
+    // Marked play/sports court on the campus grounds.
+    box(0, 0.13, 42, 78, 0.13, 35, asphaltMat, 'school-sports-court');
+    box(0, 0.22, 42, 0.25, 0.025, 33, whiteMat, 'sports-center-line');
+    box(0, 0.22, 25, 76, 0.025, 0.25, whiteMat, 'sports-boundary');
+    box(0, 0.22, 59, 76, 0.025, 0.25, whiteMat, 'sports-boundary');
+    for (const x of [-31, 31]) {
+      const hoop = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.4, 8), accentMat);
+      hoop.position.set(x, 1.8, 42); root.add(hoop);
+    }
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(17, 4), signMat);
+    sign.position.set(0, 8, 14.2); root.add(sign);
+    // School flagpole at the main entry.
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 11, 8), roofMat);
+    pole.position.set(-44, 5.5, 21); root.add(pole);
+    box(-41.8, 9.3, 21, 4.2, 2.1, 0.12, accentMat, 'school-flag');
+  }
+  root.traverse((object) => {
+    if (object.isMesh || object.isInstancedMesh) {
+      object.userData.earthAnchor = root.userData.earthAnchor;
+    }
+  });
+  return root;
+}
+
 function boxUnit() {
   const g = new THREE.BoxGeometry(1, 1, 1);
   g.translate(0, 0.5, 0);
@@ -220,7 +389,7 @@ export class Cities {
     const c = CITIES[ci];
     const cityGroup = new THREE.Group();
     cityGroup.name = 'city-tile-' + ci;
-    const towers = [], houses = [], roads = [], newPaths = [], lightPts = [];
+    const towers = [], houses = [], roads = [], newPaths = [], lightPts = [], civicSites = [];
     const activeCityId = ci;
     {
       const r = rng(1000 + ci);
@@ -286,6 +455,24 @@ export class Cities {
         }
         }
         if ((bi + nb) % 4 === 3) await yieldCityFrame();
+      }
+      // Reserve two dry, airport-clear city-edge parcels for public services.
+      // Retry a few neighboring blocks when a candidate lands on water or a runway.
+      const serviceOffsets = [
+        { type: 'school', u: -ext * 0.46, v: -ext * 0.25 },
+        { type: 'hospital', u: ext * 0.43, v: ext * 0.31 },
+      ];
+      for (const site of serviceOffsets) {
+        let chosen = null;
+        for (let attempt = 0; attempt < 10; attempt++) {
+          const p = toW(site.u + (attempt % 5 - 2) * 165, site.v + (Math.floor(attempt / 5) ? 165 : -165));
+          const sf = surfaceAt(p.x, p.z);
+          if (!sf.water && sf.h > 1.5 && !inAirportBounds(p.x, p.z, 260)) {
+            chosen = { x: p.x, y: sf.h, z: p.z, type: site.type, rot };
+            break;
+          }
+        }
+        if (chosen) civicSites.push(chosen);
       }
       await yieldCityFrame();
     }
@@ -452,6 +639,13 @@ export class Cities {
     roadMesh.userData.earthGeographicGeometry = true;
     roadMesh.receiveShadow = true;
     cityGroup.add(roadMesh);
+
+    // Civic facilities are modeled as separate campus complexes so the city
+    // does not consist only of generic residential and downtown buildings.
+    for (const site of civicSites) {
+      cityGroup.add(makeCivicComplex(site));
+      await yieldCityFrame();
+    }
 
     // night lights (points with warm glow)
     const lp = new Float32Array(lightPts.length * 3), lc = new Float32Array(lightPts.length * 3);
