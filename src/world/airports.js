@@ -5,6 +5,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AIRPORTS, surfaceAt, heightAt } from './geography.js';
 import { headingVec, DEG, rng, clamp, wrap360 } from '../core/math.js';
 
+const yieldAirportFrame = () => new Promise((resolve) => {
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve());
+  else setTimeout(resolve, 0);
+});
+
 import { makeGlowPointsMaterial } from './cities.js';
 
 function worldPositionVarying(varyingName, localName) {
@@ -289,9 +294,12 @@ export class Airports {
     // rather than allocating every airport's runway, terminal, markings and lights at startup.
     this._nextAirportBuild = 0;
     this._airportBuildRange = 75000;
+    this._buildingAirports = new Set();
   }
 
-  build(ap) {
+  async build(ap) {
+    if (!ap || this.groups.has(ap.id) || this._buildingAirports.has(ap.id)) return false;
+    this._buildingAirports.add(ap.id);
     const g = new THREE.Group();
     g.name = 'airport-' + ap.id;
     const E = ap.elev;
@@ -726,6 +734,7 @@ export class Airports {
 
     // taxiways from graph edges. Bridge-runway connectors and their parallel
     // taxi lane are draped over the same shallow profile as the runway.
+    let edgeBuildCount = 0;
     for (const e of ap.edges) {
       if (e.kind === 'runway') continue;
       const a = ap.nodes[e.a], b = ap.nodes[e.b];
@@ -769,7 +778,10 @@ export class Airports {
           pools.add(px, edgeY(px, pz) + 0.21, pz, 4.5, BLU, 0.5);
         }
       }
+      if (++edgeBuildCount % 4 === 0) await yieldAirportFrame();
     }
+    await yieldAirportFrame();
+    let nodeBuildCount = 0;
     for (const n of ap.nodes) {
       const nodeOnBridge = !!bridgeRw && n.rwy === bridgeRw.id;
       const nodeY = nodeOnBridge ? surfaceAt(n.x, n.z).h : E;
@@ -797,6 +809,7 @@ export class Airports {
         }
         stopBarEntries.push({ nodeId: n.id, indices: stopBarIndices });
       }
+      if (++nodeBuildCount % 28 === 0) await yieldAirportFrame();
     }
 
     // Separate concrete aprons for passenger gates, remote stands and the freight ramp.
@@ -819,6 +832,7 @@ export class Airports {
         const pm = W(u, (zone.laneOff + zone.faceOff) / 2);
         pools.add(pm.x, E + 0.2, pm.z, 62, SODIUM, 0.3, 1.0, ap.H);
       }
+      await yieldAirportFrame();
     }
     // Terminal frontage glow follows the actual stepped/curved gate-facing edges.
     for (const gt of ap.gates.filter((gate) => gate.apron === 'terminal')) {
@@ -826,6 +840,7 @@ export class Airports {
       pools.add(p.x, E + 0.2, p.z, 34, [1, 0.88, 0.66], 0.4, 1.0, ap.H);
     }
     // stand markings
+    let gateBuildCount = 0;
     for (const gt of ap.gates) {
       const ln = ap.nodes[gt.laneNode];
       const laneV = gt.laneOff ?? ap.laneOff;
@@ -864,6 +879,7 @@ export class Airports {
         pad.renderOrder = 1;
         g.add(pad);
       }
+      if (++gateBuildCount % 8 === 0) await yieldAirportFrame();
     }
 
     const mats = this.mats;
@@ -906,6 +922,8 @@ export class Airports {
     g.userData = { ap, detail, lights: lightPts, earthAnchor: { x: ap.C.x, y: ap.elev, z: ap.C.z } };
     this.scene.add(g);
     this.groups.set(ap.id, g);
+    this._buildingAirports.delete(ap.id);
+    return true;
   }
 
   addSpottingArea(g, ap) {
@@ -1383,12 +1401,15 @@ export class Airports {
     if (t >= this._nextAirportBuild) {
       let nearest = null, nearestD = Infinity;
       for (const ap of AIRPORTS) {
-        if (this.groups.has(ap.id)) continue;
+        if (this.groups.has(ap.id) || this._buildingAirports.has(ap.id)) continue;
         const d = Math.hypot(ap.C.x - camPos.x, ap.C.z - camPos.z);
         if (d < nearestD) { nearest = ap; nearestD = d; }
       }
       if (nearest && nearestD <= this._airportBuildRange) {
-        this.build(nearest);
+        this.build(nearest).catch((error) => {
+          this._buildingAirports.delete(nearest.id);
+          console.error('[Skyreach] Airport tile build failed:', nearest.id, error);
+        });
         this._nextAirportBuild = t + 1.1;
       } else this._nextAirportBuild = t + 4;
     }
