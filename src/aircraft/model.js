@@ -936,10 +936,56 @@ function buildWheel(rw, ww, M, hi) {
   const hubG = new THREE.CylinderGeometry(rw * 0.62, rw * 0.62, ww * 0.82, hi ? 24 : 10); hubG.rotateX(Math.PI / 2);
   g.add(new THREE.Mesh(hubG, M.hub));
   if (hi) {
-    const cap = new THREE.CylinderGeometry(rw * 0.22, rw * 0.28, ww * 0.9, 12); cap.rotateX(Math.PI / 2); g.add(new THREE.Mesh(cap, M.chrome));
-    // bolts ring hint
+    const cap = new THREE.CylinderGeometry(rw * 0.22, rw * 0.28, ww * 0.9, 12);
+    cap.rotateX(Math.PI / 2);
+    g.add(new THREE.Mesh(cap, M.chrome));
+
+    // Dual-face wheel detail: exposed brake rotors, cooling slots and caliper
+    // housings. The two wheel faces are batched by material to avoid creating a
+    // large number of tiny draw calls on multi-wheel widebody landing gear.
+    const rotorParts = [], ventParts = [], caliperParts = [];
+    const rotorThickness = Math.max(0.035, ww * 0.12);
+    for (const side of [-1, 1]) {
+      const rotor = new THREE.CylinderGeometry(rw * 0.82, rw * 0.82, rotorThickness, 32);
+      rotor.rotateX(Math.PI / 2);
+      rotor.translate(0, 0, side * ww * 0.22);
+      rotorParts.push(rotor);
+
+      const lip = new THREE.TorusGeometry(rw * 0.74, Math.max(0.018, rw * 0.024), 7, 32);
+      lip.translate(0, 0, side * (ww * 0.22 + rotorThickness * 0.52));
+      rotorParts.push(lip);
+
+      for (let i = 0; i < 12; i++) {
+        const a = i / 12 * Math.PI * 2;
+        const slot = new THREE.BoxGeometry(rw * 0.13, rw * 0.036, Math.max(0.012, rotorThickness * 0.28));
+        slot.rotateZ(a);
+        slot.translate(Math.cos(a) * rw * 0.67, Math.sin(a) * rw * 0.67, side * ww * 0.22);
+        ventParts.push(slot);
+      }
+
+      const caliper = new THREE.BoxGeometry(rw * 0.28, rw * 0.44, rotorThickness * 1.9);
+      caliper.translate(-rw * 0.55, rw * 0.3, side * ww * 0.22);
+      caliperParts.push(caliper);
+    }
+    const rotors = new THREE.Mesh(mergeGeometries(rotorParts), M.chrome);
+    rotors.name = 'brakeRotors';
+    g.add(rotors);
+    const vents = new THREE.Mesh(mergeGeometries(ventParts), M.dark);
+    vents.name = 'brakeCoolingSlots';
+    g.add(vents);
+    const calipers = new THREE.Mesh(mergeGeometries(caliperParts), M.gear);
+    calipers.name = 'brakeCalipers';
+    g.add(calipers);
+
+    // Hub fasteners stay as a single batched part for both visible wheel faces.
     const bolts = [];
-    for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; const b = new THREE.CylinderGeometry(0.02, 0.02, ww * 0.86, 6); b.rotateX(Math.PI / 2); b.translate(Math.cos(a) * rw * 0.4, Math.sin(a) * rw * 0.4, 0); bolts.push(b); }
+    for (let side of [-1, 1]) for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const b = new THREE.CylinderGeometry(0.02, 0.02, ww * 0.86, 6);
+      b.rotateX(Math.PI / 2);
+      b.translate(Math.cos(a) * rw * 0.4, Math.sin(a) * rw * 0.4, side * ww * 0.405);
+      bolts.push(b);
+    }
     g.add(new THREE.Mesh(mergeGeometries(bolts), M.chrome));
   }
   return g;
