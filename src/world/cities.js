@@ -169,7 +169,7 @@ export class Cities {
     this.bmat = makeBuildingMaterial(this.nightU, this.winterU);
     this.group = new THREE.Group();
     scene.add(this.group);
-    this.q = { houseHi: 5500, houseLo: 17000, houseShadow: true, towerDist: 45000, towerShadow: true, cars: 300 };
+    this.q = { houseHi: 5500, houseLo: 17000, houseShadow: true, towerDist: 45000, towerShadow: true, cars: 300, cityStreamInterval: 1.0, cityMaxGroups: 6 };
     this.density = 0.5;
     this.towerSets = [];
     this.houseCells = [];
@@ -488,22 +488,33 @@ export class Cities {
     this.nightU.value = night;
     if (cam) {
       this._streamAcc += Math.max(0, dt || 0);
-      if (this._streamAcc >= 0.55) {
+      const streamInterval = Math.max(0.75, this.q.cityStreamInterval || 1.0);
+      if (this._streamAcc >= streamInterval) {
         this._streamAcc = 0;
-        const distances = CITIES.map((city, id) => ({
-          id, distance: Math.hypot(city.x - cam.x, city.z - cam.z), radius: city.r || 0,
-        })).sort((a, b) => a.distance - b.distance);
-        for (const item of distances.slice().reverse()) {
-          if (this.cityGroups.size <= 5) break;
-          if (this.cityGroups.has(item.id) && item.distance > 82000) this.removeCity(item.id);
+        // Single-pass nearest/farthest selection avoids allocating and sorting a
+        // full-world distance array every streaming tick.
+        let wanted = null, wantedDistance = Infinity;
+        let farthest = null, farthestDistance = -Infinity;
+        const maxGroups = Math.max(3, this.q.cityMaxGroups || 6);
+        for (let id = 0; id < CITIES.length; id++) {
+          const city = CITIES[id];
+          const distance = Math.hypot(city.x - cam.x, city.z - cam.z);
+          if (this.cityGroups.has(id)) {
+            if (distance > farthestDistance) { farthestDistance = distance; farthest = id; }
+          } else if (!this.builtCities.has(id)
+            && distance < (city.r || 0) + this.q.towerDist + 5000
+            && distance < wantedDistance) {
+            wanted = id; wantedDistance = distance;
+          }
         }
-        if (this.cityGroups.size >= 9) {
-          const farthest = distances.slice().reverse().find((item) => this.cityGroups.has(item.id));
-          if (farthest && farthest.distance > 52000) this.removeCity(farthest.id);
+        if (this.cityGroups.size >= maxGroups && farthest != null && farthestDistance > 52000) {
+          this.removeCity(farthest);
         }
-        const wanted = distances.find((item) =>
-          !this.builtCities.has(item.id) && item.distance < item.radius + this.q.towerDist + 5000);
-        if (wanted && this.cityGroups.size < 9) this.build([wanted.id]);
+        if (wanted != null && this.cityGroups.size < maxGroups) this.build([wanted]);
+        // Keep a small nearby cache, but release distant geometry and GPU buffers.
+        if (this.cityGroups.size > 3 && farthest != null && farthestDistance > 82000) {
+          this.removeCity(farthest);
+        }
       }
       this.cars.update(cam, dt, night);
     }
