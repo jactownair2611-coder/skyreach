@@ -414,10 +414,19 @@ export class Traffic {
     const airline = airlineFor(TYPES[typeId], ap, cargo);
     const f = new AIFlight(this, { typeId, airline, ap, dest: this.pickDest(ap, typeId, airline) });
     this.flights.push(f);
-    f.parkAt(ap, gate, { turnaround: R() < 0.45 });
-    // The first two movements begin promptly, creating visible pushback/taxi
-    // activity without creating every aircraft model in the loading frame.
-    f.timer = initial && ordinal < 2 ? 4 + ordinal * 5 + R() * 3 : 150 + R() * 1050;
+    const immediateDeparture = initial && ordinal === 0;
+    f.parkAt(ap, gate, { turnaround: immediateDeparture ? false : R() < 0.45 });
+    // One pre-cleared aircraft starts pushback as soon as the first traffic
+    // update runs. Further departures retain short staggered gate timers, so
+    // the airport is active immediately without a mass aircraft-model spawn.
+    if (immediateDeparture) {
+      if (f.client) this.G.ground?.aiRemove(f.id);
+      f.client = null;
+      f.state = 'clearance';
+      f.timer = 0;
+    } else {
+      f.timer = initial && ordinal < 2 ? 4 + ordinal * 5 + R() * 3 : 150 + R() * 1050;
+    }
     return f;
   }
   processPendingSpawns(limit = 1) {
