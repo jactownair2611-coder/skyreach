@@ -202,8 +202,13 @@ export class SkySystem {
     // environment map (reflections)
     const key = Math.round(elev * 2) + Math.round(cover * 10) * 1000
       + Math.round(winter * 100) * 10000 + Math.round(warmFactor * 100) * 100000;
-    if (key !== this.lastEnv) {
+    // PMREM generation is a costly GPU operation. Refresh the reflection probe
+    // on a time budget instead of regenerating it for every tiny solar-angle change.
+    // Direct sun, sky colour, fog and all scene lights still update continuously.
+    const envRefreshReady = performance.now() - (this.lastEnvRefresh ?? -12000) >= 12000;
+    if (key !== this.lastEnv && envRefreshReady) {
       this.lastEnv = key;
+      this.lastEnvRefresh = performance.now();
       const eu = this.envSky.material.uniforms;
       eu.sunPosition.value.copy(this.sunDir);
       eu.turbidity.value = u.turbidity.value; eu.rayleigh.value = u.rayleigh.value;
@@ -211,9 +216,11 @@ export class SkySystem {
       this.envDome.material.opacity = overcast * 0.9;
       this.envDome.material.color.copy(domeC);
       this.envGround.material.color.copy(grd).multiplyScalar(0.6);
-      if (this.envRT) this.envRT.dispose();
-      this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 2000);
-      this.scene.environment = this.envRT.texture;
+      const nextEnvRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 2000);
+      const previousEnvRT = this.envRT;
+      this.envRT = nextEnvRT;
+      this.scene.environment = nextEnvRT.texture;
+      if (previousEnvRT) previousEnvRT.dispose();
     }
     this.scene.environmentIntensity = lerp(0.08, 1.0, day) * (1 - cover * 0.4);
     this.horizonTint.copy(dawnWarm >= duskWarm ? new THREE.Color(0xf2a1af) : new THREE.Color(0xf0a078));
