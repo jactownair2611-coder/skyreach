@@ -197,8 +197,6 @@ function makeCivicComplex(spec) {
     box(0, wardH + 0.64, -3, 8.8, 0.04, 2.3, whiteMat, 'helipad-marking');
     // Roof plant and the red emergency identifier give the building a distinct skyline.
     for (let i = -1; i <= 1; i++) box(i * 11, wardH + 1.2, 13, 5.5, 1.1, 4.5, wingMat, 'hospital-rooftop-plant');
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(20, 5), signMat);
-    sign.position.set(0, 20, 19.25); root.add(sign);
     box(0, 17.5, 19.42, 20.5, 5.6, 0.22, accentMat, 'hospital-sign-back');
     const face = new THREE.Mesh(new THREE.PlaneGeometry(19.7, 4.7), signMat);
     face.position.set(0, 20, 19.56); root.add(face);
@@ -724,7 +722,7 @@ export class Cities {
           const distance = Math.hypot(city.x - cam.x, city.z - cam.z);
           if (this.cityGroups.has(id)) {
             if (distance > farthestDistance) { farthestDistance = distance; farthest = id; }
-          } else if (!this.builtCities.has(id)
+          } else if (!this.builtCities.has(id) && !this.buildingCities.has(id)
             && distance < (city.r || 0) + this.q.towerDist + 5000
             && distance < wantedDistance) {
             wanted = id; wantedDistance = distance;
@@ -733,7 +731,7 @@ export class Cities {
         if (this.cityGroups.size >= maxGroups && farthest != null && farthestDistance > 52000) {
           this.removeCity(farthest);
         }
-        if (wanted != null && this.cityGroups.size < maxGroups && !this.buildingCities.has(wanted)) {
+        if (wanted != null && this.cityGroups.size < maxGroups && this.buildingCities.size === 0) {
           this.build([wanted]).catch((error) => {
             this.buildingCities.delete(wanted);
             console.error('[Skyreach] City tile build failed:', wanted, error);
