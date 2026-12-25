@@ -52,13 +52,13 @@ export function detectTier(gpu = gpuName()) {
 
   // A discrete GPU should not be mistaken for a low-end laptop just because
   // Chrome reports rounded memory or CPU hints.
-  if (/RTX 40[7-9]0|RTX 50[7-9]0|RTX 60[7-9]0|RX 7[89]\\d{2}|RX 9\\d{3}/i.test(gpu)) return 3;
-  if (/NVIDIA|GeForce|RTX|GTX|Quadro|Radeon RX|Radeon Pro|Arc A\\d/i.test(gpu)) return 2;
-  if (/Apple M\\d (Pro|Max|Ultra)/i.test(gpu)) return 2;
+  if (/RTX 40[7-9]0|RTX 50[7-9]0|RTX 60[7-9]0|RX 7[89]\d{2}|RX 9\d{3}/i.test(gpu)) return 3;
+  if (/NVIDIA|GeForce|RTX|GTX|Quadro|Radeon RX|Radeon Pro|Arc A\d/i.test(gpu)) return 2;
+  if (/Apple M\d (Pro|Max|Ultra)/i.test(gpu)) return 2;
   if (/Apple/i.test(gpu)) return 1;
 
   // Integrated graphics and software renderers default to the laptop preset.
-  if (/SwiftShader|llvmpipe|Software|Microsoft Basic|Intel|UHD|Iris|HD Graphics|Radeon\\(TM\\)|Radeon Graphics|Vega \\d+ Graphics|Mali|Adreno|PowerVR/i.test(gpu)) return 0;
+  if (/SwiftShader|llvmpipe|Software|Microsoft Basic|Intel|UHD|Iris|HD Graphics|Radeon\(TM\)|Radeon Graphics|Vega \d+ Graphics|Mali|Adreno|PowerVR/i.test(gpu)) return 0;
   if (mem <= 8 || cores <= 6) return 0;
   return 1;
 }
