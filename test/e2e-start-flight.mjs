@@ -490,6 +490,17 @@ try {
         const visual = new AircraftVisual(id, carrierFor(id), { player: true });
         const result = inspect(visual.hi);
         if (!result.meshes || !result.vertices || result.bad) failures.push(id + ': invalid detailed geometry ' + JSON.stringify(result));
+        const exterior = visual.hi.getObjectByName('airframe-sensors');
+        if (!exterior) failures.push(id + ': model-specific fuselage sensor detail group is missing');
+        else {
+          for (const name of ['static-pressure-ports','lower-service-panel-covers','antenna-fairings']) {
+            if (!exterior.getObjectByName(name)) failures.push(id + ': missing exterior detail ' + name);
+          }
+          if (['A20N','A21N','A320','B738','B38M','B772','B789','A388','DH8D','AT76','SF34','S2000'].includes(id)
+            && !exterior.getObjectByName('radome-seam')) {
+            failures.push(id + ': aircraft-specific radome seam is missing');
+          }
+        }
         const expectedVisual = TYPES[id];
         if (!visual.geometryType || Math.abs(visual.geometryType.span - expectedVisual.span) > 1e-6
           || Math.abs(visual.geometryType.L - expectedVisual.L) > 1e-6) {
