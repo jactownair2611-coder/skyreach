@@ -295,11 +295,13 @@ export class Airports {
     this._nextAirportBuild = 0;
     this._airportBuildRange = 75000;
     this._buildingAirports = new Set();
+    this._airportBuildInFlight = false;
   }
 
   async build(ap) {
-    if (!ap || this.groups.has(ap.id) || this._buildingAirports.has(ap.id)) return false;
+    if (!ap || this.groups.has(ap.id) || this._buildingAirports.has(ap.id) || this._airportBuildInFlight) return false;
     this._buildingAirports.add(ap.id);
+    this._airportBuildInFlight = true;
     const g = new THREE.Group();
     g.name = 'airport-' + ap.id;
     const E = ap.elev;
@@ -923,6 +925,7 @@ export class Airports {
     this.scene.add(g);
     this.groups.set(ap.id, g);
     this._buildingAirports.delete(ap.id);
+    this._airportBuildInFlight = false;
     return true;
   }
 
@@ -1408,6 +1411,7 @@ export class Airports {
       if (nearest && nearestD <= this._airportBuildRange) {
         this.build(nearest).catch((error) => {
           this._buildingAirports.delete(nearest.id);
+          this._airportBuildInFlight = false;
           console.error('[Skyreach] Airport tile build failed:', nearest.id, error);
         });
         this._nextAirportBuild = t + 1.1;
