@@ -5,8 +5,6 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TYPES, AIRLINES } from './types.js';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint } from './geom.js';
-
-import { applyReferenceGeometry } from './referenceGeometry.js';
 import { makeGlowPointsMaterial } from '../world/cities.js';
 import { DEG, clamp, smoothstep, lerp } from '../core/math.js';
 
@@ -58,7 +56,7 @@ export function fuselageProfile(t) {
   const hump = t.nose.hump;
   const yEnd = t.tail.up * Hh, re = 0.06 * R;
 
-  const profile = (s) => {
+  return (s) => {
     let yT, yB, hw;
     if (s < nl) {
       const u = clamp(s / nl, 0, 1);
@@ -93,19 +91,12 @@ export function fuselageProfile(t) {
     if (hump) yT += hump.h * smoothstep(nl * 0.5, nl * 1.55, s) * (1 - smoothstep(hump.s1, hump.s1 + 10, s));
     return { yT, yB, hw, yM };
   };
-  profile.section = t.fuselageSection || t.referenceGeometry?.section || 'circular';
-  return profile;
 }
 function fusPoint(prof, xN, s, a, k = 1, out = new THREE.Vector3()) {
   const p = prof(s);
-  const c = Math.cos(a), sn = Math.sin(a);
-  const exponent = prof.section === 'double-deck' ? 0.89
-    : prof.section === 'double-bubble' ? 0.94
-    : prof.section === 'oval' ? 0.98 : 1;
-  const cv = Math.sign(c) * Math.pow(Math.abs(c), exponent);
-  const sv = Math.sign(sn) * Math.pow(Math.abs(sn), exponent);
-  const y = p.yM + (c >= 0 ? (p.yT - p.yM) : (p.yM - p.yB)) * cv * k;
-  return out.set(xN - s, y, p.hw * sv * k);
+  const c = Math.cos(a);
+  const y = p.yM + (c >= 0 ? (p.yT - p.yM) : (p.yM - p.yB)) * c * k;
+  return out.set(xN - s, y + (k - 1) * 0 , p.hw * Math.sin(a) * k);
 }
 
 function fuselageGeometry(t, prof, xN, s0, s1, segA = 72) {
@@ -113,8 +104,7 @@ function fuselageGeometry(t, prof, xN, s0, s1, segA = 72) {
   const ss = [];
   const add = (s) => { if (s >= s0 - 1e-6 && s <= s1 + 1e-6) ss.push(s); };
   for (let i = 0; i <= 30; i++) add(nl * (1 - Math.cos((Math.PI / 2) * (i / 30))) );
-  const bodyStep = segA >= 48 ? 0.62 : 1.25;
-  for (let s = nl + bodyStep; s < L - tl; s += bodyStep) add(s);
+  for (let s = nl + 1.2; s < L - tl; s += 1.2) add(s);
   for (let i = 0; i <= 26; i++) add(L - tl + tl * (i / 26));
   add(s0); add(s1);
   ss.sort((a, b) => a - b);
@@ -199,10 +189,31 @@ function pivotFor(geom, mat, hinge) {
 
 // ---------------------------------------------------------------- wing
 function wingtipHeightFor(typeId, variant, baseType) {
-  // Keep variant selection, but use the aircraft's original pre-redesign height.
-  return baseType.wingtipH || 1.5;
+  if (variant === 'none' || variant === 'raked' || variant === 'raked787') return 0;
+  const heights = {
+    B738: { blended: 2.44, scimitar: 2.44 },
+    B38M: { scimitar: 2.45, maxAT: 2.45 },
+    A20N: { sharklet: 2.43, a320fence: 1.82 },
+    A21N: { sharklet: 2.43, a320fence: 1.82 },
+    A319: { sharklet: 2.43 }, A320: { sharklet: 2.43 },
+    A333: { a330: 2.74 }, A332: { a330: 2.74 }, A343: { a330: 2.74 }, A346: { a330: 2.74 },
+    A388: { a330: 1.8 }, A339: { sharklet: 3.7 },
+    A359: { a350: 4.4 }, A35K: { a350: 4.4 },
+    B737: { blended: 2.44 }, B739: { blended: 2.44 },
+    B752: { blended: 3.4 }, B753: { blended: 3.4 },
+    B763: { blended: 3.4 }, B763F: { blended: 3.4 },
+    E170: { canted: 1.6 }, E175: { canted: 1.6 },
+    E190: { canted: 1.35 }, E195: { canted: 1.35 },
+    B744: { canted: 1.8 }, BCS3: { canted: 1.75 },
+    CRJ2: { crj: 1.1 }, CRJ7: { crj: 1.4 }, CRJ9: { crj: 1.4 }, CRJX: { crj: 1.4 },
+    GLF6: { blended: 1.7 }, GL7T: { blended: 1.7 },
+    LJ75: { canted: 1.1 }, E55P: { canted: 0.9 }, E145: { canted: 0.75 }, PC12: { canted: 0.55 },
+  };
+  return heights[typeId]?.[variant] ?? (baseType.wingtipH || 1.5);
 }
-
+function rakedWingtipLength(t) {
+  return t.cat === 'regional' ? 1.6 : 3.4;
+}
 function wingPlanform(t, side, xN) {
   const b = t.span / 2;
   const raked = t.wingtip === 'raked' || t.wingtip === 'raked787';
@@ -224,10 +235,9 @@ function wingPlanform(t, side, xN) {
   };
   return { st, b0, z0, rake, xLE0, sweepLE, yRoot, G, chordAt, side };
 }
-
-function wingletStations(t, tip, side) {
+function wingtipStations(t, tip, side) {
   const out = [];
-  const type = t.wingtip;
+  const type = t.wingtip === 'maxAT' ? 'scimitar' : (t.wingtip === 'a320fence' ? 'sharklet' : t.wingtip);
   const outward = V(0, -Math.sin(tip.roll * side) * 0, side); // unit lateral
   const c0 = tip.chord;
   if (type === 'raked' || type === 'raked787') {
@@ -286,7 +296,8 @@ function wingletStations(t, tip, side) {
   }
   return out;
 }
-function ventralStations(t, tip, side) {
+function wingtipLowerStations(t, tip, side) {
+  if (!['scimitar', 'maxAT'].includes(t.wingtip)) return [];
   // 737 MAX AT winglet lower blade: 1.37 m long, raked down about 60 deg and swept back, tapering to a point
   const out = [];
   const L = 1.37, dn = Math.sin(60 * DEG), outw = Math.cos(60 * DEG);
@@ -301,9 +312,10 @@ function ventralStations(t, tip, side) {
   }
   return out;
 }
+
 // Build one wing side. Returns { group, surfaces, tipLE, lightPts, enginePoint(eta) }
 function wingSurfaceProfile(t) {
-  const id = t.baseId || t.id;
+  const id = t.id;
   const panels = (ranges, options = {}) => {
     const groundOnly = new Set(options.groundOnly || []);
     const speedOff = new Set(options.speedOff || []);
@@ -505,24 +517,19 @@ function buildWing(t, M, xN, side, hi) {
   const pf = wingPlanform(t, side, xN);
   // Subdivide each planform interval spanwise so aerodynamic flex deforms a
   // continuous wing surface instead of a handful of broad, visibly hinged panels.
-  const spanStations = (a, b, segments = (hi ? 12 : 6)) =>
+  const spanStations = (a, b, segments = 5) =>
     Array.from({ length: segments + 1 }, (_, i) => pf.st(lerp(a, b, i / segments)));
   const g = new THREE.Group(); g.name = side > 0 ? 'wingR' : 'wingL';
   const surfaces = { flaps: [], slats: [], ailerons: [], spoilers: [] };
   const isProp = t.engines.type === 'turboprop';
   const layout = wingSurfaceProfile(t);
-  const N = hi ? 48 : 18;
-  const loft = (stations, x0, x1, options = {}) => loftBand(stations, x0, x1, {
-    profile: t.airfoilProfile || 'naca', ...options
-  });
+  const N = hi ? 32 : 12;
   const bps = new Set([0, 1, t.kink]);
   for (const span of [...layout.slatSpans, ...layout.leadingEdgeFlapSpans, ...layout.flapSpans]) {
     bps.add(span[0]); bps.add(span[1]);
   }
   for (const span of layout.ailSpans) { bps.add(span.a); bps.add(span.b); }
   const etas = [...bps].sort((x, y) => x - y);
-  const tip = pf.st(1);
-  const wl = wingletStations(t, tip, side);
   const fixed = [];
   const hingeAt = (st, x) => {
     const p = st.le.clone();
@@ -533,7 +540,7 @@ function buildWing(t, M, xN, side, hi) {
 
   for (let i = 0; i < etas.length - 1; i++) {
     const ea = etas[i], eb = etas[i + 1], em = (ea + eb) * 0.5;
-    const sts = spanStations(ea, eb);
+    const sts = spanStations(ea, eb, 5);
     const isSlat = layout.slatSpans.some((span) => em > span[0] && em < span[1]);
     const isKrueger = !isSlat && layout.leadingEdgeFlapSpans.some((span) => em > span[0] && em < span[1]);
     const inFlap = layout.flapSpans.some((span) => em > span[0] && em < span[1]);
@@ -544,7 +551,7 @@ function buildWing(t, M, xN, side, hi) {
     const trailingStart = inFlap ? elements[0].x0 : (inAil ? layout.aileronStart : 1);
 
     if (isSlat || isKrueger) {
-      const geo = loft(sts, 0, layout.slatChord, { N, m: 0.012 });
+      const geo = loftBand(sts, 0, layout.slatChord, { N, m: 0.012 });
       const hinge = sts[0].le.clone().lerp(sts[sts.length - 1].le, 0.5);
       const piv = pivotFor(geo, M.wing, hinge); g.add(piv);
       const axis = new THREE.Vector3().subVectors(sts[sts.length - 1].le, sts[0].le).normalize();
@@ -558,22 +565,18 @@ function buildWing(t, M, xN, side, hi) {
         role: isKrueger ? 'leading-edge-flap' : 'slat'
       });
     }
-    const tipPanel = eb >= 1 - 1e-6;
-    fixed.push(loft(sts, (isSlat || isKrueger) ? layout.slatChord : 0, trailingStart, {
-      N, m: 0.015,
-      capEnd: !((t.wingtip || 'none') !== 'none' && eb >= 1 - 1e-6),
-    }));
+    fixed.push(loftBand(sts, (isSlat || isKrueger) ? layout.slatChord : 0, trailingStart, { N }));
   }
 
   // Independent trailing-edge elements retain visible slot gaps.
   for (const [ea, eb] of layout.flapSpans) {
-    const sts = spanStations(ea, eb), eta = (ea + eb) * 0.5;
+    const sts = spanStations(ea, eb, 5), eta = (ea + eb) * 0.5;
     const elements = layout.flapElementsInboard && eta < (layout.flapSplitEta ?? 0.5)
       ? layout.flapElementsInboard
       : (layout.flapElementsOutboard || layout.flapElements);
     for (let j = 0; j < elements.length; j++) {
       const element = elements[j];
-      const geo = loft(sts, element.x0, element.x1, { N, m: 0.018 });
+      const geo = loftBand(sts, element.x0, element.x1, { N, m: 0.018 });
       const hA = hingeAt(sts[0], element.x0), hB = hingeAt(sts[sts.length - 1], element.x0);
       const hinge = hA.clone().lerp(hB, 0.5);
       const piv = pivotFor(geo, M.wing, hinge); g.add(piv);
@@ -602,8 +605,8 @@ function buildWing(t, M, xN, side, hi) {
   }
 
   for (const ail of layout.ailSpans) {
-    const sts = spanStations(ail.a, ail.b), x0 = layout.aileronStart;
-    const geo = loft(sts, x0, 1, { N, m: 0.016 });
+    const sts = spanStations(ail.a, ail.b, 5), x0 = layout.aileronStart;
+    const geo = loftBand(sts, x0, 1, { N, m: 0.016 });
     const hA = hingeAt(sts[0], x0), hB = hingeAt(sts[sts.length - 1], x0);
     const hinge = hA.clone().lerp(hB, 0.5);
     const piv = pivotFor(geo, M.wing, hinge); g.add(piv);
@@ -617,8 +620,8 @@ function buildWing(t, M, xN, side, hi) {
 
   // Each spoiler's operating roles and travel limits live on the panel itself.
   for (const panel of layout.spoilerPanels) {
-    const sts = spanStations(panel.a, panel.b);
-    const geo = loft(sts, panel.x0, panel.x1, {
+    const sts = spanStations(panel.a, panel.b, 5);
+    const geo = loftBand(sts, panel.x0, panel.x1, {
       N: hi ? 20 : 8, m: 0.018, thinTop: [0.0015, 0.0055]
     });
     const hA = hingeAt(sts[0], panel.x0), hB = hingeAt(sts[sts.length - 1], panel.x0);
@@ -629,15 +632,20 @@ function buildWing(t, M, xN, side, hi) {
       side, eta: (panel.a + panel.b) * 0.5, base: hinge.clone(), curAngle: 0
     });
   }
-  // wingtip device (restored to the pre-redesign loft)
+  // wingtip device
+  const tip = pf.st(1);
+  const wl = wingtipStations(t, tip, side);
   let tipLE = tip.le.clone(), tipChord = tip.chord;
+  const wingletN = hi ? 26 : 10;
   if (wl.length) {
-    fixed.push(loft([tip, ...wl], 0, 1, { N, capStart: false }));
+    fixed.push(loftBand([tip, ...wl], 0, 1, { N: wingletN, capStart: false }));
     const last = wl[wl.length - 1]; tipLE = last.le.clone(); tipChord = last.chord;
-    if (t.wingtip === 'scimitar') {
-      fixed.push(loft([{ ...tip, le: tip.le.clone().add(V(-tip.chord * 0.12, 0, 0)), chord: tip.chord * 0.62 }, ...ventralStations(t, tip, side)], 0, 1, { N, capStart: true }));
-    }
   }
+  const lowerTip = wingtipLowerStations(t, tip, side);
+  if (lowerTip.length) fixed.push(loftBand([
+    { ...tip, le: tip.le.clone().add(V(-tip.chord * 0.12, 0, 0)), chord: tip.chord * 0.62 },
+    ...lowerTip
+  ], 0, 1, { N: wingletN, capStart: true }));
   const wingGeo = mergeGeometries(fixed.map((x) => x.index ? x : x), false);
   const wm = new THREE.Mesh(wingGeo, M.wing); wm.name = 'wingFixed';
   g.add(wm);
@@ -650,10 +658,7 @@ function buildWing(t, M, xN, side, hi) {
 function buildTail(t, M, xN, prof, hi) {
   const g = new THREE.Group(); g.name = 'tail';
   const surf = { elevators: [], rudder: null };
-  const N = hi ? 34 : 12;
-  const loft = (stations, x0, x1, options = {}) => loftBand(stations, x0, x1, {
-    profile: t.airfoilProfile || 'naca', ...options
-  });
+  const N = hi ? 22 : 8;
   const vt = t.vtail, ht = t.htail;
   const sV = vt.s * t.L;
   const yRoot = prof(Math.min(sV + vt.root * 0.85, t.L - 0.5)).yT - 0.06;
@@ -670,17 +675,17 @@ function buildTail(t, M, xN, prof, hi) {
   for (let i = 0; i < 3; i++) {
     const sts = [finSt(fu[i]), finSt(fu[i + 1])];
     if (i === 1) {
-      finFixed.push(loft(sts, 0, xr, { N, m: 0 }));
-      const geo = loft(sts, xr + 0.004, 1, { N, m: 0 });
+      finFixed.push(loftBand(sts, 0, xr, { N, m: 0 }));
+      const geo = loftBand(sts, xr + 0.004, 1, { N, m: 0 });
       const hA = sts[0].le.clone().add(V(-sts[0].chord * xr, 0, 0)), hB = sts[1].le.clone().add(V(-sts[1].chord * xr, 0, 0));
       const hinge = hA.clone().lerp(hB, 0.5);
       const piv = pivotFor(geo, M.tail, hinge); g.add(piv);
       surf.rudder = { piv, axis: new THREE.Vector3().subVectors(hB, hA).normalize() };
-    } else finFixed.push(loft(sts, 0, 1, { N, m: 0 }));
+    } else finFixed.push(loftBand(sts, 0, 1, { N, m: 0 }));
   }
   // root extension buried in fuselage (down 0.6)
   const r0 = finSt(0); const rb = { ...r0, le: r0.le.clone().add(V(0.2, -0.7, 0)), chord: r0.chord * 1.05, v: 0 };
-  finFixed.push(loft([rb, r0], 0, 1, { N, m: 0, capEnd: false }));
+  finFixed.push(loftBand([rb, r0], 0, 1, { N, m: 0, capEnd: false }));
   // dorsal fin fillet
   if (vt.dorsal) {
     const sD = sV - vt.root * 0.45;
@@ -688,7 +693,7 @@ function buildTail(t, M, xN, prof, hi) {
     const top = finSt(0.28);
     const b0 = { le: V(xN - sD, yD, 0), chord: vt.root * 0.45 + 0.5, tc: 0.06, roll: Math.PI / 2, twist: 0, v: 0 };
     const b1 = { ...top, chord: top.chord * 0.5, tc: 0.06 };
-    finFixed.push(loft([b0, b1], 0, 1, { N: 10, m: 0 }));
+    finFixed.push(loftBand([b0, b1], 0, 1, { N: 10, m: 0 }));
   }
   const finMesh = new THREE.Mesh(mergeGeometries(finFixed), M.tail); finMesh.name = 'fin'; g.add(finMesh);
   const finTip = finSt(1);
@@ -712,15 +717,15 @@ function buildTail(t, M, xN, prof, hi) {
     for (let i = 0; i < 3; i++) {
       const sts = [hst(fu2[i]), hst(fu2[i + 1])];
       if (i === 1) {
-        stabParts.push(loft(sts, 0, xe, { N, m: -0.01 }));
-        const geo = loft(sts, xe + 0.004, 1, { N, m: -0.01 });
+        stabParts.push(loftBand(sts, 0, xe, { N, m: -0.01 }));
+        const geo = loftBand(sts, xe + 0.004, 1, { N, m: -0.01 });
         const hA = sts[0].le.clone().add(V(-sts[0].chord * xe, 0, 0)), hB = sts[1].le.clone().add(V(-sts[1].chord * xe, 0, 0));
         const hinge = hA.clone().lerp(hB, 0.5);
         const piv = pivotFor(geo, M.wing, hinge); g.add(piv);
         surf.elevators.push({ piv, axis: new THREE.Vector3().subVectors(hB, hA).normalize(), side });
-      } else stabParts.push(loft(sts, 0, 1, { N, m: -0.01 }));
+      } else stabParts.push(loftBand(sts, 0, 1, { N, m: -0.01 }));
     }
-    if (!ht.ttail) { const r0 = hst(0); stabParts.push(loft([{ ...r0, le: r0.le.clone().add(V(0, 0, -side * 0.6)), v: 0 }, r0], 0, 1, { N, m: -0.01, capEnd: false })); }
+    if (!ht.ttail) { const r0 = hst(0); stabParts.push(loftBand([{ ...r0, le: r0.le.clone().add(V(0, 0, -side * 0.6)), v: 0 }, r0], 0, 1, { N, m: -0.01, capEnd: false })); }
   }
   const stab = new THREE.Mesh(mergeGeometries(stabParts), M.wing); stab.name = 'stab'; g.add(stab);
   // T-tail bullet fairing
@@ -1007,8 +1012,7 @@ function buildGearLeg(o, M, hi) {
 const templates = new Map();
 
 function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
-  const rawType = TYPES[typeId];
-  const baseType = applyReferenceGeometry(rawType);
+  const baseType = TYPES[typeId];
   const t = wingtipOverride
     ? { ...baseType, wingtip: wingtipOverride, wingtipH: wingtipHeightFor(typeId, wingtipOverride, baseType) }
     : baseType;
@@ -1017,20 +1021,7 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
   const root = new THREE.Group(); root.name = typeId;
   const prof = fuselageProfile(t);
   const gr = t.gear;
-  // Reference tail height is measured from the static ground plane. Derive the
-  // fin's exposed height from the actual lofted fuselage crown and gear datum.
-  if (Number.isFinite(t.referenceGeometry?.tailH) && t.vtail) {
-    const finStation = t.vtail.s * t.L;
-    const finRootY = prof(Math.min(finStation + t.vtail.root * 0.85, t.L - 0.5)).yT - 0.06;
-    const exposedFinHeight = t.referenceGeometry.tailH - gr.gearH - finRootY;
-    if (Number.isFinite(exposedFinHeight) && exposedFinHeight > 0.8) t.vtail.h = exposedFinHeight;
-  }
-  const xNG = gr.wb * (t.cat === 'ga' ? 0.8 : 0.92);
-  const gearRef = t.referenceGeometry;
-  const noseGearStation = Number.isFinite(gearRef?.noseGearX) ? gearRef.noseGearX : gr.noseS;
-  const mainGearStation = Number.isFinite(gearRef?.mainGearX) ? gearRef.mainGearX : noseGearStation + gr.wb;
-  const xN = xNG + noseGearStation;
-  const xMG = xN - mainGearStation;
+  const xNG = gr.wb * (t.cat === 'ga' ? 0.8 : 0.92), xN = xNG + gr.noseS, xMG = xNG - gr.wb;
   const R = t.D / 2, Hh = t.H / 2;
   const segA = hi ? 72 : 24;
   const info = { t, al, xN, xNG, xMG, prof, gearH: gr.gearH, lights: [] };
@@ -1120,23 +1111,14 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
     info.engines.push({ ...eng, side: 0, pos: eng.group.position.clone() });
   } else if (e.type === 'turbofan' || e.type === 'turboprop') {
     const posList = [];
-    if (e.referenceStationsM?.length) {
-      for (const distance of e.referenceStationsM) for (const side of [-1, 1]) posList.push({ distance, side });
-    } else {
-      for (const fraction of (e.pos || [])) for (const side of [-1, 1]) posList.push({ distance: fraction * t.span / 2, side });
-    }
-    posList.sort((a, b) => a.side * a.distance - b.side * b.distance); // left outboard .. right outboard
-    for (const { distance, side } of posList) {
-      const z = e.referenceStationsM?.length
-        ? distance
-        : (e.type === 'turboprop' && gr.type === 'nacelle' ? gr.track / 2 : distance);
+    for (const f of e.pos) for (const side of [-1, 1]) posList.push({ f, side });
+    posList.sort((a, b) => a.side * a.f - b.side * b.f); // left outboard .. right outboard
+    for (const { f, side } of posList) {
+      const z = e.type === 'turboprop' && gr.type === 'nacelle' ? gr.track / 2 : f * t.span / 2;
       const { st } = wingY(z);
       const eng = e.type === 'turbofan' ? buildTurbofan(t, M, hi) : buildTurboprop(t, M, hi, side);
-      const mount = e.referenceMount;
-      const ycl = Number.isFinite(mount?.z)
-        ? mount.z
-        : (e.type === 'turbofan' ? st.le.y - Math.max(e.drop, eng.Rm + 0.05) : st.le.y - e.drop);
-      const xf = Number.isFinite(mount?.x) ? xN - mount.x : st.le.x + e.fwd;
+      const ycl = e.type === 'turbofan' ? st.le.y - Math.max(e.drop, eng.Rm + 0.05) : st.le.y - e.drop;
+      const xf = st.le.x + e.fwd;
       eng.group.position.set(xf, ycl, z * side);
       root.add(eng.group);
       // pylon
@@ -1153,15 +1135,12 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
   } else if (e.type === 'rear') {
     for (const side of [-1, 1]) {
       const eng = buildTurbofan(t, M, hi);
-      const mount = e.referenceMount;
-      const xc = Number.isFinite(mount?.x) ? xN - mount.x : xN - e.s * t.L;
-      const mountY = Number.isFinite(mount?.z) ? mount.z : -e.drop;
-      const lateral = e.referenceStationsM?.[0] ?? e.side;
-      eng.group.position.set(xc + eng.Ln * 0.5, mountY, side * lateral);
+      const xc = xN - e.s * t.L;
+      eng.group.position.set(xc + eng.Ln * 0.5, -e.drop, side * e.side);
       root.add(eng.group);
-      const sp = prof(Number.isFinite(mount?.x) ? mount.x : e.s * t.L);
-      const p0 = { le: V(xc + 0.5, mountY, side * sp.hw * 0.7), chord: eng.Ln * 0.55, tc: 0.14, roll: 0, twist: 0, v: 0 };
-      const p1 = { le: V(xc + 0.4, mountY, side * (lateral - eng.Rm * 0.7)), chord: eng.Ln * 0.5, tc: 0.12, roll: 0, twist: 0, v: 1 };
+      const sp = prof(e.s * t.L);
+      const p0 = { le: V(xc + 0.5, -e.drop, side * sp.hw * 0.7), chord: eng.Ln * 0.55, tc: 0.14, roll: 0, twist: 0, v: 0 };
+      const p1 = { le: V(xc + 0.4, -e.drop, side * (e.side - eng.Rm * 0.7)), chord: eng.Ln * 0.5, tc: 0.12, roll: 0, twist: 0, v: 1 };
       root.add(new THREE.Mesh(loftBand([p0, p1], 0, 1, { N: hi ? 16 : 6, m: 0 }), M.cowlGrey));
       info.engines.push({ ...eng, side, pos: eng.group.position.clone() });
     }
@@ -1363,39 +1342,6 @@ const approachN = (c, t, s) => c + clamp(t - c, -s, s);
 // control surface, so their hinges remain connected while the wing bends.
 // Smooth cantilever-style displacement: zero slope at the wing root, with
 // progressively increasing curvature toward the tip (no artificial hinge point).
-let WING_CLOUD_TEXTURE = null;
-function getWingCloudTexture() {
-  if (WING_CLOUD_TEXTURE) return WING_CLOUD_TEXTURE;
-  const width = 256, height = 96;
-  const pixels = new Uint8Array(width * height * 4);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const u = x / (width - 1) * 2 - 1;
-      const v = y / (height - 1) * 2 - 1;
-      const edge = Math.max(0, Math.sin((u + 1) * Math.PI * 0.5));
-      const bend = 0.11 * Math.sin(u * 5.4) + 0.045 * Math.sin(u * 13.2 + 1.1);
-      const a = Math.exp(-Math.pow((v - bend) * 5.2, 2));
-      const b = 0.56 * Math.exp(-Math.pow((v + 0.30 + bend * 0.5) * 8.8, 2));
-      const c = 0.30 * Math.exp(-Math.pow((v - 0.48 + bend * 0.3) * 11.5, 2));
-      const breakup = 0.68 + 0.32 * (0.5 + 0.5 * Math.sin(x * 0.19 + Math.sin(y * 0.17) * 2.4));
-      const feather = Math.pow(Math.max(0, 1 - Math.abs(v) * 0.8), 1.6);
-      const alpha = clamp((a + b + c) * edge * breakup * feather * 0.82, 0, 0.86);
-      const k = (y * width + x) * 4;
-      pixels[k] = 255; pixels[k + 1] = 255; pixels[k + 2] = 255;
-      pixels[k + 3] = Math.round(alpha * 255);
-    }
-  }
-  WING_CLOUD_TEXTURE = new THREE.DataTexture(pixels, width, height, THREE.RGBAFormat);
-  WING_CLOUD_TEXTURE.colorSpace = THREE.NoColorSpace;
-  WING_CLOUD_TEXTURE.wrapS = THREE.ClampToEdgeWrapping;
-  WING_CLOUD_TEXTURE.wrapT = THREE.ClampToEdgeWrapping;
-  WING_CLOUD_TEXTURE.magFilter = THREE.LinearFilter;
-  WING_CLOUD_TEXTURE.minFilter = THREE.LinearMipmapLinearFilter;
-  WING_CLOUD_TEXTURE.generateMipmaps = true;
-  WING_CLOUD_TEXTURE.needsUpdate = true;
-  return WING_CLOUD_TEXTURE;
-}
-
 function wingFlexWeight(z, halfSpan) {
   const span = clamp(Math.abs(z) / halfSpan, 0, 1);
   const s2 = span * span;
@@ -1442,10 +1388,6 @@ export class AircraftVisual {
     const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
     info.lights.forEach((l, i) => { pos[i * 3] = l.pos.x; pos[i * 3 + 1] = l.pos.y; pos[i * 3 + 2] = l.pos.z; });
     const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); gg.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    this.lightBasePositions = pos.slice();
-    this.lightFlexWeights = new Float32Array(n);
-    const lightHalfSpan = Math.max(1, this.type.span * 0.5);
-    for (let i = 0; i < n; i++) this.lightFlexWeights[i] = wingFlexWeight(pos[i * 3 + 2], lightHalfSpan);
     this.glow = new THREE.Points(gg, glowMat); this.glow.frustumCulled = false; this.glow.renderOrder = 10;
     this.root.add(this.glow);
     this.state = defaultVisualState(this.type);
@@ -1455,11 +1397,7 @@ export class AircraftVisual {
       for (const l of info.lights) if (l.kind === 'landing' || l.kind === 'taxi') {
         const s = new THREE.SpotLight(0xfff4e0, 0, l.kind === 'taxi' ? 260 : 900, l.kind === 'taxi' ? 0.5 : 0.22, 0.5, 1.2);
         s.position.copy(l.pos); s.target.position.copy(l.pos).add(V(60, l.kind === 'taxi' ? -l.pos.y - this.gearH : -6, 0));
-        this.root.add(s, s.target); this.spots.push({
-          s, kind: l.kind, base: l.kind === 'taxi' ? 60 : 900,
-          baseY: l.pos.y, baseTargetY: s.target.position.y,
-          flexWeight: wingFlexWeight(l.pos.z, Math.max(1, this.type.span * 0.5)),
-        });
+        this.root.add(s, s.target); this.spots.push({ s, kind: l.kind, base: l.kind === 'taxi' ? 60 : 900 });
       }
     }
   }
@@ -1527,152 +1465,9 @@ export class AircraftVisual {
       surface.flexAxis = surface.axis.clone();
       this.wingFlexSurfaceMeshes.push({ geometry: mesh.geometry, original, deltas });
     }
-    // Engine nacelles and pylons are attached to the flexible wing, not a rigid fuselage frame.
-    for (const e of this.parts.engines) {
-      e.flexBaseY = e.group.position.y;
-      // Rear-fuselage-mounted engines stay with the fuselage; only wing-mounted nacelles flex.
-      e.flexWeight = this.type.engines.type === 'rear' ? 0 : wingFlexWeight(e.group.position.z, halfSpan);
-    }
     // per-instance blur materials
     for (const e of this.parts.engines) if (e.blur) e.blur.material = e.blur.material.clone();
     if (this.parts.vapor.length) { const vm = this.parts.vapor[0].material.clone(); for (const v of this.parts.vapor) v.material = vm; this.vaporMat = vm; }
-    this._buildWingCloudWisps();
-  }
-  _buildWingCloudWisps() {
-    if (this.wingCloudMesh || !this.hi) return;
-    const t = this.type, perSide = 12, count = perSide * 2;
-    const halfSpan = Math.max(1, (t.span || 30) * 0.5);
-    const raked = t.wingtip === 'raked' || t.wingtip === 'raked787';
-    const rake = raked ? (t.cat === 'regional' ? 1.6 : 3.4) : 0;
-    const tipExt = (t.wingtip === 'none' || raked) ? 0 : 0.3;
-    const z0 = t.highWing ? 0 : (t.D || 3) * 0.375;
-    const b0 = Math.max(z0 + 1, halfSpan - rake - tipExt);
-    const spanAvail = b0 - z0;
-    const rootChord = t.rootChord || 8, kinkChord = t.kinkChord || rootChord * 0.65;
-    const tipChord = t.tipChord || rootChord * 0.25;
-    const kink = clamp(t.kink || 0.5, 0.08, 0.92);
-    const xLE0 = (this.info.xN || 0) - (t.wingS || 0.35) * (t.L || 30);
-    const sweepLE = Math.atan(Math.tan((t.sweep || 25) * DEG)
-      + 0.25 * (rootChord - tipChord) / Math.max(1, spanAvail));
-    const yRoot = t.highWing ? (t.H || 4) * 0.46 : (t.wingZ || -0.58) * (t.H || 4) * 0.5;
-    const dihedral = Math.tan((t.dihedral || 0) * DEG);
-    const chordAt = (eta) => eta < kink
-      ? lerp(rootChord, kinkChord, eta / kink)
-      : lerp(kinkChord, tipChord, (eta - kink) / (1 - kink));
-    const positionData = new Float32Array(count * 4);
-    const instanceData = new Float32Array(count * 4);
-    const particles = [];
-    for (let i = 0; i < count; i++) {
-      const side = i < perSide ? -1 : 1;
-      const row = i % perSide;
-      const eta = clamp(0.12 + (row + Math.random() * 0.78) / perSide * 0.78, 0.12, 0.92);
-      const chord = chordAt(eta);
-      particles.push({
-        side, eta, u: Math.random() * 0.92 - 0.08,
-        chord, travel: chord + 3.6,
-        size: 1.5 + Math.random() * 2.7,
-        aspect: 3.2 + Math.random() * 3.8,
-        opacity: 0.16 + Math.random() * 0.24,
-        angle: (Math.random() - 0.5) * 0.22,
-        phase: Math.random() * Math.PI * 2,
-        lift: 0.78 + Math.random() * 0.85,
-        lateral: (Math.random() - 0.5) * 0.55,
-      });
-    }
-    const base = new THREE.PlaneGeometry(1, 1);
-    const geometry = new THREE.InstancedBufferGeometry();
-    geometry.index = base.index;
-    geometry.setAttribute('position', base.attributes.position);
-    geometry.setAttribute('uv', base.attributes.uv);
-    geometry.setAttribute('iPos', new THREE.InstancedBufferAttribute(positionData, 4).setUsage(THREE.DynamicDrawUsage));
-    geometry.setAttribute('iData', new THREE.InstancedBufferAttribute(instanceData, 4).setUsage(THREE.DynamicDrawUsage));
-    geometry.instanceCount = count;
-    const material = new THREE.ShaderMaterial({
-      uniforms: { map: { value: getWingCloudTexture() } },
-      vertexShader: `
-        attribute vec4 iPos; attribute vec4 iData;
-        varying vec2 vUv; varying vec4 vData; varying float vFogDepth;
-        #include <common>
-        #include <logdepthbuf_pars_vertex>
-        void main() {
-          vUv = uv; vData = iData;
-          float c = cos(iData.y), s = sin(iData.y);
-          vec2 p = vec2(position.x * c - position.y * s, position.x * s + position.y * c);
-          p.x *= iData.z;
-          vec3 localPosition = iPos.xyz + vec3(p.x * iPos.w, 0.0, p.y * iPos.w);
-          vec4 mvC = modelViewMatrix * vec4(localPosition, 1.0);
-          vFogDepth = -mvC.z;
-          gl_Position = projectionMatrix * mvC;
-          #include <logdepthbuf_vertex>
-        }`,
-      fragmentShader: `
-        uniform sampler2D map;
-        varying vec2 vUv; varying vec4 vData; varying float vFogDepth;
-        #include <logdepthbuf_pars_fragment>
-        void main() {
-          #include <logdepthbuf_fragment>
-          float alpha = texture2D(map, vUv).a * vData.x;
-          if (alpha < 0.002) discard;
-          vec3 cloudColor = mix(vec3(0.68, 0.75, 0.84), vec3(0.98, 0.99, 1.0), vData.w);
-          gl_FragColor = vec4(cloudColor, alpha);
-        }`,
-      transparent: true,
-      depthWrite: false,
-      depthTest: true,
-      blending: THREE.NormalBlending,
-      side: THREE.DoubleSide,
-    });
-    this.wingCloudParticles = particles;
-    this.wingCloudLayout = { z0, spanAvail, halfSpan, xLE0, sweepLE, yRoot, dihedral, chordAt };
-    this.wingCloudMesh = new THREE.Mesh(geometry, material);
-    this.wingCloudMesh.name = 'wing-cloud-flythrough';
-    this.wingCloudMesh.frustumCulled = false;
-    this.wingCloudMesh.renderOrder = 5.7;
-    this.wingCloudMesh.visible = false;
-    this.hi.add(this.wingCloudMesh);
-  }
-  _updateWingCloudWisps(dt, time) {
-    const mesh = this.wingCloudMesh;
-    if (!mesh || !this.wingCloudParticles) return;
-    const strength = clamp(this.state.cloudFade || 0, 0, 1);
-    const airspeed = Math.max(0, this.state.cloudFlowSpeed || 0);
-    if (strength < 0.003 || airspeed < 25) { mesh.visible = false; return; }
-    mesh.visible = true;
-    const layout = this.wingCloudLayout, particles = this.wingCloudParticles;
-    const flow = clamp(airspeed * 0.30, 8, 42);
-    const pos = mesh.geometry.attributes.iPos.array;
-    const data = mesh.geometry.attributes.iData.array;
-    const tick = Math.min(0.12, Math.max(0, dt || 0));
-    const clock = time || 0;
-    for (let i = 0; i < particles.length; i++) {
-      const p = particles[i];
-      p.u += flow * tick / Math.max(4, p.travel);
-      if (p.u > 1.08) {
-        p.u = -0.12 - Math.random() * 0.08;
-        p.eta = clamp(0.12 + Math.random() * 0.80, 0.12, 0.92);
-        p.chord = layout.chordAt(p.eta);
-        p.travel = p.chord + 3.6;
-      }
-      const zAbs = layout.z0 + p.eta * layout.spanAvail;
-      const leX = layout.xLE0 - (zAbs - layout.z0) * Math.tan(layout.sweepLE);
-      const x = leX + 1.35 - p.u * p.travel;
-      const flexLift = (this.wingFlexCurrent || 0) * wingFlexWeight(p.side * zAbs, layout.halfSpan);
-      const y = layout.yRoot + (zAbs - layout.z0) * layout.dihedral + flexLift
-        + p.lift + Math.sin(clock * 1.65 + p.phase) * 0.16;
-      const z = p.side * zAbs + p.lateral * Math.sin(clock * 1.1 + p.phase);
-      const enter = clamp((p.u + 0.14) / 0.20, 0, 1);
-      const exit = 1 - clamp((p.u - 0.82) / 0.26, 0, 1);
-      const envelope = (enter * enter * (3 - 2 * enter)) * (exit * exit * (3 - 2 * exit));
-      const pulse = 0.88 + 0.12 * Math.sin(clock * 2.2 + p.phase);
-      const k = i * 4;
-      pos[k] = x; pos[k + 1] = y; pos[k + 2] = z; pos[k + 3] = p.size;
-      data[k] = strength * p.opacity * envelope * pulse;
-      data[k + 1] = p.angle;
-      data[k + 2] = p.aspect;
-      data[k + 3] = 0.35 + pulse * 0.55;
-    }
-    mesh.geometry.attributes.iPos.needsUpdate = true;
-    mesh.geometry.attributes.iData.needsUpdate = true;
   }
   _ensureLo() {
     if (this.lo) return;
@@ -1702,7 +1497,7 @@ export class AircraftVisual {
   update(dt, camPos, time) {
     const st = this.state;
     const dist = camPos ? camPos.distanceTo(this.root.position) : 0;
-    const useHi = this.player || this.forceHi || dist < this.lodDist;
+    const useHi = this.player || dist < this.lodDist;
     if (useHi) this._ensureHi();
     if (this.hi) this.hi.visible = useHi;
     this.lo.visible = !useHi;
@@ -1728,7 +1523,7 @@ export class AircraftVisual {
       const targetFlex = clamp(st.wingFlex || 0, -maxFlex * 0.45, maxFlex);
       const previousFlex = flexNow;
       const velocity = this.wingFlexVelocity || 0;
-      const omega = 3.8;
+      const omega = 5.4;
       const error = previousFlex - targetFlex;
       const decay = Math.exp(-omega * Math.max(0, dt));
       const coupling = velocity + omega * error;
@@ -1762,7 +1557,6 @@ export class AircraftVisual {
       }
     }
 
-    this._updateWingCloudWisps(dt, time);
     const P = this.parts;
     // Aircraft-specific flap element travel and deflection. Multi-element systems
     // move their fore/aft panels by different amounts to preserve visible slot gaps.
@@ -1813,10 +1607,6 @@ export class AircraftVisual {
     }
     for (const e of P.elevators) { _q.setFromAxisAngle(e.axis, e.side * st.elev * 25 * DEG); e.piv.quaternion.copy(_q); }
     _q.setFromAxisAngle(P.rudder.axis, st.rudder * 27 * DEG); P.rudder.piv.quaternion.copy(_q);
-    // Engines, nacelles and their pylons follow the same elastic wing displacement.
-    P.engines.forEach((e) => {
-      if (Number.isFinite(e.flexBaseY)) e.group.position.y = e.flexBaseY + flexNow * (e.flexWeight || 0);
-    });
     // engines
     P.engines.forEach((e, i) => {
       const n1 = st.n1[i] ?? 0;
@@ -1865,12 +1655,6 @@ export class AircraftVisual {
     const beaconT = (time * 1.0 + this.beaconPhase) % 1.0;
     const beaconK = lt.beacon ? Math.max(0, Math.sin(beaconT * Math.PI * 2)) ** 6 : 0;
     const vis = 0.35 + 0.65 * st.night; // lights visible less in daylight
-    const lightPosition = this.glow.geometry.attributes.position;
-    for (let i = 0; i < Ls.length; i++) {
-      const k = i * 3;
-      lightPosition.setY(i, this.lightBasePositions[k + 1] + (this.wingFlexCurrent || 0) * (this.lightFlexWeights[i] || 0));
-    }
-    lightPosition.needsUpdate = true;
     Ls.forEach((l, i) => {
       let k = 0;
       switch (l.kind) {
@@ -1888,9 +1672,6 @@ export class AircraftVisual {
     });
     col.needsUpdate = true;
     for (const s of this.spots) {
-      const flexY = (this.wingFlexCurrent || 0) * (s.flexWeight || 0);
-      s.s.position.y = s.baseY + flexY;
-      s.s.target.position.y = s.baseTargetY + flexY;
       const on = s.kind === 'taxi' ? lt.taxi : lt.landing;
       s.s.intensity = on && st.gear > 0.9 ? (s.kind === 'taxi' ? 60 : 400) * (0.3 + st.night) : 0;
     }

@@ -1,6 +1,6 @@
 // Flight management CDU / MCDU: INIT, F-PLN (LEGS), PERF, RAD NAV, PROG and DIR TO pages.
 // Text entry through the scratchpad; line-select keys L1-L6 / R1-R6.
-import { AIRPORTS, airportById } from '../world/geography.js?airport-gate-frame-01';
+import { AIRPORTS, airportById } from '../world/geography.js';
 import { buildRoute, bestRunwayEnd, ilsByFreq, FIXES, routeDistRemaining } from '../sim/nav.js';
 import { FT, NM, KT, pad } from '../core/math.js';
 

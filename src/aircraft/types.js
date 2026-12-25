@@ -34,7 +34,7 @@ export const TYPES = {
     name: 'Airbus A330-300', maker: 'Airbus', icao: 'A333', cat: 'wide', cockpit: 'airbus',
     L: 63.66, span: 60.3, D: 5.64, H: 5.64, height: 16.79, wingArea: 361.6, sweep: 30, dihedral: 5.4,
     rootChord: 10.6, kinkChord: 6.8, tipChord: 2.0, kink: 0.32, wingS: 0.38, wingZ: -0.6, tc: [0.15, 0.105],
-    wingtip: 'a330', wingtipH: 1.2,
+    wingtip: 'a330', wingtipH: 2.74,
     nose: { len: 1.55, droop: 0.2, style: 'airbus' }, tail: { len: 2.9, up: 0.6 },
     engines: { n: 2, type: 'turbofan', model: 'Trent 772', fan: 2.47, nacD: 2.95, nacL: 5.6, pos: [0.33], drop: 1.4, fwd: 2.6, blades: 26, chevrons: false, color: 'livery' },
     htail: { span: 19.4, root: 5.9, tip: 2.0, sweep: 30, dihedral: 6, s: 0.87, z: 0.25 },
@@ -322,7 +322,7 @@ export const TYPES = {
     name: 'Airbus A380-800', maker: 'Airbus', icao: 'A388', cat: 'jumbo', cockpit: 'airbus',
     L: 72.72, span: 79.75, D: 7.14, H: 8.41, height: 24.09, wingArea: 845, sweep: 33.5, dihedral: 5.6,
     rootChord: 17.6, kinkChord: 10.6, tipChord: 4.0, kink: 0.3, wingS: 0.35, wingZ: -0.58, tc: [0.14, 0.1],
-    wingtip: 'a380fence', wingtipH: 1.8,
+    wingtip: 'a330', wingtipH: 1.8,
     nose: { len: 1.35, droop: 0.12, style: 'airbus' }, tail: { len: 2.7, up: 0.6 },
     engines: { n: 4, type: 'turbofan', model: 'Trent 970', fan: 2.95, nacD: 3.35, nacL: 6.6, pos: [0.27, 0.53], drop: 1.7, fwd: 3.3, blades: 24, chevrons: false, color: 'livery' },
     htail: { span: 30.4, root: 9.6, tip: 3.3, sweep: 35, dihedral: 7, s: 0.88, z: 0.2 },
@@ -636,7 +636,7 @@ export const TYPES = {
   },
   A339: {
     name: 'Airbus A330-900neo', maker: 'Airbus', icao: 'A339', cat: 'wide', cockpit: 'airbus', base: 'A333',
-    span: 64.0, wingtip: 'sharklet', wingtipH: 1.3,
+    span: 64.0, wingtip: 'sharklet', wingtipH: 3.7,
     engines: { n: 2, type: 'turbofan', model: 'Trent 7000', fan: 2.84, nacD: 3.35, nacL: 6.1, pos: [0.33], drop: 1.5, fwd: 2.8, blades: 20, chevrons: false, color: 'livery' },
     mass: { empty: 135000, mtow: 251000, fuel: 110000 }, thrust: 324000,
   },
@@ -758,145 +758,6 @@ for (const k of Object.keys(TYPES)) {
   t.cargo = !!t.cargo;
 }
 
-
-// ---------------------------------------------------------------- additional aircraft families
-// The expanded catalogue reuses the proven family geometry and overrides the
-// dimensions, engines, mass and performance that distinguish each subtype.
-function defineVariant(id, baseId, name, overrides = {}) {
-  const base = TYPES[baseId];
-  if (!base) throw new Error('Missing base aircraft ' + baseId + ' for ' + id);
-  const variant = {
-    ...base, ...overrides, id, baseId, name, icao: id,
-    nose: { ...base.nose, ...(overrides.nose || {}) },
-    tail: { ...base.tail, ...(overrides.tail || {}) },
-    engines: {
-      ...base.engines, ...(overrides.engines || {}),
-      pos: [...(overrides.engines?.pos || base.engines?.pos || [])],
-    },
-    htail: base.htail ? { ...base.htail, ...(overrides.htail || {}) } : base.htail,
-    vtail: base.vtail ? { ...base.vtail, ...(overrides.vtail || {}) } : base.vtail,
-    gear: base.gear ? { ...base.gear, ...(overrides.gear || {}) } : base.gear,
-    mass: base.mass ? { ...base.mass, ...(overrides.mass || {}) } : base.mass,
-    tc: overrides.tc ? [...overrides.tc] : (base.tc ? [...base.tc] : base.tc),
-    windows: overrides.windows
-      ? { ...overrides.windows, skip: [...(overrides.windows.skip || [])] }
-      : (base.windows ? { ...base.windows, skip: [...(base.windows.skip || [])] } : base.windows),
-    doors: overrides.doors
-      ? overrides.doors.map((door) => ({ ...door }))
-      : (base.doors || []).map((door) => ({ ...door })),
-  };
-  TYPES[id] = variant;
-}
-
-defineVariant('A318', 'A20N', 'Airbus A318-100', {
-  L: 31.44, span: 34.10, wingArea: 122.6, rootChord: 6.1, kinkChord: 3.9, tipChord: 1.5,
-  mass: { empty: 39500, mtow: 68000, fuel: 24210 }, thrust: 97000, vr: 135, vref: 130,
-  gear: { wb: 10.3, gearH: 3.55 }, tail: { len: 2.8 },
-});
-defineVariant('A19N', 'A20N', 'Airbus A319neo', {
-  L: 33.84, span: 35.8, mass: { empty: 42100, mtow: 75500, fuel: 23860 },
-  thrust: 120000, vr: 140, vref: 132, gear: { wb: 12.9 },
-});
-defineVariant('A321', 'A21N', 'Airbus A321ceo', {
-  L: 44.51, span: 34.10, mass: { empty: 48000, mtow: 93500, fuel: 23900 },
-  thrust: 147000, vr: 148, vref: 140,
-  engines: { model: 'CFM56-5B3', fan: 1.73, nacD: 2.05, nacL: 3.8, drop: 1.0, fwd: 2.25, blades: 24 },
-});
-defineVariant('A338', 'A333', 'Airbus A330-800neo', {
-  L: 58.82, span: 64.0, wingArea: 361.6, mass: { empty: 135500, mtow: 251000, fuel: 139000 },
-  thrust: 320000, vr: 150, vref: 140, engines: { model: 'Trent 7000-72', fan: 2.84, nacD: 3.45, nacL: 5.9, blades: 20 },
-});
-defineVariant('A345', 'A343', 'Airbus A340-500', {
-  L: 67.93, span: 63.45, wingArea: 437, mass: { empty: 170000, mtow: 372000, fuel: 214000 },
-  thrust: 249000, vr: 158, vref: 147, ceiling: 41450, engines: { model: 'Trent 556', n: 4, pos: [0.34, 0.67], fan: 2.55, nacD: 3.08, nacL: 5.8, blades: 26 },
-});
-defineVariant('A35U', 'A359', 'Airbus A350-900ULR', {
-  L: 66.8, span: 64.75, mass: { empty: 142400, mtow: 280000, fuel: 165000 },
-  thrust: 374000, vr: 150, vref: 140, ceiling: 43100,
-});
-defineVariant('B778', 'B77W', 'Boeing 777-8', {
-  L: 69.8, span: 71.8, wingArea: 516.7, rootChord: 13.1, kinkChord: 8.1, tipChord: 2.0,
-  mass: { empty: 170000, mtow: 351500, fuel: 197000 }, thrust: 490000, vr: 160, vref: 148,
-  engines: { model: 'GE9X-105B', fan: 3.4, nacD: 4.1, nacL: 7.4, blades: 16 },
-});
-defineVariant('B735', 'B738', 'Boeing 737-500', {
-  L: 31.01, span: 28.88, wingArea: 105.4, mass: { empty: 31300, mtow: 60550, fuel: 20100 },
-  thrust: 89000, vr: 137, vref: 133, engines: { model: 'CFM56-3B1', fan: 1.52, nacD: 1.86, nacL: 3.45, blades: 24 },
-});
-defineVariant('BCS1', 'BCS3', 'Airbus A220-100', {
-  L: 35.0, span: 35.1, wingArea: 112.3, mass: { empty: 35500, mtow: 63500, fuel: 21000 },
-  thrust: 84000, vr: 135, vref: 128, gear: { wb: 12.0 },
-});
-defineVariant('E75E', 'E175', 'Embraer E175-E2', {
-  L: 32.4, span: 31.0, mass: { empty: 22_500, mtow: 46_000, fuel: 13_000 },
-  thrust: 67_000, vr: 125, vref: 120, engines: { model: 'PW1715G', fan: 1.35, nacD: 1.65, nacL: 3.1, blades: 22 },
-});
-defineVariant('E90E', 'E190', 'Embraer E190-E2', {
-  L: 36.24, span: 33.72, mass: { empty: 34_000, mtow: 56_400, fuel: 13_690 },
-  thrust: 78_000, vr: 132, vref: 124, engines: { model: 'PW1919G', fan: 1.48, nacD: 1.78, nacL: 3.3, blades: 22 },
-});
-defineVariant('E95E', 'E195', 'Embraer E195-E2', {
-  L: 41.5, span: 35.12, mass: { empty: 35_300, mtow: 62_500, fuel: 13_690 },
-  thrust: 2 * 78_000, vr: 135, vref: 127, engines: { model: 'PW1921G', fan: 1.48, nacD: 1.78, nacL: 3.3, blades: 22 },
-});
-defineVariant('AT46', 'AT76', 'ATR 42-600', {
-  L: 22.67, span: 24.57, wingArea: 54.5, mass: { empty: 11_250, mtow: 18_600, fuel: 4_500 },
-  thrust: 36_000, vr: 105, vref: 100, engines: { model: 'PW127M', propD: 3.93, nacD: 1.4, nacL: 2.4, n: 2, blades: 6 },
-});
-defineVariant('CRJ5', 'CRJ7', 'Bombardier CRJ550', {
-  L: 32.3, span: 23.2, mass: { empty: 21_500, mtow: 38_330, fuel: 9_800 },
-  thrust: 2 * 58_000, vr: 125, vref: 118,
-});
-
-// Freighter conversions and dedicated cargo variants.
-defineVariant('A30F', 'B763F', 'Airbus A300-600F', {
-  L: 54.08, span: 44.84, D: 5.64, H: 5.64, wingArea: 260, sweep: 28.8,
-  mass: { empty: 89_000, mtow: 170_500, fuel: 68_000 }, thrust: 249_000, cargo: true,
-  engines: { n: 2, model: 'CF6-80C2', fan: 2.46, nacD: 2.95, nacL: 5.3, blades: 26 },
-});
-defineVariant('A31F', 'B763F', 'Airbus A310-300F', {
-  L: 46.66, span: 43.9, D: 5.64, H: 5.64, wingArea: 219, sweep: 28,
-  mass: { empty: 72_400, mtow: 164_000, fuel: 75_000 }, thrust: 240_000, cargo: true,
-  engines: { n: 2, model: 'CF6-80C2', fan: 2.4, nacD: 2.9, nacL: 5.1, blades: 24 },
-});
-defineVariant('A21F', 'A21N', 'Airbus A321P2F', {
-  cargo: true, mass: { empty: 49_500, mtow: 93_000, fuel: 23_000 },
-  doors: [cargoDoor('FWD', 10.8, 2.9, 2.2), mainDeck('MDC', 24.0, 3.4, 2.45), cargoDoor('AFT', 33.0, 2.4, 1.8)],
-  windows: { s0: 6.2, s1: 7.2, pitch: 0.533, skip: [] },
-});
-defineVariant('A332F', 'A332', 'Airbus A330-200F', {
-  cargo: true, L: 58.82, mass: { empty: 119_600, mtow: 233_000, fuel: 97_500 },
-  doors: [mainDeck('MDC', 34.0, 3.7, 2.8), cargoDoor('FWD', 13.0, 2.7, 1.7), cargoDoor('AFT', 44.0, 2.7, 1.7)],
-  windows: { s0: 8.0, s1: 9.0, pitch: 0.55, skip: [] },
-});
-defineVariant('B738F', 'B738', 'Boeing 737-800BCF', {
-  cargo: true, mass: { empty: 42_500, mtow: 79_000, fuel: 20_800 },
-  doors: [mainDeck('MDC', 20.0, 3.4, 2.5), cargoDoor('FWD', 9.5, 1.8, 1.5), cargoDoor('AFT', 27.0, 1.8, 1.5)],
-  windows: { s0: 5.8, s1: 7.0, pitch: 0.508, skip: [] },
-});
-defineVariant('B752F', 'B752', 'Boeing 757-200PF', {
-  cargo: true, mass: { empty: 58_000, mtow: 115_700, fuel: 43_400 },
-  doors: [mainDeck('MDC', 22.0, 3.5, 2.6), cargoDoor('FWD', 11.0, 2.0, 1.7), cargoDoor('AFT', 36.0, 2.0, 1.7)],
-  windows: { s0: 6.0, s1: 7.0, pitch: 0.54, skip: [] },
-});
-defineVariant('B744F', 'B748F', 'Boeing 747-400F', {
-  L: 70.66, span: 64.4, mass: { empty: 178_800, mtow: 396_900, fuel: 216_840 },
-  thrust: 264_000, engines: { n: 4, model: 'CF6-80C2B5F', fan: 2.54, nacD: 3.12, nacL: 5.8, pos: [0.38, 0.66], blades: 24 },
-});
-defineVariant('B762F', 'B763F', 'Boeing 767-200F', {
-  L: 48.51, span: 47.57, mass: { empty: 79_400, mtow: 179_170, fuel: 73_000 },
-});
-defineVariant('M11F', 'B77F', 'McDonnell Douglas MD-11F', {
-  L: 61.2, span: 51.7, D: 6.0, H: 6.0, wingArea: 338, sweep: 35,
-  mass: { empty: 132_000, mtow: 286_000, fuel: 106_500 }, thrust: 270_000,
-  engines: { n: 3, model: 'GE CF6-80C2D1F', fan: 2.54, nacD: 3.0, nacL: 5.4, pos: [0.34, 0.67], blades: 24 },
-});
-defineVariant('AT76F', 'AT76', 'ATR 72-600F', {
-  cargo: true, mass: { empty: 13_200, mtow: 23_000, fuel: 5_000 },
-  doors: [cargoDoor('FWD', 7.2, 1.8, 1.4), cargoDoor('AFT', 17.8, 1.7, 1.3)],
-  windows: { s0: 5.0, s1: 6.0, pitch: 0.55, skip: [] },
-});
-
 export const AIRLINES = [
   { id: 'AER', name: 'Aerisia Airways', call: 'AERISIA', top: '#ffffff', belly: '#d6dbe0', cheat: '#0b3b74', cheat2: '#d9a521', tail: '#0b3b74', tail2: '#d9a521', engine: '#0b3b74', logo: 'wing', font: 'serif' },
   { id: 'MRD', name: 'Meridian Air', call: 'MERIDIAN', top: '#ffffff', belly: '#ffffff', cheat: '#c1121f', cheat2: '#1d2d44', tail: '#c1121f', tail2: '#ffffff', engine: '#c1121f', logo: 'sun', font: 'sans' },
@@ -951,138 +812,15 @@ export const AIRLINES = [
   { id: 'GAW', name: 'Private', title: false, private: true, ga: true, call: 'NOVEMBER', style: 'private', top: '#ffffff', belly: '#ffffff', cheat: '#b5121b', cheat2: '#1d1d1d', tail: '#ffffff', tail2: '#b5121b', tailStyle: 'white', engine: '#ffffff', logo: 'chevron', logoColor: '#b5121b', logoColor2: '#1d1d1d', font: 'sans' },
   { id: 'GAB', name: 'Private', title: false, private: true, ga: true, call: 'NOVEMBER', style: 'private', top: '#ffffff', belly: '#ffffff', cheat: '#1d4e89', cheat2: '#d4af37', tail: '#ffffff', tail2: '#1d4e89', tailStyle: 'white', engine: '#ffffff', logo: 'feather', logoColor: '#1d4e89', logoColor2: '#d4af37', font: 'sans' },
   { id: 'SKF', name: 'Skyreach Flight Academy', private: true, ga: true, call: 'ACADEMY', style: 'stripe', top: '#ffffff', belly: '#ffffff', cheat: '#0077b6', cheat2: '#f9c74f', tail: '#0077b6', tail2: '#f9c74f', engine: '#ffffff', logo: 'wing', font: 'sans' },
-  { id: 'IAT', name: 'Island Air Taxi', private: true, ga: true, call: 'AIR TAXI', style: 'tropic', top: '#ffffff', belly: '#ffffff', cheat: '#00a896', cheat2: '#f4a261', tail: '#00a896', tail2: '#f4a261', tailStyle: 'sunset', engine: '#ffffff', logo: 'palm', font: 'serif' },
+  { id: 'ISF', name: 'Island Air Taxi', private: true, ga: true, call: 'AIR TAXI', style: 'tropic', top: '#ffffff', belly: '#ffffff', cheat: '#00a896', cheat2: '#f4a261', tail: '#00a896', tail2: '#f4a261', tailStyle: 'sunset', engine: '#ffffff', logo: 'palm', font: 'serif' },
   { id: 'GAY', name: 'Private', title: false, private: true, ga: true, call: 'NOVEMBER', style: 'private', top: '#fefae0', belly: '#fefae0', cheat: '#bc6c25', cheat2: '#283618', tail: '#fefae0', tail2: '#bc6c25', tailStyle: 'white', engine: '#fefae0', logo: 'circle', logoColor: '#bc6c25', logoColor2: '#283618', font: 'serif' },
-
-  // Vespera and Nordheim network carriers
-  { id: 'VSA', name: 'Vesper Airways', call: 'VESPER', top: '#ffffff', belly: '#d8e3ed', cheat: '#174a7e', cheat2: '#d5b45c', tail: '#174a7e', tail2: '#d5b45c', engine: '#ffffff', logo: 'wing', font: 'sans' },
-  { id: 'NTH', name: 'Northstar Air', call: 'NORTHSTAR', top: '#f4f7fb', belly: '#e5eaf0', cheat: '#14213d', cheat2: '#67c1d4', tail: '#14213d', tail2: '#67c1d4', engine: '#f4f7fb', logo: 'star', font: 'sans' },
-  { id: 'ELL', name: 'Ellington Airways', call: 'ELLINGTON', top: '#ffffff', belly: '#d9e1e8', cheat: '#4d194d', cheat2: '#f4a261', tail: '#4d194d', tail2: '#f4a261', engine: '#ffffff', logo: 'chevron', font: 'serif' },
-  { id: 'BRI', name: 'Brightridge Air', call: 'BRIGHTRIDGE', top: '#ffffff', belly: '#dbe4e8', cheat: '#006d77', cheat2: '#e29578', tail: '#006d77', tail2: '#e29578', engine: '#ffffff', logo: 'wave', font: 'sans' },
-  { id: 'OCE', name: 'Oceanic Meridian', call: 'OCEANIC', top: '#ffffff', belly: '#d7e8ed', cheat: '#005f73', cheat2: '#94d2bd', tail: '#005f73', tail2: '#94d2bd', engine: '#ffffff', logo: 'wave', font: 'sans' },
-  { id: 'VYA', name: 'Vayline Airways', call: 'VAYLINE', top: '#ffffff', belly: '#dce2e8', cheat: '#392f5a', cheat2: '#f2cc8f', tail: '#392f5a', tail2: '#f2cc8f', engine: '#ffffff', logo: 'arc', font: 'sans' },
-  { id: 'SLO', name: 'Solstice Air', call: 'SOLSTICE', top: '#ffffff', belly: '#f4f1de', cheat: '#386641', cheat2: '#bc4749', tail: '#386641', tail2: '#bc4749', engine: '#ffffff', logo: 'sun', font: 'serif' },
-  { id: 'MTR', name: 'Metro Regional', call: 'METRO', top: '#ffffff', belly: '#d9dce1', cheat: '#343a40', cheat2: '#e09f3e', tail: '#343a40', tail2: '#e09f3e', engine: '#ffffff', logo: 'arc', font: 'sans' },
-  { id: 'FJO', name: 'Fjordline', call: 'FJORDLINE', top: '#ffffff', belly: '#d6e2e9', cheat: '#005f73', cheat2: '#ee9b00', tail: '#005f73', tail2: '#ee9b00', engine: '#ffffff', logo: 'mountain', font: 'sans' },
-  { id: 'PAC', name: 'Pacific Meridian', call: 'PACIFIC', top: '#ffffff', belly: '#d9e8ef', cheat: '#003049', cheat2: '#fcbf49', tail: '#003049', tail2: '#fcbf49', engine: '#ffffff', logo: 'wave', font: 'sans' },
-  { id: 'NVA', name: 'Nova Atlantic', call: 'NOVA', top: '#ffffff', belly: '#e1e5ee', cheat: '#22223b', cheat2: '#c9ada7', tail: '#22223b', tail2: '#c9ada7', engine: '#ffffff', logo: 'star', font: 'sans' },
-  { id: 'VFC', name: 'Vesper Freight', call: 'VESPER FREIGHT', style: 'stripe', top: '#ffffff', belly: '#dce2e8', cheat: '#1d3557', cheat2: '#e09f3e', tail: '#1d3557', tail2: '#e09f3e', engine: '#ffffff', logo: 'box', font: 'sans', cargo: true },
-  { id: 'NXC', name: 'NexCargo', call: 'NEXCARGO', style: 'euro', top: '#ffffff', belly: '#e2e4e7', cheat: '#5f0f40', cheat2: '#fb8b24', tail: '#5f0f40', tail2: '#fb8b24', engine: '#ffffff', logo: 'chevron', font: 'sans', cargo: true },
-  { id: 'NCF', name: 'NorthCargo', call: 'NORTHCARGO', style: 'stripe', top: '#ffffff', belly: '#dce6ee', cheat: '#14213d', cheat2: '#00a6fb', tail: '#14213d', tail2: '#00a6fb', engine: '#ffffff', logo: 'box', font: 'sans', cargo: true },
-  { id: 'AFC', name: 'Atlas Freight', call: 'ATLAS', style: 'euro', top: '#ffffff', belly: '#e3e3e3', cheat: '#355070', cheat2: '#eaac8b', tail: '#355070', tail2: '#eaac8b', engine: '#ffffff', logo: 'globe', font: 'sans', cargo: true },
-  { id: 'PCF', name: 'Pacific Cargo', call: 'PAC CARGO', style: 'stripe', top: '#ffffff', belly: '#dbe5ec', cheat: '#003049', cheat2: '#f77f00', tail: '#003049', tail2: '#f77f00', engine: '#ffffff', logo: 'wave', font: 'sans', cargo: true },
-  { id: 'ORF', name: 'Orbit Freight', call: 'ORBIT', style: 'euro', top: '#ffffff', belly: '#e6e8eb', cheat: '#3a0ca3', cheat2: '#4cc9f0', tail: '#3a0ca3', tail2: '#4cc9f0', engine: '#ffffff', logo: 'globe', font: 'sans', cargo: true },
-  { id: 'GCF', name: 'Glacier Cargo', call: 'GLACIER', style: 'stripe', top: '#ffffff', belly: '#dce8ef', cheat: '#264653', cheat2: '#a8dadc', tail: '#264653', tail2: '#a8dadc', engine: '#ffffff', logo: 'mountain', font: 'sans', cargo: true },
-  { id: 'ACF', name: 'Aurelian Cargo', call: 'AURELIAN CARGO', style: 'euro', top: '#ffffff', belly: '#e7e3d8', cheat: '#7f5539', cheat2: '#ddb892', tail: '#7f5539', tail2: '#ddb892', engine: '#ffffff', logo: 'box', font: 'sans', cargo: true },
 ];
 
-
-const AIRLINE_FLEETS = {
-  AER: ['A20N','A21N','A333','A338','A343','A345','A346','A359','A35K','A35U','A388','B744','B748','B77W','B789','B778'],
-  MRD: ['B738','B739','B38M','B39M','B752','A321','B735'],
-  CST: ['A319','A20N','A321','A333','A338','B788','BCS3'],
-  HJT: ['E175','E190','E195','E75E','E90E','E95E','B738'],
-  SBR: ['E170','E175','CRJ2','CRJ5','CRJ7','CRJ9','BCS3','DH8D','AT76','AT46'],
-  NGT: ['B736','B737','B738','B739','B38M','B39M','B735','B752'],
-  AFR: ['B763F','B77F','B748F','B744F','A30F','A31F','A332F','B752F','B762F','M11F'],
-  GLC: ['B763F','B77F','B748F','B744F','B752F','A332F'],
-  ISA: ['A319','A20N','A21N','A333','B738','B77W','B789','BCS3'],
-  PLM: ['A20N','A319','A321','BCS3','E175','AT76','AT46'],
-  HBS: ['A20N','A319','B738','BCS3','E175','AT76'],
-  CRL: ['A319','A20N','A333','A359','B788','B789'],
-  SUN: ['B738','B739','B752','B77W','B789'],
-  LAG: ['A20N','A21N','E175','CRJ9','BCS3','AT76'],
-  MNG: ['A319','A20N','B738','E175','AT76','AT46'],
-  TRT: ['A20N','A21N','B738','B752','BCS3','CRJ9'],
-  REF: ['A20N','A333','A359','B789','B77W'],
-  KAI: ['A20N','A21N','A333','B738','B789'],
-  SOL: ['A333','A359','A35U','B77W','B778','B789','B748'],
-  VRD: ['A319','A20N','A21N','BCS3','E175','CRJ9'],
-  BRS: ['A319','A20N','B738','BCS3','E175','AT76'],
-  CAS: ['A20N','A21N','BCS3','AT76','AT46'],
-  OCN: ['A20N','A333','B788','B789'],
-  AUR: ['A21N','A338','A333','A359','B789','B778'],
-  RYL: ['A20N','A21N','B738','B77W','B789'],
-  TRN: ['A333','A359','B77W','B789','B78X'],
-  ZPH: ['A20N','A21N','B738','B739','B752','B788'],
-  BLT: ['A20N','B738','B739','BCS3','E175'],
-  RDR: ['B738','B739','B752','B77W','B789'],
-  SMT: ['E170','E175','E190','CRJ2','CRJ5','CRJ7','CRJ9'],
-  EMR: ['A20N','A21N','B738','B752','B763'],
-  VAL: ['A319','A20N','B737','BCS3','E175','CRJ9'],
-  PRP: ['CRJ2','CRJ5','CRJ7','E170','E175','AT76'],
-  ORN: ['A20N','A333','B772','B77W','B789'],
-  STL: ['A20N','B737','B738','B739','E175'],
-  HRZ: ['A319','A20N','A333','B788','B789'],
-  SWC: ['B763F','B77F','B748F','B744F','A30F','A31F','A332F','B738F','B752F','M11F'],
-  ISF: ['B763F','B77F','B748F','A30F','A31F','B744F','B752F','A332F'],
-  VSA: ['A20N','A21N','A333','A338','A359','A35U','B77W','B789','B778'],
-  NTH: ['A20N','B738','B739','B77W','B772','B789','A345','B748'],
-  ELL: ['E175','E190','E195','E75E','E90E','E95E'],
-  BRI: ['A319','A20N','A321','B738','BCS3','CRJ9'],
-  OCE: ['A20N','A21N','B752','B789','B77W','A338'],
-  VYA: ['B736','B737','B738','B739','B38M','B39M','B752'],
-  SLO: ['A20N','A21N','A321','A333','B788','B789'],
-  MTR: ['CRJ2','CRJ5','CRJ7','CRJ9','E170','E175','BCS3','AT46'],
-  FJO: ['E175','AT76','AT46','SF34','S2000','CRJ2','CRJ5'],
-  PAC: ['B77W','B789','B778','A359','A35U','B748','B744'],
-  NVA: ['A20N','A21N','A338','A333','A359','B789','B77W'],
-  VFC: ['A30F','A31F','A332F','B752F','B763F','B77F','B748F'],
-  NXC: ['B738F','B752F','B763F','B77F','B748F','A30F','A31F','M11F'],
-  NCF: ['B752F','B763F','B744F','B77F','B748F','B762F'],
-  AFC: ['B763F','B77F','B748F','B744F','M11F'],
-  PCF: ['A332F','B763F','B77F','B748F','B744F'],
-  ORF: ['B738F','B752F','B763F','M11F','AT76F'],
-  GCF: ['B77F','B748F','B744F','A30F','A31F'],
-  ACF: ['A30F','A31F','A332F','B763F','B77F','B748F','AT76F'],
-  PVA: ['GLF6','GL7T','LJ75','E55P'],
-  PVB: ['GLF6','LJ75','E55P'],
-  PVC: ['GLF6','GL7T','LJ75'],
-  PVD: ['GLF6','GL7T','E55P'],
-  NJX: ['GLF6','GL7T','LJ75','E55P'],
-  IJC: ['GLF6','LJ75','E55P'],
-  ELT: ['GLF6','GL7T','LJ75'],
-  GAW: ['C172','PA28','SR22','BE58','C208'],
-  GAB: ['C172','PA28','SR22','BE58','PC12'],
-  GAY: ['C172','PA28','SR22','BE58'],
-  SKF: ['C172','PA28','SR22','PC12'],
-  IAT: ['DHC6','C208','PC12','AT76','SF34'],
-};
-for (const airline of AIRLINES) {
-  const assigned = AIRLINE_FLEETS[airline.id];
-  if (assigned) airline.fleet = [...new Set(assigned.filter((id) => TYPES[id]))];
-  else if (airline.cargo) airline.fleet = ['B763F','B77F','B748F'].filter((id) => TYPES[id]);
-  else if (airline.ga) airline.fleet = ['C172','PA28','SR22','BE58','PC12'].filter((id) => TYPES[id]);
-  else if (airline.private) airline.fleet = ['GLF6','GL7T','LJ75','E55P'].filter((id) => TYPES[id]);
-  else airline.fleet = ['A20N','B738','E175'].filter((id) => TYPES[id]);
-}
-// Ensure every selectable model has at least one operator; no carrier receives the whole catalogue.
-for (const [id, type] of Object.entries(TYPES)) {
-  if (AIRLINES.some((airline) => airline.fleet.includes(id))) continue;
-  const owners = type.cargo ? ['VFC','NXC','NCF'] : type.cat === 'regional' || type.cat === 'turboprop'
-    ? ['SBR','MTR','FJO'] : type.cat === 'bizjet' ? ['PVA','NJX']
-      : type.cat === 'ga' ? ['SKF','GAW'] : ['AER','AFR','VSA'];
-  const owner = AIRLINES.find((airline) => owners.includes(airline.id));
-  if (owner) owner.fleet.push(id);
-}
-
-export function typeList() { return Object.entries(TYPES).map(([id, type]) => ({ ...type, id })); }
-export function fleetForAirline(airlineId) {
-  return AIRLINES.find((airline) => airline.id === airlineId)?.fleet || [];
-}
-// Resolve the simulator's internal type key rather than the real-world ICAO
-// designator: freighter conversions often share the passenger ICAO code.
-export function aircraftIdFor(t) {
-  if (!t) return null;
-  const exact = Object.entries(TYPES).find(([, type]) => type === t);
-  if (exact) return exact[0];
-  const byName = Object.entries(TYPES).find(([, type]) => type.name === t.name && type.icao === t.icao);
-  return byName?.[0] || t.typeId || t.icao || null;
-}
-// Which liveries fit a type: only airlines whose actual simulator fleet includes it.
+export function typeList() { return Object.values(TYPES); }
+// Which liveries fit a type: bizjets wear private/charter colors, cargo types wear cargo liveries
 export function liveriesFor(t) {
-  const typeId = aircraftIdFor(t);
-  if (!typeId) return [];
-  return AIRLINES.filter((airline) => airline.fleet?.includes(typeId)
-    && (t.cargo ? !!airline.cargo : !airline.cargo));
+  if (t.cat === 'ga') return AIRLINES.filter((a) => a.ga || (a.private && t.id !== 'C172' && t.id !== 'PA28'));
+  if (t.cat === 'bizjet') return AIRLINES.filter((a) => a.private && !a.ga);
+  if (t.cargo) return AIRLINES.filter((a) => a.cargo);
+  return AIRLINES.filter((a) => !a.cargo && !a.private);
 }

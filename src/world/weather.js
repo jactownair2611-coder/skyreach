@@ -2,7 +2,7 @@
 // instanced volumetric-style cloud clusters lit by the sun, in-cloud fog & turbulence,
 // rain streaks and lightning.
 import * as THREE from 'three';
-import { WORLD, heightAt } from '../world/geography.js?airport-gate-frame-01';
+import { WORLD, heightAt } from '../world/geography.js';
 import { rng, hash2, clamp, lerp, smoothstep, DEG, makeNoise } from '../core/math.js';
 
 const CELL = 20000;
@@ -116,7 +116,6 @@ export class Weather {
     this.buildClouds();
     this.buildFlyThroughClouds();
     this.buildRain();
-    this.buildSnow();
     this.buildLightning();
   }
   setQuality(q) {
@@ -194,21 +193,12 @@ export class Weather {
     const flashFade = this.lightningLife > 0
       ? clamp(this.lightningLife / this.lightningDuration, 0, 1)
       : 0;
-    // Realistic multi-pulse flash: a strong strike, a short re-strike, then
-    // a softer decay. The same envelope lights clouds and the surrounding scene.
-    const elapsed = clamp(this.lightningDuration - this.lightningLife, 0, this.lightningDuration);
-    const pulse = (at, width) => Math.exp(-Math.pow((elapsed - at) / width, 2));
-    const peak = Math.max(
-      pulse(0.035, 0.025),
-      pulse(0.15, 0.032) * 0.78,
-      pulse(0.30, 0.045) * 0.48,
-    );
-    const flash = this.lightningLife > 0 ? clamp(Math.max(peak, flashFade * 0.12), 0, 1) : 0;
-    this.lightning = flash;
-    if (this.lightningBoltMaterial) this.lightningBoltMaterial.opacity = flash;
-    if (this.lightningAmbient) this.lightningAmbient.intensity = flash * 1.7;
-    if (this.lightningPoint) this.lightningPoint.intensity = flash * 220000;
-    if (this.lightningBoltGroup) this.lightningBoltGroup.visible = flash > 0.015;
+    const flicker = flashFade > 0.55 ? 1 : (0.35 + 0.65 * Math.max(0, Math.sin(this.time * 58)));
+    this.lightning = flashFade * flicker;
+    if (this.lightningBoltMaterial) this.lightningBoltMaterial.opacity = flashFade;
+    if (this.lightningAmbient) this.lightningAmbient.intensity = this.lightning * 1.35;
+    if (this.lightningPoint) this.lightningPoint.intensity = this.lightning * 180000;
+    if (this.lightningBoltGroup) this.lightningBoltGroup.visible = flashFade > 0;
   }
 
   // ------------- Clouds -------------
@@ -228,8 +218,6 @@ export class Weather {
     this.cloudU = {
       map: { value: this.puffTex }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunColor: { value: new THREE.Color(1, 1, 1) },
       ambient: { value: new THREE.Color(0.6, 0.65, 0.7) }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0.00002 },
-      horizonTint: { value: new THREE.Color(0xf2a1af) }, coldTint: { value: new THREE.Color(0x627895) },
-      warmFactor: { value: 0 }, coldFactor: { value: 0 }, winter: { value: 0 },
       flash: { value: 0 },
     };
     this.cloudMat = new THREE.ShaderMaterial({
@@ -252,9 +240,7 @@ export class Weather {
           #include <logdepthbuf_vertex>
         }`,
       fragmentShader: `
-        uniform sampler2D map; uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 ambient;
-        uniform vec3 fogColor; uniform vec3 horizonTint; uniform vec3 coldTint;
-        uniform float fogDensity; uniform float flash; uniform float warmFactor; uniform float coldFactor; uniform float winter;
+        uniform sampler2D map; uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 ambient; uniform vec3 fogColor; uniform float fogDensity; uniform float flash;
         varying vec2 vUv; varying vec4 vData; varying float vFogDepth; varying vec3 vWorld; varying vec3 vView;
         #include <logdepthbuf_pars_fragment>
         void main(){
@@ -271,11 +257,8 @@ export class Weather {
           float fwd = pow(clamp(dot(vView, sunDir), 0.0, 1.0), 6.0); // forward scatter / silver lining
           float lit = clamp(0.35 + h * 0.75 + q.y * 0.35, 0.0, 1.0);
           vec3 shadowC = ambient * mix(0.55, 0.9, h) * (1.0 - vData.w * 0.55);
-          shadowC = mix(shadowC, coldTint * (0.62 + h * 0.14), coldFactor * (0.3 + winter * 0.42));
           vec3 col = mix(shadowC, sunColor * 1.05 + ambient * 0.25, lit * sunUp * (1.0 - vData.w * 0.6));
           col += sunColor * fwd * (1.0 - t.a) * 1.6 * sunUp;
-          float litRim = smoothstep(0.28, 0.9, edge) * smoothstep(0.2, 0.82, lit);
-          col = mix(col, horizonTint, warmFactor * litRim * 0.72);
           col += vec3(0.8, 0.85, 1.0) * flash * (1.0 - h * 0.5);
           float fogF = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
           col = mix(col, fogColor, clamp(fogF, 0.0, 1.0));
@@ -474,12 +457,6 @@ export class Weather {
     U.sunColor.value.copy(sky.sun.color).multiplyScalar(lerp(0.06, 1.0, day));
     U.ambient.value.setRGB(0.58, 0.64, 0.72).multiplyScalar(lerp(0.05, 1.0, day));
     if (sky.state.golden > 0) U.sunColor.value.lerp(new THREE.Color(1.0, 0.55, 0.3), sky.state.golden * 0.6);
-    U.horizonTint.value.copy(sky.horizonTint);
-    U.coldTint.value.copy(sky.coldTint);
-    U.warmFactor.value = sky.state.warmFactor || 0;
-    U.coldFactor.value = sky.state.coldFactor || 0;
-    U.winter.value = sky.state.winter || 0;
-    U.ambient.value.lerp(U.coldTint.value, U.coldFactor.value * U.winter.value * 0.26);
     U.fogColor.value.copy(this.scene.fog.color);
     U.fogDensity.value = this.scene.fog.density * 0.55;
     U.flash.value = this.lightning;
@@ -585,8 +562,8 @@ export class Weather {
     this.scene.add(this.rain);
     this.rainT = 0;
   }
-  updateRain(camPos, camVel, precip, dt, belowBase, winter = 0) {
-    const intensity = clamp(precip * (1 - clamp(winter, 0, 1)), 0, 1);
+  updateRain(camPos, camVel, precip, dt, belowBase) {
+    const intensity = clamp(precip, 0, 1);
     const on = intensity > 0.1 && belowBase;
     this.rain.material.opacity = on ? 0.08 + intensity * 0.42 : 0;
     if (!on) { this.rain.geometry.setDrawRange(0, 0); return; }
@@ -616,56 +593,6 @@ export class Weather {
     }
     this.rain.geometry.setDrawRange(0, cnt * 2);
     this.rain.geometry.attributes.position.needsUpdate = true;
-  }
-  buildSnow() {
-    const count = 1800;
-    this.snowSeeds = new Float32Array(count * 3);
-    const positions = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      this.snowSeeds[i * 3] = Math.random();
-      this.snowSeeds[i * 3 + 1] = Math.random();
-      this.snowSeeds[i * 3 + 2] = Math.random();
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
-    geometry.setDrawRange(0, 0);
-    const material = new THREE.PointsMaterial({
-      color: 0xeaf3ff, size: 2.35, sizeAttenuation: true,
-      transparent: true, opacity: 0, depthWrite: false, fog: true,
-    });
-    this.snow = new THREE.Points(geometry, material);
-    this.snow.frustumCulled = false;
-    this.snow.renderOrder = 7;
-    this.scene.add(this.snow);
-    this.snowT = 0;
-  }
-  updateSnow(camPos, camVel, winter, precip, cover, belowBase, dt) {
-    if (!this.snow) return;
-    const winterK = clamp(winter, 0, 1);
-    const weatherK = clamp(precip * 1.05 + cover * 0.18, 0, 1);
-    const strength = winterK * weatherK * (belowBase ? 1 : 0.035);
-    const count = this.snowSeeds.length / 3;
-    const shown = Math.floor(count * strength);
-    this.snowT += dt;
-    this.snow.material.opacity = shown > 0 ? clamp(0.16 + strength * 0.42, 0, 0.56) : 0;
-    if (!shown) { this.snow.geometry.setDrawRange(0, 0); return; }
-    const wind = this.windAt(camPos.x, camPos.y, camPos.z, this.rainWind);
-    const pos = this.snow.geometry.attributes.position.array;
-    const box = 105;
-    const fallRate = lerp(2.8, 7.8, clamp(precip, 0, 1));
-    for (let i = 0; i < shown; i++) {
-      const k = i * 3;
-      const sx = this.snowSeeds[k], sy = this.snowSeeds[k + 1], sz = this.snowSeeds[k + 2];
-      const fall = ((sy * box - this.snowT * fallRate * (0.75 + sx * 0.45)) % box + box) % box;
-      const sway = Math.sin(this.snowT * 1.1 + i * 0.37) * (0.8 + sx * 1.6);
-      pos[k] = camPos.x + (sx - 0.5) * box + wind.x * 0.22 + sway;
-      // Keep flakes above a ground-level camera while allowing them to fall
-      // through the same camera-relative volume during flight.
-      pos[k + 1] = camPos.y + 5 + fall;
-      pos[k + 2] = camPos.z + (sz - 0.5) * box + wind.z * 0.22 + Math.cos(this.snowT * 0.9 + i * 0.21) * 1.2;
-    }
-    this.snow.geometry.setDrawRange(0, shown);
-    this.snow.geometry.attributes.position.needsUpdate = true;
   }
   buildLightning() {
     this.lightningBoltGroup = new THREE.Group();

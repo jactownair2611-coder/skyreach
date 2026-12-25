@@ -1,5 +1,5 @@
 // Navigation database: waypoints, VORs, ILS per runway end, route building for the FMC.
-import { AIRPORTS, CITIES, greatCircleDistance, greatCircleInitialBearing, greatCircleDestinationPoint, greatCircleWaypoints, navigationDistance, navigationBearing } from '../world/geography.js?airport-gate-frame-01';
+import { AIRPORTS, CITIES } from '../world/geography.js';
 import { NM, FT, DEG, headingVec, vecHeading, wrap360, rng, clamp } from '../core/math.js';
 
 const R = rng(4242);
@@ -150,33 +150,34 @@ export function bestRunwayEnd(ap, windDir = 270, windSpd = 0, aircraft = null, o
 export function buildRoute(orig, depRw, dest, arrRw, cruiseFt) {
   const legs = [];
   const de = depRw.end, ae = arrRw.end;
-  legs.push(wpAt('RW' + de.name, de.far.x, de.far.z, { kind: 'rwy', local: true, alt: null }));
-  // SID and arrival fixes are placed by direct geodesic bearings from the runway.
-  const depVector = headingVec(de.hdg), arrVector = headingVec(ae.hdg);
-  const sidFix = { x: de.thr.x + depVector.x * 6 * NM, z: de.thr.z + depVector.z * 6 * NM };
-  legs.push(wpAt(orig.id.slice(1) + '1D', sidFix.x, sidFix.z, { kind: 'sid', local: true, alt: { above: 4000 * FT } }));
-  const fafPoint = { x: ae.thr.x - arrVector.x * 5 * NM, z: ae.thr.z - arrVector.z * 5 * NM };
-  const iafPoint = { x: ae.thr.x - arrVector.x * 11 * NM, z: ae.thr.z - arrVector.z * 11 * NM };
-  const starPoint = { x: ae.thr.x - arrVector.x * 20 * NM, z: ae.thr.z - arrVector.z * 20 * NM };
-  const faf = wpAt('FF' + ae.name, fafPoint.x, fafPoint.z, { kind: 'faf', local: true, alt: { at: dest.elev + 1600 * FT }, spd: 160 });
-  const iaf = wpAt('IF' + ae.name, iafPoint.x, iafPoint.z, { kind: 'iaf', local: true, alt: { at: dest.elev + 3000 * FT }, spd: 200 });
-  const star = wpAt(dest.id.slice(1) + '1A', starPoint.x, starPoint.z, { kind: 'star', local: true, alt: { below: dest.elev + 7000 * FT }, spd: 230 });
-  // Global enroute fixes follow a great-circle arc rather than a straight line
-  // through the equirectangular map. Short legs keep LNAV corrections manageable.
+  const dv = headingVec(de.hdg);
+  legs.push(wpAt('RW' + de.name, de.far.x, de.far.z, { kind: 'rwy', alt: null }));
+  // SID: climb out 6nm on runway heading then turn
+  legs.push(wpAt(orig.id.slice(1) + '1D', de.thr.x + dv.x * 6 * NM, de.thr.z + dv.z * 6 * NM, { kind: 'sid', alt: { above: 4000 * FT } }));
+  // approach geometry
+  const av = headingVec(ae.hdg);
+  const faf = wpAt('FF' + ae.name, ae.thr.x - av.x * 5 * NM, ae.thr.z - av.z * 5 * NM, { kind: 'faf', alt: { at: dest.elev + 1600 * FT }, spd: 160 });
+  const iaf = wpAt('IF' + ae.name, ae.thr.x - av.x * 11 * NM, ae.thr.z - av.z * 11 * NM, { kind: 'iaf', alt: { at: dest.elev + 3000 * FT }, spd: 200 });
+  const star = wpAt(dest.id.slice(1) + '1A', ae.thr.x - av.x * 20 * NM, ae.thr.z - av.z * 20 * NM, { kind: 'star', alt: { below: dest.elev + 7000 * FT }, spd: 230 });
+  // enroute fixes near the straight line from SID fix to STAR fix
   const a = legs[1], b = star;
-  const enroute = greatCircleWaypoints(a, b, 650 * NM);
-  enroute.forEach((point, index) => {
-    legs.push(wpAt('GC' + String(index + 1).padStart(2, '0'), point.x, point.z, { kind: 'fix' }));
-  });
+  const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
+  const cands = [];
+  for (const f of FIXES) {
+    const t = ((f.x - a.x) * dx + (f.z - a.z) * dz) / (L * L);
+    if (t < 0.12 || t > 0.88) continue;
+    const px = a.x + dx * t, pz = a.z + dz * t;
+    const d = Math.hypot(f.x - px, f.z - pz);
+    if (d < 7000) cands.push({ f, t, d });
+  }
+  cands.sort((p, q) => p.t - q.t);
+  let lastT = -1;
+  for (const c of cands) if (c.t - lastT > 0.18) { legs.push(wpAt(c.f.id, c.f.x, c.f.z, { kind: c.f.kind })); lastT = c.t; }
   legs.push(star, iaf, faf);
-  legs.push(wpAt('RW' + ae.name, ae.thr.x, ae.thr.z, { kind: 'rwy', local: true, alt: { at: dest.elev + 50 * FT }, spd: null, thr: true }));
+  legs.push(wpAt('RW' + ae.name, ae.thr.x, ae.thr.z, { kind: 'rwy', alt: { at: dest.elev + 50 * FT }, spd: null, thr: true }));
   // distances
   let tot = 0;
-  for (let i = 1; i < legs.length; i++) {
-    const d = navigationDistance(legs[i - 1], legs[i]);
-    legs[i].dist = d; tot += d;
-    legs[i].crs = navigationBearing(legs[i - 1], legs[i]);
-  }
+  for (let i = 1; i < legs.length; i++) { const d = Math.hypot(legs[i].x - legs[i - 1].x, legs[i].z - legs[i - 1].z); legs[i].dist = d; tot += d; legs[i].crs = vecHeading(legs[i].x - legs[i - 1].x, legs[i].z - legs[i - 1].z); }
   legs[0].dist = 0; legs[0].crs = de.hdg;
   const crz = cruiseFt ?? clamp(Math.round((tot / NM) * 350 / 1000) * 1000, 8000, 37000);
   return { orig: orig.id, dest: dest.id, depRwy: de.name, arrRwy: ae.name, legs, total: tot, cruise: crz * FT, ils: ae.ils, active: 1 };
@@ -186,7 +187,7 @@ export function routeDistRemaining(route, x, z) {
   if (!route) return 0;
   const a = route.legs[route.active];
   if (!a) return 0;
-  let d = navigationDistance({ x, z }, a);
+  let d = Math.hypot(a.x - x, a.z - z);
   for (let i = route.active + 1; i < route.legs.length; i++) d += route.legs[i].dist;
   return d;
 }

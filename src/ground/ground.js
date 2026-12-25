@@ -3,7 +3,7 @@
 // belt loaders/container loaders with baggage trains, chocks & cones, walkaround inspections, and
 // pushback with a tug + towbar along a realistic main-gear arc in the direction requested.
 import * as THREE from 'three';
-import { AIRPORTS, surfaceAt } from '../world/geography.js?airport-gate-frame-01';
+import { AIRPORTS, surfaceAt } from '../world/geography.js';
 import { DEG, clamp, lerp, headingVec, headingToRotY, angDiff, wrap360, vecHeading } from '../core/math.js';
 import {
   mats, makeTug, makeTowbar, makeBagTractor, makeBagCart, makeBeltLoader, makeCateringTruck, makeFuelTruck,
@@ -273,7 +273,7 @@ class Bridge {
     this.ops = ops; this.ap = ap; this.gate = gate; this.idx = idx;
     const hub = ap.size === 'hub';
     const f = headingVec(gate.hdg), l = headingVec(gate.hdg - 90);
-    const toFace = (gate.faceOff ?? ap.faceOff) - (gate.noseOff ?? ap.noseOff); // nose → this gate's terminal section
+    const toFace = ap.faceOff - ap.noseOff; // nose → terminal face
     const lat = idx === 0 ? 7 : 20;
     const along = toFace - 4.5;
     this.pos = { x: gate.nose.x + f.x * along + l.x * lat, z: gate.nose.z + f.z * along + l.z * lat };
@@ -380,12 +380,7 @@ class Client {
 }
 
 // service road spawn points (aircraft-local)
-function roadPt(c, side) {
-  const toFace = c.gate
-    ? (c.gate.faceOff ?? c.ap.faceOff) - (c.gate.noseOff ?? c.ap.noseOff)
-    : 20;
-  return { lx: c.xN + 1.2 + toFace - 6, lz: side * 48 };
-}
+function roadPt(c, side) { const toFace = c.gate ? (c.ap.faceOff - c.ap.noseOff) : 20; return { lx: c.xN + 1.2 + toFace - 6, lz: side * 48 }; }
 
 export class GroundOps {
   constructor(G) {

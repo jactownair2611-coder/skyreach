@@ -2,12 +2,12 @@
 // Tuned hard for school / laptop GPUs: Performance and Balanced stay playable.
 // Tier 0 Performance, 1 Balanced, 2 High, 3 Ultra.
 export const QUALITY = [
-  { name: 'Performance', pr: 0.50, prMin: 0.28, shadows: false, shadowMap: 256, soft: false, shadowEvery: 8,
-    treeR: 550, treeHi: 0, treeCap: { hi: 0, lo: 2400 }, treeShadow: false, treeBuildBudgetMs: 1.5,
-    houseHi: 350, houseLo: 1100, houseShadow: false, towerDist: 5200, towerShadow: false,
-    apDetail: 2200, apFar: 22000, aiLod: 90, groundDist: 700, groundNear: 35,
-    terrainK: 1.2, terrainRange: 24000, terrainBudget: 0.65,
-    clouds: 650, cloudClusters: 8, cloudPuffs: 4, rain: 250, wisps: 40, cars: 22, aiMaxFlights: [0, 6, 10, 14] },
+  { name: 'Performance', pr: 0.55, prMin: 0.35, shadows: false, shadowMap: 256, soft: false, shadowEvery: 8,
+    treeR: 700, treeHi: 0, treeCap: { hi: 0, lo: 4000 }, treeShadow: false, treeBuildBudgetMs: 2,
+    houseHi: 500, houseLo: 1600, houseShadow: false, towerDist: 7000, towerShadow: false,
+    apDetail: 2800, apFar: 28000, aiLod: 120, groundDist: 800, groundNear: 40,
+    terrainK: 1.35, terrainRange: 28000, terrainBudget: 0.8,
+    clouds: 900, cloudClusters: 10, cloudPuffs: 5, rain: 600, wisps: 60, cars: 30, aiMaxFlights: [0, 6, 10, 14] },
   { name: 'Balanced', pr: 0.72, prMin: 0.42, shadows: false, shadowMap: 512, soft: false, shadowEvery: 4,
     treeR: 1400, treeHi: 120, treeCap: { hi: 1200, lo: 9000 }, treeShadow: false, treeBuildBudgetMs: 4,
     houseHi: 1000, houseLo: 3200, houseShadow: false, towerDist: 12000, towerShadow: false,
@@ -42,25 +42,20 @@ export function gpuName() {
 }
 
 /** Prefer Performance on school / laptop / integrated GPUs. */
-/** Prefer Performance on integrated/laptop GPUs; identify discrete GPUs first. */
 export function detectTier(gpu = gpuName()) {
   const ua = navigator.userAgent || '';
   const mobile = /Android|iPhone|iPad|Mobile/i.test(ua);
   const cores = navigator.hardwareConcurrency || 4;
   const mem = navigator.deviceMemory || 4;
-  if (mobile || /CrOS|Chromebook/i.test(ua)) return 0;
-
-  // A discrete GPU should not be mistaken for a low-end laptop just because
-  // Chrome reports rounded memory or CPU hints.
-  if (/RTX 40[7-9]0|RTX 50[7-9]0|RTX 60[7-9]0|RX 7[89]\d{2}|RX 9\d{3}/i.test(gpu)) return 3;
-  if (/NVIDIA|GeForce|RTX|GTX|Quadro|Radeon RX|Radeon Pro|Arc A\d/i.test(gpu)) return 2;
+  if (mobile) return 0;
+  if (/CrOS|Chromebook/i.test(ua)) return 0;
+  if (mem <= 8 || cores <= 6) return 0;
+  if (/SwiftShader|llvmpipe|Software|Microsoft Basic|Intel|UHD|Iris|HD Graphics|Radeon\(TM\)|Radeon Graphics|Vega \d+ Graphics|Mali|Adreno|PowerVR/i.test(gpu)) return 0;
+  if (/NVIDIA|GeForce|RTX|GTX|Quadro|Radeon RX|Radeon Pro|Arc A\d/i.test(gpu))
+    return /RTX [3-5]0[7-9]0|RX [67]\d{3}|RX 9\d{3}/i.test(gpu) ? 3 : 2;
   if (/Apple M\d (Pro|Max|Ultra)/i.test(gpu)) return 2;
   if (/Apple/i.test(gpu)) return 1;
-
-  // Integrated graphics and software renderers default to the laptop preset.
-  if (/SwiftShader|llvmpipe|Software|Microsoft Basic|Intel|UHD|Iris|HD Graphics|Radeon\(TM\)|Radeon Graphics|Vega \d+ Graphics|Mali|Adreno|PowerVR/i.test(gpu)) return 0;
-  if (mem <= 8 || cores <= 6) return 0;
-  return 1;
+  return 0;
 }
 
 /**

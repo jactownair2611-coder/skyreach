@@ -1,1 +1,0 @@
-export const C1 = `PLACEHOLDER_WILL_REPLACE`;

@@ -264,15 +264,7 @@ export class FlightModel {
     const ground = this._ground(world, Fw, Mw, wW, dt, first);
     // ---- integrate translation
     this.vel.addScaledVector(Fw, dt / m);
-    // Velocity remains expressed in local east/north metres per second. The
-    // rendered world uses equirectangular x/z coordinates, so scale longitude
-    // movement by 1/cos(latitude) during long-haul cruise. Close to airports
-    // the geography callback blends back to the exact local runway frame.
-    if (first) this._mapEastScale = world.eastScaleAt ? world.eastScaleAt(this.pos.x, this.pos.z) : 1;
-    this.pos.x += this.vel.x * (this._mapEastScale || 1) * dt;
-    this.pos.y += this.vel.y * dt;
-    this.pos.z += this.vel.z * dt;
-    if (world.wrapX) this.pos.x = world.wrapX(this.pos.x);
+    this.pos.addScaledVector(this.vel, dt);
     // ---- rotation
     const Ix = m * Math.pow(0.5 * b / 2, 2) * 0.8, Iy = m * Math.pow(0.39 * t.L, 2), Iz = m * Math.pow(0.31 * t.L, 2);
     const Mb = M.add(Mw.applyQuaternion(qi));

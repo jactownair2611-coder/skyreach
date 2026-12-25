@@ -1,8 +1,8 @@
 // Instanced vegetation: 8 species with hi/lo LOD, deterministic per-cell placement.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { heightAt, inAirportBounds, cityInfluence } from './geography.js?airport-gate-frame-01';
-import { forestDensity, speciesAt, moisture } from './biomes.js?airport-gate-frame-01';
+import { heightAt, inAirportBounds, cityInfluence } from './geography.js';
+import { forestDensity, speciesAt, moisture } from './biomes.js';
 import { hash2, rng, clamp } from '../core/math.js';
 
 function colorize(g, hex, jitter = 0.08, seed = 1) {
@@ -147,39 +147,16 @@ function makeSpecies(lo) {
 const SPECIES = ['pine', 'spruce', 'oak', 'birch', 'palm', 'maple', 'cypress', 'bush'];
 const CELL = 400;
 
-function makeSnowCapMaterial(material, winterUniform, strength) {
-  const amount = { value: strength };
-  material.userData.winterSnow = { winter: winterUniform, amount };
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.uWinter = winterUniform;
-    shader.uniforms.uSnowStrength = amount;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vSnowFacing; varying vec3 vSnowWorld;')
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvSnowFacing = objectNormal.y;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSnowWorld = worldPosition.xyz;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vSnowFacing; varying vec3 vSnowWorld; uniform float uWinter; uniform float uSnowStrength;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        float temperate = 1.0 - smoothstep(76000.0, 102000.0, vSnowWorld.x);
-        float snowTop = smoothstep(0.18, 0.76, vSnowFacing) * uWinter * temperate * uSnowStrength;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.77, 0.86, 0.96), snowTop);
-      `);
-  };
-  return material;
-}
 export class Vegetation {
   constructor(scene) {
     this.scene = scene;
     this.hi = makeSpecies(false);
     this.lo = makeSpecies(true);
-    this.winterU = { value: 0 };
-    this.mat = makeSnowCapMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, flatShading: false }), this.winterU, 0.78);
-    this.matLo = makeSnowCapMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), this.winterU, 0.72);
+    this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, flatShading: false });
+    this.matLo = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.cells = new Map();
     this.meshes = {};
     this.cap = { hi: 26000, lo: 50000 };
-    this.density = 0.5;
-    this.baseQuality = null;
     for (const sp of SPECIES) {
       const mh = new THREE.InstancedMesh(this.hi[sp], this.mat, this.cap.hi);
       const ml = new THREE.InstancedMesh(this.lo[sp], this.matLo, this.cap.lo);
@@ -197,28 +174,12 @@ export class Vegetation {
     this.pendingCells = [];
     this.buildBudgetMs = 8;
   }
-  setSeason(winter) { this.winterU.value = clamp(winter, 0, 1); }
   /** Apply a graphics quality tier (see core/quality.js). */
   setQuality(q) {
-    this.baseQuality = q;
+    this.radius = q.treeR; this.hiRadius = q.treeHi;
+    this.cap = { hi: Math.min(26000, q.treeCap.hi), lo: Math.min(50000, q.treeCap.lo) };
+    this.buildBudgetMs = q.treeBuildBudgetMs || 8;
     for (const sp of SPECIES) { this.meshes[sp].hi.castShadow = q.treeShadow; }
-    this.applyDensity();
-  }
-  setDensity(value) {
-    this.density = clamp(Number(value) || 0.5, 0.25, 1);
-    this.applyDensity();
-  }
-  applyDensity() {
-    const q = this.baseQuality;
-    if (!q) { this.center = null; return; }
-    const radiusScale = Math.sqrt(this.density);
-    this.radius = Math.round(q.treeR * radiusScale);
-    this.hiRadius = Math.round(q.treeHi * radiusScale);
-    this.cap = {
-      hi: Math.floor(Math.min(26000, q.treeCap.hi) * this.density),
-      lo: Math.floor(Math.min(50000, q.treeCap.lo) * this.density),
-    };
-    this.buildBudgetMs = Math.max(1, (q.treeBuildBudgetMs || 8) * radiusScale);
     this.center = null;
   }
   genCell(cx, cz) {

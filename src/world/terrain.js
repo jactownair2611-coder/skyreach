@@ -1,18 +1,16 @@
 // Quadtree LOD terrain with skirts, biome vertex colors and a detail shader.
 import * as THREE from 'three';
-import { heightAt, MAP_HALF, WORLD, SOLARIA, CONTINENTS, EARTH_RADIUS, inAirportBounds, cityInfluence, noiseA as N, noiseB as N2 } from './geography.js?airport-gate-frame-01';
-import { moisture, aridity, forestDensity } from './biomes.js?airport-gate-frame-01';
+import { heightAt, MAP_HALF, WORLD, SOLARIA, inAirportBounds, cityInfluence, noiseA as N, noiseB as N2 } from './geography.js';
+import { moisture, aridity, forestDensity } from './biomes.js';
 import { clamp, smoothstep, lerp } from '../core/math.js';
 
 const SEG = 32;
 const ROOT = 16000;
 const MIN_SIZE = 500;
-const ROOT_ORIGIN_X = Math.floor(WORLD.x0 / ROOT) * ROOT;
-const ROOT_ORIGIN_Z = Math.floor(WORLD.z0 / ROOT) * ROOT;
-// A global tile index covers the full equirectangular globe, but only the small
-// camera neighbourhood is visited each update; distant continents are not built.
-const ROOT_NX = Math.ceil((WORLD.x1 - ROOT_ORIGIN_X) / ROOT);
-const ROOT_NZ = Math.ceil((WORLD.z1 - ROOT_ORIGIN_Z) / ROOT);
+const ROOT_N = Math.ceil((MAP_HALF + 8000) * 2 / ROOT);
+const ROOT_ORIGIN = -ROOT_N * ROOT / 2;
+// root grid covers the whole world (Aerisia, the ocean and Solaria); roots are only visited near the camera
+const ROOT_NX = Math.ceil((WORLD.x1 - ROOT_ORIGIN) / ROOT), ROOT_NZ = ROOT_N;
 
 const C = (hex) => new THREE.Color(hex);
 const COL = {
@@ -48,16 +46,13 @@ function makeDetailTexture() {
 export function makeTerrainMaterial() {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 });
   const detail = makeDetailTexture();
-  const winterUniform = { value: 0 };
-  mat.userData.winterUniform = winterUniform;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.detailTex = { value: detail };
-    sh.uniforms.uWinter = winterUniform;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed,1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nuniform sampler2D detailTex;\nuniform float uWinter;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nuniform sampler2D detailTex;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         float dd = length(vWPos - cameraPosition);
         vec4 d1 = texture2D(detailTex, vWPos.xz / 23.0);
@@ -66,19 +61,13 @@ export function makeTerrainMaterial() {
         float nearK = 1.0 - smoothstep(300.0, 2500.0, dd);
         float det = mix(1.0, 0.78 + 0.44 * d1.r, nearK) * (0.84 + 0.32 * d2.r) * (0.9 + 0.2 * d3.g);
         diffuseColor.rgb *= det;
+        // subtle hue variation
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 1.0, 0.86), d3.r * 0.5);
-        // A continuous snow blanket with fine natural mottling. Tropical islands
-        // and Solaria retain a warm climate instead of receiving winter snow.
-        float latitude = abs(vWPos.z) / 6371000.0;\n        float temperate = smoothstep(0.12, 0.82, latitude);
-        float snowMottle = texture2D(detailTex, vWPos.xz / 430.0).g;
-        float snowCover = clamp(uWinter * temperate * (0.84 + snowMottle * 0.13), 0.0, 0.96);
-        vec3 snowColor = vec3(0.76, 0.84, 0.94);
-        diffuseColor.rgb = mix(diffuseColor.rgb, snowColor, snowCover);
-        diffuseColor.rgb *= 1.0 + snowCover * (snowMottle - 0.5) * 0.06;
       `);
   };
   return mat;
 }
+
 export function terrainColor(x, z, h, slope, out) {
   heightAt(x, z, tmpOut);
   const coast = tmpOut.coast;
@@ -193,18 +182,10 @@ export class Terrain {
     this.lastUpdateCam = null;
     this.buildFar();
   }
-  setSeason(winter) {
-    if (this.mat.userData.winterUniform) this.mat.userData.winterUniform.value = clamp(winter, 0, 1);
-  }
   buildFar() {
-    // Local-resolution backdrops for the original region plus low-resolution
-    // continent silhouettes. Detailed terrain is still streamed around the camera.
-    this.far = this._farPlane(0, 0, 260000, 200, (x, z) => heightAt(x, z));
-    this.far2 = this._farPlane(SOLARIA.x, SOLARIA.z, 210000, 150, (x, z) => heightAt(x, z));
-    this.farContinents = CONTINENTS.slice(2).map((continent) => {
-      const size = continent.farSize || Math.max(continent.ax, continent.az) * 2.5;
-      return this._farPlane(continent.x, continent.z, size, 84, (x, z) => heightAt(x, z));
-    });
+    // low-res backdrops (below detailed tiles): one for Aerisia, one for Solaria
+    this.far = this._farPlane(0, 0, 260000, 200, (x, z) => (Math.abs(x) < MAP_HALF + 8000 && Math.abs(z) < MAP_HALF + 8000 ? heightAt(x, z) : -300));
+    this.far2 = this._farPlane(SOLARIA.x, SOLARIA.z, 200000, 150, (x, z) => heightAt(x, z));
   }
   _farPlane(cx, cz, size, seg, hf) {
     const g = new THREE.PlaneGeometry(size, size, seg, seg);
@@ -274,9 +255,9 @@ export class Terrain {
       want.push([x0, z0, size]);
     };
     this.queue.length = 0;
-    const i0 = Math.max(0, Math.floor((cx - 96000 - ROOT_ORIGIN_X) / ROOT)), i1 = Math.min(ROOT_NX - 1, Math.floor((cx + 96000 - ROOT_ORIGIN_X) / ROOT));
-    const j0 = Math.max(0, Math.floor((cz - 96000 - ROOT_ORIGIN_Z) / ROOT)), j1 = Math.min(ROOT_NZ - 1, Math.floor((cz + 96000 - ROOT_ORIGIN_Z) / ROOT));
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) visit(ROOT_ORIGIN_X + i * ROOT, ROOT_ORIGIN_Z + j * ROOT, ROOT);
+    const i0 = Math.max(0, Math.floor((cx - 96000 - ROOT_ORIGIN) / ROOT)), i1 = Math.min(ROOT_NX - 1, Math.floor((cx + 96000 - ROOT_ORIGIN) / ROOT));
+    const j0 = Math.max(0, Math.floor((cz - 96000 - ROOT_ORIGIN) / ROOT)), j1 = Math.min(ROOT_NZ - 1, Math.floor((cz + 96000 - ROOT_ORIGIN) / ROOT));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) visit(ROOT_ORIGIN + i * ROOT, ROOT_ORIGIN + j * ROOT, ROOT);
     // build queued children nearest-first within budget
     this.queue.sort((a, b) => a[3] - b[3]);
     // time credit carries over between frames so one slow tile does not stall every frame:

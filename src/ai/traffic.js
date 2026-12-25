@@ -4,29 +4,28 @@
 // runway exit -> taxi in -> gate (and again). Motion is kinematic but follows real procedures, uses
 // runway occupancy locks and taxi spacing, and always points the nose along the direction of travel.
 import * as THREE from 'three';
-import { AircraftVisual } from '../aircraft/model.js?v=wing-cloud-wisps-01';
-import { TYPES, AIRLINES, liveriesFor, aircraftIdFor } from '../aircraft/types.js';
-import { AIRPORTS, WORLD, surfaceAt, cityInfluence, EARTH_RADIUS, greatCircleDistance, greatCircleInitialBearing, greatCircleInterpolate, navigationDistance, navigationBearing, mapEastScaleAt, wrapWorldX } from '../world/geography.js?airport-gate-frame-01';
-import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js?v=gate-nose-bridge-alignment-02';
-import { bestRunwayEnd } from '../sim/nav.js?airport-gate-frame-01';
+import { AircraftVisual } from '../aircraft/model.js?stable-flex-response-01';
+import { TYPES, AIRLINES, liveriesFor } from '../aircraft/types.js';
+import { AIRPORTS, surfaceAt, cityInfluence } from '../world/geography.js';
+import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js';
+import { bestRunwayEnd } from '../sim/nav.js?takeoff-performance-runway-selection-01';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, wrap360, angDiff, headingVec, vecHeading, headingToRotY, rng } from '../core/math.js';
-import { choosePatternSide, localizerInterceptHeading, turnLeadDistance, waypointPassed, isRunwayAligned, isComplexArrivalFeature } from './approachGuidance.js';
 
 const R = rng(7771);
 const pick = (a) => a[Math.floor(R() * a.length)];
-const CARGO_TYPES = ['B77F', 'B748F', 'B763F', 'A30F', 'A31F', 'A21F', 'A332F', 'B738F', 'B752F', 'B744F', 'B762F', 'M11F', 'AT76F'];
+const CARGO_TYPES = ['B77F', 'B748F', 'B763F'];
 const PAX_BY_SIZE = {
-  hub: ['A20N', 'A21N', 'A318', 'A19N', 'A321', 'A319', 'A332', 'A333', 'A338', 'A343', 'A345', 'A359', 'A35U', 'A35K', 'A388', 'B736', 'B735', 'B737', 'B738', 'B739', 'B38M', 'B39M', 'B752', 'B744', 'B77W', 'B772', 'B778', 'B788', 'B789', 'B78X', 'E175', 'E190', 'E195', 'E75E', 'E90E', 'E95E', 'E290', 'CRJ7', 'CRJ9', 'CRJX', 'BCS3', 'BCS1', 'DH8D', 'AT76', 'GLF6', 'GL7T', 'A320', 'B753', 'B712', 'MD88', 'MD90', 'B763', 'B764', 'A339', 'A346', 'B748', 'E145', 'PC12'],
-  regional: ['A318', 'A19N', 'A20N', 'A21N', 'A321', 'A319', 'B735', 'B737', 'B738', 'B38M', 'B739', 'B39M', 'B752', 'E175', 'E190', 'E195', 'E75E', 'E90E', 'E95E', 'E290', 'CRJ2', 'CRJ5', 'CRJ7', 'CRJ9', 'CRJX', 'BCS3', 'BCS1', 'DH8D', 'AT76', 'AT46', 'C68A', 'GLF6', 'LJ75', 'A320', 'B712', 'MD82', 'MD88', 'B753', 'E145', 'C208', 'PC12', 'BE58', 'SR22'],
-  small: ['E175', 'CRJ2', 'CRJ5', 'CRJ7', 'CRJ9', 'DH8D', 'AT76', 'AT46', 'E290', 'C68A', 'LJ75', 'E55P', 'E145', 'C172', 'SR22', 'PA28', 'BE58', 'C208', 'PC12'],
+  hub: ['A20N', 'A21N', 'A319', 'A332', 'A333', 'A343', 'A359', 'A35K', 'A388', 'B736', 'B737', 'B738', 'B739', 'B38M', 'B39M', 'B752', 'B744', 'B77W', 'B788', 'B789', 'B78X', 'E175', 'E290', 'CRJ7', 'CRJ9', 'CRJX', 'BCS3', 'DH8D', 'AT76', 'GLF6', 'GL7T', 'A320', 'A320', 'B753', 'B712', 'MD88', 'MD90', 'B772', 'B77L', 'B763', 'B764', 'A339', 'A346', 'B748', 'E145', 'PC12'],
+  regional: ['A20N', 'A319', 'A21N', 'B737', 'B738', 'B38M', 'B739', 'B752', 'E175', 'E290', 'CRJ2', 'CRJ7', 'CRJ9', 'CRJX', 'BCS3', 'DH8D', 'AT76', 'C68A', 'GLF6', 'LJ75', 'A320', 'B712', 'B712', 'MD82', 'MD88', 'B753', 'E145', 'E145', 'C208', 'PC12', 'BE58', 'SR22'],
+  small: ['E175', 'CRJ2', 'CRJ7', 'CRJ9', 'DH8D', 'AT76', 'E290', 'C68A', 'LJ75', 'E55P', 'E145', 'E145', 'C172', 'C172', 'SR22', 'PA28', 'BE58', 'C208', 'PC12'],
 };
 // island strips are short-hop country: turboprops, small regionals and business jets
 const ISLAND_FLEET = {
   hub: PAX_BY_SIZE.hub,
-  regional: ['A319', 'A20N', 'A21N', 'B737', 'B738', 'E175', 'E190', 'E75E', 'E90E', 'E290', 'CRJ5', 'CRJ7', 'CRJ9', 'BCS3', 'BCS1', 'DH8D', 'AT76', 'AT46', 'DHC6', 'GLF6', 'C68A', 'LJ75', 'C208', 'PC12', 'E145', 'B712'],
-  small: ['DHC6', 'DHC6', 'AT76', 'AT46', 'DH8D', 'CRJ2', 'CRJ5', 'E175', 'C68A', 'LJ75', 'E55P', 'C208', 'BE58', 'PC12', 'C172', 'SR22'],
+  regional: ['A319', 'A20N', 'B737', 'B738', 'E175', 'E290', 'CRJ7', 'CRJ9', 'BCS3', 'DH8D', 'AT76', 'AT76', 'DHC6', 'GLF6', 'C68A', 'LJ75', 'C208', 'PC12', 'E145', 'B712'],
+  small: ['DHC6', 'DHC6', 'AT76', 'AT76', 'DH8D', 'CRJ2', 'E175', 'C68A', 'LJ75', 'E55P', 'E55P', 'C208', 'C208', 'C208', 'BE58', 'PC12', 'C172', 'SR22'],
 };
-const TROPIC_IDS = ['ISA', 'PLM', 'HBS', 'CRL', 'SUN', 'LAG', 'MNG', 'TRT', 'REF', 'KAI', 'SOL', 'VRD', 'BRS', 'CAS', 'OCN', 'HRZ', 'CST', 'VSA', 'OCE', 'SLO', 'PAC', 'NVA'];
+const TROPIC_IDS = ['ISA', 'PLM', 'HBS', 'CRL', 'SUN', 'LAG', 'MNG', 'TRT', 'REF', 'KAI', 'SOL', 'VRD', 'BRS', 'CAS', 'OCN', 'HRZ', 'CST'];
 const PAX_AIRLINES = AIRLINES.filter((a) => !a.cargo && !a.private);
 const TROPIC_AIRLINES = PAX_AIRLINES.filter((a) => TROPIC_IDS.includes(a.id));
 const PRIVATE_AIRLINES = AIRLINES.filter((a) => a.private);
@@ -39,8 +38,9 @@ const AI_CRITICAL_STATES = new Set([
 function takeoffAcceleration(f) {
   const mtow = Math.max(1800, Number(f.t.mass?.mtow) || 18000);
   const thrustPerEngine = Math.max(8000, Number(f.t.thrust) || 30000);
-  // Aircraft type thrust is rated per engine. Use total installed thrust so
-  // twins and four-engine aircraft are not underpowered on the takeoff roll.
+  // Aircraft type thrust is rated per engine. The former calculation used only
+  // one engine, leaving twins and especially four-engine jets underpowered on
+  // the runway and making them roll past the threshold before reaching VR.
   const engines = Math.max(1, Number(f.t.engines?.n) || (f.t.prop ? 1 : 2));
   const totalThrust = thrustPerEngine * engines;
   const ratio = totalThrust / mtow;
@@ -56,27 +56,15 @@ function climbCapability(f, altitude) {
   return categoryBase * powerFactor * altitudeFactor;
 }
 // rough still-air range limits so the Twin Otter does not try to cross the ocean
-const GA_RANGE = { C172: 260000, PA28: 280000, SR22: 520000, BE58: 650000, C208: 520000, PC12: 2200000, DHC6: 180000 };
-const ULTRA_LONG_RANGE = { A35U: 18000000, B778: 16100000, A345: 16000000, B789: 14100000, A359: 15000000 };
-const maxRange = (t) => {
-  if (ULTRA_LONG_RANGE[t.icao]) return ULTRA_LONG_RANGE[t.icao];
-  if (GA_RANGE[t.icao]) return GA_RANGE[t.icao];
-  if (t.cat === 'ga') return 650000;
-  if (t.cat === 'turboprop') return 2200000;
-  if (t.cat === 'regional') return 4500000;
-  if (t.cat === 'narrow') return 7800000;
-  if (t.cat === 'bizjet') return 11500000;
-  if (t.cat === 'wide') return 15500000;
-  if (t.cat === 'jumbo') return 14500000;
-  return 4000000;
-};
+const GA_RANGE = { C172: 200000, PA28: 200000, SR22: 320000, BE58: 420000, C208: 400000, PC12: 900000 };
+const maxRange = (t) => t.id === 'DHC6' ? 160000 : GA_RANGE[t.id] || (t.cat === 'turboprop' ? 420000 : Infinity);
 // GA cruise altitudes (ft): low and slow for the pistons
 const GA_CRUISE = { C172: 6500, PA28: 6500, SR22: 9500, BE58: 9500, C208: 10500, PC12: 25000 };
 const SMALL_OK = ['regional', 'turboprop', 'bizjet', 'ga'];
-const tropical = (ap) => !!(ap.island || ap.solaria || ap.climate === 'tropical' || (!ap.climate && ap.x > 85000 && ap.x < 600000));
+const tropical = (ap) => !!(ap.island || ap.solaria || ap.x > 85000);
 // Fictional airline hub network. Multiple airlines intentionally share major hubs.
 const AIRLINE_HUBS = {
-  AER:['SPMI','SBWT','SVES','SLUM','SNOR','SAUR'], MRD:['SPMI','SBWT','SCDF'], CST:['SHBY','SWHV','SSRC','SBRK','SCOA'], HJT:['SHBY','SHBE','SBRK'],
+  AER:['SPMI','SBWT'], MRD:['SPMI','SBWT','SCDF'], CST:['SHBY','SWHV','SSRC'], HJT:['SHBY','SHBE'],
   SBR:['SNGT','SHLD','SCDF'], NGT:['SNGT','SNGA'], AFR:['SPMI','SPMC','SWHV'], GLC:['SPMI','SPMC','SOLM'],
   ISA:['SAZL','SCKY','SPLC'], PLM:['SAZL','SPLC','SMGO'], HBS:['SHBS','SAZL'], CRL:['SAZL','SCKY','SBRZ'],
   SUN:['SMGO','SHBS','SCOC'], LAG:['SLGA','SCOC','STRT'], MNG:['SSRC','SGLD','SPLC'], TRT:['STRT','SCKY'],
@@ -85,40 +73,22 @@ const AIRLINE_HUBS = {
   AUR:['SPMI','SHBY','SOLM'], RYL:['SPMI','SNGT'], TRN:['SHBY','SPMI','SOLM'], ZPH:['SNGT','SBWT','SOLM'],
   BLT:['SWHV','SHBY','SGLD'], RDR:['SBWT','SWHV','SNGT'], SMT:['SIRR','SNGT','SHLD'], EMR:['SBWT','SEMR','SOLM'],
   VAL:['SBWT','SSRC','SPLY'], PRP:['SIRR','SHLD','SNGT'], ORN:['SWHV','SSRC','SPBR'], STL:['SNGT','SSRC','SPMI'],
-  ISF:['SAZL','SHBS','SPMC','SICE','SAUR'], SWC:['SPMC','SPMI','SOLM','SICE','SAUR'],
-  // New continent-based passenger carrier networks.
-  VSA:['SVES','SLUM','SBRK','SVLY'], NTH:['SNOR','SBOR','SFJO','SICE'],
-  ELL:['SLUM','SFJO','SBRK'], BRI:['SBRK','SVES','SVLY','SBAY'],
-  OCE:['SVES','SIND','SBAY'], VYA:['SVES','SNOR','SCOA'],
-  SLO:['SLUM','SAUR','SAYA'], MTR:['SNOR','SFJO','SKAP','SBRK'],
-  FJO:['SFJO','SKAP','SWPK','SPNF'], PAC:['SAUR','SIND','SKYO','SBAY'],
-  NVA:['SVES','SNOR','SAUR','SLUM'],
-  // New global cargo carrier hubs.
-  VFC:['SVES','SICE','SPMC','SAUR'], NXC:['SLUM','SAUR','SICE'],
-  NCF:['SNOR','SICE','SBOR','SPMC'], AFC:['SVES','SNOR','SAUR','SPMI'],
-  PCF:['SAUR','SIND','SKYO','SPMC'], ORF:['SLUM','SBOR','SICE'],
-  GCF:['SNOR','SICE','SFJO'], ACF:['SAUR','SGEM','SIND','SICE']
+  ISF:['SAZL','SHBS','SPMC'], SWC:['SPMC','SPMI','SOLM']
 };
 function airlineFor(t, ap, cargo) {
-  const typeId = aircraftIdFor(t);
-  if (cargo || t.cargo) {
-    const eligible = CARGO_AIRLINES.filter((airline) => airline.fleet?.includes(typeId));
-    const local = eligible.filter((airline) => (AIRLINE_HUBS[airline.id] || []).includes(ap.id));
-    const pool = local.length && R() < 0.82 ? local : eligible;
-    return pick(pool.length ? pool : CARGO_AIRLINES.filter((airline) => airline.fleet?.includes(typeId)));
+  if (cargo) {
+    const local = CARGO_AIRLINES.filter((a) => (AIRLINE_HUBS[a.id] || []).includes(ap.id));
+    const pool = local.length && Math.random() < 0.82 ? local : CARGO_AIRLINES;
+    return pick(pool.length ? pool : AIRLINES);
   }
-  if (t.cat === 'bizjet' || t.cat === 'ga' || t.cat === 'turboprop') return pick(liveriesFor(t));
-  const eligible = PAX_AIRLINES.filter((airline) => airline.fleet?.includes(typeId));
-  const local = eligible.filter((airline) => (AIRLINE_HUBS[airline.id] || []).includes(ap.id));
-  const regional = eligible.filter((airline) => (AIRLINE_HUBS[airline.id] || []).some((id) => {
-    const hub = AIRPORTS.find((airport) => airport.id === id);
+  if (t.cat === 'bizjet' || t.cat === 'ga') return pick(liveriesFor(t));
+  const local = PAX_AIRLINES.filter((a) => (AIRLINE_HUBS[a.id] || []).includes(ap.id));
+  const regional = PAX_AIRLINES.filter((a) => (AIRLINE_HUBS[a.id] || []).some((id) => {
+    const hub = AIRPORTS.find((x) => x.id === id);
     return hub && apDist(hub, ap) < (tropical(ap) ? 175000 : 115000);
   }));
-  const tropicalPool = eligible.filter((airline) => TROPIC_IDS.includes(airline.id));
-  const pool = local.length && R() < 0.78 ? local
-    : regional.length ? regional
-      : tropical(ap) && tropicalPool.length ? tropicalPool : eligible;
-  return pick(pool.length ? pool : eligible);
+  const pool = local.length && Math.random() < 0.78 ? local : regional.length ? regional : (tropical(ap) ? TROPIC_AIRLINES : PAX_AIRLINES);
+  return pick(pool.length ? pool : PAX_AIRLINES);
 }
 const isCargoType = (id) => CARGO_TYPES.includes(id);
 
@@ -158,7 +128,7 @@ function filletPath(pts, t, x0, z0) {
   }
   return { pts: out, map };
 }
-function apDist(a, b) { return navigationDistance(a.C || a, b.C || b); }
+function apDist(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
 function fitsGate(g, ap, typeId) {
   const t = TYPES[typeId];
   if (!t) return false;
@@ -167,7 +137,7 @@ function fitsGate(g, ap, typeId) {
     return !!g.cargo && (!g.maxSpan || span + 4 <= g.maxSpan);
   }
   if (g.cargo) return false;
-  if (isHeavy(t) && ap.size !== 'hub' && !ap.superHeavyCapable) return false;
+  if (isHeavy(t) && ap.size !== 'hub') return false;
   // Keep a minimum wingtip margin; the A380 is limited to marked super-heavy stands.
   const clearance = typeId === 'A388' ? 7 : isHeavy(t) ? 4 : 3;
   if (g.maxSpan && span + clearance > g.maxSpan) return false;
@@ -175,44 +145,9 @@ function fitsGate(g, ap, typeId) {
   return true;
 }
 function typesFor(ap, cargo) {
-  if (cargo) {
-    if (ap.size === 'hub') return CARGO_TYPES;
-    if (ap.size === 'regional') return ['A21F','B738F','B752F','B763F','AT76F'];
-    return ['A21F','B738F','AT76F'];
-  }
+  if (cargo) return ap.size === 'hub' ? CARGO_TYPES : ['B763F'];
   const fleet = ap.island ? ISLAND_FLEET : PAX_BY_SIZE;
-  const selected = fleet[ap.size] || fleet.small;
-  return ap.superHeavyCapable && !cargo ? [...selected, 'A388'] : selected;
-}
-const HUB_SUPER_PRIORITY = [
-  'A388', 'A388', 'A388', 'B748', 'B748', 'B744', 'B744', 'A346',
-  'A35K', 'A359', 'A333', 'A332', 'A339', 'B77W', 'B77L', 'B772',
-  'B763', 'B764', 'B788', 'B789', 'B78X',
-];
-const HUB_WIDE_PRIORITY = [
-  'B748', 'B744', 'A346', 'A35K', 'A359', 'A333', 'A332', 'A339',
-  'B77W', 'B77L', 'B772', 'B763', 'B764', 'B788', 'B789', 'B78X',
-];
-function pickGateType(ap, gate, cargo = false) {
-  const pool = typesFor(ap, cargo).filter((id) => TYPES[id] && fitsGate(gate, ap, id));
-  if (!pool.length) return null;
-  if (ap.size === 'hub' && cargo && gate.cargo && (gate.maxSpan || 0) >= 76) {
-    const freightHeavy = pool.filter((id) => isHeavy(TYPES[id]));
-    if (freightHeavy.length && R() < 0.72) {
-      const preferred = ['B748F', 'B748F', 'B77F', 'B77F', 'B763F'].filter((id) => pool.includes(id));
-      return preferred.length ? pick(preferred) : pick(freightHeavy);
-    }
-  }
-  if ((ap.size === 'hub' || ap.superHeavyCapable) && !cargo && gate.jetbridge && (gate.maxSpan || 0) >= 76) {
-    const heavy = pool.filter((id) => isHeavy(TYPES[id]));
-    const heavyChance = (gate.maxSpan || 0) >= 88 ? 0.78 : 0.62;
-    if (heavy.length && R() < heavyChance) {
-      const preferredIds = (gate.maxSpan >= 88 ? HUB_SUPER_PRIORITY : HUB_WIDE_PRIORITY);
-      const preferred = preferredIds.filter((id) => pool.includes(id));
-      return preferred.length ? pick(preferred) : pick(heavy);
-    }
-  }
-  return pick(pool);
+  return fleet[ap.size] || fleet.small;
 }
 function gateOriginFor(g, vis) { const f = headingVec(g.hdg); return { x: g.nose.x - f.x * (vis.info.xN + 1.2), z: g.nose.z - f.z * (vis.info.xN + 1.2) }; }
 function groundY(x, z) { return surfaceAt(x, z).h; }
@@ -292,9 +227,8 @@ export class Traffic {
     if (!this.level || !P) return;
     this.populate(P.dep, true);
     // arrivals into the departure airport and the destination, plus enroute traffic for the sky
-    // Seed a visible arrival stream immediately so the airport is active on first spawn.
-    const nArr = Math.min(5, this.level + 2);
-    for (let i = 0; i < nArr; i++) this.spawnInbound(P.dep, 14500 + i * 8500 + R() * 4500);
+    const nArr = this.level;
+    for (let i = 0; i < nArr; i++) this.spawnInbound(P.dep, 22000 + i * 14000 + R() * 6000);
     if (P.dest && P.dest !== P.dep) for (let i = 0; i < Math.max(1, nArr - 1); i++) this.spawnInbound(P.dest, 30000 + i * 15000);
     for (let i = 0; i < this.level * 2; i++) this.spawnEnroute();
   }
@@ -304,28 +238,8 @@ export class Traffic {
   }
   // ---- spawning
   newFlight(ap, dest, cargo = R() < 0.18) {
-    let types = typesFor(ap, cargo).filter((id) => TYPES[id]);
-    // AI fleets can only select models operated by at least one matching carrier.
-    types = types.filter((id) => AIRLINES.some((airline) =>
-      airline.fleet?.includes(id)
-      && (cargo ? !!airline.cargo
-        : !airline.cargo && (TYPES[id].cat === 'ga' || TYPES[id].cat === 'bizjet' ? !!airline.private : true))));
-    if (dest) {
-      const destinationFits = types.filter((id) => dest.gates.some((gate) => fitsGate(gate, dest, id)));
-      if (destinationFits.length) types = destinationFits;
-    }
-    if (!types.length) return null;
-    const heavy = types.filter((id) => isHeavy(TYPES[id]));
-    let typeId;
-    if (ap.size === 'hub' && dest?.size === 'hub' && heavy.length && R() < 0.72) {
-      const preferred = HUB_SUPER_PRIORITY.filter((id) => heavy.includes(id));
-      typeId = preferred.length ? pick(preferred) : pick(heavy);
-    } else if (ap.size === 'hub' && !dest && heavy.length && R() < 0.34) {
-      const preferred = HUB_WIDE_PRIORITY.filter((id) => heavy.includes(id));
-      typeId = preferred.length ? pick(preferred) : pick(heavy);
-    } else {
-      typeId = pick(types);
-    }
+    const types = typesFor(ap, cargo).filter((id) => TYPES[id]);
+    const typeId = pick(types);
     const airline = airlineFor(TYPES[typeId], ap, isCargoType(typeId));
     if (!dest) dest = this.pickDest(ap, typeId, airline);
     const f = new AIFlight(this, { typeId, airline, ap, dest });
@@ -336,8 +250,7 @@ export class Traffic {
     const t = TYPES[typeId];
     const ok = AIRPORTS.filter((a) => a !== ap && apDist(a, ap) > 25000
       && (!isHeavy(t) || a.size === 'hub') && (a.size !== 'small' || SMALL_OK.includes(t.cat))
-      && apDist(a, ap) < maxRange(t)
-      && a.gates.some((gate) => fitsGate(gate, a, typeId)));
+      && apDist(a, ap) < maxRange(t) && (!isCargoType(typeId) || a.gates.some((g) => g.cargo)));
     if (!ok.length) return AIRPORTS.find((a) => a !== ap);
     const key = (airline?.id || 'GEN') + ':' + ap.id;
     const recent = this.routeHistory.get(key) || [];
@@ -356,54 +269,44 @@ export class Traffic {
     this.populated.add(ap.id);
     const frac = [0, 0.35, 0.55, 0.75][this.level] || 0.5;
     const gates = ap.gates.filter((g) => !g.occupied);
-    // Every active hub gets one scheduled A380 on a genuine super-heavy,
-    // jetbridge-equipped stand. Remaining stands use gate-width-weighted fleets.
-    const a380Gate = this.level > 0 && ap.size === 'hub'
-      ? gates.find((gate) => !gate.cargo && gate.jetbridge && fitsGate(gate, ap, 'A388'))
-      : null;
     let n = 0;
     for (const g of gates) {
-      const guaranteedA380 = g === a380Gate && this.flights.length < this.maxFlights();
-      if (!guaranteedA380 && R() > frac) continue;
-      if (this.flights.length >= this.maxFlights()) continue;
+      if (R() > frac || this.flights.length >= this.maxFlights()) continue;
       const cargo = g.cargo;
-      const typeId = guaranteedA380 ? 'A388' : pickGateType(ap, g, cargo);
-      if (!typeId || !fitsGate(g, ap, typeId)) continue;
+      const types = typesFor(ap, cargo).filter((id) => TYPES[id] && fitsGate(g, ap, id));
+      if (!types.length) continue;
+      const typeId = pick(types);
       const airline = airlineFor(TYPES[typeId], ap, cargo);
       const f = new AIFlight(this, { typeId, airline, ap, dest: this.pickDest(ap, typeId, airline) });
       this.flights.push(f);
       // staggered departures: the first couple leave soon so the airport comes alive immediately
       const busy = R() < 0.45;
       f.parkAt(ap, g, { turnaround: busy });
-      f.timer = initial && n < 3 ? 12 + n * 24 + R() * 18 : 150 + R() * 1050;
+      f.timer = initial && n < 2 ? 70 + n * 110 + R() * 40 : 180 + R() * 1500;
       n++;
     }
   }
   spawnInbound(ap, dist) {
     if (this.flights.length >= this.maxFlights()) return null;
     const from = AIRPORTS.filter((a) => a !== ap && apDist(a, ap) > 30000);
-    const hubOrigins = from.filter((airport) => airport.size === 'hub');
-    const origin = ap.size === 'hub' && hubOrigins.length && R() < 0.72
-      ? pick(hubOrigins) : (from.length ? pick(from) : AIRPORTS[0]);
+    const origin = from.length ? pick(from) : AIRPORTS[0];
     const f = this.newFlight(origin, ap, ap.gates.some((g) => g.cargo) && R() < 0.2);
-    if (!f) return null;
     if ((isHeavy(f.t) && ap.size !== 'hub') || apDist(origin, ap) > maxRange(f.t) || (ap.size === 'small' && !SMALL_OK.includes(f.t.cat))) { this.remove(f); return null; }
-    const fullRouteDistance = Math.max(1, greatCircleDistance(ap.C, origin.C));
-    const position = greatCircleInterpolate(ap.C, origin.C, clamp(dist / fullRouteDistance, 0, 0.45));
-    f.x = position.x; f.z = position.z;
+    const brg = vecHeading(origin.x - ap.x, origin.z - ap.z);
+    const d = headingVec(brg);
+    f.x = ap.x + d.x * dist; f.z = ap.z + d.z * dist;
     f.y = ap.elev + clamp(dist * 0.055, 900, 7500);
-    f.hdg = greatCircleInitialBearing(position, ap.C); f.v = 250 * KT; f.onGround = false; f.gear = 0; f.engOn = true; f.n1 = 50;
+    f.hdg = wrap360(brg + 180); f.v = 250 * KT; f.onGround = false; f.gear = 0; f.engOn = true; f.n1 = 50;
     f.state = 'descent'; f.ap = ap; this.setLights(f, 'air');
     return f;
   }
   spawnEnroute() {
     if (this.flights.length >= this.maxFlights()) return;
     const a = pick(AIRPORTS); const f = this.newFlight(a, null);
-    const b = f.dest, fraction = 0.18 + Math.random() * 0.64;
-    const position = greatCircleInterpolate(a.C, b.C, fraction);
-    f.x = position.x; f.z = position.z;
-    f.y = (24000 + Math.floor(Math.random() * 13) * 1000) * FT; f.cruiseAlt = f.y;
-    f.hdg = wrap360(greatCircleInitialBearing(position, b.C) + (Math.random() - 0.5) * 4); f.v = 300 * KT; f.onGround = false; f.gear = 0; f.engOn = true; f.n1 = 82;
+    const b = f.dest; const s = 0.18 + Math.random() * 0.64;
+    f.x = lerp(a.x, b.x, s); f.z = lerp(a.z, b.z, s);
+    f.y = (17000 + Math.floor(Math.random() * 15) * 1000) * FT; f.cruiseAlt = f.y;
+    f.hdg = wrap360(vecHeading(b.x - a.x, b.z - a.z) + (Math.random() - 0.5) * 9); f.v = 300 * KT; f.onGround = false; f.gear = 0; f.engOn = true; f.n1 = 82;
     f.ap = b; f.state = 'cruise'; this.setLights(f, 'air');
   }
   remove(f) { this.releaseDepartureQueue(f); this.releaseRunwayCrossing(f); f.dispose(); this.flights = this.flights.filter((x) => x !== f); }
@@ -591,7 +494,6 @@ export class Traffic {
     root.position.set(f.x, f.y, f.z);
     root.rotation.set(f.roll * DEG, headingToRotY(f.hdg), f.pitch * DEG, 'YZX');
     const focused = f === this.G.camFocus;
-    vis.forceHi = focused;
     const d = cam.distanceTo(root.position);
     const show = focused || d < 32000;
     root.visible = show;
@@ -621,46 +523,19 @@ export class Traffic {
     const wx = this.G.weather?.sample ? this.G.weather.sample(f.x, f.z) : null;
     const agl = Math.max(0, f.y - groundY(f.x, f.z));
     const turbulence = this.G.weather?.turbulenceAt ? this.G.weather.turbulenceAt(f, agl) : (wx?.turb || 0);
-    const idSeed = Number.parseInt(String(f.id).replace(/\\D/g, ''), 10) || 1;
-    // Wind buffeting should not visibly flap an aircraft's wings while it is parked.
-    // Let ground gust response fade in only after the aircraft starts rolling.
-    const groundMotion = f.onGround ? smooth01((f.v - 1.5) / 8) : 1;
-    const gustFlex = Math.sin((this.G.t || 0) * 2.1 + idSeed * 0.61)
-      * clamp(turbulence * 0.22, 0, 0.24) * groundMotion;
-    const gustLoad = !f.onGround
-      ? clamp(turbulence * 0.12 + Math.abs(f.vs || 0) * 0.014, 0, 0.42) + gustFlex
-      : 0;
+    const idSeed = Number.parseInt(String(f.id).replace(/\D/g, ''), 10) || 1;
+    const gustFlex = Math.sin((this.G.t || 0) * 3.2 + idSeed * 0.61) * clamp(turbulence * 0.32, 0, 0.38);
+    const gustLoad = !f.onGround ? clamp(turbulence * 0.12 + Math.abs(f.vs || 0) * 0.014, 0, 0.42) + gustFlex : gustFlex * 0.55;
     const wingElasticity =
-      f.t.cat === 'wide' || f.t.cat === 'jumbo' ? 0.048 :
-      f.t.cat === 'narrow' ? 0.036 :
-      f.t.cat === 'regional' ? 0.030 :
-      f.t.cat === 'turboprop' ? 0.026 :
-      f.t.cat === 'bizjet' ? 0.028 : 0.020;
-    const groundRoll = f.onGround ? smooth01((f.v - 3) / 24) * 0.10 : 0;
+      f.t.cat === 'wide' || f.t.cat === 'jumbo' ? 0.022 :
+      f.t.cat === 'narrow' ? 0.018 :
+      f.t.cat === 'regional' ? 0.016 :
+      f.t.cat === 'turboprop' ? 0.014 :
+      f.t.cat === 'bizjet' ? 0.016 : 0.012;
+    const groundRoll = f.onGround ? smooth01((f.v - 3) / 24) * 0.14 : 0;
     const loadFactor = f.onGround ? groundRoll : clamp(bankLoad + gustLoad, -0.45, 3.4);
-    const flexTarget = f.t.span * wingElasticity * (loadFactor + gustFlex * (f.onGround ? 0.08 : 0));
-    st.wingFlex = lerp(st.wingFlex || 0, flexTarget, 1 - Math.exp(-visualDt * 2.8));
-
-    // AI now drives the same condensation state used by the player's aircraft:
-    // high angle of attack / turn load, moisture, cold air and cloud proximity.
-    const iasKt = Math.max(0, f.v / KT);
-    const flightPathAngle = Math.atan2(f.vs || 0, Math.max(25, f.v)) / DEG;
-    const alpha = Math.max(0, (f.pitch || 0) - flightPathAngle);
-    const highAoA = smooth01(clamp((alpha - 6.5) / 6.5, 0, 1)) * smooth01(clamp((iasKt - 55) / 30, 0, 1));
-    const highLoad = smooth01(clamp((loadFactor - 1.15) / 0.65, 0, 1)) * 0.7;
-    const humidity = 0.4 + (wx?.cover || 0) * 0.5 + (wx?.precip || 0) * 0.3;
-    const coldMoisture = clamp((f.y - 6000 * FT) / (24000 * FT), 0, 1);
-    const vaporTarget = (highAoA + highLoad) * humidity * (0.48 + coldMoisture * 0.52);
-    st.vapor = (st.vapor || 0) + (clamp(vaporTarget * (f.y < 6000 ? 0.68 : 0.5), 0, 0.62) - (st.vapor || 0)) * Math.min(1, visualDt * 3.5);
-    const cloudDensity = this.G.weather?.cloudDensityAt ? this.G.weather.cloudDensityAt(f) : 0;
-    st.cloudFlowSpeed = Math.max(0, f.v || 0);
-    st.cloudFade = (st.cloudFade || 0) + (clamp(cloudDensity * 1.1, 0, 1) - (st.cloudFade || 0)) * (1 - Math.exp(-visualDt * 2.5));
-
-    const aileronCommand = clamp((f.roll || 0) / 34, -1, 1);
-    st.ailL = -aileronCommand * 0.58;
-    st.ailR = aileronCommand * 0.58;
-    st.elev = clamp(-(f.pitch || 0) / 24, -1, 1);
-    st.rudder = clamp((f.yawRate || 0) / 22, -1, 1);
+    const flexTarget = f.t.span * wingElasticity * (loadFactor + gustFlex * (f.onGround ? 0.6 : 0));
+    st.wingFlex = lerp(st.wingFlex || 0, flexTarget, 1 - Math.exp(-visualDt * 3.6));
     for (const k of Object.keys(st.lights)) st.lights[k] = !!f.lights[k];
     const visualSteps = Math.max(1, Math.ceil(visualDt / (1 / 30)));
     const visualStep = visualDt / visualSteps;
@@ -757,93 +632,57 @@ export class Traffic {
     return false;
   }
   blockedAhead(f) {
-    const ownHeading = headingVec(f.hdg);
-    const ownSpeed = Math.max(0, f.v || 0);
-    const ownHalfLength = Math.max(8, (f.t.L || 20) * 0.5 + 4);
-    const ownHalfSpan = Math.max(8, (f.t.span || 24) * 0.5 + 4);
-
-    // Compare the actual ground footprints as oriented rectangles (nose-tail
-    // and wingtip axes), rather than checking only aircraft centre points.
-    const overlapsAt = (other, ownTime, otherTime = 0) => {
-      const otherHeading = headingVec(other.hdg);
-      const ownPos = {
-        x: f.x + ownHeading.x * ownSpeed * ownTime,
-        z: f.z + ownHeading.z * ownSpeed * ownTime,
-      };
-      const otherSpeed = Math.max(0, other.v || 0);
-      const otherPos = {
-        x: other.x + otherHeading.x * otherSpeed * otherTime,
-        z: other.z + otherHeading.z * otherSpeed * otherTime,
-      };
-      const dx = otherPos.x - ownPos.x, dz = otherPos.z - ownPos.z;
-      const ownSide = { x: -ownHeading.z, z: ownHeading.x };
-      const otherSide = { x: -otherHeading.z, z: otherHeading.x };
-      const otherHalfLength = Math.max(8, (other.t?.L || 20) * 0.5 + 4);
-      const otherHalfSpan = Math.max(8, (other.t?.span || 24) * 0.5 + 4);
-      const axes = [ownHeading, ownSide, otherHeading, otherSide];
-      for (const axis of axes) {
-        const distance = Math.abs(dx * axis.x + dz * axis.z);
-        const ownRadius = ownHalfLength * Math.abs(ownHeading.x * axis.x + ownHeading.z * axis.z)
-          + ownHalfSpan * Math.abs(ownSide.x * axis.x + ownSide.z * axis.z);
-        const otherRadius = otherHalfLength * Math.abs(otherHeading.x * axis.x + otherHeading.z * axis.z)
-          + otherHalfSpan * Math.abs(otherSide.x * axis.x + otherSide.z * axis.z);
-        if (distance > ownRadius + otherRadius) return false;
-      }
-      return true;
-    };
-    const conflictsWith = (other, moving) => {
-      const dx = other.x - f.x, dz = other.z - f.z;
-      const reach = ownHalfLength + ownHalfSpan
-        + Math.max(8, (other.t?.L || 20) * 0.5 + (other.t?.span || 24) * 0.5)
-        + ownSpeed * 8 + (moving ? Math.max(0, other.v || 0) * 8 : 0) + 20;
-      if (dx * dx + dz * dz > reach * reach) return false;
-      const otherHeading = headingVec(other.hdg);
-      const otherSpeed = moving ? Math.max(0, other.v || 0) : 0;
-      const rvx = ownHeading.x * ownSpeed - otherHeading.x * otherSpeed;
-      const rvz = ownHeading.z * ownSpeed - otherHeading.z * otherSpeed;
-      const vv = rvx * rvx + rvz * rvz;
-      const closest = vv > 0.04
-        ? clamp(-((dx * rvx) + (dz * rvz)) / vv, 0, 8)
-        : 0;
-      const times = [0, closest, clamp(closest - 0.6, 0, 8), clamp(closest + 0.6, 0, 8)];
-      for (const time of times) {
-        if (overlapsAt(other, time, moving ? time : 0)) return true;
-      }
+    const h = headingVec(f.hdg);
+    const speed = Math.max(0, f.v || 0);
+    const ownId = Number(String(f.id || '').replace(/\D/g, '')) || 0;
+    const check = (x, z, len) => {
+      const dx = x - f.x, dz = z - f.z;
+      const forward = dx * h.x + dz * h.z;
+      const lateral = Math.abs(dx * -h.z + dz * h.x);
+      const safeGap = Math.max(38, (f.t.L + len) * 0.5 + 16);
+      if (forward > 0 && forward < safeGap + speed * 5 && lateral < 18) return true;
       return false;
     };
-
-    const ownId = Number(String(f.id || '').replace(/\D/g, '')) || 0;
-    for (const other of this.flights) {
-      if (other === f || !other.onGround || other.dead) continue;
-      const moving = ['taxiOut', 'taxiIn', 'exit', 'lineup', 'holdShort', 'takeoffRoll', 'pushback'].includes(other.state);
-      // At a crossing conflict, only the higher sequence-numbered aircraft
-      // yields. This avoids both aircraft stopping nose-to-nose forever.
-      if (moving) {
-        const dx = other.x - f.x, dz = other.z - f.z;
-        const otherId = Number(String(other.id || '').replace(/\D/g, '')) || 0;
-        const otherHeading = headingVec(other.hdg);
-        const headingDot = otherHeading.x * ownHeading.x + otherHeading.z * ownHeading.z;
-        const forward = dx * ownHeading.x + dz * ownHeading.z;
-        if (headingDot < 0.75 && ownId < otherId) continue;
-        // A same-direction aircraft ahead still has right of way regardless
-        // of its sequence number; followers maintain nose-to-tail spacing.
-        if (headingDot >= 0.75 && forward <= 0) continue;
+    for (const o of this.flights) {
+      if (o === f || !o.onGround) continue;
+      const activeGroundState = ['taxiOut', 'taxiIn', 'exit', 'lineup', 'holdShort', 'takeoffRoll'].includes(o.state)
+        || (o.state === 'pushback' && (o.pushAnim || o.client));
+      if (!activeGroundState) continue;
+      const dx = o.x - f.x, dz = o.z - f.z;
+      const distance = Math.hypot(dx, dz);
+      const safeGap = Math.max(38, (f.t.L + o.t.L) * 0.5 + 16);
+      const oh = headingVec(o.hdg);
+      const dot = oh.x * h.x + oh.z * h.z;
+      // Immediate nose-to-tail or crossing protection.
+      if (check(o.x, o.z, o.t.L)) {
+        if (distance < safeGap && dot > 0.35) return true;
+        if (dot <= 0.35 && ownId > (Number(String(o.id || '').replace(/\D/g, '')) || 0)) return true;
       }
-      // Parked aircraft, aircraft waiting for clearance and moving traffic all
-      // occupy real stand/taxiway space and must be treated as obstacles.
-      if (conflictsWith(other, moving)) return true;
+      // Predict a short ground-movement window so aircraft approaching a taxiway
+      // intersection yield before their noses reach the conflict point.
+      const ov = Math.max(0, o.v || 0);
+      const rvx = h.x * speed - oh.x * ov;
+      const rvz = h.z * speed - oh.z * ov;
+      const closingSq = rvx * rvx + rvz * rvz;
+      if (closingSq < 0.04) continue;
+      const tClosest = clamp(-(dx * rvx + dz * rvz) / closingSq, 0, 8);
+      if (tClosest < 0.5) continue;
+      const px = dx - rvx * tClosest;
+      const pz = dz - rvz * tClosest;
+      const predictedGap = Math.hypot(px, pz);
+      const crossing = dot < 0.75;
+      const required = crossing ? Math.max(24, (f.t.L + o.t.L) * 0.28 + 12) : safeGap;
+      if (predictedGap < required && ownId > (Number(String(o.id || '').replace(/\D/g, '')) || 0)) return true;
     }
-
-    const player = this.G.player;
-    if (player && player.fm?.onGround && player.t) {
-      const obstacle = {
-        x: player.fm.pos.x,
-        z: player.fm.pos.z,
-        hdg: player.fm.heading,
-        v: 0,
-        t: player.t,
-      };
-      if (conflictsWith(obstacle, false)) return true;
+    const P = this.G.player;
+    if (P && P.fm.onGround) {
+      const px = P.fm.pos.x, pz = P.fm.pos.z;
+      const playerLength = P.t?.L || 18;
+      if (check(px, pz, playerLength)) return true;
+      const dx = px - f.x, dz = pz - f.z;
+      const gap = Math.hypot(dx, dz);
+      const safe = Math.max(35, (f.t.L + playerLength) * 0.5 + 14);
+      if (gap < safe + speed * 4) return true;
     }
     return false;
   }
@@ -898,11 +737,7 @@ export class Traffic {
         if (!f.client && f.gate && (f._svcChk = (f._svcChk || 0) - dt) <= 0) { f._svcChk = 5; f.registerGround(false); }
         if (f.client && f.timer > 60 && f.timer < 75 && !f._prep) { f._prep = true; G.ground.aiPrepare(f.id); }
         if (f.timer <= 0) {
-          if (f.client && !G.ground.aiReady(f.id)) {
-            f._serviceWait = (f._serviceWait || 0) + dt;
-            if (f._serviceWait < 120) { f.timer = 10; break; }
-            G.ground.aiRemove(f.id); f.client = null; f._serviceWait = 0;
-          }
+          if (f.client && !G.ground.aiReady(f.id)) { f.timer = 10; break; }
           if (!f.dest || f.dest === f.ap) f.dest = this.pickDest(f.ap, f.typeId, f.al);
           f.state = 'clearance'; f.timer = 6 + R() * 6; f._prep = false;
           f.say('clearance');
@@ -913,12 +748,7 @@ export class Traffic {
         f.timer -= dt;
         if (f.timer <= 0) {
           if (f.client && !f._prepD) { f._prepD = true; G.ground.aiPrepare(f.id); f.timer = 30; break; }
-          if (f.client && !G.ground.aiReady(f.id)) {
-            f._departureServiceWait = (f._departureServiceWait || 0) + dt;
-            if (f._departureServiceWait < 90) { f.timer = 5; break; }
-            G.ground.aiRemove(f.id); f.client = null; f._departureServiceWait = 0;
-          }
-          f._departureServiceWait = 0;
+          if (f.client && !G.ground.aiReady(f.id)) { f.timer = 5; break; }
           f._prepD = false;
           const r = this.selectRunway(f.ap, f.t, 'departure', f); f.depRw = r;
           const position = this.enqueueDeparture(f);
@@ -1013,8 +843,8 @@ export class Traffic {
         f.v += (accel - f.v * (isHeavy(f.t) ? 0.0032 : 0.0038)) * dt;
         const h = headingVec(f.hdg); f.x += h.x * f.v * dt; f.z += h.z * f.v * dt;
         f.y = groundY(f.x, f.z) + f.gearH - 0.18;
-        // Begin rotation at VR and complete the pitch-up without delaying
-        // liftoff by accelerating several extra knots with the nose flat.
+        // Rotate at VR and complete the pitch-up without spending an extra
+        // six knots accelerating with the nose still flat on the runway.
         const rotateSpeed = f.vr + (f.rotateVariation || 0) * KT;
         if (f.v >= rotateSpeed) f.pitch = Math.min(7.2, f.pitch + 4.0 * dt);
         if (f.v > rotateSpeed + 3 * KT && f.pitch > 6.5) {
@@ -1157,7 +987,7 @@ export class Traffic {
   }
   rwPoint(f, along, cross) {
     const e = f.arrRw.end, u = f.rwU;
-    return { x: e.thr.x - u.x * along - u.z * cross, z: e.thr.z - u.z * along + u.x * cross, local: true };
+    return { x: e.thr.x - u.x * along - u.z * cross, z: e.thr.z - u.z * along + u.x * cross };
   }
   // Choose the side of the arrival pattern with the clearest terrain corridor.
   // Airport specs can explicitly set approachSide; otherwise sample both sides of
@@ -1165,7 +995,7 @@ export class Traffic {
   chooseApproachSide(f, cross = 0) {
     const ap = f.ap;
     if (ap.approachSide === 1 || ap.approachSide === -1) return ap.approachSide;
-    const offsets = isComplexArrivalFeature(ap.approachFeature)
+    const offsets = ap.approachFeature === 'mountain' || ap.approachFeature === 'cliff' || ap.approachFeature === 'mesa'
       ? [9000, 8200, 6800, 5200, 3600] : ap.size === 'small' ? [4200, 5200, 4200] : [6500, 7600, 6500];
     const stations = offsets.length === 5 ? [30000, 22000, 15000, 9000, 5000] : [22000, 16500, 11500];
     const score = (side) => {
@@ -1184,7 +1014,8 @@ export class Traffic {
       return total / stations.length;
     };
     const left = score(-1), right = score(1);
-    return choosePatternSide(left, right, cross, f.id);
+    if (Math.abs(left - right) < 35) return Math.abs(cross) > 1200 ? Math.sign(cross) : 1;
+    return left < right ? -1 : 1;
   }
 
   // Select the runway from wind, aircraft performance and traffic, then build
@@ -1197,8 +1028,8 @@ export class Traffic {
     const end = rw.ends[endIdx];
     f.arrRw = { rw, end, endIdx }; f.rw = rw;
     f.rwU = { x: (end.far.x - end.thr.x) / rw.len, z: (end.far.z - end.thr.z) / rw.len };
-    const terrainApproach = isComplexArrivalFeature(ap.approachFeature);
-    const patternFt = terrainApproach ? (['mountain', 'cliff', 'mesa', 'fjord'].includes(ap.approachFeature) ? 5200 : 4300) : ap.size === 'hub' ? 3000 : ap.size === 'small' ? 2000 : 2500;
+    const terrainApproach = ['mountain', 'cliff', 'mesa', 'valley'].includes(ap.approachFeature);
+    const patternFt = terrainApproach ? 5200 : ap.size === 'hub' ? 3000 : ap.size === 'small' ? 2000 : 2500;
     f.patAlt = ap.elev + patternFt * FT;
     f.approachSide = this.chooseApproachSide(f, this.rwFrame(f, f.x, f.z).cross);
     f.approachProfile = ap.approachFeature || 'standard';
@@ -1208,7 +1039,7 @@ export class Traffic {
     const { along, cross } = this.rwFrame(f, f.x, f.z);
     const side = this.chooseApproachSide(f, cross);
     f.approachSide = side;
-    const mountainProfile = isComplexArrivalFeature(f.approachProfile);
+    const mountainProfile = ['mountain', 'cliff', 'mesa', 'valley'].includes(f.approachProfile);
     const routeSpread = f.routeSpread || (f.routeSpread = 0.88 + Math.random() * 0.24);
     const offset = (mountainProfile ? (isHeavy(f.t) ? 10500 : 8200) : f.ap.size === 'small' ? 4800 : isHeavy(f.t) ? 8200 : 6800) * routeSpread;
     const wps = [];
@@ -1217,10 +1048,9 @@ export class Traffic {
       // a deliberate base-to-final turn only after reaching the clear side.
       wps.push({ ...this.rwPoint(f, 30000, side * offset), name: 'RIDGE-IAF' });
       wps.push({ ...this.rwPoint(f, 20500, side * offset * 0.92), name: 'RIDGE-DOWNWIND' });
-      wps.push({ ...this.rwPoint(f, 12800, side * offset * 0.78), name: 'TERRAIN-BASE' });
-      wps.push({ ...this.rwPoint(f, 8500, side * 3600), name: 'VALLEY-ENTRY' });
-      wps.push({ ...this.rwPoint(f, 6000, side * 900), name: 'LATE-INTERCEPT' });
-      wps.push({ ...this.rwPoint(f, 3400, 0), name: 'FAF' });
+      wps.push({ ...this.rwPoint(f, 11200, side * offset * 0.78), name: 'MOUNTAIN-BASE' });
+      wps.push({ ...this.rwPoint(f, 6200, side * 2600), name: 'LATE-INTERCEPT' });
+      wps.push({ ...this.rwPoint(f, 3300, 0), name: 'FAF' });
       f.wps = wps; f.wpi = 0; return;
     }
 
@@ -1245,48 +1075,25 @@ export class Traffic {
   }
   distToGo(f) {
     if (!f.wps) return apDist(f, f.ap);
-    let d = 0, point = { x: f.x, z: f.z };
-    for (let i = f.wpi; i < f.wps.length; i++) {
-      const w = f.wps[i]; d += navigationDistance(point, w); point = w;
-    }
-    d += navigationDistance(point, f.arrRw.end.thr);
+    let d = 0, px = f.x, pz = f.z;
+    for (let i = f.wpi; i < f.wps.length; i++) { const w = f.wps[i]; d += Math.hypot(w.x - px, w.z - pz); px = w.x; pz = w.z; }
+    const e = f.arrRw.end; d += Math.hypot(e.thr.x - px, e.thr.z - pz);
     return d;
   }
   // lateral guidance along the waypoint list; returns the heading to fly and true when the list is finished
   navWps(f) {
     let w = f.wps[f.wpi];
     while (w) {
-      const current = { x: f.x, z: f.z };
-      const d = navigationDistance(current, w);
-      const brg = navigationBearing(current, w);
-      // Turn anticipation uses geodesic bearings on global legs and retains
-      // the exact runway-frame course for the final runway segment.
+      const d = Math.hypot(w.x - f.x, w.z - f.z);
+      const brg = vecHeading(w.x - f.x, w.z - f.z);
+      // Turn anticipation uses an aircraft-specific bank limit and groundspeed,
+      // rather than one fixed turn radius for every airframe.
       const next = f.wps[f.wpi + 1];
-      const nextBrg = next ? navigationBearing(w, next) : f.arrRw.end.hdg;
-      const nextLegDistance = next
-        ? navigationDistance(w, next)
-        : navigationDistance(w, f.arrRw.end.thr);
+      const nextBrg = next ? vecHeading(next.x - w.x, next.z - w.z) : f.arrRw.end.hdg;
       const turnBank = isHeavy(f.t) ? 20 : f.t.cat === 'ga' ? 22 : f.t.cat === 'turboprop' ? 24 : 27;
-      const lead = turnLeadDistance(f.v, turnBank, angDiff(brg, nextBrg), nextLegDistance, w.name);
-      const precisionFix = ['INTERCEPT', 'LATE-INTERCEPT', 'TERRAIN-BASE', 'VALLEY-ENTRY', 'IF', 'FAF'].includes(w.name);
-      const previous = f.wpi > 0 ? f.wps[f.wpi - 1] : null;
-      // Advance when the aircraft crosses the fix's inbound course, not only
-      // when it gets within a tiny radius of the waypoint. Otherwise a wide
-      // pass can make the AI orbit the missed point indefinitely.
-      const localApproach = d <= 85000;
-      const latitudeScale = localApproach ? 1 : Math.max(0.22, Math.cos(f.z / EARTH_RADIUS));
-      const localPoint = (point) => ({ x: point.x * latitudeScale, z: point.z });
-      const passedFix = waypointPassed(
-        previous ? localPoint(previous) : null, localPoint(w), localPoint({ x: f.x, z: f.z }),
-        precisionFix ? 9000 : 14000, Math.max(120, lead * 0.25)
-      );
-      const firstFixBehind = !previous && d < 14000
-        && Math.abs(angDiff(f.hdg, brg)) > 105;
-      const missedFixDistance = precisionFix ? 4200 : 8000;
-      if (passedFix || firstFixBehind || d < lead
-          || (d < missedFixDistance && Math.abs(angDiff(f.hdg, brg)) > 105)) {
-        f.wpi++; w = f.wps[f.wpi]; continue;
-      }
+      const radius = (f.v * f.v) / (9.81 * Math.tan(turnBank * DEG));
+      const lead = clamp(radius * Math.tan(Math.min(80, Math.abs(angDiff(brg, nextBrg))) * DEG / 2), 450, 6200);
+      if (d < lead || (d < 3200 && Math.abs(angDiff(f.hdg, brg)) > 105)) { f.wpi++; w = f.wps[f.wpi]; continue; }
       return { hdg: brg, done: false };
     }
     return { hdg: f.arrRw.end.hdg, done: true };
@@ -1344,56 +1151,61 @@ export class Traffic {
       f.spoilers = f.y - prof > 450 ? 0.6 : 0;
       if (f.state === 'descent' && dTogo < 45000) { f.state = 'arrive'; f.say('approach'); }
       if (dTogo < 30000) f.flaps = Math.max(f.flaps, 0.2);
-      if (f.wps[f.wpi] && ['BASE', 'INTERCEPT', 'TERRAIN-BASE', 'VALLEY-ENTRY'].includes(f.wps[f.wpi].name)) f.flaps = Math.max(f.flaps, 0.4);
+      if (f.wps[f.wpi] && ['BASE', 'INTERCEPT'].includes(f.wps[f.wpi].name)) f.flaps = Math.max(f.flaps, 0.4);
 
       const { along, cross } = this.rwFrame(f, f.x, f.z);
-      // Capture the localizer while there is still distance to correct the
-      // vertical path; being high at the FAF alone should not force a full orbit.
-      const activeFix = f.wps[f.wpi]?.name;
-      const onInterceptLeg = ['INTERCEPT', 'LATE-INTERCEPT', 'IF', 'FAF'].includes(activeFix);
-      const captureRange = onInterceptLeg ? 42000 : 30000;
-      const captureCrossLimit = onInterceptLeg
-        ? Math.max(9000, f.arrRw.rw.width * 7)
-        : Math.max(2600, f.arrRw.rw.width * 4);
-      const captureHeadingLimit = onInterceptLeg ? 95 : 70;
-      const localizerCapture = along > 6500 && along < captureRange
-        && Math.abs(cross) < captureCrossLimit
-        && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < captureHeadingLimit;
+      // Capture the localizer while there is still enough distance to correct
+      // the vertical path. Waiting until the FAF often left the aircraft high,
+      // which previously triggered an unnecessary full orbit before landing.
+      const localizerCapture = along > 6500 && along < 24000
+        && Math.abs(cross) < Math.max(1800, f.arrRw.rw.width * 3.2)
+        && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 55;
       if (nav.done || localizerCapture) {
-        // Do not announce final until the aircraft is genuinely close to the
-        // centreline and within 12 degrees of runway heading.
-        const aligned = along > 2800 && along < 28000
-          && isRunwayAligned(cross, angDiff(f.hdg, f.arrRw.end.hdg), f.arrRw.rw.width);
+        const aligned = along > 3000 && along < 24000
+          && Math.abs(cross) < Math.max(1100, f.arrRw.rw.width * 2.0)
+          && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 48;
+        // Only traffic ahead on this runway should delay this arrival. A plane
+        // behind us (larger distance-to-threshold) must not send us into a hold.
         const trafficGap = this.gapAhead(f, along);
-        // Keep the aircraft on the published approach and reduce speed behind
-        // traffic; do not create an endless 360-degree hold.
         if (trafficGap < 4200 && along > 6500) {
-          tgtSpd = Math.min(tgtSpd, vref + 8 * KT);
-          tgtHdg = localizerInterceptHeading(f.arrRw.end.hdg, cross, along, 1.65, 1300);
-        }
-        if (!aligned && along < 3000) {
+          this.orbit(f, 'traffic'); f.say('hold');
+        } else if (!aligned && along < 3500) {
           this.goAround(f);
           return;
         } else if (!aligned) {
-          // Continue a controlled localizer intercept until established.
-          tgtHdg = localizerInterceptHeading(f.arrRw.end.hdg, cross, along, 1.65, 1300);
+          // Continue a controlled localizer intercept rather than declaring final
+          // while still significantly displaced from the runway course.
+          tgtHdg = wrap360(f.arrRw.end.hdg - clamp(Math.atan2(cross, Math.max(2500, along)) * RAD * 1.35, -28, 28));
         } else {
+          // Capture from above or below and let the glide-path controller
+          // converge smoothly; being high at the FAF alone is not a reason to orbit.
           f.state = 'final'; f.gsCap = false; f.timer = 0; f.say('final', { rw: f.arrRw.end.name });
         }
       }
       this.setLights(f, 'air');
     } else if (f.state === 'hold') {
-      // Legacy/queued holds rejoin the arrival route immediately. Do not keep
-      // the aircraft in a continuous 40-degree heading chase that creates a circle.
-      f.state = 'arrive';
-      f.holdT = 0;
-      f.patAlt = Math.min(f.patAlt || ap.elev + 3000 * FT, Math.max(ap.elev + 1800 * FT, f.y - 1200 * FT));
-      this.planPattern(f);
-      tgtHdg = this.navWps(f).hdg;
-      tgtSpd = Math.max(this.t2vapp(f) * 1.25 * KT, 145 * KT);
-      tgtAlt = Math.max(f.patAlt, ap.elev + 1800 * FT);
-      vsDn = 12;
-      f.spoilers = 0;
+      // Hold only for a bounded interval. Once the delay expires, rebuild the
+      // arrival from the aircraft's present position instead of orbiting forever
+      // while waiting to reach the original pattern altitude.
+      f.holdT -= dt;
+      tgtHdg = wrap360(f.hdg + f.holdDir * 40);
+      tgtSpd = Math.max(this.t2vapp(f) * 1.55 * KT, 160 * KT);
+      tgtAlt = Math.max(f.patAlt, f.y - 600 * dt);
+      vsDn = 15;
+      f.spoilers = f.y - f.patAlt > 200 ? 0.6 : 0;
+      if (f.holdT <= 0) {
+        const holdAlong = this.rwFrame(f, f.x, f.z).along;
+        const trafficStillClose = this.gapAhead(f, holdAlong) < 4200;
+        if (!trafficStillClose || f.holdT < -25) {
+          // Step the pattern altitude down in manageable increments if the
+          // aircraft entered the hold high, preventing repeated high-orbit loops.
+          f.patAlt = Math.min(f.patAlt, Math.max(ap.elev + 1800 * FT, f.y - 1800 * FT));
+          f.state = 'arrive';
+          this.planPattern(f);
+          f.spoilers = 0;
+          f.holdT = 0;
+        }
+      }
     } else if (f.state === 'goAround') {
       const e = f.arrRw.end;
       const missedSide = f.approachSide || 1;
@@ -1418,7 +1230,8 @@ export class Traffic {
       const hRw = f.y - gy;
       // Localizer capture is based on the angular displacement to the centreline.
       // This avoids very aggressive heading swings when the aircraft is still far out.
-      tgtHdg = localizerInterceptHeading(e.hdg, cross, along, along < 3000 ? 1.55 : 1.65, 1300);
+      const interceptAngle = Math.atan2(cross, Math.max(900, along)) * RAD;
+      tgtHdg = wrap360(e.hdg - clamp(interceptAngle * (along < 3000 ? 1.45 : 1.25), -28, 28));
       maxBank = hRw < 60 ? 4 : hRw < 300 ? 12 : 25;
       // glideslope: 3 degrees to a 50 ft threshold crossing; captured from below
       const gsAlt = ap.elev + Math.max(0, along) * Math.tan(3 * DEG) + 15;
@@ -1449,10 +1262,10 @@ export class Traffic {
       f.flaps = Math.max(f.flaps, along < 7000 ? 1 : f.gsCap ? 0.65 : 0.4);
       f.spoilers = 0;
       this.setLights(f, 'rwy');
-      // Spacing on final is handled with speed control; avoid orbiting the arrival.
+      // spacing on final: slow early behind slower traffic, make a 360 if too close, go around only on short final
       const gap = this.gapAhead(f, along);
       if (gap < 9000) tgtSpd = Math.min(tgtSpd, vapp);
-      if (gap < 5000) tgtSpd = Math.min(tgtSpd, vapp + 4 * KT);
+      if (gap < 5000 && along > 7500 && f.state === 'final') { this.orbit(f, 'traffic'); f.say('hold'); return; }
       if (along < 4500 && !f.lock) {
         if (this.lockRunway(f, ap, f.rw)) f.say('landingClear', { rw: e.name });
         else if (along < 700) { this.goAround(f); return; }
@@ -1467,7 +1280,6 @@ export class Traffic {
         const stableAltitudeError = Math.max(90, Math.min(180, along * 0.035));
         const unstableFinal = along < 3000 && (
           Math.abs(cross) > stableCrossTrack ||
-          Math.abs(angDiff(f.hdg, e.hdg)) > 18 ||
           f.y - gsAlt > stableAltitudeError ||
           f.vs < -11.8 ||
           f.v > vapp + 42 * KT
@@ -1648,17 +1460,11 @@ export class Traffic {
     const aoa = clamp(1.5 + 5 * (vref / Math.max(40, f.v)) ** 2 - f.flaps * 0.8, 1, 9.5);
     f.pitch = lerp(f.pitch, gamma + aoa + gustPitch, 1 - Math.exp(-dt * 1.5));
     const h = headingVec(f.hdg), side = { x: -h.z, z: h.x }; const hs = f.v * Math.cos(gamma * DEG);
-    const eastScale = mapEastScaleAt(f.x, f.z);
-    f.x += (h.x * hs + wind.x + side.x * gustSide) * eastScale * dt;
+    f.x += (h.x * hs + wind.x + side.x * gustSide) * dt;
     f.z += (h.z * hs + wind.z + side.z * gustSide) * dt;
-    f.x = wrapWorldX(f.x);
     const climbing = f.state === 'climb' || f.state === 'goAround';
     f.n1T = climbing && f.vs > 2 ? 90 : clamp(52 + (tgtSpd - f.v) * 2.5 + f.vs * 3 + f.flaps * 8 + (f.gear ? 5 : 0), 24, 96);
-    // Solaria lies far east of Aerisia (the world extends to x=492 km).
-    // The old +/-140 km guard silently deleted long-haul AI flights over the ocean.
-    const worldMargin = 12000;
-    if (f.x < WORLD.x0 - worldMargin || f.x > WORLD.x1 + worldMargin
-      || f.z < WORLD.z0 - worldMargin || f.z > WORLD.z1 + worldMargin) f.dead = true;
+    if (Math.abs(f.x) > 140000 || Math.abs(f.z) > 140000) f.dead = true;
   }
   // distance to the preceding arrival on the same runway (Infinity when none)
   gapAhead(f, along) {
@@ -1670,6 +1476,7 @@ export class Traffic {
     }
     return g;
   }
+  orbit(f, why) { f.state = 'hold'; f.holdT = why === 'traffic' ? 45 : 35; f.holdDir = this.rwFrame(f, f.x, f.z).cross >= 0 ? 1 : -1; f.vsCmd = null; }
   t2vapp(f) { return f.t.vref + 5; }
   goAround(f) {
     this.unlock(f); f.state = 'goAround'; f.timer = 0; f.vsCmd = null; f.spoilers = 0; f.rev = 0; f.flaps = Math.min(f.flaps, 0.65);

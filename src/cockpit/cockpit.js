@@ -83,7 +83,6 @@ export class Cockpit {
     this.group.visible = false;
     visual.root.add(this.group);
     this.controls = []; this.hit = []; this.panels = []; this.screens = [];
-    this.chrono = { running: false, seconds: 0 };
     this.panelColor = this.fam === 'airbus' ? '#4a5560' : '#5a5f63';
     this.mat = {
       lining: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }),
@@ -433,11 +432,7 @@ export class Cockpit {
     this.screen(p, -cs / 2 - 0.05, vMid - S * 0.75, 0.07, 0.07, (g, s) => drawStandby(g, s, d()), { res: 192, rate: 10, name: 'ISIS' });
     p.label(fam === 'airbus' ? 'ISIS' : 'STBY', -cs / 2 - 0.05, vMid - S * 0.75 + 0.045, { px: 0.0065 });
     // clock
-    this.lcd(p, -zc - S * 1.25 + 0.02 > -p.w / 2 + 0.05 ? -zc - S * 1.25 + 0.02 : -zc - S * 0.62, vMid - S * 0.66, 0.06, 0.018, () => {
-      if (this.chrono.running || this.chrono.seconds > 0) return `${pad(Math.floor(this.chrono.seconds / 60), 2)}:${pad(Math.floor(this.chrono.seconds % 60), 2)}`;
-      const h = this.sim.hours ? this.sim.hours() : 12;
-      return `${pad(Math.floor(h), 2)}:${pad(Math.floor((h % 1) * 60), 2)}`;
-    }, { col: '#ffcc55' });
+    this.lcd(p, -zc - S * 1.25 + 0.02 > -p.w / 2 + 0.05 ? -zc - S * 1.25 + 0.02 : -zc - S * 0.62, vMid - S * 0.66, 0.06, 0.018, () => { const h = this.sim.hours ? this.sim.hours() : 12; return `${pad(Math.floor(h), 2)}:${pad(Math.floor((h % 1) * 60), 2)}`; }, { col: '#ffcc55' });
     // gear lever (centre panel right of ECAM)
     const gx = cs / 2 + 0.06, gy = vMid - S * 0.55;
     p.rect(gx, gy, 0.07, 0.2, { col: '#d9d9d9' }); p.label('L/G', gx, gy + 0.115, { px: 0.009 });
@@ -473,10 +468,7 @@ export class Cockpit {
     p.label(fam === 'airbus' ? 'ECAM' : 'EICAS', -cs / 2 - 0.05, vMid - S * 0.95, { px: 0.007 });
     // master warning / caution on the main panel top corners (Boeing glareshield has them too)
     // chronometer button
-    this.pb(p, -zc - S * 0.62, vMid - S * 0.66, { id: 'chr', label: 'CHRONO', top: '', bot: 'RUN', botCol: GREEN, get: () => ({ bot: this.chrono.running }), click: (action) => {
-      if (action === 'rclick') { this.chrono.running = false; this.chrono.seconds = 0; }
-      else this.chrono.running = !this.chrono.running;
-    }, w: 0.016, h: 0.012 });
+    this.pb(p, -zc - S * 0.62, vMid - S * 0.66, { id: 'chr', label: 'CHRONO', top: '', bot: '', get: () => ({}), click: () => {}, w: 0.016, h: 0.012 });
   }
 
   // ------------------------------------------------------------------------------ glareshield: FCU / MCP, EFIS, master caution
@@ -550,7 +542,7 @@ export class Cockpit {
       this.lcd(p, uH, 0.024, 0.07, 0.022, () => (ap.lat === 'LNAV' ? '---' + ' •' : pad(Math.round(mcp.hdg) % 360, 3)));
       p.label('HDG', uH - 0.02, 0.043, { px: 0.0065 }); p.label('LAT', uH + 0.02, 0.043, { px: 0.0065 });
       this.knob(p, uH, -0.018, { id: 'hdgK', r: 0.014, tip: 'HDG knob: wheel set, click push (NAV), right-click pull (HDG)', get: () => mcp.hdg * DEG, wheel: (d) => { mcp.hdg = ((mcp.hdg + d) % 360 + 360) % 360; }, click: () => ap.setLat('LNAV'), rclick: () => ap.setLat('HDG') });
-      this.pb(p, uH + 0.07, 0.0, { id: 'hdgTrk', label: 'HDG/NAV', top: '', bot: 'NAV', botCol: GREEN, get: () => ({ bot: ap.lat === 'LNAV' }), click: () => ap.setLat(ap.lat === 'LNAV' ? 'HDG' : 'LNAV'), w: 0.018, h: 0.012 });
+      this.pb(p, uH + 0.07, 0.0, { id: 'hdgTrk', label: 'HDG-V/S', top: '', bot: '', get: () => ({}), click: () => {}, w: 0.018, h: 0.012 });
       // AP1 / AP2 / A/THR
       const uA = 0;
       this.pb(p, uA - 0.03, 0.022, { id: 'ap1', label: 'AP1', top: '', bot: '', botCol: GREEN, get: () => ({ bot: mcp.ap }), click: () => (mcp.ap ? ap.disconnectAP('FCU') : ap.engageAP()), w: 0.03, h: 0.018 });
@@ -565,7 +557,7 @@ export class Cockpit {
       this.knob(p, uAl + 0.04, -0.018, { id: 'altStep', r: 0.006, h: 0.006, tip: 'ALT increment 100/1000', get: () => (this.altStep === 100 ? -0.6 : 0.6), click: () => { this.altStep = this.altStep === 100 ? 1000 : 100; }, rclick: () => { this.altStep = this.altStep === 100 ? 1000 : 100; } });
       p.label('100', uAl + 0.032, 0.002, { px: 0.0048 }); p.label('1000', uAl + 0.05, 0.002, { px: 0.0048 });
       this.pb(p, uAl - 0.07, -0.022, { id: 'appr', label: 'APPR', top: '', bot: '', botCol: GREEN, get: () => ({ bot: ap.armed.gs || ap.ver === 'GS' || ap.ver === 'FLARE' }), click: () => { mcp.autoland = true; ap.setVer('APP'); }, w: 0.026, h: 0.016 });
-      this.pb(p, uAl + 0.075, 0.024, { id: 'exped', label: 'EXPED', top: '', bot: 'ON', botCol: GREEN, get: () => ({ bot: ap.ver === 'FLCH' }), click: () => ap.setVer(ap.ver === 'FLCH' ? 'ALT' : 'FLCH'), w: 0.022, h: 0.014 });
+      this.pb(p, uAl + 0.075, 0.024, { id: 'exped', label: 'EXPED', top: '', bot: '', get: () => ({}), click: () => {}, w: 0.022, h: 0.014 });
       // V/S
       const uV = -u0 - 0.07;
       this.lcd(p, uV, 0.024, 0.08, 0.022, () => (ap.ver === 'VS' ? (mcp.vs >= 0 ? '+' : '-') + pad(Math.abs(mcp.vs / 100) | 0, 2) + 'oo' : '-----'));
@@ -834,7 +826,6 @@ export class Cockpit {
     this.pb(p, -ow / 2 + 0.12, row(2) - 0.005, { id: 'apuStart', label: 'APU START', top: 'AVAIL', bot: 'ON', topCol: GREEN, botCol: BLUE, get: () => ({ top: sys.apuAvail, bot: sys.apuStarting || s.apuStart }), click: () => { if (s.apuMaster) s.apuStart = true; } });
     this.lcd(p, -ow / 2 + 0.2, row(2) - 0.005, 0.05, 0.016, () => `${Math.round(sys.apuN)}%`, { col: '#33ee55' });
     this.pb(p, -ow / 2 + 0.28, row(2) - 0.005, { id: 'apuBleed', label: 'APU BLEED', top: 'FAULT', bot: 'ON', botCol: BLUE, get: () => ({ bot: s.apuBleed }), click: () => { s.apuBleed = !s.apuBleed; } });
-    this.pb(p, -ow / 2 + 0.34, row(2) - 0.005, { id: 'apuGen', label: 'APU GEN', top: 'OFF', bot: 'ON', topCol: AMBER, botCol: BLUE, get: () => ({ top: sys.apuAvail && !s.apuGen, bot: s.apuGen && sys.apuAvail }), click: () => { s.apuGen = !s.apuGen; } });
     sec(ow / 4, row(2) + 0.01, ow / 2 - 0.03, 0.09, 'AIR COND');
     this.pb(p, 0.06, row(2) - 0.005, { id: 'pack1', label: 'PACK 1', top: 'FAULT', bot: 'OFF', get: () => ({ bot: !s.packs[0] }), click: () => { s.packs[0] = !s.packs[0]; } });
     this.pb(p, 0.12, row(2) - 0.005, { id: 'pack2', label: 'PACK 2', top: 'FAULT', bot: 'OFF', get: () => ({ bot: !s.packs[1] }), click: () => { s.packs[1] = !s.packs[1]; } });
@@ -864,16 +855,12 @@ export class Cockpit {
       else this.toggle(p, 0.07 + i * 0.06, row(5) - 0.005, { id: 'start' + i, label: `ENG ${i + 1}`, n: 2, get: () => (s.engStart[i] ? 1 : 0), set: (v) => { s.engStart[i] = !!v; }, labels: ['OFF', 'GRD'] });
       this.annun(p, 0.07 + i * 0.06, row(5) - 0.032, { text: 'START\nVALVE', w: 0.03, h: 0.014, col: BLUE, get: () => e.starter && !e.running });
     });
-    // ---- row 6/7: real simulated inertial-reference selectors and cabin calls
+    // ---- row 6/7: ADIRS, calls, cockpit voice recorder (non-functional decoration but lit)
     sec(0, row(6) + 0.01, ow - 0.03, 0.09, 'ADIRS / CALLS / RCDR');
-    for (let i = 0; i < 3; i++) {
-      const u = -ow / 2 + 0.07 + i * 0.08;
-      this.knob(p, u, row(6) - 0.005, { id: 'adir' + i, label: `IR ${i + 1}`, r: 0.009, tip: 'IR selector: OFF / ALIGN / NAV', get: () => (s.irMode[i] - 1) * 0.7, click: () => { s.irMode[i] = (s.irMode[i] + 1) % 3; }, rclick: () => { s.irMode[i] = Math.max(0, s.irMode[i] - 1); }, wheel: (d) => { s.irMode[i] = clamp(s.irMode[i] + d, 0, 2); } });
-      this.annun(p, u, row(6) - 0.032, { text: 'ALIGN\nNAV', w: 0.026, h: 0.01, col: GREEN, get: () => sys.irAligned[i] });
-    }
+    for (let i = 0; i < 3; i++) { const u = -ow / 2 + 0.07 + i * 0.08; this.knob(p, u, row(6) - 0.005, { id: 'adir' + i, label: `IR ${i + 1}`, r: 0.009, tip: 'ADIRS mode (NAV)', get: () => 0.6, click: () => {} }); this.annun(p, u, row(6) - 0.032, { text: 'ON BAT', w: 0.026, h: 0.01, col: AMBER, get: () => s.bat && !sys.ac }); }
     this.pb(p, 0.1, row(6) - 0.005, { id: 'callFwd', label: 'FWD CALL', top: 'CALL', bot: '', topCol: AMBER, get: () => ({}), click: () => this.sim.onChime && this.sim.onChime() });
     this.pb(p, 0.17, row(6) - 0.005, { id: 'callAft', label: 'AFT CALL', top: 'CALL', bot: '', topCol: AMBER, get: () => ({}), click: () => this.sim.onChime && this.sim.onChime() });
-    this.pb(p, 0.24, row(6) - 0.005, { id: 'gndCtl', label: 'GND CTL', top: 'CALL', bot: '', topCol: AMBER, get: () => ({}), click: () => this.sim.onChime && this.sim.onChime() });
+    this.pb(p, 0.24, row(6) - 0.005, { id: 'gndCtl', label: 'GND CTL', top: '', bot: 'ON', botCol: BLUE, get: () => ({ bot: true }), click: () => {} });
     // circuit breaker field (rear)
     p.rect(0, row(7.6), ow - 0.03, 0.17, { col: '#999', fill: '#2c3238' });
     p.label('CIRCUIT BREAKERS', 0, row(7.6) + 0.075, { px: 0.007 });
@@ -938,7 +925,6 @@ export class Cockpit {
   get powered() { return this.sim.sys.dc && (this.sim.sys.ac || this.sim.sys.sw.bat); }
   update(dt, d) {
     const sys = this.sim.sys, fm = this.sim.fm, L = sys.sw.lights;
-    if (this.chrono.running) this.chrono.seconds += Math.max(0, dt || 0);
     this.dispData = d;
     d.powered = this.powered && sys.ac || (this.powered && sys.batV > 22);
     const lit = this.powered ? L.panel : 0;

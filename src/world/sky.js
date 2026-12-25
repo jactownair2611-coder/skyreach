@@ -94,30 +94,20 @@ export class SkySystem {
     this.dayFactor = 1;
     this.nightFactor = 0;
     this.fogColor = new THREE.Color();
-    this.horizonTint = new THREE.Color(0xf3a3a4);
-    this.coldTint = new THREE.Color(0x627895);
     this.state = {};
   }
 
   // hours: 0..24, cover: 0..1 local cloud cover, vis: visibility meters, precip 0..1
-  update(hours, camPos, focus, { dayOfYear = 172, cover = 0.2, vis = 40000, precip = 0, inCloud = 0 } = {}) {
-    const { alt, az } = sunPosition(hours, dayOfYear);
+  update(hours, camPos, focus, { cover = 0.2, vis = 40000, precip = 0, inCloud = 0 } = {}) {
+    const { alt, az } = sunPosition(hours);
     dirFromAltAz(alt, az, this.sunDir);
     const elev = alt / DEG;
     const day = smoothstep(-6, 8, elev);
     const golden = smoothstep(18, 2, elev) * smoothstep(-6, 2, elev);
-    const horizonGlow = Math.exp(-Math.pow((elev + 0.7) / 7.4, 2));
-    const dawn = this.sunDir.x > 0 ? 1 : 0;
-    const dusk = this.sunDir.x <= 0 ? 1 : 0;
-    // A cold blue-grey stage comes first while the sun is still well below
-    // the horizon. Warm colour is deliberately delayed until the final part
-    // of twilight, then fades from pink into amber as the sun climbs.
-    const blueHour = Math.exp(-Math.pow((elev + 7.0) / 5.4, 2));
-    const dawnWarm = smoothstep(-3.0, -0.3, elev) * (1 - smoothstep(1.0, 6.0, elev)) * dawn;
-    const duskWarm = smoothstep(-3.0, -0.3, elev) * (1 - smoothstep(1.0, 7.5, elev)) * dusk;
-    const warmFactor = clamp(Math.max(dawnWarm, duskWarm), 0, 1);
-    const winter = Math.max(smoothstep(300, 350, dayOfYear), 1 - smoothstep(35, 90, dayOfYear));
-    const coldFactor = blueHour * (1 - warmFactor * 0.42) * (1 - day);
+    const horizonGlow = Math.exp(-Math.pow((elev - 0.5) / 7.5, 2));
+    const dawn = horizonGlow * (this.sunDir.x > 0 ? 1 : 0);
+    const dusk = horizonGlow * (this.sunDir.x <= 0 ? 1 : 0);
+    const blueHour = Math.exp(-Math.pow((elev + 4.2) / 5.5, 2));
     this.dayFactor = day;
     this.nightFactor = 1 - smoothstep(-12, -2, elev);
     const u = this.sky.material.uniforms;
@@ -130,8 +120,7 @@ export class SkySystem {
     u.mieDirectionalG.value = 0.82 + horizonGlow * 0.07;
     this.sky.position.copy(camPos); this.dome.position.copy(camPos); this.stars.position.copy(camPos);
     this.stars.material.opacity = this.nightFactor * (1 - cover * 0.9);
-    // Celestial sphere rotation follows the full local sidereal day rather than a slow drift.
-    this.stars.rotation.y = hours * 15 * DEG;
+    this.stars.rotation.y = hours * 15 * DEG * 0.2;
 
     // moon roughly opposite the sun, offset
     const malt = -alt * 0.9 + 0.25, maz = az + Math.PI * 0.92;
@@ -143,9 +132,6 @@ export class SkySystem {
     const overcast = smoothstep(0.45, 1.0, cover);
     this.dome.material.opacity = overcast * 0.92 + inCloud * 0.08;
     const domeC = new THREE.Color(0x9aa3ad).multiplyScalar(lerp(0.05, 1, day) * lerp(1, 0.6, precip));
-    domeC.lerp(this.coldTint, coldFactor * lerp(0.46, 0.72, winter) * (0.55 + overcast * 0.45));
-    domeC.lerp(new THREE.Color(0xd18b91), dawnWarm * 0.36 * (1 - cover * 0.25));
-    domeC.lerp(new THREE.Color(0xd78a68), duskWarm * 0.32 * (1 - cover * 0.25));
     this.dome.material.color.copy(domeC);
 
     // sun / moon light
@@ -177,25 +163,23 @@ export class SkySystem {
     // fog color: horizon tint
     const fc = this.fogColor;
     const dayFog = new THREE.Color(0xaec6dc).lerp(new THREE.Color(0xb4b9bf), cover);
-    const dawnFog = new THREE.Color(0xe99ba8);
-    const sunsetFog = new THREE.Color(0xf18b62);
+    const dawnFog = new THREE.Color(0xe98b91);
+    const sunsetFog = new THREE.Color(0xf07855);
+    const twilightFog = new THREE.Color(0x4e527e);
     const nightFog = new THREE.Color(0x0b1220);
     fc.copy(nightFog).lerp(dayFog, day);
-    // Winter blue hour remains cool and muted before the warm horizon glow.
-    fc.lerp(this.coldTint, coldFactor * lerp(0.52, 0.82, winter) * (0.5 + cover * 0.5));
-    fc.lerp(dawnFog, dawnWarm * 0.72 * (1 - cover * 0.18));
-    fc.lerp(sunsetFog, duskWarm * 0.76 * (1 - cover * 0.18));
-    fc.lerp(new THREE.Color(0x9d627d), golden * 0.18);
+    fc.lerp(twilightFog, blueHour * (1 - day) * 0.72);
+    fc.lerp(dawnFog, dawn * 0.66 * (1 - cover * 0.45));
+    fc.lerp(sunsetFog, dusk * 0.74 * (1 - cover * 0.45));
+    fc.lerp(new THREE.Color(0x9d627d), golden * 0.22);
     if (precip > 0) fc.lerp(new THREE.Color(0x6c7278).multiplyScalar(lerp(0.1, 1, day)), precip * 0.6);
     this.scene.fog.color.copy(fc);
     const haze = 1 + horizonGlow * 0.55 + precip * 0.3 + inCloud * 1.2;
     this.scene.fog.density = (3.0 * haze) / Math.max(80, vis);
-    this.renderer.toneMappingExposure = lerp(0.54, 0.66, day)
-      + this.nightFactor * 0.25 + horizonGlow * 0.045 + coldFactor * winter * 0.025;
+    this.renderer.toneMappingExposure = lerp(0.54, 0.66, day) + this.nightFactor * 0.25 + horizonGlow * 0.045;
 
     // environment map (reflections)
-    const key = Math.round(elev * 2) + Math.round(cover * 10) * 1000
-      + Math.round(winter * 100) * 10000 + Math.round(warmFactor * 100) * 100000;
+    const key = Math.round(elev * 2) + Math.round(cover * 10) * 1000;
     if (key !== this.lastEnv) {
       this.lastEnv = key;
       const eu = this.envSky.material.uniforms;
@@ -210,10 +194,7 @@ export class SkySystem {
       this.scene.environment = this.envRT.texture;
     }
     this.scene.environmentIntensity = lerp(0.08, 1.0, day) * (1 - cover * 0.4);
-    this.horizonTint.copy(dawnWarm >= duskWarm ? new THREE.Color(0xf2a1af) : new THREE.Color(0xf0a078));
-    this.horizonTint.lerp(new THREE.Color(0xf4c17c), golden * 0.55);
-    this.state = { elev, day, night: this.nightFactor, golden, horizonGlow, dawn, dusk,
-      blueHour, coldFactor, warmFactor, dawnWarm, duskWarm, winter };
+    this.state = { elev, day, night: this.nightFactor, golden, horizonGlow, dawn, dusk, blueHour };
     return this.state;
   }
 }

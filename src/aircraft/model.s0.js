@@ -1,1 +1,0 @@
-export const P0 = "// Detailed procedural aircraft model builder.\n// Local frame: +X = nose, +Y = up\n";
