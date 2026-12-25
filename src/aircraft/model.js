@@ -981,7 +981,7 @@ function buildWheel(rw, ww, M, hi) {
     const bolts = [];
     for (let side of [-1, 1]) for (let i = 0; i < 10; i++) {
       const a = (i / 10) * Math.PI * 2;
-      const b = new THREE.CylinderGeometry(0.02, 0.02, ww * 0.86, 6);
+      const b = new THREE.CylinderGeometry(0.02, 0.02, Math.max(0.03, ww * 0.08), 6);
       b.rotateX(Math.PI / 2);
       b.translate(Math.cos(a) * rw * 0.4, Math.sin(a) * rw * 0.4, side * ww * 0.405);
       bolts.push(b);
