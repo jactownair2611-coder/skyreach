@@ -930,63 +930,92 @@ function buildTurboprop(t, M, hi, side) {
 }
 
 // ---------------------------------------------------------------- landing gear
+const WHEEL_BASE_GEOMETRY = new Map();
+const WHEEL_HARDWARE_GEOMETRY = new Map();
+
+function wheelGeometryKey(rw, ww, suffix = '') {
+  return rw.toFixed(5) + ':' + ww.toFixed(5) + ':' + suffix;
+}
+function wheelBaseGeometry(rw, ww, hi) {
+  const key = wheelGeometryKey(rw, ww, hi ? 'hi' : 'lo');
+  if (WHEEL_BASE_GEOMETRY.has(key)) return WHEEL_BASE_GEOMETRY.get(key);
+  const tire = tireGeometry(rw, ww, hi ? 32 : 12);
+  const hub = new THREE.CylinderGeometry(rw * 0.62, rw * 0.62, ww * 0.82, hi ? 24 : 10);
+  hub.rotateX(Math.PI / 2);
+  const pack = { tire, hub };
+  WHEEL_BASE_GEOMETRY.set(key, pack);
+  return pack;
+}
+function wheelHardwareGeometry(rw, ww) {
+  const key = wheelGeometryKey(rw, ww, 'brakes');
+  if (WHEEL_HARDWARE_GEOMETRY.has(key)) return WHEEL_HARDWARE_GEOMETRY.get(key);
+  const cap = new THREE.CylinderGeometry(rw * 0.22, rw * 0.28, ww * 0.9, 12);
+  cap.rotateX(Math.PI / 2);
+
+  // One cached brake pack is shared by every wheel of the same dimensions.
+  // Dual-face rotor, cooling-slot, caliper and hub-bolt geometry is merged by
+  // material so bogies do not multiply tiny meshes or rebuild identical parts.
+  const rotorParts = [], ventParts = [], caliperParts = [], boltParts = [];
+  const rotorThickness = Math.max(0.035, ww * 0.12);
+  for (const side of [-1, 1]) {
+    const rotor = new THREE.CylinderGeometry(rw * 0.82, rw * 0.82, rotorThickness, 32);
+    rotor.rotateX(Math.PI / 2);
+    rotor.translate(0, 0, side * ww * 0.22);
+    rotorParts.push(rotor);
+
+    const lip = new THREE.TorusGeometry(rw * 0.74, Math.max(0.018, rw * 0.024), 7, 32);
+    lip.translate(0, 0, side * (ww * 0.22 + rotorThickness * 0.52));
+    rotorParts.push(lip);
+
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * Math.PI * 2;
+      const slot = new THREE.BoxGeometry(rw * 0.13, rw * 0.036, Math.max(0.012, rotorThickness * 0.28));
+      slot.rotateZ(a);
+      slot.translate(Math.cos(a) * rw * 0.67, Math.sin(a) * rw * 0.67, side * ww * 0.22);
+      ventParts.push(slot);
+    }
+
+    const caliper = new THREE.BoxGeometry(rw * 0.28, rw * 0.44, rotorThickness * 1.9);
+    caliper.translate(-rw * 0.55, rw * 0.3, side * ww * 0.22);
+    caliperParts.push(caliper);
+
+    for (let i = 0; i < 10; i++) {
+      const a = i / 10 * Math.PI * 2;
+      const bolt = new THREE.CylinderGeometry(0.02, 0.02, Math.max(0.03, ww * 0.08), 6);
+      bolt.rotateX(Math.PI / 2);
+      bolt.translate(Math.cos(a) * rw * 0.4, Math.sin(a) * rw * 0.4, side * ww * 0.405);
+      boltParts.push(bolt);
+    }
+  }
+  const pack = {
+    cap,
+    rotors: mergeGeometries(rotorParts),
+    vents: mergeGeometries(ventParts),
+    calipers: mergeGeometries(caliperParts),
+    bolts: mergeGeometries(boltParts),
+  };
+  WHEEL_HARDWARE_GEOMETRY.set(key, pack);
+  return pack;
+}
+
 function buildWheel(rw, ww, M, hi) {
   const g = new THREE.Group(); g.name = 'wheel';
-  g.add(new THREE.Mesh(tireGeometry(rw, ww, hi ? 32 : 12), M.tire));
-  const hubG = new THREE.CylinderGeometry(rw * 0.62, rw * 0.62, ww * 0.82, hi ? 24 : 10); hubG.rotateX(Math.PI / 2);
-  g.add(new THREE.Mesh(hubG, M.hub));
+  const base = wheelBaseGeometry(rw, ww, hi);
+  g.add(new THREE.Mesh(base.tire, M.tire));
+  g.add(new THREE.Mesh(base.hub, M.hub));
   if (hi) {
-    const cap = new THREE.CylinderGeometry(rw * 0.22, rw * 0.28, ww * 0.9, 12);
-    cap.rotateX(Math.PI / 2);
-    g.add(new THREE.Mesh(cap, M.chrome));
-
-    // Dual-face wheel detail: exposed brake rotors, cooling slots and caliper
-    // housings. The two wheel faces are batched by material to avoid creating a
-    // large number of tiny draw calls on multi-wheel widebody landing gear.
-    const rotorParts = [], ventParts = [], caliperParts = [];
-    const rotorThickness = Math.max(0.035, ww * 0.12);
-    for (const side of [-1, 1]) {
-      const rotor = new THREE.CylinderGeometry(rw * 0.82, rw * 0.82, rotorThickness, 32);
-      rotor.rotateX(Math.PI / 2);
-      rotor.translate(0, 0, side * ww * 0.22);
-      rotorParts.push(rotor);
-
-      const lip = new THREE.TorusGeometry(rw * 0.74, Math.max(0.018, rw * 0.024), 7, 32);
-      lip.translate(0, 0, side * (ww * 0.22 + rotorThickness * 0.52));
-      rotorParts.push(lip);
-
-      for (let i = 0; i < 12; i++) {
-        const a = i / 12 * Math.PI * 2;
-        const slot = new THREE.BoxGeometry(rw * 0.13, rw * 0.036, Math.max(0.012, rotorThickness * 0.28));
-        slot.rotateZ(a);
-        slot.translate(Math.cos(a) * rw * 0.67, Math.sin(a) * rw * 0.67, side * ww * 0.22);
-        ventParts.push(slot);
-      }
-
-      const caliper = new THREE.BoxGeometry(rw * 0.28, rw * 0.44, rotorThickness * 1.9);
-      caliper.translate(-rw * 0.55, rw * 0.3, side * ww * 0.22);
-      caliperParts.push(caliper);
-    }
-    const rotors = new THREE.Mesh(mergeGeometries(rotorParts), M.chrome);
+    const detail = wheelHardwareGeometry(rw, ww);
+    g.add(new THREE.Mesh(detail.cap, M.chrome));
+    const rotors = new THREE.Mesh(detail.rotors, M.chrome);
     rotors.name = 'brakeRotors';
     g.add(rotors);
-    const vents = new THREE.Mesh(mergeGeometries(ventParts), M.dark);
+    const vents = new THREE.Mesh(detail.vents, M.dark);
     vents.name = 'brakeCoolingSlots';
     g.add(vents);
-    const calipers = new THREE.Mesh(mergeGeometries(caliperParts), M.gear);
+    const calipers = new THREE.Mesh(detail.calipers, M.gear);
     calipers.name = 'brakeCalipers';
     g.add(calipers);
-
-    // Hub fasteners stay as a single batched part for both visible wheel faces.
-    const bolts = [];
-    for (let side of [-1, 1]) for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      const b = new THREE.CylinderGeometry(0.02, 0.02, Math.max(0.03, ww * 0.08), 6);
-      b.rotateX(Math.PI / 2);
-      b.translate(Math.cos(a) * rw * 0.4, Math.sin(a) * rw * 0.4, side * ww * 0.405);
-      bolts.push(b);
-    }
-    g.add(new THREE.Mesh(mergeGeometries(bolts), M.chrome));
+    g.add(new THREE.Mesh(detail.bolts, M.chrome));
   }
   return g;
 }
