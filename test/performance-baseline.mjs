@@ -63,7 +63,7 @@ const modelSource = readFileSync(new URL('../src/aircraft/model.js', import.meta
 const visualSource = readFileSync(new URL('../src/sim/visualSync.js', import.meta.url), 'utf8');
 const trafficSource = readFileSync(new URL('../src/ai/traffic.js', import.meta.url), 'utf8');
 const geographySource = readFileSync(new URL('../src/world/geography.js', import.meta.url), 'utf8');
-assert.match(airportsSource, /async build\\(ap\\)/);
+assert.ok(airportsSource.includes('async build(ap)'));
 assert.match(citiesSource, /city-school/);
 assert.match(citiesSource, /city-hospital/);
 assert.match(citiesSource, /cityStreamInterval/);
