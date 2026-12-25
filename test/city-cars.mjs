@@ -40,7 +40,7 @@ assert.equal(streamingCities.cityGroups.size, 0,
   'Cities constructor must not build all 58 city tiles during startup');
 assert.equal(streamingCities.builtCities.size, 0);
 const firstCity = CITIES[0];
-streamingCities.update(0, { x: firstCity.x, y: 80, z: firstCity.z }, 0.56);
+streamingCities.update(0, { x: firstCity.x, y: 80, z: firstCity.z }, 1.1);
 await waitFor(() => streamingCities.cityGroups.size === 1,
   'the nearest city should finish its time-sliced build after the streaming update interval');
 const loadedId = [...streamingCities.builtCities][0];
