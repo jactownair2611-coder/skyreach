@@ -1473,8 +1473,12 @@ export class Airports {
         const d = Math.hypot(dx, dz);
         if (d > 25000) continue;
         const g = this.groups.get(p.ap.id);
-        const pts = g.userData.lights;
-        const col = pts.geometry.attributes.color;
+        // PAPI entries are created with airport geometry and can outlive an
+        // airport tile while scenery streams in. Skip until its light batch
+        // has been attached instead of dereferencing a missing group.
+        const pts = g?.userData?.lights;
+        const col = pts?.geometry?.attributes?.color;
+        if (!col || !p.lights?.length) continue;
         const ang = Math.atan2(camPos.y - p.elev, Math.max(1, d - 320)) / DEG;
         p.lights.forEach((l, i) => {
           const white = ang > p.angles[i];
