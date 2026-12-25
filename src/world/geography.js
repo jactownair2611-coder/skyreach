@@ -3,7 +3,7 @@
 // rivers, lakes, beaches. Provides the authoritative height function used by terrain,
 // vegetation, buildings, aircraft ground contact and the AI.
 import { makeNoise, smoothstep, clamp, lerp, distToSegment, rng, headingVec } from '../core/math.js';
-import { buildLayout } from './airportLayout.js';
+import { buildLayout } from './airportLayout.js?v=code-f-superheavy-03';
 
 export const EARTH_RADIUS = 6371000;
 export const MAP_HALF = 10050000; // global equirectangular world coverage to 90 degrees latitude
@@ -443,31 +443,6 @@ export const AIRPORTS = AIRPORT_SPECS.map((s) => {
   return lay;
 });
 for (const c of CITIES) c.elev = c.airport ? AIRPORTS.find((a) => a.id === c.airport).elev : Math.max(4, rawHeight(c.x, c.z));
-
-
-// World-axis-aligned bounds of each airport's terrain-cut footprint. The terrain
-// streamer uses these to refine coarse tiles near fields before their meshes can
-// interpolate across a narrow runway/apron and leave it buried under a triangle.
-const AIRPORT_TERRAIN_REGIONS = AIRPORTS.map((ap) => {
-  const b = ap.bounds, xs = [], zs = [];
-  for (const u of [b.umin, b.umax]) for (const v of [b.vmin, b.vmax]) {
-    xs.push(ap.C.x + ap.U.x * u + ap.V.x * v);
-    zs.push(ap.C.z + ap.U.z * u + ap.V.z * v);
-  }
-  const margin = 1800; // matches the terrain blend width in heightAt, plus a small guard
-  return {
-    minX: Math.min(...xs) - margin, maxX: Math.max(...xs) + margin,
-    minZ: Math.min(...zs) - margin, maxZ: Math.max(...zs) + margin,
-  };
-});
-
-export function tileIntersectsAirportTerrain(x0, z0, size) {
-  const x1 = x0 + size, z1 = z0 + size;
-  for (const r of AIRPORT_TERRAIN_REGIONS) {
-    if (x1 >= r.minX && x0 <= r.maxX && z1 >= r.minZ && z0 <= r.maxZ) return true;
-  }
-  return false;
-}
 
 function riverInfo(x, z) {
   let best = null;

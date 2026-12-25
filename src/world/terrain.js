@@ -1,7 +1,7 @@
 // Quadtree LOD terrain with skirts, biome vertex colors and a detail shader.
 import * as THREE from 'three';
-import { heightAt, MAP_HALF, WORLD, SOLARIA, CONTINENTS, EARTH_RADIUS, inAirportBounds, tileIntersectsAirportTerrain, cityInfluence, noiseA as N, noiseB as N2 } from './geography.js';
-import { moisture, aridity, forestDensity } from './biomes.js';
+import { heightAt, MAP_HALF, WORLD, SOLARIA, CONTINENTS, EARTH_RADIUS, inAirportBounds, cityInfluence, noiseA as N, noiseB as N2 } from './geography.js?airport-gate-frame-01';
+import { moisture, aridity, forestDensity } from './biomes.js?airport-gate-frame-01';
 import { clamp, smoothstep, lerp } from '../core/math.js';
 
 const SEG = 32;
@@ -69,8 +69,7 @@ export function makeTerrainMaterial() {
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 1.0, 0.86), d3.r * 0.5);
         // A continuous snow blanket with fine natural mottling. Tropical islands
         // and Solaria retain a warm climate instead of receiving winter snow.
-        float latitude = abs(vWPos.z) / 6371000.0;
-        float temperate = smoothstep(0.12, 0.82, latitude);
+        float latitude = abs(vWPos.z) / 6371000.0;\n        float temperate = smoothstep(0.12, 0.82, latitude);
         float snowMottle = texture2D(detailTex, vWPos.xz / 430.0).g;
         float snowCover = clamp(uWinter * temperate * (0.84 + snowMottle * 0.13), 0.0, 0.96);
         vec3 snowColor = vec3(0.76, 0.84, 0.94);
@@ -80,14 +79,10 @@ export function makeTerrainMaterial() {
   };
   return mat;
 }
-export function terrainColor(x, z, h, slope, out, terrainInfo = null) {
-  // Tile and far-mesh builders already sampled heightAt for this vertex.
-  // Reuse its coast/water/river metadata instead of recalculating height and
-  // scanning every city and airport a second time.
-  const info = terrainInfo || (heightAt(x, z, tmpOut), tmpOut);
-  const coast = info.coast;
-  const water = info.water;
-  const riverNear = info.riverNear ?? (info.river && info.river.d < info.river.w * 1.6);
+export function terrainColor(x, z, h, slope, out) {
+  heightAt(x, z, tmpOut);
+  const coast = tmpOut.coast;
+  const water = tmpOut.water;
   const m = moisture(x, z);
   const ar = aridity(x, z);
   let c = tmpC;
@@ -111,7 +106,7 @@ export function terrainColor(x, z, h, slope, out, terrainInfo = null) {
     const ci = cityInfluence(x, z);
     c.lerp(COL.urban, ci * 0.55);
     if (inAirportBounds(x, z, 0)) c.lerp(COL.airportGrass, 0.7);
-    if (water || riverNear) c.lerp(COL.mud, 0.6);
+    if (water || (tmpOut.river && tmpOut.river.d < tmpOut.river.w * 1.6)) c.lerp(COL.mud, 0.6);
   }
   out[0] = c.r; out[1] = c.g; out[2] = c.b;
 }
@@ -121,22 +116,9 @@ function buildTileGeometry(x0, z0, size) {
   const step = size / SEG;
   // heights with 1-vertex border for normals
   const hb = new Float32Array((n + 2) * (n + 2));
-  const coastMeta = new Float32Array(n * n);
-  const waterMeta = new Uint8Array(n * n);
-  const riverMeta = new Uint8Array(n * n);
-  const heightInfo = {};
   for (let j = -1; j <= n; j++) for (let i = -1; i <= n; i++) {
-    const x = x0 + i * step, z = z0 + j * step;
-    const h = heightAt(x, z, heightInfo);
-    hb[(j + 1) * (n + 2) + (i + 1)] = h;
-    if (i >= 0 && i < n && j >= 0 && j < n) {
-      const mi = j * n + i;
-      coastMeta[mi] = heightInfo.coast || 0;
-      waterMeta[mi] = heightInfo.water ? 1 : 0;
-      riverMeta[mi] = heightInfo.river && heightInfo.river.d < heightInfo.river.w * 1.6 ? 1 : 0;
-    }
+    hb[(j + 1) * (n + 2) + (i + 1)] = heightAt(x0 + i * step, z0 + j * step);
   }
-  const colorInfo = { coast: 0, water: false, riverNear: false };
   const H = (i, j) => hb[(j + 1) * (n + 2) + (i + 1)];
   const vCount = n * n + 4 * n; // + skirt
   const pos = new Float32Array(vCount * 3);
@@ -152,11 +134,7 @@ function buildTileGeometry(x0, z0, size) {
     const nx = -dx / nl, ny = 1 / nl, nz = -dz / nl;
     pos[k * 3] = i * step; pos[k * 3 + 1] = h; pos[k * 3 + 2] = j * step;
     nor[k * 3] = nx; nor[k * 3 + 1] = ny; nor[k * 3 + 2] = nz;
-    const mi = j * n + i;
-    colorInfo.coast = coastMeta[mi];
-    colorInfo.water = waterMeta[mi] !== 0;
-    colorInfo.riverNear = riverMeta[mi] !== 0;
-    terrainColor(x0 + i * step, z0 + j * step, h, 1 - ny, rgb, colorInfo);
+    terrainColor(x0 + i * step, z0 + j * step, h, 1 - ny, rgb);
     col[k * 3] = rgb[0]; col[k * 3 + 1] = rgb[1]; col[k * 3 + 2] = rgb[2];
     k++;
   }
@@ -221,11 +199,11 @@ export class Terrain {
   buildFar() {
     // Local-resolution backdrops for the original region plus low-resolution
     // continent silhouettes. Detailed terrain is still streamed around the camera.
-    this.far = this._farPlane(0, 0, 260000, 200, (x, z, out) => heightAt(x, z, out));
-    this.far2 = this._farPlane(SOLARIA.x, SOLARIA.z, 210000, 150, (x, z, out) => heightAt(x, z, out));
+    this.far = this._farPlane(0, 0, 260000, 200, (x, z) => heightAt(x, z));
+    this.far2 = this._farPlane(SOLARIA.x, SOLARIA.z, 210000, 150, (x, z) => heightAt(x, z));
     this.farContinents = CONTINENTS.slice(2).map((continent) => {
       const size = continent.farSize || Math.max(continent.ax, continent.az) * 2.5;
-      return this._farPlane(continent.x, continent.z, size, 84, (x, z, out) => heightAt(x, z, out));
+      return this._farPlane(continent.x, continent.z, size, 84, (x, z) => heightAt(x, z));
     });
   }
   _farPlane(cx, cz, size, seg, hf) {
@@ -235,21 +213,17 @@ export class Terrain {
     const p = g.attributes.position;
     const col = new Float32Array(p.count * 3);
     const rgb = [0, 0, 0];
-    const terrainInfo = {};
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i);
-      const h = hf(x, z, terrainInfo);
+      const h = hf(x, z);
       p.setY(i, h - 18);
-      terrainColor(x, z, h, 0.1, rgb, terrainInfo);
+      terrainColor(x, z, h, 0.1, rgb);
       col[i * 3] = rgb[0]; col[i * 3 + 1] = rgb[1]; col[i * 3 + 2] = rgb[2];
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.computeVertexNormals();
     const m = new THREE.Mesh(g, this.mat);
     m.name = 'terrain-far';
-    m.userData.earthGeographicGeometry = true;
-    m.frustumCulled = false;
-    this.scene.userData?.sphericalWorld?.patchObject(m);
     m.receiveShadow = false;
     this.scene.add(m);
     return m;
@@ -261,16 +235,7 @@ export class Terrain {
     if (!t && build) {
       const g = buildTileGeometry(x0, z0, size);
       const mesh = new THREE.Mesh(g, this.mat);
-      // Detailed terrain follows the same local/globe east-west metric as nearby
-      // airports, aircraft and city geometry. The renderer evaluates the scale
-      // once per tile anchor and blends it back to geographic scale with distance.
-      mesh.userData.earthAnchor = { x: x0 + size / 2, y: 0, z: z0 + size / 2 };
-      // Spherical projection happens in the vertex shader, after Three.js frustum
-      // culling. The flat-world bounding sphere is therefore invalid here; keeping
-      // a newly streamed tile culled can make the ground appear to vanish at range.
-      mesh.frustumCulled = false;
       mesh.position.set(x0, 0, z0);
-      this.scene.userData?.sphericalWorld?.patchObject(mesh);
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
@@ -298,12 +263,7 @@ export class Terrain {
       const dx = Math.max(Math.abs(cx - mx) - size / 2, 0), dz = Math.max(Math.abs(cz - mz) - size / 2, 0);
       const d = Math.hypot(dx, dz, hgt * 0.8);
       if (d > this.range) return;
-      // Near an airport, do not leave a coarse terrain tile over the field.
-      // A low-resolution triangle can span a whole runway even though heightAt()
-      // is flat at its sample points; refine every intersecting tile to MIN_SIZE.
-      const airportNear = Math.hypot(cx - mx, cz - mz) < 18000;
-      const airportDetail = airportNear && size > MIN_SIZE && tileIntersectsAirportTerrain(x0, z0, size);
-      if (size > MIN_SIZE && (d < size * this.detailK || airportDetail)) {
+      if (size > MIN_SIZE && d < size * this.detailK) {
         const h = size / 2;
         // only subdivide if children exist (or can be built) — otherwise keep parent
         const kids = [[x0, z0], [x0 + h, z0], [x0, z0 + h], [x0 + h, z0 + h]];
@@ -347,9 +307,10 @@ export class Terrain {
     this.pending = this.queue.length - built;
     return this.pending;
   }
-  // Make one bounded streamer pass only. update() intentionally throttles work
-  // between frames, so a synchronous loop here can spin while waiting for its interval.
-  warm(pos, budgetMs = 7) {
-    return this.update(pos, clamp(Number(budgetMs) || 7, 1, 12));
+  // Pre-build tiles around a position (used during loading)
+  warm(pos, maxMs = 20000) {
+    const t0 = performance.now();
+    let p = 1;
+    while (p > 0 && performance.now() - t0 < maxMs) p = this.update(pos, 1000);
   }
 }

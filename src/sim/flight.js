@@ -112,10 +112,6 @@ export class FlightModel {
   get mass() { return this.t.mass.empty + this.fuel + this.payload; }
   setContacts(contacts, gearH) {
     this.contacts = contacts.map((c) => ({ ...c, k: 0, d: 0 }));
-    // Keep per-contact compression/WOW state sized to the actual landing gear.
-    // Most aircraft have nose + two mains; types with a center body bogie add a fourth contact.
-    this.wow = new Array(this.contacts.length).fill(false);
-    this.compress = new Array(this.contacts.length).fill(0);
     // static load split from the gear geometry (nose vs mains), so light aircraft with the mains well aft
     // of the CG get a nose strut stiff enough for their real nose load
     const n = this.contacts.find((c) => c.name === 'nose'), mn = this.contacts.find((c) => c.name !== 'nose');

@@ -5,8 +5,6 @@ import { getCloudDensity } from '../world/cloudState.js';
 export function syncVisual(ac, fm, sys, { night = 0, humidity = 0.5, turbulenceY = 0, cloudDensity = 0, dt = 0.016 } = {}) {
   const st = ac.state, s = fm.surf, t = fm.t;
   ac.root.position.copy(fm.pos);
-  const earthAnchor = ac.root.userData.earthAnchor || (ac.root.userData.earthAnchor = {});
-  earthAnchor.x = fm.pos.x; earthAnchor.y = fm.pos.y; earthAnchor.z = fm.pos.z;
   ac.root.quaternion.copy(fm.q);
   st.flaps = s.flap; st.slats = s.slat;
   st.ailL = -s.ail; st.ailR = s.ail;
@@ -27,9 +25,6 @@ export function syncVisual(ac, fm, sys, { night = 0, humidity = 0.5, turbulenceY
   if (sys) {
     const L = sys.sw.lights, pw = sys.ac || sys.batV > 20;
     for (const k of Object.keys(st.lights)) st.lights[k] = !!(pw && L[k]);
-    st.lights.cabin = pw && !!L.cabin;
-    st.lights.reading = pw && !!L.reading;
-    st.cabinBrightness = sys.sw.cabinMode === 'BRIGHT' ? 1 : sys.sw.cabinMode === 'DIM' || sys.sw.cabinMode === 'AUTO' ? 0.52 : 0;
     if (L.strobe === 'AUTO') st.lights.strobe = pw && !fm.onGround;
   }
   st.night = night;

@@ -111,7 +111,6 @@ export class Cockpit {
     this._glareshield();
     this._pedestal();
     this._overhead();
-    this._auxiliaryPanel();
     this._flightControls();
     for (const p of this.panels) p.finish();
     this.group.traverse((o) => { if (o.isMesh && !o.userData.noShadow) { o.castShadow = false; o.receiveShadow = true; } });
@@ -119,10 +118,7 @@ export class Cockpit {
     // lights (attached to aircraft root so light count stays constant)
     this.flood = new THREE.PointLight(0xffd7a0, 0, 2.6, 1.6); this.flood.position.copy(this.E).add(V(0.35, 0.55, 0));
     this.dome = new THREE.PointLight(0xfff0dd, 0, 3.5, 1.4); this.dome.position.copy(this.E).add(V(-0.25, 0.72, 0));
-    this.cabinLight = new THREE.PointLight(0xffe7c7, 0, 8.5, 1.35); this.cabinLight.position.copy(this.E).add(V(-2.2, 0.38, 0));
-    this.readingLightL = new THREE.PointLight(0xffe6bb, 0, 2.2, 1.8); this.readingLightL.position.copy(this.E).add(V(-0.35, 0.48, -this.zSeat * 0.72));
-    this.readingLightR = new THREE.PointLight(0xffe6bb, 0, 2.2, 1.8); this.readingLightR.position.copy(this.E).add(V(-0.35, 0.48, this.zSeat * 0.72));
-    visual.root.add(this.flood, this.dome, this.cabinLight, this.readingLightL, this.readingLightR);
+    visual.root.add(this.flood, this.dome);
   }
 
   // ------------------------------------------------------------------------------ layout
@@ -808,7 +804,7 @@ export class Cockpit {
     sec(0, row(0) + 0.01, ow - 0.03, 0.09, 'EXT LT');
     const L = s.lights;
     const ext = [
-      ['STROBE', () => (L.strobe === 'AUTO' ? 1 : L.strobe ? 2 : 0), (v) => { L.strobe = ['OFF', 'AUTO', 'ON'][v]; }, 3, ['OFF', 'AUTO', 'ON']],
+      ['STROBE', () => (L.strobe ? 2 : 0), (v) => { L.strobe = v > 0; }, 3, ['OFF', 'AUTO', 'ON']],
       ['BEACON', () => (L.beacon ? 1 : 0), (v) => { L.beacon = !!v; }, 2, ['OFF', 'ON']],
       ['WING', () => (L.wing ? 1 : 0), (v) => { L.wing = !!v; }, 2, ['OFF', 'ON']],
       ['NAV & LOGO', () => (L.nav ? (L.logo ? 2 : 1) : 0), (v) => { L.nav = v > 0; L.logo = v > 1; }, 3, ['OFF', '1', '2']],
@@ -887,47 +883,6 @@ export class Cockpit {
     this.ovhd = p;
   }
 
-  // Additional aircraft-specific systems panel on the aft pedestal face.
-  // The overhead remains the primary panel; this adds reachable, tactile controls for
-  // electrical, fuel, hydraulics, anti-ice and passenger-cabin lighting.
-  _auxiliaryPanel() {
-    const p = this.sim, sys = p.sys, s = sys.sw, fam = this.fam;
-    const w = 0.47, h = 0.34;
-    const panel = new Panel(this, { w, h, pos: this.rel(-0.49, -0.94, 0), normal: V(-1, 0, 0), up: V(0, 1, 0), name: 'auxiliarySystems', ppm: 1100 });
-    panel.rect(0, 0, w - 0.012, h - 0.012, { col: '#d0d2d3', fill: '#33383d', lw: 0.002 });
-    panel.label(fam === 'airbus' ? 'ELEC / FUEL / CABIN' : this.t.cockpit === 'embraer' ? 'ELECTRICAL / AIR' : 'AIRCRAFT SYSTEMS', 0, 0.135, { px: 0.009 });
-    const b = (u, v, id, label, get, click, top = 'OFF') => this.pb(panel, u, v, {
-      id, label, top, bot: 'ON', topCol: AMBER, botCol: BLUE,
-      get: () => ({ top: !get(), bot: !!get() }), click,
-    });
-    b(-0.15, 0.075, 'auxBattery', 'BAT', () => s.bat, () => { s.bat = !s.bat; });
-    b(0, 0.075, 'auxExternal', 'EXT PWR', () => s.extPwr, () => { s.extPwr = !s.extPwr; });
-    b(0.15, 0.075, 'auxAPU', 'APU GEN', () => s.apuGen, () => { s.apuGen = !s.apuGen; });
-    b(-0.15, -0.005, 'auxFuelPump', this.t.engines?.type === 'piston' ? 'FUEL PUMP' : 'FUEL XFER', () => s.fuelPump || s.xfeed, () => {
-      if (this.t.engines?.type === 'piston') s.fuelPump = !s.fuelPump; else s.xfeed = !s.xfeed;
-    });
-    b(0, -0.005, 'auxHyd', 'HYD ELEC', () => s.hydElec.some(Boolean), () => { s.hydElec = s.hydElec.map((v) => !v); });
-    b(0.15, -0.005, 'auxProp', this.t.engines?.type === 'turboprop' ? 'PROP HEAT' : 'PROBE HEAT', () => this.t.engines?.type === 'turboprop' ? s.propDeice : s.probeHeat, () => {
-      if (this.t.engines?.type === 'turboprop') s.propDeice = !s.propDeice; else s.probeHeat = !s.probeHeat;
-    });
-    this.toggle(panel, -0.15, -0.085, { id: 'auxCabinMode', label: 'CABIN', n: 3,
-      get: () => ['OFF', 'DIM', 'BRIGHT'].indexOf(s.cabinMode || 'AUTO') >= 0 ? ['OFF', 'DIM', 'BRIGHT'].indexOf(s.cabinMode || 'OFF') : 1,
-      set: (v) => { s.cabinMode = ['OFF', 'DIM', 'BRIGHT'][v]; s.lights.cabin = v > 0; },
-      labels: ['OFF', 'DIM', 'BRT'] });
-    this.toggle(panel, 0, -0.085, { id: 'auxReadL', label: 'READ L', n: 2,
-      get: () => s.readingLights[0] ? 1 : 0, set: (v) => { s.readingLights[0] = !!v; s.lights.reading = s.readingLights.some(Boolean); }, labels: ['OFF', 'ON'] });
-    this.toggle(panel, 0.15, -0.085, { id: 'auxReadR', label: 'READ R', n: 2,
-      get: () => s.readingLights[1] ? 1 : 0, set: (v) => { s.readingLights[1] = !!v; s.lights.reading = s.readingLights.some(Boolean); }, labels: ['OFF', 'ON'] });
-    if (sys.engineArchitecture === 'piston') {
-      this.toggle(panel, -0.13, -0.135, { id: 'auxMagnetos', label: 'MAGNETOS', n: 2,
-        get: () => s.mag.every(Boolean) ? 1 : 0, set: (v) => { s.mag.fill(!!v); }, labels: ['OFF', 'BOTH'] });
-    } else if (sys.engineArchitecture === 'turboprop') {
-      this.toggle(panel, -0.13, -0.135, { id: 'auxPropSync', label: 'PROP SYNC', n: 2,
-        get: () => s.propSync ? 1 : 0, set: (v) => { s.propSync = !!v; }, labels: ['OFF', 'ON'] });
-    }
-    this.annun(panel, 0.12, -0.135, { text: 'AC / DC', w: 0.1, h: 0.018, col: GREEN, get: () => sys.ac && sys.dc });
-  }
-
   // ------------------------------------------------------------------------------ sidesticks / yokes / tiller
   _flightControls() {
     const E = this.E, fm = this.sim.fm;
@@ -991,11 +946,6 @@ export class Cockpit {
     for (const p of this.panels) { p.mesh.material[4].emissive.setRGB(1.0 * lit, 0.92 * lit, 0.78 * lit).multiplyScalar(0.9); }
     this.flood.intensity = this.powered ? L.flood * 1.6 : 0;
     this.dome.intensity = this.powered && L.dome ? 2.2 : 0;
-    const cabinMode = sys.sw.cabinMode || 'AUTO';
-    const cabinLevel = cabinMode === 'BRIGHT' ? 2.5 : cabinMode === 'DIM' || cabinMode === 'AUTO' ? 0.9 : 0;
-    this.cabinLight.intensity = this.powered && sys.ac && L.cabin ? cabinLevel : 0;
-    this.readingLightL.intensity = this.powered && sys.ac && sys.sw.readingLights?.[0] ? 0.75 : 0;
-    this.readingLightR.intensity = this.powered && sys.ac && sys.sw.readingLights?.[1] ? 0.75 : 0;
     if (!this.group.visible) return;
     for (const c of this.controls) c.sync && c.sync(dt, lit);
     // displays

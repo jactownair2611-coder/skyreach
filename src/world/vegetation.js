@@ -1,24 +1,9 @@
 // Instanced vegetation: 8 species with hi/lo LOD, deterministic per-cell placement.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { heightAt, inAirportBounds, cityInfluence } from './geography.js';
-import { forestDensity, speciesAt, moisture } from './biomes.js';
+import { heightAt, inAirportBounds, cityInfluence } from './geography.js?airport-gate-frame-01';
+import { forestDensity, speciesAt, moisture } from './biomes.js?airport-gate-frame-01';
 import { hash2, rng, clamp } from '../core/math.js';
-
-function worldPositionVarying(varyingName, localName) {
-  return [
-    'vec4 ' + localName + ' = vec4(transformed, 1.0);',
-    '#ifdef USE_BATCHING',
-    '  ' + localName + ' = batchingMatrix * ' + localName + ';',
-    '#endif',
-    '#ifdef USE_INSTANCING',
-    '  ' + localName + ' = instanceMatrix * ' + localName + ';',
-    '#endif',
-    localName + ' = modelMatrix * ' + localName + ';',
-    varyingName + ' = ' + localName + '.xyz;',
-  ].join('\n');
-}
-
 
 function colorize(g, hex, jitter = 0.08, seed = 1) {
   g = g.index ? g.toNonIndexed() : g;
@@ -171,7 +156,7 @@ function makeSnowCapMaterial(material, winterUniform, strength) {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vSnowFacing; varying vec3 vSnowWorld;')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvSnowFacing = objectNormal.y;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n' + worldPositionVarying('vSnowWorld', 'skyVegetationWorldPosition'));
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSnowWorld = worldPosition.xyz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vSnowFacing; varying vec3 vSnowWorld; uniform float uWinter; uniform float uSnowStrength;')
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -275,21 +260,10 @@ export class Vegetation {
   }
   update(camPos, agl, force = false) {
     const radius = agl > 3500 ? 0 : agl > 1500 ? Math.min(2500, this.radius) : this.radius;
-    const moved = !this.center || Math.hypot(camPos.x - this.center.x, camPos.z - this.center.z) > 1100 || this.lastRadius !== radius;
+    const moved = !this.center || Math.hypot(camPos.x - this.center.x, camPos.z - this.center.z) > 350 || this.lastRadius !== radius;
     if (!moved && !force) return;
-    const now = performance.now();
-    // Avoid repeatedly rebuilding thousands of tree instances while a long cell
-    // generation is still pending. Keep the previous tree buffers visible between
-    // bounded rebuild attempts instead of hammering the CPU every world tick.
-    if (!force && now - (this.lastBuildAt || 0) < 700) return;
-    this.lastBuildAt = now;
     this.center = { x: camPos.x, z: camPos.z };
     this.lastRadius = radius;
-    const renderAnchor = { x: camPos.x, y: 0, z: camPos.z };
-    for (const sp of SPECIES) {
-      this.meshes[sp].hi.userData.earthAnchor = renderAnchor;
-      this.meshes[sp].lo.userData.earthAnchor = renderAnchor;
-    }
     const counts = {};
     for (const sp of SPECIES) counts[sp] = { hi: 0, lo: 0 };
     if (radius > 0) {

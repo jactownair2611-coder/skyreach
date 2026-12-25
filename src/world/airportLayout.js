@@ -427,17 +427,6 @@ export function buildLayout(spec) {
   }
 
   const tower = W(-termLen / 2 - 70, faceOff + 90);
-  // Visitor deck on the side opposite the terminal/apron.
-  const spottingU = -Math.min(360, L * 0.12);
-  const spottingV = -(rwW / 2 + 170);
-  const spottingArea = {
-    u: spottingU, v: spottingV,
-    position: W(spottingU, spottingV), target: W(spottingU, 0),
-    length: 72, depth: 34,
-  };
-  bounds.umin = Math.min(bounds.umin, spottingU - spottingArea.length / 2 - 12);
-  bounds.umax = Math.max(bounds.umax, spottingU + spottingArea.length / 2 + 12);
-  bounds.vmin = Math.min(bounds.vmin, spottingV - spottingArea.depth / 2 - 12);
   const terminal = {
     u0: -termLen / 2, u1: termLen / 2, v0: terminalMinFace,
     v1: terminalMaxFace + (hub ? 360 : 45),
@@ -490,7 +479,7 @@ export function buildLayout(spec) {
 
   return {
     ...spec, H, U, V, C, W, rwW, twyOff, laneOff, faceOff, noseOff, terminalStyle, terminalShape,
-    runways, gates, apronZones, nodes, edges, adj, bounds, tower, spottingArea, terminal, remoteBldg, cargoBldg, termLen, validation,
+    runways, gates, apronZones, nodes, edges, adj, bounds, tower, terminal, remoteBldg, cargoBldg, termLen, validation,
     remoteLaneOff, remoteNoseOff, remoteFaceOff, cargoLaneOff, cargoNoseOff, cargoFaceOff,
   };
 }

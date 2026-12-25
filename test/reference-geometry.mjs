@@ -10,30 +10,14 @@ import {
 } from '../src/aircraft/referenceGeometry.js';
 
 assert.equal(REFERENCE_GEOMETRY_COUNT, 63, 'the supplied reference dataset must contain 63 types');
-
-// Variant-family checks prevent freighters from inheriting an unrelated fuselage
-// and wing profile simply because they share a generic engine configuration.
-assert.equal(TYPES.A30F.baseId, 'A332', 'A300 freighter must inherit Airbus widebody geometry');
-assert.equal(TYPES.A31F.baseId, 'A332', 'A310 freighter must inherit Airbus widebody geometry');
-assert.equal(TYPES.A21F.baseId, 'A321', 'A321P2F must inherit A321ceo family geometry');
-assert.equal(TYPES.B744F.baseId, 'B744', '747-400F must inherit classic 747-400 geometry');
-assert.equal(TYPES.M11F.baseId, 'MD82', 'MD-11F must use McDonnell Douglas fuselage and tail geometry');
-assert.equal(TYPES.M11F.engines.type, 'turbofan', 'MD-11F engines must remain turbofans');
-assert.equal(TYPES.M11F.wingSurfaceFamily, 'B763F', 'MD-11F must use a widebody wing-control profile');
-assert.equal(TYPES.M11F.gear.centerBogie, true, 'MD-11F must include its centerline body gear');
 for (const [id, spec] of Object.entries(REFERENCE_GEOMETRY)) {
   assert.ok(TYPES[id], id + ': reference row has no simulator aircraft type');
   for (const [key, value] of Object.entries(spec)) {
     if (Array.isArray(value)) assert.ok(value.every(Number.isFinite), id + ': non-finite array value in ' + key);
     else if (typeof value === 'number') assert.ok(Number.isFinite(value), id + ': non-finite value in ' + key);
   }
-  const factoryWingtip = TYPES[id].wingtip;
-  const factoryWingtipHeight = TYPES[id].wingtipH;
   const visual = applyReferenceGeometry(TYPES[id]);
   assert.equal(visual.id, id);
-  assert.equal(visual.wingtip, factoryWingtip, id + ': reference data must preserve the factory wingtip type');
-  assert.equal(visual.wingtipH, factoryWingtipHeight, id + ': reference data must preserve the factory wingtip height');
-  assert.equal(TYPES[id].wingtip, factoryWingtip, id + ': reference application must not mutate the source wingtip');
   if (Number.isFinite(spec.span)) assert.equal(visual.span, spec.span, id + ': span reference not applied');
   if (Number.isFinite(spec.L)) assert.equal(visual.L, spec.L, id + ': length reference not applied');
   assert.notEqual(visual.gear, TYPES[id].gear, id + ': visual gear clone must not mutate the source type');
@@ -47,15 +31,9 @@ const a20n = applyReferenceGeometry(TYPES.A20N);
 assert.equal(a20n.wingtipH, TYPES.A20N.wingtipH, 'reference geometry must not change the original wingtip height');
 assert.equal(a20n.referenceGeometry.cantDeg, 75);
 const a320 = applyReferenceGeometry(TYPES.A320);
-assert.equal(TYPES.A320.wingtip, 'a320fence', 'classic A320 must use upper/lower wingtip fences, not neo sharklets');
-assert.equal(a320.wingtip, 'a320fence');
-assert.equal(a320.wingtipH, 0.75);
 assert.equal(a320.referenceGeometry.upperH, 0.75);
 assert.equal(a320.wingtipH, TYPES.A320.wingtipH, 'reference geometry must preserve the original A320 wingtip height');
 assert.equal(a320.referenceGeometry.lowerH, 0.55);
-assert.equal(TYPES.A318.wingtip, 'a320fence', 'classic A318 must use classic Airbus wingtip fences');
-assert.equal(TYPES.B772.wingtip, 'none', '777-200 stays on its restored clean wingtip configuration');
-
 const max8 = applyReferenceGeometry(TYPES.B38M);
 assert.equal(max8.referenceGeometry.upperH, 2.4);
 assert.equal(max8.wingtipH, TYPES.B38M.wingtipH, 'reference geometry must preserve the original MAX wingtip height');

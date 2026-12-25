@@ -17,10 +17,6 @@ export function mats() {
   mat('hivisO', { color: 0xff7a10, roughness: 0.75, emissive: 0x301000, emissiveIntensity: 0.25 });
   mat('reflect', { color: 0xe8e8e8, roughness: 0.25, metalness: 0.6 });
   mat('navy', { color: 0x1c2433, roughness: 0.85 });
-  mat('casualA', { color: 0x315b86, roughness: 0.9 });
-  mat('casualB', { color: 0x6b5948, roughness: 0.9 });
-  mat('casualC', { color: 0x4e665d, roughness: 0.9 });
-  mat('trouser', { color: 0x34383d, roughness: 0.95 });
   mat('darkGrey', { color: 0x2c2f33, roughness: 0.8 });
   mat('skin1', { color: 0xc89878, roughness: 0.7 });
   mat('skin2', { color: 0x8a5a3c, roughness: 0.7 });
@@ -549,8 +545,7 @@ export function makeWorker(seed = 0, role = 'ramp') {
   mats();
   const skins = ['skin1', 'skin2', 'skin3'];
   const skin = skins[seed % 3];
-  const passenger = role === 'passenger';
-  const vest = passenger ? ['casualA', 'casualB', 'casualC'][seed % 3] : (role === 'marshal' || seed % 2 ? 'hivisO' : 'hivisY');
+  const vest = role === 'marshal' || seed % 2 ? 'hivisO' : 'hivisY';
   const root = new THREE.Group(); root.name = 'worker';
   const J = {};
   const cap = (r, l, m, parent, y) => { const o = mesh(new THREE.CapsuleGeometry(r, l, 3, 10), m, 0, y, 0, parent); return o; };
@@ -560,13 +555,11 @@ export function makeWorker(seed = 0, role = 'ramp') {
   const spine = new THREE.Group(); spine.position.y = 0.06; hips.add(spine); J.spine = spine;
   const torso = cap(0.16, 0.26, vest, spine, 0.24); torso.scale.set(1.05, 1, 0.68);
   // under-shirt at waist & collar
-  const waist = cap(0.15, 0.06, passenger ? 'trouser' : 'navy', spine, 0.06); waist.scale.set(1.05, 1, 0.7);
+  const waist = cap(0.15, 0.06, 'navy', spine, 0.06); waist.scale.set(1.05, 1, 0.7);
   // reflective bands around torso
-  if (!passenger) {
-    for (const y of [0.16, 0.32]) { const b = mesh(cyl(0.167, 0.167, 0.04, 16, 1, true), 'reflect', 0, y, 0, spine); b.scale.set(1.06, 1, 0.7); }
-    // braces (vertical reflective strips)
-    for (const sx of [-0.07, 0.07]) mesh(box(0.035, 0.3, 0.24), 'reflect', sx, 0.3, 0, spine);
-  }
+  for (const y of [0.16, 0.32]) { const b = mesh(cyl(0.167, 0.167, 0.04, 16, 1, true), 'reflect', 0, y, 0, spine); b.scale.set(1.06, 1, 0.7); }
+  // braces (vertical reflective strips)
+  for (const sx of [-0.07, 0.07]) mesh(box(0.035, 0.3, 0.24), 'reflect', sx, 0.3, 0, spine);
   const chest = new THREE.Group(); chest.position.y = 0.42; spine.add(chest); J.chest = chest;
   const neck = new THREE.Group(); neck.position.y = 0.06; chest.add(neck); J.neck = neck;
   mesh(cyl(0.05, 0.055, 0.1, 10), skin, 0, 0.03, 0, neck);
@@ -578,20 +571,17 @@ export function makeWorker(seed = 0, role = 'ramp') {
   for (const sz of [-0.035, 0.035]) mesh(new THREE.SphereGeometry(0.011, 6, 5), 'boot', 0.095, 0.12, sz, head);
   // cap / helmet
   if (role === 'inspector') { const h = mesh(new THREE.SphereGeometry(0.12, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), 'helmetW', 0, 0.15, 0, head); h.scale.set(1.05, 0.9, 1.0); mesh(cyl(0.15, 0.15, 0.015, 16), 'helmetW', 0.02, 0.15, 0, head); }
-  else if (passenger) { const hair = mesh(new THREE.SphereGeometry(0.11, 14, 9, 0, Math.PI * 2, 0, Math.PI / 2), 'darkGrey', 0, 0.15, 0, head); hair.scale.set(1.03, 0.9, 1.02); }
   else { const h = mesh(new THREE.SphereGeometry(0.112, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), 'navy', 0, 0.15, 0, head); h.scale.set(1, 0.75, 1); const brim = mesh(cyl(0.08, 0.08, 0.012, 12, 1, false, -Math.PI / 2, Math.PI), 'navy', 0.08, 0.15, 0, head); void brim; }
-  // Ramp crew use hearing protection; passengers retain ordinary civilian silhouettes.
-  if (!passenger) {
-    const band = mesh(new THREE.TorusGeometry(0.115, 0.012, 6, 16, Math.PI), 'darkGrey', 0, 0.1, 0, head); band.rotation.y = Math.PI / 2;
-    for (const sz of [-1, 1]) { const c = mesh(cyl(0.045, 0.045, 0.045, 12), 'earDef', 0, 0.1, sz * 0.11, head); c.rotation.x = Math.PI / 2; }
-  }
+  // ear defenders (band over the head + cups)
+  const band = mesh(new THREE.TorusGeometry(0.115, 0.012, 6, 16, Math.PI), 'darkGrey', 0, 0.1, 0, head); band.rotation.y = Math.PI / 2;
+  for (const sz of [-1, 1]) { const c = mesh(cyl(0.045, 0.045, 0.045, 12), 'earDef', 0, 0.1, sz * 0.11, head); c.rotation.x = Math.PI / 2; }
   // arms
   for (const s of ['L', 'R']) {
     const sz = s === 'L' ? -1 : 1;
     const sh = new THREE.Group(); sh.position.set(0, -0.02, sz * 0.2); chest.add(sh); J['sh' + s] = sh;
     mesh(new THREE.SphereGeometry(0.065, 10, 8), vest, 0, 0, 0, sh);
     const ua = cap(0.05, 0.22, vest, sh, -0.15); void ua;
-    if (!passenger) { const rb = mesh(cyl(0.054, 0.054, 0.035, 10, 1, true), 'reflect', 0, -0.2, 0, sh); void rb; }
+    const rb = mesh(cyl(0.054, 0.054, 0.035, 10, 1, true), 'reflect', 0, -0.2, 0, sh); void rb;
     const el = new THREE.Group(); el.position.y = -0.3; sh.add(el); J['el' + s] = el;
     cap(0.042, 0.2, 'navy', el, -0.13);
     const hand = new THREE.Group(); hand.position.y = -0.28; el.add(hand); J['hand' + s] = hand;
@@ -850,81 +840,4 @@ function poseBridge(P, s) {
   }
   P._lastBogie = pNow;
   P.state = { ...s, length: L };
-}
-
-
-// Airport shuttle bus: articulated passenger-door side, panoramic glazing, destination sign and working apron lights.
-export function makePassengerBus() {
-  const v = vehicle('passengerBus', 5.1);
-  const g = v.group;
-  const L = 11.8, W = 2.85, H = 3.25;
-  mesh(box(L, 0.24, W), 'darkGrey', 0, 0.5, 0, g);
-  mesh(roundBox(L - 0.65, H - 0.45, W, 0.32), 'whiteGSE', 0, 2.0, 0, g);
-  mesh(box(L - 0.9, 0.28, W + 0.035), 'blueGSE', -0.05, 1.32, 0, g);
-  mesh(box(L - 1.15, 0.08, W + 0.045), 'whiteGSE', -0.08, 1.06, 0, g);
-  // Panoramic, separated passenger windows along both sides.
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 8; i++) {
-      const x = -4.45 + i * 1.08;
-      mesh(roundBox(0.78, 0.92, 0.035, 0.06), 'glass', x, 2.2, side * (W / 2 + 0.012), g);
-      mesh(box(0.025, 0.98, 0.04), 'steelDark', x + 0.42, 2.2, side * (W / 2 + 0.02), g);
-    }
-    // passenger doors at the forward quarter
-    mesh(box(0.9, 1.9, 0.045), 'glass', 3.55, 1.65, side * (W / 2 + 0.025), g);
-    mesh(box(0.035, 1.95, 0.06), 'steel', 3.08, 1.65, side * (W / 2 + 0.04), g);
-    for (let k = 0; k < 3; k++) mesh(box(0.08, 0.035, 0.08), 'yellowGSE', 3.18 + k * 0.26, 0.58, side * (W / 2 + 0.05), g);
-  }
-  // Windscreen, destination display, mirrors and roof equipment.
-  mesh(roundBox(1.65, 1.0, 0.08, 0.08), 'glass', 5.92, 2.25, 0, g);
-  mesh(box(1.35, 0.22, 0.08), 'darkGrey', 5.75, 2.9, 0, g);
-  mesh(box(1.2, 0.07, 0.035), 'yellowGSE', 5.72, 2.91, 0.055, g);
-  mesh(box(0.9, 0.12, 1.15), 'whiteGSE', -4.9, 3.28, 0, g);
-  for (const side of [-1, 1]) {
-    const mirror = mesh(box(0.32, 0.08, 0.055), 'darkGrey', 5.3, 2.45, side * 1.62, g);
-    mirror.rotation.y = side * 0.12;
-  }
-  lights(v, 5.95, 1.2, [-0.92, 0.92]);
-  lights(v, -5.95, 1.35, [-0.92, 0.92], 'lightR');
-  v.seat = new THREE.Vector3(4.7, 2.25, -0.55);
-  v.beacon = mesh(cyl(0.08, 0.08, 0.12, 10), 'beacon', -4.95, 3.38, 0, g);
-  addWheels(v, [[-3.4, -1.12], [-3.4, 1.12], [4.0, -1.12, 1], [4.0, 1.12, 1]], 0.55, 0.28);
-  v.front = L / 2 + 0.2; v.back = -L / 2 - 0.2; v.width = W;
-  return v;
-}
-
-// Elevated de-icing truck with insulated fluid tank, stabilised base and articulated spray boom.
-export function makeDeiceTruck() {
-  const v = vehicle('deice', 4.8);
-  const g = v.group;
-  mesh(box(8.6, 0.35, 2.45), 'darkGrey', 1.7, 0.75, 0, g);
-  const cab = new THREE.Group(); cab.position.set(4.7, 0.85, 0); g.add(cab);
-  mesh(roundBox(2.0, 1.42, 2.35, 0.18), 'yellowGSE', 0.15, 0.72, 0, cab);
-  mesh(roundBox(1.7, 0.92, 2.25, 0.12), 'glass', 0.2, 1.65, 0, cab);
-  mesh(box(1.75, 0.12, 2.4), 'yellowGSE', 0.12, 2.18, 0, cab);
-  lights(v, 5.7, 1.35, [-0.9, 0.9]);
-  v.seat = new THREE.Vector3(4.5, 1.5, -0.45);
-  v.beacon = mesh(cyl(0.09, 0.09, 0.15, 10), 'beacon', 4.6, 3.05, 0, g);
-  // Twin insulated tanks and visible rear pump cabinets.
-  for (const z of [-0.65, 0.65]) {
-    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.78, 4.2, 24), new THREE.MeshStandardMaterial({ color: z < 0 ? 0x2b8d65 : 0xc68b24, roughness: 0.48, metalness: 0.18 }));
-    tank.rotation.z = Math.PI / 2; tank.position.set(0.65, 1.72, z); tank.scale.y = 1.05; g.add(tank);
-    mesh(cyl(0.79, 0.79, 0.12, 20), 'steel', -1.48, 1.72, z, g).rotation.z = Math.PI / 2;
-    mesh(cyl(0.79, 0.79, 0.12, 20), 'steel', 2.78, 1.72, z, g).rotation.z = Math.PI / 2;
-  }
-  mesh(roundBox(1.2, 1.45, 2.3, 0.12), 'greyGSE', -3.0, 1.15, 0, g);
-  for (let i = 0; i < 5; i++) mesh(box(0.035, 0.72, 0.08), 'steelDark', -3.48, 0.9 + i * 0.14, -0.72, g);
-  // Insulated telescopic boom: pivot, lower arm, upper arm and spray head.
-  const boom = new THREE.Group(); boom.position.set(-2.1, 2.05, 0); g.add(boom); v.boom = boom;
-  const baseArm = mesh(box(0.2, 4.0, 0.2), 'yellowGSE', -0.25, 1.7, 0, boom); baseArm.rotation.z = -0.72;
-  const upper = new THREE.Group(); upper.position.set(-1.55, 2.98, 0); boom.add(upper); v.boomUpper = upper;
-  const arm2 = mesh(box(0.15, 3.2, 0.15), 'yellowGSE', -0.25, 1.38, 0, upper); arm2.rotation.z = -0.72;
-  const basket = new THREE.Group(); basket.position.set(-1.35, 2.85, 0); upper.add(basket); v.basket = basket;
-  mesh(box(1.1, 0.12, 1.0), 'steel', 0, 0, 0, basket);
-  for (const x of [-0.5, 0.5]) for (const z of [-0.45, 0.45]) mesh(box(0.04, 0.7, 0.04), 'yellowGSE', x, 0.35, z, basket);
-  v.nozzle = mesh(cyl(0.07, 0.04, 0.45, 10), 'steelDark', -0.55, 0.4, 0, basket);
-  v.nozzle.rotation.z = Math.PI / 2;
-  v.sprayOrigin = new THREE.Vector3(-0.8, 0.55, 0);
-  addWheels(v, [[-2.4, -1.0], [-2.4, 1.0], [3.0, -1.0, 1], [3.0, 1.0, 1]], 0.48, 0.34);
-  v.front = 5.8; v.back = -4.5; v.width = 2.6;
-  return v;
 }

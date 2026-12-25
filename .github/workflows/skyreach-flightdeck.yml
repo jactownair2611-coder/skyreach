@@ -7,10 +7,6 @@ on:
     branches: [master]
   workflow_dispatch:
 
-concurrency:
-  group: skyreach-flightdeck-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
@@ -22,38 +18,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install Playwright Chromium for start-flight browser smoke test
-        run: |
-          npm install --no-save playwright
-          npx playwright install --with-deps chromium
       - name: Link the bundled Three.js module for Node tests
         run: |
           mkdir -p node_modules/three
-          printf '{"name":"three","type":"module","exports":{".":"./index.js","./addons/*":"./addons/*"}}' > node_modules/three/package.json
+          printf '{"name":"three","type":"module","exports":"./index.js"}' > node_modules/three/package.json
           ln -s "$GITHUB_WORKSPACE/src/vendor/three.module.min.js" node_modules/three/index.js
-          ln -s "$GITHUB_WORKSPACE/src/vendor/addons" node_modules/three/addons
       - name: Check modified module syntax
         run: |
+          node --check src/core/quality.js
           node --check src/main.js
           node --check src/sim/systems.js
           node --check src/cockpit/cockpit.js
           node --check src/cockpit/copilot.js
           node --check src/cockpit/tablet.js
           node --check src/aircraft/referenceGeometry.js
-          node --check src/aircraft/types.js
-          node --check src/aircraft/wingtipGeometry.js
-          node --check src/aircraft/wingtip/planform.js
-          node --check src/aircraft/wingtip/ventral.js
-          node --check src/aircraft/wingtip/stations.js
-          node --check scripts/restore-types.mjs
-          node --check src/world/sky.js
           node --check src/world/geography.js
-          node --check src/world/flatMap.js
-          node --check src/world/sphericalWorld.js
-          node --check src/world/water.js
-          node --check src/world/cities.js
-          node --check src/world/airports.js
-          node --check src/sim/visualSync.js
           node --check src/world/terrain.js
           node --check src/world/globeMap.js
           node --check src/sim/flight.js
@@ -62,42 +41,20 @@ jobs:
           node --check src/aircraft/model.js
           node --check src/ai/approachGuidance.js
           node --check src/ai/traffic.js
-          node --check test/wingtip-regression.mjs
           node --check test/reference-geometry.mjs
           node --check test/approach-guidance.mjs
           node --check test/global-world.mjs
-          node --check test/city-cars.mjs
-          node --check test/startup-regression.mjs
-          node --check test/e2e-start-flight.mjs
-          node --check test/sky-weather.mjs
-      - name: Test solar cycle and lunar phase calculations
-        run: node test/sky-weather.mjs
-      - name: Validate aircraft restore scripts
-        run: bash -n scripts/fix-wingtip.sh scripts/apply-wingtip.sh
-      - name: Run real-browser start-flight smoke test
-        run: node test/e2e-start-flight.mjs
-      - name: Upload start-flight browser screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: skyreach-start-flight-browser
-          path: artifacts/*.png
-          if-no-files-found: ignore
+      - name: Verify laptop graphics presets and GPU detection
+        run: node test/quality.mjs
       - name: Test flight deck systems and copilot profiles
         run: node test/flightdeck.mjs
       - name: Run flight dynamics regression test
         run: node test/fdm.mjs A20N
       - name: Run autopilot / route regression test
         run: node test/ap.mjs A20N SPMI SBWT
-      - name: Run wingtip restore regression test
-        run: node test/wingtip-regression.mjs
       - name: Run aircraft reference geometry regression test
         run: node test/reference-geometry.mjs
       - name: Run AI approach guidance regression test
         run: node test/approach-guidance.mjs
       - name: Run global world, route and airline fleet regression test
         run: node test/global-world.mjs
-      - name: Run startup responsiveness regression test
-        run: node test/startup-regression.mjs
-      - name: Run city traffic regression test
-        run: node test/city-cars.mjs

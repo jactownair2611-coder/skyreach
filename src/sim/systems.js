@@ -29,16 +29,14 @@ export class Systems {
     const nE = fm.eng.length;
     this.sw = {
       bat: false, extPwr: false, apuMaster: false, apuStart: false, apuBleed: false, apuGen: false, irMode: [0, 0, 0],
-      gen: new Array(nE).fill(true), engMaster: new Array(nE).fill(false), engStart: new Array(nE).fill(false), mag: new Array(nE).fill(false), fuelPump: false,
+      gen: new Array(nE).fill(true), engMaster: new Array(nE).fill(false), engStart: new Array(nE).fill(false),
       ignSel: 'NORM', pumpL: [false, false], pumpC: [false, false], pumpR: [false, false], xfeed: false,
       hydElec: [false, false], packs: [true, true], wingAI: false, engAI: false, probeHeat: false,
-      lights: { nav: false, beacon: false, strobe: false, landing: false, taxi: false, turnoff: false, logo: false, wing: false, panel: 0.6, flood: 0.4, dome: false, cabin: false, reading: false },
-      cabinMode: 'AUTO', readingLights: [false, false], propDeice: false, propSync: false,
+      lights: { nav: false, beacon: false, strobe: false, landing: false, taxi: false, turnoff: false, logo: false, wing: false, panel: 0.6, flood: 0.4, dome: false },
       seatbelt: false, noSmoking: true, xpdr: 'STBY', squawk: '2000', autobrake: 'OFF', fdOn: true,
       emerLights: 'ARM', wipers: 0, cabinSigns: true, yawDamper: true,
     };
     this.gpuAvail = false;
-    this.iceProtectionRemaining = 0;
     this.irAlignment = [0, 0, 0]; this.irAligned = [false, false, false];
     this.apuN = 0; this.apuAvail = false; this.apuEgt = 20;
     this.ac = false; this.dc = false; this.bleed = false;
@@ -61,7 +59,7 @@ export class Systems {
   coldAndDark() {
     const s = this.sw;
     s.bat = false; s.extPwr = false; s.apuMaster = false; s.apuStart = false; s.apuBleed = false; s.apuGen = false;
-    s.engMaster.fill(false); s.engStart.fill(false); s.mag.fill(false); s.fuelPump = false; s.propDeice = false; s.propSync = false; s.cabinMode = 'AUTO'; s.readingLights = [false, false]; s.lights.cabin = false; s.lights.reading = false; s.pumpL = [false, false]; s.pumpC = [false, false]; s.pumpR = [false, false];
+    s.engMaster.fill(false); s.engStart.fill(false); s.pumpL = [false, false]; s.pumpC = [false, false]; s.pumpR = [false, false];
     s.hydElec = [false, false]; s.irMode = [0, 0, 0];
     this.irAlignment = [0, 0, 0]; this.irAligned = [false, false, false];
     for (const k of Object.keys(s.lights)) if (typeof s.lights[k] === 'boolean') s.lights[k] = false;
@@ -87,7 +85,6 @@ export class Systems {
   fuelTotal() { return this.tanks.L + this.tanks.C + this.tanks.R; }
   update(dt) {
     const s = this.sw, fm = this.fm;
-    this.iceProtectionRemaining = Math.max(0, this.iceProtectionRemaining - Math.max(0, dt || 0));
     // ---- APU
     if (s.apuMaster && s.bat) {
       if (s.apuStart && this.apuN < 1) this.apuStarting = true;
@@ -201,8 +198,6 @@ export class Systems {
     if (fm.ctl.spoilersArmed) Mm.push('GND SPLRS ARMED');
     if (s.autobrake !== 'OFF') Mm.push('AUTO BRK ' + s.autobrake);
     if (s.wingAI) Mm.push('WING A.ICE'); if (s.engAI) Mm.push('ENG A.ICE');
-    if (s.propDeice) Mm.push('PROP DEICE');
-    if (this.iceProtectionRemaining > 0) Mm.push('DE-ICE FLUID ACTIVE');
     if (fm.surf.spoiler > 0.05 && !fm.onGround) Mm.push('SPEED BRK');
     const newW = W.some((w) => !this.warnings.includes(w));
     const newC = C.some((c) => !this.cautions.includes(c));

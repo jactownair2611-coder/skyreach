@@ -1,6 +1,6 @@
 // Ocean, lakes and rivers with an animated normal-mapped PBR water surface.
 import * as THREE from 'three';
-import { RIVERS, LAKES, inAirportBounds, noiseA as N, noiseB as N2 } from './geography.js';
+import { RIVERS, LAKES, inAirportBounds, noiseA as N, noiseB as N2 } from './geography.js?airport-gate-frame-01';
 
 function makeNormalMap(size = 512) {
   const data = new Uint8Array(size * size * 4);
@@ -71,14 +71,13 @@ export class Water {
       riverWarm: new THREE.Color(0x2b5348), riverCold: new THREE.Color(0x526f81),
     };
     // ocean
-    const og = new THREE.PlaneGeometry(700000, 700000, 128, 128);
+    const og = new THREE.PlaneGeometry(700000, 700000, 1, 1);
     og.rotateX(-Math.PI / 2);
     const uv = og.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 700000 / 90, uv.getY(i) * 700000 / 90);
     this.ocean = new THREE.Mesh(og, this.oceanMat);
     this.ocean.position.y = 0;
     this.ocean.name = 'ocean';
-    this.ocean.userData.earthGeographicGeometry = true;
     this.ocean.receiveShadow = true;
     this.ocean.renderOrder = -1;
     scene.add(this.ocean);
@@ -128,7 +127,6 @@ export class Water {
         for (let i = 0; i < nrm.count; i++) nrm.setXYZ(i, 0, 1, 0);
         g.computeTangents?.();
         const m = new THREE.Mesh(g, this.riverMat);
-        m.userData.earthGeographicGeometry = true;
         m.material.side = THREE.DoubleSide;
         m.receiveShadow = true;
         scene.add(m);

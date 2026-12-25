@@ -2,30 +2,9 @@
 // hangars, lighting systems (edge, centerline, approach w/ sequenced flashers, PAPI), windsocks.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { AIRPORTS, surfaceAt, heightAt } from './geography.js';
+import { AIRPORTS, surfaceAt, heightAt } from './geography.js?airport-gate-frame-01';
 import { headingVec, DEG, rng, clamp, wrap360 } from '../core/math.js';
-
-const yieldAirportFrame = () => new Promise((resolve) => {
-  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve());
-  else setTimeout(resolve, 0);
-});
-
-import { makeGlowPointsMaterial } from './cities.js';
-
-function worldPositionVarying(varyingName, localName) {
-  return [
-    'vec4 ' + localName + ' = vec4(transformed, 1.0);',
-    '#ifdef USE_BATCHING',
-    '  ' + localName + ' = batchingMatrix * ' + localName + ';',
-    '#endif',
-    '#ifdef USE_INSTANCING',
-    '  ' + localName + ' = instanceMatrix * ' + localName + ';',
-    '#endif',
-    localName + ' = modelMatrix * ' + localName + ';',
-    varyingName + ' = ' + localName + '.xyz;',
-  ].join('\n');
-}
-
+import { makeGlowPointsMaterial } from './cities.js?airport-gate-frame-01';
 
 function canvasTex(w, h, draw, rep = true) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -229,7 +208,7 @@ function addSeasonalSnow(mat, strength) {
     shader.uniforms.uSnowAmount = amount;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vSeasonWorld;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n' + worldPositionVarying('vSeasonWorld', 'skyAirportWorldPosition'));
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSeasonWorld = worldPosition.xyz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vSeasonWorld; uniform float uWinter; uniform float uSnowAmount;')
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -294,14 +273,9 @@ export class Airports {
     // rather than allocating every airport's runway, terminal, markings and lights at startup.
     this._nextAirportBuild = 0;
     this._airportBuildRange = 75000;
-    this._buildingAirports = new Set();
-    this._airportBuildInFlight = false;
   }
 
-  async build(ap) {
-    if (!ap || this.groups.has(ap.id) || this._buildingAirports.has(ap.id) || this._airportBuildInFlight) return false;
-    this._buildingAirports.add(ap.id);
-    this._airportBuildInFlight = true;
+  build(ap) {
     const g = new THREE.Group();
     g.name = 'airport-' + ap.id;
     const E = ap.elev;
@@ -736,7 +710,6 @@ export class Airports {
 
     // taxiways from graph edges. Bridge-runway connectors and their parallel
     // taxi lane are draped over the same shallow profile as the runway.
-    let edgeBuildCount = 0;
     for (const e of ap.edges) {
       if (e.kind === 'runway') continue;
       const a = ap.nodes[e.a], b = ap.nodes[e.b];
@@ -780,10 +753,7 @@ export class Airports {
           pools.add(px, edgeY(px, pz) + 0.21, pz, 4.5, BLU, 0.5);
         }
       }
-      if (++edgeBuildCount % 4 === 0) await yieldAirportFrame();
     }
-    await yieldAirportFrame();
-    let nodeBuildCount = 0;
     for (const n of ap.nodes) {
       const nodeOnBridge = !!bridgeRw && n.rwy === bridgeRw.id;
       const nodeY = nodeOnBridge ? surfaceAt(n.x, n.z).h : E;
@@ -811,7 +781,6 @@ export class Airports {
         }
         stopBarEntries.push({ nodeId: n.id, indices: stopBarIndices });
       }
-      if (++nodeBuildCount % 28 === 0) await yieldAirportFrame();
     }
 
     // Separate concrete aprons for passenger gates, remote stands and the freight ramp.
@@ -834,7 +803,6 @@ export class Airports {
         const pm = W(u, (zone.laneOff + zone.faceOff) / 2);
         pools.add(pm.x, E + 0.2, pm.z, 62, SODIUM, 0.3, 1.0, ap.H);
       }
-      await yieldAirportFrame();
     }
     // Terminal frontage glow follows the actual stepped/curved gate-facing edges.
     for (const gt of ap.gates.filter((gate) => gate.apron === 'terminal')) {
@@ -842,7 +810,6 @@ export class Airports {
       pools.add(p.x, E + 0.2, p.z, 34, [1, 0.88, 0.66], 0.4, 1.0, ap.H);
     }
     // stand markings
-    let gateBuildCount = 0;
     for (const gt of ap.gates) {
       const ln = ap.nodes[gt.laneNode];
       const laneV = gt.laneOff ?? ap.laneOff;
@@ -881,7 +848,6 @@ export class Airports {
         pad.renderOrder = 1;
         g.add(pad);
       }
-      if (++gateBuildCount % 8 === 0) await yieldAirportFrame();
     }
 
     const mats = this.mats;
@@ -901,7 +867,6 @@ export class Airports {
     for (let k = 0; k < (hub ? 3 : 1); k++) this.addHangar(g, ap, hgU + k * 95, ap.faceOff + 30, hub ? 85 : 55);
     // control tower
     this.addTower(g, ap.tower.x, E, ap.tower.z, hub ? 70 : ap.size === 'regional' ? 42 : 22, ap.H);
-    this.addSpottingArea(g, ap);
     // fuel farm
     for (let k = 0; k < (hub ? 4 : 2); k++) {
       const p = W(hgU - 140 + (k % 2) * 30, ap.faceOff + 60 + Math.floor(k / 2) * 30);
@@ -921,77 +886,9 @@ export class Airports {
     const detail = new THREE.Group(); detail.name = 'detail';
     for (const ch of [...g.children]) if (!core.has(ch)) detail.add(ch);
     g.add(detail, poolMesh, lightPts);
-    g.userData = { ap, detail, lights: lightPts, earthAnchor: { x: ap.C.x, y: ap.elev, z: ap.C.z } };
+    g.userData = { ap, detail, lights: lightPts };
     this.scene.add(g);
     this.groups.set(ap.id, g);
-    this._buildingAirports.delete(ap.id);
-    this._airportBuildInFlight = false;
-    return true;
-  }
-
-  addSpottingArea(g, ap) {
-    const area = ap.spottingArea;
-    if (!area?.position) return;
-    const root = new THREE.Group();
-    root.name = 'spotting-area-' + ap.id;
-    root.position.set(area.position.x, ap.elev, area.position.z);
-    root.rotation.y = -ap.H * DEG;
-    const length = area.length || 72, depth = area.depth || 34;
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(depth, 0.48, length), this.mats.concrete);
-    deck.position.y = 0.24; deck.receiveShadow = true; root.add(deck);
-
-    // Three-sided guardrail keeps the runway-facing edge open.
-    const addRail = (x1, z1, x2, z2, y) => {
-      const dx = x2 - x1, dz = z2 - z1;
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(dx, dz), 0.09, 0.09), this.mats.metal);
-      rail.position.set((x1 + x2) / 2, y, (z1 + z2) / 2);
-      rail.rotation.y = -Math.atan2(dz, dx); root.add(rail);
-    };
-    const backX = -depth / 2 + 0.7;
-    for (const y of [0.72, 1.32]) {
-      addRail(backX, -length / 2, backX, length / 2, y);
-      addRail(backX, -length / 2, depth / 2 - 8, -length / 2, y);
-      addRail(backX, length / 2, depth / 2 - 8, length / 2, y);
-    }
-    const postGeo = new THREE.BoxGeometry(0.16, 1.35, 0.16);
-    const addPost = (x, z) => {
-      const post = new THREE.Mesh(postGeo, this.mats.metal);
-      post.position.set(x, 0.92, z); root.add(post);
-    };
-    for (let z = -length / 2; z <= length / 2 + 0.1; z += 9) addPost(backX, z);
-    for (const z of [-length / 2, length / 2]) {
-      for (let x = backX; x <= depth / 2 - 8; x += 8) addPost(x, z);
-    }
-
-    // Seating and a modest covered rest point.
-    const benchGeo = new THREE.BoxGeometry(3.2, 0.34, 13);
-    const backGeo = new THREE.BoxGeometry(0.24, 1.0, 13);
-    for (const z of [-length * 0.22, length * 0.22]) {
-      const seat = new THREE.Mesh(benchGeo, this.mats.dark);
-      seat.position.set(-depth * 0.12, 0.85, z); root.add(seat);
-      const back = new THREE.Mesh(backGeo, this.mats.dark);
-      back.position.set(-depth * 0.12, 1.35, z - 1.35); root.add(back);
-    }
-    const shelterX = -depth * 0.32;
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(9, 0.38, 24), this.mats.dark);
-    roof.position.set(shelterX, 3.25, 0); root.add(roof);
-    for (const x of [shelterX - 3.8, shelterX + 3.8]) {
-      for (const z of [-10.5, 10.5]) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.1, 0.2), this.mats.metal);
-        post.position.set(x, 1.8, z); root.add(post);
-      }
-    }
-    if (!this._spottingSignMaterial) {
-      this._spottingSignMaterial = new THREE.MeshBasicMaterial({
-        map: signTex('AIRCRAFT VIEWING'), transparent: true,
-        toneMapped: false, side: THREE.DoubleSide,
-      });
-    }
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(18, 2.8), this._spottingSignMaterial);
-    sign.position.set(backX + 0.35, 3.9, -length / 2 + 12);
-    sign.rotation.y = Math.PI / 2; root.add(sign);
-    root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    g.add(root);
   }
 
   addRemoteShelter(g, ap, b) {
@@ -1404,16 +1301,12 @@ export class Airports {
     if (t >= this._nextAirportBuild) {
       let nearest = null, nearestD = Infinity;
       for (const ap of AIRPORTS) {
-        if (this.groups.has(ap.id) || this._buildingAirports.has(ap.id)) continue;
+        if (this.groups.has(ap.id)) continue;
         const d = Math.hypot(ap.C.x - camPos.x, ap.C.z - camPos.z);
         if (d < nearestD) { nearest = ap; nearestD = d; }
       }
       if (nearest && nearestD <= this._airportBuildRange) {
-        this.build(nearest).catch((error) => {
-          this._buildingAirports.delete(nearest.id);
-          this._airportBuildInFlight = false;
-          console.error('[Skyreach] Airport tile build failed:', nearest.id, error);
-        });
+        this.build(nearest);
         this._nextAirportBuild = t + 1.1;
       } else this._nextAirportBuild = t + 4;
     }
@@ -1473,12 +1366,8 @@ export class Airports {
         const d = Math.hypot(dx, dz);
         if (d > 25000) continue;
         const g = this.groups.get(p.ap.id);
-        // PAPI entries are created with airport geometry and can outlive an
-        // airport tile while scenery streams in. Skip until its light batch
-        // has been attached instead of dereferencing a missing group.
-        const pts = g?.userData?.lights;
-        const col = pts?.geometry?.attributes?.color;
-        if (!col || !p.lights?.length) continue;
+        const pts = g.userData.lights;
+        const col = pts.geometry.attributes.color;
         const ang = Math.atan2(camPos.y - p.elev, Math.max(1, d - 320)) / DEG;
         p.lights.forEach((l, i) => {
           const white = ang > p.angles[i];

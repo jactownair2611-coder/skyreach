@@ -2,7 +2,7 @@
 // instanced volumetric-style cloud clusters lit by the sun, in-cloud fog & turbulence,
 // rain streaks and lightning.
 import * as THREE from 'three';
-import { WORLD, heightAt } from '../world/geography.js';
+import { WORLD, heightAt } from '../world/geography.js?airport-gate-frame-01';
 import { rng, hash2, clamp, lerp, smoothstep, DEG, makeNoise } from '../core/math.js';
 
 const CELL = 20000;
@@ -462,11 +462,7 @@ export class Weather {
         const dome = 1 - (px * px + pz * pz) * 0.75;
         puffs.push({ px, pz, py: py * dome, size: 0.55 + R() * 0.6, rot: R() * 6.28 });
       }
-      // Cluster coordinates are deterministic for this cell; terrain elevation
-      // does not change, so sample it once instead of calling heightAt on every
-      // 4 Hz cloud-buffer rebuild.
-      const ground = Math.max(0, heightAt(x, z));
-      list.push({ x, z, ground, rank, sx, sz, puffs, seed: R() });
+      list.push({ x, z, rank, sx, sz, puffs, seed: R() });
     }
     this.clusterCache.set(key, list);
     return list;
@@ -493,9 +489,7 @@ export class Weather {
     if (this.sortTimer > 0) return;
     this.sortTimer = 0.25;
     const R = 45000;
-    const SORT_BUCKETS = 256;
-    const buckets = Array.from({ length: SORT_BUCKETS }, () => []);
-    let itemCount = 0;
+    const items = [];
     const ci0 = Math.floor((camPos.x - R - X0) / CELL), ci1 = Math.floor((camPos.x + R - X0) / CELL);
     const cj0 = Math.floor((camPos.z - R - Z0) / CELL), cj1 = Math.floor((camPos.z + R - Z0) / CELL);
     this.nearClusters = [];
@@ -507,7 +501,7 @@ export class Weather {
         // fade in clusters by rank vs cover
         const vis = smoothstep(cl.rank, cl.rank + 0.12, s.cover * 1.08);
         if (vis <= 0.01) continue;
-        const ground = cl.ground ?? Math.max(0, heightAt(cl.x, cl.z));
+        const ground = Math.max(0, heightAt(cl.x, cl.z));
         const fog = s.type === 'FOG' || s.base < 80;
         const base = ground + (fog ? 15 : s.base);
         const thick = s.thick * (0.55 + cl.seed * 0.7);
@@ -520,9 +514,7 @@ export class Weather {
           const px = cl.x + p.px * sx, pz = cl.z + p.pz * sz, py = base + p.py * th + th * 0.1;
           const size = p.size * (stratus ? Math.max(sx, sz) * 0.75 : Math.min(th * 1.1, Math.max(sx, sz) * 0.9) + 250);
           const dd = Math.hypot(px - camPos.x, py - camPos.y, pz - camPos.z);
-          const bucket = Math.max(0, Math.min(SORT_BUCKETS - 1, Math.floor(dd / R * SORT_BUCKETS)));
-        buckets[bucket].push([px, py, pz, size, vis * (fog ? 0.75 : 0.9), p.py, p.rot, dark]);
-        itemCount++;
+          items.push([dd, px, py, pz, size, vis * (fog ? 0.75 : 0.9), p.py, p.rot, dark]);
         }
       }
     }
@@ -534,17 +526,13 @@ export class Weather {
       const [ci, cj] = key.split(',').map(Number);
       if (ci < keepI0 || ci > keepI1 || cj < keepJ0 || cj > keepJ1) this.clusterCache.delete(key);
     }
-    // Distance buckets preserve approximate back-to-front cloud compositing
-    // without sorting and allocating an additional large array every rebuild.
-    const n = Math.min(itemCount, this.puffLimit || this.maxPuffs);
-    let written = 0;
-    for (let bucket = SORT_BUCKETS - 1; bucket >= 0 && written < n; bucket--) {
-      const group = buckets[bucket];
-      for (let i = 0; i < group.length && written < n; i++) {
-        const it = group[i], k = written++;
-        this.iPos[k * 4] = it[0]; this.iPos[k * 4 + 1] = it[1]; this.iPos[k * 4 + 2] = it[2]; this.iPos[k * 4 + 3] = it[3];
-        this.iData[k * 4] = it[4]; this.iData[k * 4 + 1] = it[5]; this.iData[k * 4 + 2] = it[6]; this.iData[k * 4 + 3] = it[7];
-      }
+    items.sort((a, b) => b[0] - a[0]);
+    const n = Math.min(items.length, this.puffLimit || this.maxPuffs);
+    const off = items.length - n;
+    for (let k = 0; k < n; k++) {
+      const it = items[k + off];
+      this.iPos[k * 4] = it[1]; this.iPos[k * 4 + 1] = it[2]; this.iPos[k * 4 + 2] = it[3]; this.iPos[k * 4 + 3] = it[4];
+      this.iData[k * 4] = it[5]; this.iData[k * 4 + 1] = it[6]; this.iData[k * 4 + 2] = it[7]; this.iData[k * 4 + 3] = it[8];
     }
     const g = this.clouds.geometry;
     g.instanceCount = n;
@@ -615,7 +603,7 @@ export class Weather {
     const vy = -fall * 0.06 - (camVel?.y || 0) * 0.04;
     const vz = -((camVel?.z || 0) * 0.025 + wind.z * 0.14);
 
-    for (let i = 0; i < cnt; i++) {
+    for (let i = 0; i < N; i++) {
       const k = i * 6;
       const sx = this.rainSeeds[i * 3], sy = this.rainSeeds[i * 3 + 1], sz = this.rainSeeds[i * 3 + 2];
       const y = ((sy * box - this.rainT * fall * (0.8 + sx * 0.4)) % box + box) % box - box / 2;

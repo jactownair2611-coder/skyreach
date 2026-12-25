@@ -1,36 +1,3 @@
-// Aircraft-specific procedure cards. Shared cockpit families use common flows only where
-// the airframe systems are genuinely related; the model-specific entries retain their own
-// checklist title, starter order and final configuration.
-const PROCEDURE_FLEETS = [
-  [['A20N','A21N','A319','A320'], { platform: 'A320 family', title: 'Airbus A320 family — cold-and-dark to engine start', order: [1, 0], electrical: 'APU/EXT', alignment: true }],
-  [['A333','A332','A339','A343','A346','A359','A35K','A388'], { platform: 'Airbus widebody', title: 'Airbus widebody — electrical, ADIRS and engine start', order: [1, 0], electrical: 'APU/EXT', alignment: true }],
-  [['BCS3'], { platform: 'A220', title: 'Airbus A220 — integrated power-up and start flow', order: [1, 0], electrical: 'APU/EXT', alignment: true }],
-  [['B736','B737','B738','B739','B38M','B39M'], { platform: '737', title: 'Boeing 737 — overhead setup, IRS and engine start', order: [1, 0], electrical: 'APU/EXT', alignment: true }],
-  [['B712','MD82','MD88','MD90'], { platform: 'MD-80/90', title: 'MD-80/90 — DC power, pneumatic start and post-start', order: [1, 0], electrical: 'APU/EXT', alignment: true }],
-  [['B752','B753'], { platform: '757', title: 'Boeing 757 — electrical, IRS and pneumatic start', order: [1, 0], electrical: 'APU/EXT', alignment: true }],
-  [['B763','B764','B763F'], { platform: '767', title: 'Boeing 767 — electrical, IRS and engine start', order: [1, 0], electrical: 'APU/EXT', alignment: true }],
-  [['B772','B77W','B77L','B77F'], { platform: '777', title: 'Boeing 777 — electrical, IRS and engine start', order: [1, 0], electrical: 'APU/EXT', alignment: true }],
-  [['B788','B789','B78X'], { platform: '787', title: 'Boeing 787 — electrical starter and integrated systems flow', order: [1, 0], electrical: 'ELECTRIC', alignment: true }],
-  [['B744','B748','B748F','B748F'], { platform: '747', title: 'Boeing 747 — four-engine electrical and start sequence', order: [1, 2, 0, 3], electrical: 'APU/EXT', alignment: true }],
-  [['E170','E175','E190','E195'], { platform: 'E-Jet', title: 'Embraer E-Jet — electrical, flight-control and engine start flow', order: [1, 0], electrical: 'APU/EXT', alignment: true }],
-  [['E290','E175E2','E195E2'], { platform: 'E-Jet E2', title: 'Embraer E2 — integrated electrical and engine start flow', order: [1, 0], electrical: 'APU/EXT', alignment: true }],
-  [['E145'], { platform: 'ERJ-145', title: 'Embraer ERJ-145 — APU, pneumatic and engine start flow', order: [1, 0], electrical: 'APU/EXT', alignment: true }],
-  [['CRJ2','CRJ7','CRJ9','CRJX'], { platform: 'CRJ', title: 'Bombardier CRJ — APU, electrical and engine start flow', order: [1, 0], electrical: 'APU/EXT', alignment: true }],
-  [['DH8D'], { platform: 'Dash 8 Q400', title: 'Dash 8 Q400 — propeller, condition-lever and starter flow', order: [1, 0], electrical: 'GPU', alignment: true }],
-  [['AT76'], { platform: 'ATR 72', title: 'ATR 72 — propeller, condition-lever and starter flow', order: [0, 1], electrical: 'GPU', alignment: false }],
-  [['SF34'], { platform: 'Saab 340', title: 'Saab 340 — electrical, propeller and engine start flow', order: [0, 1], electrical: 'GPU', alignment: false }],
-  [['S2000'], { platform: 'Saab 2000', title: 'Saab 2000 — electrical, propeller and engine start flow', order: [0, 1], electrical: 'GPU', alignment: false }],
-  [['DHC6'], { platform: 'Twin Otter', title: 'Twin Otter — battery, fuel and twin turboprop start flow', order: [0, 1], electrical: 'BATTERY', alignment: false }],
-  [['C208'], { platform: 'Cessna 208', title: 'Cessna 208 — single turboprop cockpit and start flow', order: [0], electrical: 'BATTERY', alignment: false }],
-  [['PC12'], { platform: 'Pilatus PC-12', title: 'Pilatus PC-12 — single turboprop power and start flow', order: [0], electrical: 'BATTERY', alignment: false }],
-  [['C172'], { platform: 'Cessna 172', title: 'Cessna 172 — piston-engine pre-start and magneto flow', order: [0], electrical: 'BATTERY', alignment: false }],
-  [['PA28'], { platform: 'Piper PA-28', title: 'Piper PA-28 — piston-engine pre-start and magneto flow', order: [0], electrical: 'BATTERY', alignment: false }],
-  [['SR22'], { platform: 'Cirrus SR22', title: 'Cirrus SR22 — integrated avionics and piston-engine start flow', order: [0], electrical: 'BATTERY', alignment: false }],
-  [['BE58'], { platform: 'Beechcraft Baron', title: 'Beechcraft Baron — twin piston and electrical start flow', order: [1, 0], electrical: 'BATTERY', alignment: false }],
-  [['GLF6','GL7T','C68A','LJ75','E55P'], { platform: 'Business jet', title: 'Business jet — electrical, fuel and engine start flow', order: [1, 0], electrical: 'APU/EXT', alignment: true }],
-];
-const PROCEDURE_BY_TYPE = new Map();
-for (const [ids, procedure] of PROCEDURE_FLEETS) for (const id of ids) PROCEDURE_BY_TYPE.set(id, procedure);
 // Aircraft-aware simulator copilot. This is deterministic in-game automation, not an external AI service.
 export class Copilot {
   constructor(aircraft, notify = () => {}) {
@@ -47,26 +14,15 @@ export class Copilot {
   _profile() {
     const p = this.aircraft;
     const s = p.sys;
-    const listed = PROCEDURE_BY_TYPE.get(p.typeId);
-    const fallback = s.engineArchitecture === 'piston'
-      ? { platform: 'piston single/twin', title: (p.t.name || p.typeId) + ' — piston pre-start and magneto flow', order: p.fm.eng.length === 2 ? [1, 0] : [0], electrical: 'BATTERY', alignment: false }
-      : s.engineArchitecture === 'turboprop'
-        ? { platform: 'turboprop', title: (p.t.name || p.typeId) + ' — propeller and condition-lever start flow', order: p.fm.eng.length === 2 ? [0, 1] : [0], electrical: 'GPU', alignment: false }
-        : { platform: 'transport jet', title: (p.t.name || p.typeId) + ' — electrical, IRS and engine start flow', order: p.fm.eng.length === 4 ? [1, 2, 0, 3] : p.fm.eng.length === 2 ? [1, 0] : [0], electrical: 'APU/EXT', alignment: !!s.pressurized };
-    const procedure = listed || fallback;
     return {
       name: p.t.name || p.typeId,
-      procedureName: (procedure.title.includes(' — ') ? (p.t.name || p.typeId) + ' — ' + procedure.title.split(' — ').slice(1).join(' — ') : procedure.title),
-      procedurePlatform: procedure.platform,
-      engineOrder: procedure.order.slice(),
-      electricalFlow: procedure.electrical,
       code: p.typeId,
       family: s.family,
       engine: s.engineArchitecture,
       engines: p.fm.eng.length,
       usesAPU: (s.engineArchitecture === 'turbofan' && s.family !== 'general-aviation') || (s.family === '787' && !s.gpuAvail),
       needsBleed: s.engineArchitecture === 'turbofan' && s.family !== '787',
-      needsIR: !!s.pressurized && procedure.alignment,
+      needsIR: !!s.pressurized,
     };
   }
   _say(message, kind = 'pilot') {
@@ -117,7 +73,7 @@ export class Copilot {
     this.steps = [];
     this.index = 0;
     this.elapsed = 0;
-    this._step(this.profile.electricalFlow === 'BATTERY' ? 'Battery master and essential DC bus' : 'Battery, external power and AC/DC bus check', () => {
+    this._step('Battery and ground power', () => {
       sys.sw.bat = true;
       if (sys.gpuAvail) sys.sw.extPwr = true;
     }, () => sys.dc && (!sys.gpuAvail || (sys.sw.extPwr && sys.ac)), 12);
@@ -132,16 +88,13 @@ export class Copilot {
         sys.sw.apuBleed = !!this.profile.needsBleed;
       }, () => sys.ac || !sys.pressurized, 12);
     }
-    this._step(this.profile.engine === 'piston' ? 'Mixture, magnetos and electric fuel supply' : this.profile.engine === 'turboprop' ? 'Fuel boost pumps, propeller controls and condition levers' : 'Fuel pumps, hydraulic supply and engine start configuration', () => {
+    this._step('Fuel pumps and engine supplies', () => {
       sys.sw.pumpL = [true, true];
       sys.sw.pumpC = [sys.tanks.C > 1, sys.tanks.C > 1];
       sys.sw.pumpR = [true, true];
       sys.sw.gen.fill(true);
       sys.sw.hydElec = [true, true];
       sys.sw.packs = [false, false];
-      if (sys.sw.mag) sys.sw.mag.fill(true);
-      if (sys.sw.fuelPump !== undefined) sys.sw.fuelPump = true;
-      if (sys.sw.propDeice !== undefined) sys.sw.propDeice = true;
       sys.sw.probeHeat = true;
       sys.sw.yawDamper = true;
       sys.sw.lights.beacon = true;
@@ -154,14 +107,13 @@ export class Copilot {
         sys.sw.irMode = [2, 2, 2];
       }, () => sys.sw.irMode.every((v) => v === 2), 5);
     }
-    this.engineOrder = this.profile.engineOrder.filter((i) => i >= 0 && i < this.profile.engines);
-    if (this.engineOrder.length !== this.profile.engines) this.engineOrder = Array.from({ length: this.profile.engines }, (_, i) => i);
+    this.engineOrder = this.profile.engines === 4 ? [1, 2, 0, 3]
+      : this.profile.engines === 2 ? [1, 0]
+      : Array.from({ length: this.profile.engines }, (_, i) => i);
     for (const index of this.engineOrder) {
-      const engineAction = this.profile.engine === 'piston' ? 'Piston engine' : this.profile.engine === 'turboprop' ? 'Turboprop engine' : 'Turbofan engine';
-      this._step('Start engine ' + (index + 1) + ' — ' + engineAction + ' starter and stabilization', () => {
+      this._step('Start engine ' + (index + 1), () => {
         sys.sw.gen[index] = true;
         if (sys.family === 'airbus') sys.sw.ignSel = 'START';
-        if (sys.sw.mag && this.profile.engine === 'piston') sys.sw.mag[index] = true;
         sys.sw.engMaster[index] = true;
         if (sys.family !== 'airbus') sys.sw.engStart[index] = true;
       }, () => {
@@ -173,7 +125,7 @@ export class Copilot {
         return false;
       });
     }
-    this._step('After-start checklist — generators, hydraulics, air conditioning and exterior lights', () => {
+    this._step('Secure start equipment and configure flight deck', () => {
       sys.sw.engStart.fill(false);
       sys.sw.ignSel = 'NORM';
       sys.sw.apuBleed = false;
@@ -188,8 +140,6 @@ export class Copilot {
       sys.sw.lights.taxi = false;
       sys.sw.lights.landing = false;
       sys.sw.lights.strobe = false;
-      sys.sw.lights.cabin = true;
-      sys.sw.lights.reading = false;
     }, () => fm.eng.every((e) => e.running && e.n2 >= 55) && sys.ac && sys.dc, 15);
     this._step('Transfer electrical load to engine generators', () => {
       if (fm.eng.every((e) => e.running && e.n2 >= 55)) {
@@ -199,7 +149,7 @@ export class Copilot {
       }
     }, () => fm.eng.every((e) => e.running) && sys.ac && sys.dc, 18);
     this.phase = 'running';
-    this._say('Copilot: ' + this.profile.procedureName + ' startup checklist started. This simulator flow follows the selected airframe’s configured electrical, alignment and engine-start architecture.');
+    this._say('Copilot: ' + this.profile.name + ' startup checklist started. I will handle power, aircraft-specific systems, alignment and the engine sequence.');
     return this.status;
   }
   _step(name, action, done, timeout, guard = null) {

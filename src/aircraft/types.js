@@ -193,7 +193,7 @@ export const TYPES = {
   },
   E290: {
     name: 'Embraer E190-E2', maker: 'Embraer', icao: 'E290', cat: 'regional', cockpit: 'embraer', base: 'E175',
-    L: 36.25, span: 33.72, wingArea: 103, rootChord: 5.9, kinkChord: 3.6, tipChord: 1.0, wingtip: 'raked', wingtipH: 0, wingFlex: 0.6,
+    L: 36.25, span: 33.72, wingArea: 103, rootChord: 5.9, kinkChord: 3.6, tipChord: 1.0, wingtip: 'raked787', wingtipH: 0, wingFlex: 0.6,
     engines: { n: 2, type: 'turbofan', model: 'PW1919G', fan: 1.85, nacD: 2.15, nacL: 3.9, pos: [0.32], drop: 0.9, fwd: 2.1, blades: 20, chevrons: false, color: 'livery' },
     gear: { type: 'twin', track: 5.9, wb: 14.4, gearH: 3.25, noseS: 3.6, mainWheels: 2, wheelD: 1.05 },
     doors: [paxDoor('L1', 'L', 3.8, 0.83, 1.83), paxDoor('R1', 'R', 3.8, 0.7, 1.4), paxDoor('L2', 'L', 32.0, 0.72, 1.65), paxDoor('R2', 'R', 32.0, 0.72, 1.4), cargoDoor('FWD', 8.0, 1.1, 0.9), cargoDoor('AFT', 26.5, 1.1, 0.9)],
@@ -202,7 +202,7 @@ export const TYPES = {
   },
   E175E2: {
     name: 'Embraer E175-E2', maker: 'Embraer', icao: 'E75L', cat: 'regional', cockpit: 'embraer', base: 'E290',
-    L: 32.4, span: 31.0, wingArea: 95, rootChord: 5.5, kinkChord: 3.3, tipChord: 0.95, wingtip: 'raked', wingtipH: 0, wingFlex: 0.65,
+    L: 32.4, span: 31.0, wingArea: 95, rootChord: 5.5, kinkChord: 3.3, tipChord: 0.95, wingtip: 'raked787', wingtipH: 0, wingFlex: 0.65,
     engines: { n: 2, type: 'turbofan', model: 'PW1715G', fan: 1.72, nacD: 2.02, nacL: 3.75, pos: [0.32], drop: 0.88, fwd: 2.0, blades: 20, chevrons: false, color: 'livery' },
     gear: { type: 'twin', track: 5.7, wb: 12.9, gearH: 3.1, noseS: 3.7, mainWheels: 2, wheelD: 1.0 },
     doors: [paxDoor('L1', 'L', 3.9, 0.83, 1.83), paxDoor('R1', 'R', 3.9, 0.7, 1.4), paxDoor('L2', 'L', 28.3, 0.72, 1.65), paxDoor('R2', 'R', 28.3, 0.72, 1.4), cargoDoor('FWD', 8.2, 1.1, 0.9), cargoDoor('AFT', 24.0, 1.1, 0.9)],
@@ -211,7 +211,7 @@ export const TYPES = {
   },
   E195E2: {
     name: 'Embraer E195-E2', maker: 'Embraer', icao: 'E295', cat: 'regional', cockpit: 'embraer', base: 'E290',
-    L: 41.5, span: 35.12, wingArea: 115, rootChord: 6.0, kinkChord: 3.7, tipChord: 1.0, wingtip: 'raked', wingtipH: 0, wingFlex: 0.7,
+    L: 41.5, span: 35.12, wingArea: 115, rootChord: 6.0, kinkChord: 3.7, tipChord: 1.0, wingtip: 'raked787', wingtipH: 0, wingFlex: 0.7,
     engines: { n: 2, type: 'turbofan', model: 'PW1921G', fan: 1.9, nacD: 2.2, nacL: 4.0, pos: [0.32], drop: 0.92, fwd: 2.15, blades: 20, chevrons: false, color: 'livery' },
     gear: { type: 'twin', track: 6.0, wb: 16.0, gearH: 3.3, noseS: 3.8, mainWheels: 2, wheelD: 1.08 },
     doors: [paxDoor('L1', 'L', 4.0, 0.83, 1.83), paxDoor('R1', 'R', 4.0, 0.7, 1.4), paxDoor('L2', 'L', 37.0, 0.72, 1.65), paxDoor('R2', 'R', 37.0, 0.72, 1.4), cargoDoor('FWD', 8.5, 1.1, 0.9), cargoDoor('AFT', 30.8, 1.1, 0.9)],
@@ -238,7 +238,6 @@ export const TYPES = {
     L: 19.73, span: 21.44, D: 2.3, H: 2.3, height: 6.97, wingArea: 41.8, sweep: 5, dihedral: 3,
     rootChord: 2.55, kinkChord: 2.15, tipChord: 1.05, kink: 0.34, wingS: 0.4, wingZ: -0.55, tc: [0.17, 0.12],
     wingtip: 'none', wingtipH: 0, highWing: false,
-    leadingEdgeBoot: true,
     nose: { len: 1.75, droop: 0.24, style: 'crj' }, tail: { len: 3.2, up: 0.42 },
     engines: { n: 2, type: 'turboprop', model: 'General Electric CT7-9B', propD: 3.35, nacD: 0.92, nacL: 3.0, pos: [0.34], drop: 0.0, fwd: 1.55, blades: 4, color: 'livery' },
     htail: { span: 7.15, root: 1.9, tip: 1.05, sweep: 12, dihedral: 2, s: 0.94, z: 0.08, ttail: true },
@@ -255,7 +254,6 @@ export const TYPES = {
     L: 27.28, span: 24.76, D: 2.3, H: 2.3, height: 7.73, wingArea: 55.7, sweep: 8, dihedral: 3,
     rootChord: 2.85, kinkChord: 2.35, tipChord: 1.12, kink: 0.34, wingS: 0.41, wingZ: -0.55, tc: [0.16, 0.12],
     wingtip: 'none', wingtipH: 0, highWing: false,
-    leadingEdgeBoot: true,
     nose: { len: 1.85, droop: 0.25, style: 'crj' }, tail: { len: 3.8, up: 0.43 },
     engines: { n: 2, type: 'turboprop', model: 'Rolls-Royce AE 2100A', propD: 3.81, nacD: 1.02, nacL: 3.35, pos: [0.34], drop: -0.35, fwd: 1.7, blades: 6, color: 'livery' },
     htail: { span: 8.1, root: 2.15, tip: 1.15, sweep: 15, dihedral: 2, s: 0.95, z: 0.08, ttail: true },
@@ -324,7 +322,7 @@ export const TYPES = {
     name: 'Airbus A380-800', maker: 'Airbus', icao: 'A388', cat: 'jumbo', cockpit: 'airbus',
     L: 72.72, span: 79.75, D: 7.14, H: 8.41, height: 24.09, wingArea: 845, sweep: 33.5, dihedral: 5.6,
     rootChord: 17.6, kinkChord: 10.6, tipChord: 4.0, kink: 0.3, wingS: 0.35, wingZ: -0.58, tc: [0.14, 0.1],
-    wingtip: 'a330', wingtipH: 1.8,
+    wingtip: 'a380fence', wingtipH: 1.8,
     nose: { len: 1.35, droop: 0.12, style: 'airbus' }, tail: { len: 2.7, up: 0.6 },
     engines: { n: 4, type: 'turbofan', model: 'Trent 970', fan: 2.95, nacD: 3.35, nacL: 6.6, pos: [0.27, 0.53], drop: 1.7, fwd: 3.3, blades: 24, chevrons: false, color: 'livery' },
     htail: { span: 30.4, root: 9.6, tip: 3.3, sweep: 35, dihedral: 7, s: 0.88, z: 0.2 },
@@ -467,7 +465,6 @@ export const TYPES = {
     L: 27.17, span: 27.05, D: 2.57, H: 2.57, height: 7.65, wingArea: 61, sweep: 3, dihedral: 2.5,
     rootChord: 2.57, kinkChord: 2.3, tipChord: 1.4, kink: 0.35, wingS: 0.42, wingZ: 0.82, tc: [0.18, 0.13],
     wingtip: 'none', wingtipH: 0, highWing: true,
-    leadingEdgeBoot: true,
     nose: { len: 1.7, droop: 0.3, style: 'q400' }, tail: { len: 4.0, up: 0.45 },
     engines: { n: 2, type: 'turboprop', model: 'PW127M', propD: 3.93, nacD: 1.0, nacL: 5.2, pos: [0.3], drop: 0.25, fwd: 2.6, blades: 6, color: 'livery' },
     htail: { span: 7.3, root: 2.2, tip: 1.3, sweep: 10, dihedral: 0, s: 0.97, z: 0, ttail: true },
@@ -544,7 +541,6 @@ export const TYPES = {
   // ---------------- More airliners
   A320: {
     name: 'Airbus A320ceo', maker: 'Airbus', icao: 'A320', cat: 'narrow', cockpit: 'airbus', base: 'A20N',
-    wingtip: 'a320fence', wingtipH: 0.75, wingtipUpperH: 0.75, wingtipLowerH: 0.55,
     engines: { n: 2, type: 'turbofan', model: 'CFM56-5B4', fan: 1.73, nacD: 2.0, nacL: 3.9, pos: [0.33], drop: 1.05, fwd: 1.7, blades: 36, chevrons: false, color: 'livery' },
     mass: { empty: 42600, mtow: 78000, fuel: 18700 }, thrust: 120000,
   },
@@ -794,7 +790,6 @@ function defineVariant(id, baseId, name, overrides = {}) {
 
 defineVariant('A318', 'A20N', 'Airbus A318-100', {
   L: 31.44, span: 34.10, wingArea: 122.6, rootChord: 6.1, kinkChord: 3.9, tipChord: 1.5,
-  wingtip: 'a320fence', wingtipH: 0.75, wingtipUpperH: 0.75, wingtipLowerH: 0.55,
   mass: { empty: 39500, mtow: 68000, fuel: 24210 }, thrust: 97000, vr: 135, vref: 130,
   gear: { wb: 10.3, gearH: 3.55 }, tail: { len: 2.8 },
 });
@@ -846,7 +841,7 @@ defineVariant('E95E', 'E195', 'Embraer E195-E2', {
 });
 defineVariant('AT46', 'AT76', 'ATR 42-600', {
   L: 22.67, span: 24.57, wingArea: 54.5, mass: { empty: 11_250, mtow: 18_600, fuel: 4_500 },
-  thrust: 36_000, vr: 105, vref: 100, engines: { model: 'PW127M', propD: 3.93, nacD: 1.4, nacL: 5.2, n: 2, blades: 6 },
+  thrust: 36_000, vr: 105, vref: 100, engines: { model: 'PW127M', propD: 3.93, nacD: 1.4, nacL: 2.4, n: 2, blades: 6 },
 });
 defineVariant('CRJ5', 'CRJ7', 'Bombardier CRJ550', {
   L: 32.3, span: 23.2, mass: { empty: 21_500, mtow: 38_330, fuel: 9_800 },
@@ -854,23 +849,17 @@ defineVariant('CRJ5', 'CRJ7', 'Bombardier CRJ550', {
 });
 
 // Freighter conversions and dedicated cargo variants.
-defineVariant('A30F', 'A332', 'Airbus A300-600F', {
-  L: 54.08, span: 44.84, D: 5.64, H: 5.64, height: 16.6,
-  wingArea: 260, sweep: 28.8, rootChord: 10.6, kinkChord: 6.8, tipChord: 2.0,
+defineVariant('A30F', 'B763F', 'Airbus A300-600F', {
+  L: 54.08, span: 44.84, D: 5.64, H: 5.64, wingArea: 260, sweep: 28.8,
   mass: { empty: 89_000, mtow: 170_500, fuel: 68_000 }, thrust: 249_000, cargo: true,
   engines: { n: 2, model: 'CF6-80C2', fan: 2.46, nacD: 2.95, nacL: 5.3, blades: 26 },
-  doors: [mainDeck('MDC', 28.0, 3.6, 2.7), cargoDoor('FWD', 13.0, 2.7, 1.7), cargoDoor('AFT', 39.0, 2.7, 1.7)],
-  windows: { s0: 8.0, s1: 9.0, pitch: 0.55, skip: [] },
 });
-defineVariant('A31F', 'A332', 'Airbus A310-300F', {
-  L: 46.66, span: 43.9, D: 5.64, H: 5.64, height: 15.8,
-  wingArea: 219, sweep: 28, rootChord: 10.2, kinkChord: 6.5, tipChord: 1.9,
+defineVariant('A31F', 'B763F', 'Airbus A310-300F', {
+  L: 46.66, span: 43.9, D: 5.64, H: 5.64, wingArea: 219, sweep: 28,
   mass: { empty: 72_400, mtow: 164_000, fuel: 75_000 }, thrust: 240_000, cargo: true,
   engines: { n: 2, model: 'CF6-80C2', fan: 2.4, nacD: 2.9, nacL: 5.1, blades: 24 },
-  doors: [mainDeck('MDC', 23.0, 3.5, 2.65), cargoDoor('FWD', 11.5, 2.5, 1.65), cargoDoor('AFT', 34.0, 2.5, 1.65)],
-  windows: { s0: 8.0, s1: 9.0, pitch: 0.55, skip: [] },
 });
-defineVariant('A21F', 'A321', 'Airbus A321P2F', {
+defineVariant('A21F', 'A21N', 'Airbus A321P2F', {
   cargo: true, mass: { empty: 49_500, mtow: 93_000, fuel: 23_000 },
   doors: [cargoDoor('FWD', 10.8, 2.9, 2.2), mainDeck('MDC', 24.0, 3.4, 2.45), cargoDoor('AFT', 33.0, 2.4, 1.8)],
   windows: { s0: 6.2, s1: 7.2, pitch: 0.533, skip: [] },
@@ -890,46 +879,17 @@ defineVariant('B752F', 'B752', 'Boeing 757-200PF', {
   doors: [mainDeck('MDC', 22.0, 3.5, 2.6), cargoDoor('FWD', 11.0, 2.0, 1.7), cargoDoor('AFT', 36.0, 2.0, 1.7)],
   windows: { s0: 6.0, s1: 7.0, pitch: 0.54, skip: [] },
 });
-defineVariant('B744F', 'B744', 'Boeing 747-400F', {
+defineVariant('B744F', 'B748F', 'Boeing 747-400F', {
   L: 70.66, span: 64.4, mass: { empty: 178_800, mtow: 396_900, fuel: 216_840 },
-  thrust: 264_000, cargo: true,
-  engines: { n: 4, model: 'CF6-80C2B5F', fan: 2.54, nacD: 3.12, nacL: 5.8, pos: [0.38, 0.66], blades: 24 },
-  doors: [
-    { name: 'NOSE', side: 'C', s: 0, w: 0, h: 0, a: 0, kind: 'nose' },
-    mainDeck('MDC', 57.0, 3.4, 3.1, 66), cargoDoor('FWD', 14.0, 2.7, 1.7),
-    cargoDoor('AFT', 47.0, 2.7, 1.7), paxDoor('UD', 'L', 13.5, 0.9, 1.6, 30),
-  ],
-  windows: { s0: 10.0, s1: 12.0, pitch: 0.533, skip: [], upper: true },
+  thrust: 264_000, engines: { n: 4, model: 'CF6-80C2B5F', fan: 2.54, nacD: 3.12, nacL: 5.8, pos: [0.38, 0.66], blades: 24 },
 });
 defineVariant('B762F', 'B763F', 'Boeing 767-200F', {
   L: 48.51, span: 47.57, mass: { empty: 79_400, mtow: 179_170, fuel: 73_000 },
 });
-defineVariant('M11F', 'MD82', 'McDonnell Douglas MD-11F', {
-  cargo: true,
-  L: 61.2, span: 51.7, D: 6.0, H: 6.0, height: 17.6, wingArea: 338,
-  sweep: 35, dihedral: 5.5, rootChord: 10.7, kinkChord: 7.0, tipChord: 2.0,
-  kink: 0.32, wingS: 0.39, wingZ: -0.58, tc: [0.15, 0.105],
-  wingSurfaceFamily: 'B763F',
-  nose: { len: 1.8, droop: 0.26, style: 'boeing767' },
-  tail: { len: 3.4, up: 0.55 },
-  htail: { span: 19.0, root: 5.8, tip: 2.0, sweep: 36, dihedral: 5, s: 0.86, z: 0.2 },
-  vtail: { h: 9.2, root: 10.0, tip: 3.2, sweep: 42, s: 0.79 },
-  gear: {
-    type: 'bogie6', track: 10.6, wb: 25.0, gearH: 5.15, noseS: 7.4,
-    mainWheels: 6, wheelD: 1.3, centerBogie: true, centerGearAft: 3.0,
-  },
+defineVariant('M11F', 'B77F', 'McDonnell Douglas MD-11F', {
+  L: 61.2, span: 51.7, D: 6.0, H: 6.0, wingArea: 338, sweep: 35,
   mass: { empty: 132_000, mtow: 286_000, fuel: 106_500 }, thrust: 270_000,
-  engines: {
-    n: 3, type: 'turbofan', model: 'GE CF6-80C2D1F', fan: 2.54, nacD: 3.0,
-    nacL: 5.4, pos: [0.34], drop: 1.35, fwd: 2.8, tailMounted: true,
-    tailS: 0.83, blades: 24,
-  },
-  doors: [
-    paxDoor('L1', 'L', 7.2, 1.0, 1.9), paxDoor('R1', 'R', 7.2, 1.0, 1.9),
-    mainDeck('MDC', 38.0, 3.7, 2.8), cargoDoor('FWD', 14.0, 2.7, 1.7),
-    cargoDoor('AFT', 45.0, 2.7, 1.7),
-  ],
-  windows: { s0: 8.4, s1: 10.0, pitch: 0.55, skip: [] },
+  engines: { n: 3, model: 'GE CF6-80C2D1F', fan: 2.54, nacD: 3.0, nacL: 5.4, pos: [0.34, 0.67], blades: 24 },
 });
 defineVariant('AT76F', 'AT76', 'ATR 72-600F', {
   cargo: true, mass: { empty: 13_200, mtow: 23_000, fuel: 5_000 },
@@ -1104,47 +1064,6 @@ for (const [id, type] of Object.entries(TYPES)) {
       : type.cat === 'ga' ? ['SKF','GAW'] : ['AER','AFR','VSA'];
   const owner = AIRLINES.find((airline) => owners.includes(airline.id));
   if (owner) owner.fleet.push(id);
-}
-
-// Special editions share a carrier's assigned fleet, so they can appear on matching
-// aircraft in the player selector and in the live AI traffic pool.
-const SPECIAL_LIVERY_VARIANTS = [
-  { base: 'AER', id: 'AERX', name: 'Aerisia Airways — Golden Anniversary', title: 'AERISIA',
-    specialArt: 'golden', specialText: 'GOLDEN ANNIVERSARY', specialAccent: '#f2d58a',
-    top: '#fffdf5', belly: '#18283d', cheat: '#c6a85c', cheat2: '#f3e6bd', tail: '#122b4b', tail2: '#d9b65f', tailStyle: 'split', engine: '#122b4b' },
-  { base: 'CST', id: 'CSTW', name: 'Coastline — Reef Series', title: 'COASTLINE',
-    specialArt: 'island', specialText: 'REEF SERIES', specialAccent: '#ff8068',
-    top: '#f7ffff', belly: '#075c70', cheat: '#00a6a6', cheat2: '#ff8068', tail: '#06465c', tail2: '#00c2bd', tailStyle: 'bands', engine: '#06465c' },
-  { base: 'ISA', id: 'ISAA', name: 'Isla Azul — Island Spirit', title: 'ISLA AZUL',
-    specialArt: 'island', specialText: 'ISLAND SPIRIT', specialAccent: '#f7c873',
-    top: '#f8ffff', belly: '#005b82', cheat: '#00a6cf', cheat2: '#7ce0d6', tail: '#00658f', tail2: '#22b8cf', tail3: '#f7c873', tailStyle: 'sunset', engine: '#00658f' },
-  { base: 'SOL', id: 'SOLS', name: 'Solaria — Solar Festival', title: 'SOLARIA',
-    specialArt: 'solar', specialText: 'SOLAR FESTIVAL', specialAccent: '#ffd166',
-    top: '#fff9e8', belly: '#321b45', cheat: '#f77f00', cheat2: '#ffca3a', tail: '#7b2cbf', tail2: '#f77f00', tail3: '#ffd166', tailStyle: 'sunset', engine: '#7b2cbf' },
-  { base: 'SBR', id: 'SBRH', name: 'SkyBridge Regional — Heritage', title: 'SKYBRIDGE',
-    specialArt: 'heritage', specialText: 'HERITAGE COLLECTION', specialAccent: '#bb8b55',
-    top: '#fffaf0', belly: '#e8e1d0', cheat: '#265c48', cheat2: '#c28c55', tail: '#194532', tail2: '#d1a16d', tailStyle: 'bands', engine: '#194532' },
-  { base: 'VSA', id: 'VSAU', name: 'Vesper Airways — Northern Lights', title: 'VESPER',
-    specialArt: 'aurora', specialText: 'NORTHERN LIGHTS', specialAccent: '#66e0c2',
-    top: '#f3f8ff', belly: '#101b36', cheat: '#1a9b88', cheat2: '#9a79d8', tail: '#101b36', tail2: '#2bbf9e', tail3: '#987bd3', tailStyle: 'sunset', engine: '#101b36' },
-  { base: 'VFC', id: 'VFCX', name: 'Vesper Freight — Electric Cargo', title: 'VESPER FREIGHT',
-    specialArt: 'cargo', specialText: 'ELECTRIC FLEET', specialAccent: '#a5f3c4',
-    top: '#f5fbff', belly: '#dce9ee', cheat: '#087e8b', cheat2: '#f4a261', tail: '#073b4c', tail2: '#18a999', tailStyle: 'split', engine: '#073b4c' },
-  { base: 'MRD', id: 'MRD30', name: 'Meridian Air — 30th Anniversary', title: 'MERIDIAN',
-    specialArt: 'golden', specialText: '30 YEARS IN FLIGHT', specialAccent: '#e3b95d',
-    top: '#fffefa', belly: '#222a3d', cheat: '#b82135', cheat2: '#d9b66d', tail: '#17233b', tail2: '#e0bd70', tailStyle: 'split', engine: '#17233b' },
-  { base: 'NGT', id: 'NGTS', name: 'Northgate Airlines — Winter Lights', title: 'NORTHGATE',
-    specialArt: 'aurora', specialText: 'WINTER LIGHTS', specialAccent: '#75d7f2',
-    top: '#f7fbff', belly: '#17243a', cheat: '#3c6bc2', cheat2: '#a6e8f0', tail: '#25194f', tail2: '#5dc8d9', tail3: '#c8b8f4', tailStyle: 'sunset', engine: '#25194f' },
-  { base: 'GLC', id: 'GLC50', name: 'Globe Cargo — World Network 50', title: 'GLOBE CARGO',
-    specialArt: 'cargo', specialText: 'WORLD NETWORK 50', specialAccent: '#f5c451',
-    top: '#fbfdff', belly: '#d5e0eb', cheat: '#005b91', cheat2: '#f2c14e', tail: '#063b66', tail2: '#f2c14e', tailStyle: 'split', engine: '#063b66' },
-];
-for (const special of SPECIAL_LIVERY_VARIANTS) {
-  const base = AIRLINES.find((airline) => airline.id === special.base);
-  if (!base) throw new Error('Missing base airline for special livery ' + special.id);
-  const { base: baseId, ...edition } = special;
-  AIRLINES.push({ ...base, ...edition, fleet: [...base.fleet], specialLivery: true });
 }
 
 export function typeList() { return Object.entries(TYPES).map(([id, type]) => ({ ...type, id })); }

@@ -18,49 +18,11 @@ export function dirFromAltAz(alt, az, out = new THREE.Vector3()) {
   return out.set(Math.sin(az) * Math.cos(alt), Math.sin(alt), -Math.cos(az) * Math.cos(alt));
 }
 
-// Approximate synodic cycle for the simulator's day-of-year clock.
-export function lunarPhase(dayOfYear = 172) {
-  const cycle = 29.530588;
-  const age = ((Number(dayOfYear) % cycle) + cycle) % cycle;
-  return age / cycle; // 0=new, .25=first quarter, .5=full, .75=last quarter
-}
-
-function paintMoonPhase(canvas, phase) {
-  const ctx = canvas.getContext('2d');
-  const size = canvas.width;
-  const image = ctx.createImageData(size, size);
-  const angle = phase * Math.PI * 2;
-  const sx = Math.sin(angle), sz = -Math.cos(angle);
-  const half = size * 0.5;
-  for (let py = 0; py < size; py++) for (let px = 0; px < size; px++) {
-    const nx = (px + 0.5 - half) / half;
-    const ny = (py + 0.5 - half) / half;
-    const r2 = nx * nx + ny * ny;
-    if (r2 > 1) continue;
-    const nz = Math.sqrt(Math.max(0, 1 - r2));
-    const lit = nx * sx + nz * sz;
-    const illumination = smoothstep(-0.035, 0.035, lit);
-    // Subtle fixed surface variation gives the lit disc texture without
-    // changing randomly when the lunar phase is refreshed.
-    const crater = 0.94 + 0.035 * Math.sin(nx * 17 + ny * 9) * Math.cos(ny * 21 - nx * 5);
-    const earthshine = 0.055;
-    const brightness = (earthshine + illumination * 0.945) * crater;
-    const edge = clamp((1 - Math.sqrt(r2)) * size * 0.7, 0, 1);
-    const k = (py * size + px) * 4;
-    image.data[k] = Math.round(20 + 220 * brightness);
-    image.data[k + 1] = Math.round(24 + 213 * brightness);
-    image.data[k + 2] = Math.round(34 + 192 * brightness);
-    image.data[k + 3] = Math.round(255 * edge);
-  }
-  ctx.putImageData(image, 0, 0);
-}
-
 export class SkySystem {
   constructor(scene, renderer) {
     this.scene = scene;
     this.renderer = renderer;
     this.sky = new Sky();
-    this.sky.userData.skipSphericalRender = true;
     this.sky.scale.setScalar(450000);
     this.sky.material.depthWrite = false;
     this.sky.frustumCulled = false;
@@ -72,7 +34,6 @@ export class SkySystem {
     // overcast dome
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(440000, 32, 16), new THREE.MeshBasicMaterial({ color: 0x9aa3ad, side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false, fog: false }));
     this.dome.renderOrder = -9; this.dome.frustumCulled = false;
-    this.dome.userData.skipSphericalRender = true;
     scene.add(this.dome);
 
     // stars
@@ -90,25 +51,17 @@ export class SkySystem {
     sg.setAttribute('color', new THREE.BufferAttribute(c, 3));
     this.stars = new THREE.Points(sg, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, fog: false }));
     this.stars.frustumCulled = false; this.stars.renderOrder = -8;
-    this.stars.userData.skipSphericalRender = true;
     scene.add(this.stars);
 
-    // Phase-aware lunar sprite. The image is repainted only when the
-    // day-of-year phase changes enough to be visible, never on every frame.
-    this.moonCanvas = document.createElement('canvas');
-    this.moonCanvas.width = this.moonCanvas.height = 128;
-    this.moonTexture = new THREE.CanvasTexture(this.moonCanvas);
-    this.moonTexture.colorSpace = THREE.SRGBColorSpace;
-    this.lastMoonPhase = NaN;
-    paintMoonPhase(this.moonCanvas, 0);
-    this.moonTexture.needsUpdate = true;
-    this.moon = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: this.moonTexture, transparent: true, depthWrite: false, fog: false,
-      color: 0xffffff,
-    }));
-    // 0.5-degree apparent diameter at the 380 km celestial-shell distance.
-    this.moon.scale.setScalar(3600); this.moon.renderOrder = -7;
-    this.moon.userData.skipSphericalRender = true;
+    // moon
+    const mc = document.createElement('canvas'); mc.width = mc.height = 128;
+    const mx = mc.getContext('2d');
+    const gr = mx.createRadialGradient(64, 64, 10, 64, 64, 62);
+    gr.addColorStop(0, '#f4f1e6'); gr.addColorStop(0.75, '#d9d4c4'); gr.addColorStop(0.95, 'rgba(220,215,200,0.6)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    mx.fillStyle = gr; mx.beginPath(); mx.arc(64, 64, 62, 0, 7); mx.fill();
+    for (let i = 0; i < 14; i++) { mx.fillStyle = `rgba(150,145,135,${0.15 + Math.random() * 0.2})`; mx.beginPath(); mx.arc(30 + Math.random() * 70, 30 + Math.random() * 70, 4 + Math.random() * 12, 0, 7); mx.fill(); }
+    this.moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(mc), transparent: true, depthWrite: false, fog: false }));
+    this.moon.scale.setScalar(9000); this.moon.renderOrder = -7;
     scene.add(this.moon);
 
     // lights
@@ -150,12 +103,6 @@ export class SkySystem {
   update(hours, camPos, focus, { dayOfYear = 172, cover = 0.2, vis = 40000, precip = 0, inCloud = 0 } = {}) {
     const { alt, az } = sunPosition(hours, dayOfYear);
     dirFromAltAz(alt, az, this.sunDir);
-    const phase = lunarPhase(dayOfYear);
-    if (!Number.isFinite(this.lastMoonPhase) || Math.abs(phase - this.lastMoonPhase) > 0.006) {
-      paintMoonPhase(this.moonCanvas, phase);
-      this.moonTexture.needsUpdate = true;
-      this.lastMoonPhase = phase;
-    }
     const elev = alt / DEG;
     const day = smoothstep(-6, 8, elev);
     const golden = smoothstep(18, 2, elev) * smoothstep(-6, 2, elev);
@@ -181,8 +128,7 @@ export class SkySystem {
     u.rayleigh.value = lerp(1.7, 0.6, cover) + golden * 0.9 + horizonGlow * 1.1;
     u.mieCoefficient.value = 0.0035 + horizonGlow * 0.0018 + precip * 0.001;
     u.mieDirectionalG.value = 0.82 + horizonGlow * 0.07;
-    // The spherical renderer uses a camera-local tangent frame with the camera at the origin.
-    this.sky.position.set(0, 0, 0); this.dome.position.set(0, 0, 0); this.stars.position.set(0, 0, 0);
+    this.sky.position.copy(camPos); this.dome.position.copy(camPos); this.stars.position.copy(camPos);
     this.stars.material.opacity = this.nightFactor * (1 - cover * 0.9);
     // Celestial sphere rotation follows the full local sidereal day rather than a slow drift.
     this.stars.rotation.y = hours * 15 * DEG;
@@ -190,8 +136,7 @@ export class SkySystem {
     // moon roughly opposite the sun, offset
     const malt = -alt * 0.9 + 0.25, maz = az + Math.PI * 0.92;
     const md = dirFromAltAz(malt, maz, new THREE.Vector3());
-    // Celestial sprites live in the camera-local sky, not on the Earth's curved surface.
-    this.moon.position.copy(md).multiplyScalar(380000);
+    this.moon.position.copy(camPos).addScaledVector(md, 380000);
     this.moon.material.opacity = smoothstep(-0.05, 0.1, malt) * (1 - cover * 0.85) * (0.3 + 0.7 * this.nightFactor);
 
     // overcast dome
@@ -251,13 +196,8 @@ export class SkySystem {
     // environment map (reflections)
     const key = Math.round(elev * 2) + Math.round(cover * 10) * 1000
       + Math.round(winter * 100) * 10000 + Math.round(warmFactor * 100) * 100000;
-    // PMREM generation is a costly GPU operation. Refresh the reflection probe
-    // on a time budget instead of regenerating it for every tiny solar-angle change.
-    // Direct sun, sky colour, fog and all scene lights still update continuously.
-    const envRefreshReady = performance.now() - (this.lastEnvRefresh ?? -12000) >= 12000;
-    if (key !== this.lastEnv && envRefreshReady) {
+    if (key !== this.lastEnv) {
       this.lastEnv = key;
-      this.lastEnvRefresh = performance.now();
       const eu = this.envSky.material.uniforms;
       eu.sunPosition.value.copy(this.sunDir);
       eu.turbidity.value = u.turbidity.value; eu.rayleigh.value = u.rayleigh.value;
@@ -265,11 +205,9 @@ export class SkySystem {
       this.envDome.material.opacity = overcast * 0.9;
       this.envDome.material.color.copy(domeC);
       this.envGround.material.color.copy(grd).multiplyScalar(0.6);
-      const nextEnvRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 2000);
-      const previousEnvRT = this.envRT;
-      this.envRT = nextEnvRT;
-      this.scene.environment = nextEnvRT.texture;
-      if (previousEnvRT) previousEnvRT.dispose();
+      if (this.envRT) this.envRT.dispose();
+      this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 2000);
+      this.scene.environment = this.envRT.texture;
     }
     this.scene.environmentIntensity = lerp(0.08, 1.0, day) * (1 - cover * 0.4);
     this.horizonTint.copy(dawnWarm >= duskWarm ? new THREE.Color(0xf2a1af) : new THREE.Color(0xf0a078));

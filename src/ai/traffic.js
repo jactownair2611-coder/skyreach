@@ -4,11 +4,11 @@
 // runway exit -> taxi in -> gate (and again). Motion is kinematic but follows real procedures, uses
 // runway occupancy locks and taxi spacing, and always points the nose along the direction of travel.
 import * as THREE from 'three';
-import { AircraftVisual } from '../aircraft/model.js';
+import { AircraftVisual } from '../aircraft/model.js?v=wing-cloud-wisps-01';
 import { TYPES, AIRLINES, liveriesFor, aircraftIdFor } from '../aircraft/types.js';
-import { AIRPORTS, WORLD, surfaceAt, cityInfluence, EARTH_RADIUS, greatCircleDistance, greatCircleInitialBearing, greatCircleInterpolate, navigationDistance, navigationBearing, mapEastScaleAt, wrapWorldX } from '../world/geography.js';
-import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js';
-import { bestRunwayEnd } from '../sim/nav.js';
+import { AIRPORTS, WORLD, surfaceAt, cityInfluence, EARTH_RADIUS, greatCircleDistance, greatCircleInitialBearing, greatCircleInterpolate, navigationDistance, navigationBearing, mapEastScaleAt, wrapWorldX } from '../world/geography.js?airport-gate-frame-01';
+import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js?v=gate-nose-bridge-alignment-02';
+import { bestRunwayEnd } from '../sim/nav.js?airport-gate-frame-01';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, wrap360, angDiff, headingVec, vecHeading, headingToRotY, rng } from '../core/math.js';
 import { choosePatternSide, localizerInterceptHeading, turnLeadDistance, waypointPassed, isRunwayAligned, isComplexArrivalFeature } from './approachGuidance.js';
 
@@ -99,28 +99,8 @@ const AIRLINE_HUBS = {
   PCF:['SAUR','SIND','SKYO','SPMC'], ORF:['SLUM','SBOR','SICE'],
   GCF:['SNOR','SICE','SFJO'], ACF:['SAUR','SGEM','SIND','SICE']
 };
-// Special editions inherit the same hubs as their parent carrier, allowing the
-// normal local/regional traffic selection to place them at the correct airports.
-for (const [specialId, baseId] of Object.entries({
-  AERX: 'AER', CSTW: 'CST', ISAA: 'ISA', SOLS: 'SOL',
-  SBRH: 'SBR', VSAU: 'VSA', VFCX: 'VFC',
-  MRD30: 'MRD', NGTS: 'NGT', GLC50: 'GLC',
-})) AIRLINE_HUBS[specialId] = AIRLINE_HUBS[baseId] || [];
-export function airlineFor(t, ap, cargo) {
+function airlineFor(t, ap, cargo) {
   const typeId = aircraftIdFor(t);
-  const specialEligible = AIRLINES.filter((airline) => airline.specialLivery
-    && airline.fleet?.includes(typeId)
-    && (cargo || t.cargo ? !!airline.cargo : !airline.cargo));
-  const localSpecial = specialEligible.filter((airline) => (AIRLINE_HUBS[airline.id] || []).includes(ap.id));
-  if (localSpecial.length && R() < 0.18) return pick(localSpecial);
-  const regionalSpecial = specialEligible.filter((airline) => {
-    if (localSpecial.some((local) => local.id === airline.id)) return false;
-    return (AIRLINE_HUBS[airline.id] || []).some((id) => {
-      const hub = AIRPORTS.find((airport) => airport.id === id);
-      return hub && apDist(hub, ap) < (tropical(ap) ? 175000 : 115000);
-    });
-  });
-  if (regionalSpecial.length && R() < 0.09) return pick(regionalSpecial);
   if (cargo || t.cargo) {
     const eligible = CARGO_AIRLINES.filter((airline) => airline.fleet?.includes(typeId));
     const local = eligible.filter((airline) => (AIRLINE_HUBS[airline.id] || []).includes(ap.id));
@@ -302,31 +282,21 @@ export class Traffic {
   constructor(G) {
     this.G = G; this.flights = []; this.level = 2; this.locks = new Map(); this.crossingLocks = new Map();
     this.departureQueues = new Map(); this.populated = new Set(); this.routeHistory = new Map(); this._spawnT = 0; this._populateT = 0;
-    this.pendingSpawns = []; this.queuedGates = new Set(); this._spawnBuildAcc = 0;
     this._tcasCache = null;
     this._wind = new THREE.Vector3();
   }
   reset(level, P) {
     for (const f of this.flights) f.dispose();
     this.flights = []; this.locks.clear(); this.crossingLocks.clear(); this.departureQueues.clear(); this.populated.clear(); this.routeHistory.clear();
-    this.pendingSpawns = []; this.queuedGates.clear(); this._spawnBuildAcc = 0;
     this.level = level ?? 2;
     if (!this.level || !P) return;
     this.populate(P.dep, true);
-    // Keep one aircraft visible immediately, then stream arrivals, gate traffic and
-    // enroute traffic into the simulation in small batches instead of constructing
-    // an entire airport fleet in the same start-flight frame.
-    const firstGate = this.pendingSpawns.findIndex((item) => item.kind === 'gate');
-    const priorityIndex = firstGate >= 0 ? firstGate + 1 : 0;
+    // arrivals into the departure airport and the destination, plus enroute traffic for the sky
+    // Seed a visible arrival stream immediately so the airport is active on first spawn.
     const nArr = Math.min(5, this.level + 2);
-    const arrivals = [];
-    for (let i = 0; i < nArr; i++) arrivals.push({ kind: 'inbound', ap: P.dep, dist: 14500 + i * 8500 + R() * 4500 });
-    if (P.dest && P.dest !== P.dep) {
-      for (let i = 0; i < Math.max(1, nArr - 1); i++) arrivals.push({ kind: 'inbound', ap: P.dest, dist: 30000 + i * 15000 });
-    }
-    for (let i = 0; i < this.level * 2; i++) arrivals.push({ kind: 'enroute' });
-    this.pendingSpawns.splice(priorityIndex, 0, ...arrivals);
-    this.processPendingSpawns(1);
+    for (let i = 0; i < nArr; i++) this.spawnInbound(P.dep, 14500 + i * 8500 + R() * 4500);
+    if (P.dest && P.dest !== P.dep) for (let i = 0; i < Math.max(1, nArr - 1); i++) this.spawnInbound(P.dest, 30000 + i * 15000);
+    for (let i = 0; i < this.level * 2; i++) this.spawnEnroute();
   }
   maxFlights() {
     const caps = this.G.quality?.aiMaxFlights;
@@ -385,7 +355,7 @@ export class Traffic {
     if (this.populated.has(ap.id)) return;
     this.populated.add(ap.id);
     const frac = [0, 0.35, 0.55, 0.75][this.level] || 0.5;
-    const gates = ap.gates.filter((g) => !g.occupied && !this.queuedGates.has(g));
+    const gates = ap.gates.filter((g) => !g.occupied);
     // Every active hub gets one scheduled A380 on a genuine super-heavy,
     // jetbridge-equipped stand. Remaining stands use gate-width-weighted fleets.
     const a380Gate = this.level > 0 && ap.size === 'hub'
@@ -393,52 +363,21 @@ export class Traffic {
       : null;
     let n = 0;
     for (const g of gates) {
-      const guaranteedA380 = g === a380Gate;
-      const earlyDeparture = initial && n < 2;
-      if (!guaranteedA380 && !earlyDeparture && R() > frac) continue;
-      if (this.flights.length + this.pendingSpawns.length >= this.maxFlights()) break;
+      const guaranteedA380 = g === a380Gate && this.flights.length < this.maxFlights();
+      if (!guaranteedA380 && R() > frac) continue;
+      if (this.flights.length >= this.maxFlights()) continue;
       const cargo = g.cargo;
       const typeId = guaranteedA380 ? 'A388' : pickGateType(ap, g, cargo);
       if (!typeId || !fitsGate(g, ap, typeId)) continue;
-      this.pendingSpawns.push({ kind: 'gate', ap, gate: g, initial, ordinal: n, typeId });
-      this.queuedGates.add(g);
+      const airline = airlineFor(TYPES[typeId], ap, cargo);
+      const f = new AIFlight(this, { typeId, airline, ap, dest: this.pickDest(ap, typeId, airline) });
+      this.flights.push(f);
+      // staggered departures: the first couple leave soon so the airport comes alive immediately
+      const busy = R() < 0.45;
+      f.parkAt(ap, g, { turnaround: busy });
+      f.timer = initial && n < 3 ? 12 + n * 24 + R() * 18 : 150 + R() * 1050;
       n++;
     }
-  }
-  spawnAtGate(item) {
-    const { ap, gate, initial, ordinal, typeId } = item;
-    this.queuedGates.delete(gate);
-    if (!gate || gate.occupied || this.flights.length >= this.maxFlights()) return null;
-    if (!typeId || !fitsGate(gate, ap, typeId)) return null;
-    const cargo = gate.cargo;
-    const airline = airlineFor(TYPES[typeId], ap, cargo);
-    const f = new AIFlight(this, { typeId, airline, ap, dest: this.pickDest(ap, typeId, airline) });
-    this.flights.push(f);
-    const immediateDeparture = initial && ordinal === 0;
-    f.parkAt(ap, gate, { turnaround: immediateDeparture ? false : R() < 0.45 });
-    // One pre-cleared aircraft starts pushback as soon as the first traffic
-    // update runs. Further departures retain short staggered gate timers, so
-    // the airport is active immediately without a mass aircraft-model spawn.
-    if (immediateDeparture) {
-      if (f.client) this.G.ground?.aiRemove(f.id);
-      f.client = null;
-      f.state = 'clearance';
-      f.timer = 0;
-    } else {
-      f.timer = initial && ordinal < 2 ? 4 + ordinal * 5 + R() * 3 : 150 + R() * 1050;
-    }
-    return f;
-  }
-  processPendingSpawns(limit = 1) {
-    let spawned = 0;
-    while (spawned < limit && this.pendingSpawns.length && this.flights.length < this.maxFlights()) {
-      const item = this.pendingSpawns.shift();
-      if (item.kind === 'gate') this.spawnAtGate(item);
-      else if (item.kind === 'inbound') this.spawnInbound(item.ap, item.dist);
-      else if (item.kind === 'enroute') this.spawnEnroute();
-      spawned++;
-    }
-    return spawned;
   }
   spawnInbound(ap, dist) {
     if (this.flights.length >= this.maxFlights()) return null;
@@ -460,14 +399,12 @@ export class Traffic {
   spawnEnroute() {
     if (this.flights.length >= this.maxFlights()) return;
     const a = pick(AIRPORTS); const f = this.newFlight(a, null);
-    if (!f) return null;
     const b = f.dest, fraction = 0.18 + Math.random() * 0.64;
     const position = greatCircleInterpolate(a.C, b.C, fraction);
     f.x = position.x; f.z = position.z;
     f.y = (24000 + Math.floor(Math.random() * 13) * 1000) * FT; f.cruiseAlt = f.y;
     f.hdg = wrap360(greatCircleInitialBearing(position, b.C) + (Math.random() - 0.5) * 4); f.v = 300 * KT; f.onGround = false; f.gear = 0; f.engOn = true; f.n1 = 82;
     f.ap = b; f.state = 'cruise'; this.setLights(f, 'air');
-    return f;
   }
   remove(f) { this.releaseDepartureQueue(f); this.releaseRunwayCrossing(f); f.dispose(); this.flights = this.flights.filter((x) => x !== f); }
 
@@ -590,15 +527,6 @@ export class Traffic {
     if (!dt || !this.level) return;
     const G = this.G, P = G.player; if (!P) return;
     const cam = G.camera.position;
-    // Build at most one new AI aircraft model per interval. Flight simulation
-    // for already-loaded aircraft continues independently of this model budget.
-    if (this.pendingSpawns.length) {
-      this._spawnBuildAcc += dt;
-      if (this._spawnBuildAcc >= 0.75) {
-        this._spawnBuildAcc = 0;
-        this.processPendingSpawns(1);
-      }
-    }
     // Airport population scans run below render frequency.
     this._populateT -= dt;
     if (this._populateT <= 0) {
@@ -612,10 +540,8 @@ export class Traffic {
     if (this._spawnT <= 0) {
       this._spawnT = 90 + R() * 120;
       const near = AIRPORTS.filter((a) => apDist(a, P.fm.pos) < 40000);
-      const item = near.length && R() < 0.7
-        ? { kind: 'inbound', ap: pick(near), dist: 40000 + R() * 15000 }
-        : { kind: 'enroute' };
-      if (this.flights.length + this.pendingSpawns.length < this.maxFlights()) this.pendingSpawns.push(item);
+      if (near.length && R() < 0.7) this.spawnInbound(pick(near), 40000 + R() * 15000);
+      else this.spawnEnroute();
     }
     const px = P.fm.pos.x, pz = P.fm.pos.z;
     for (const f of this.flights.slice()) {
@@ -663,8 +589,6 @@ export class Traffic {
     // Keep transforms current every render frame; animate detail at a lower
     // cadence based on distance, not at the full render frequency.
     root.position.set(f.x, f.y, f.z);
-    const earthAnchor = root.userData.earthAnchor || (root.userData.earthAnchor = {});
-    earthAnchor.x = f.x; earthAnchor.y = f.y; earthAnchor.z = f.z;
     root.rotation.set(f.roll * DEG, headingToRotY(f.hdg), f.pitch * DEG, 'YZX');
     const focused = f === this.G.camFocus;
     vis.forceHi = focused;
