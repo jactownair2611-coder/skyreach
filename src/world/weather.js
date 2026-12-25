@@ -493,7 +493,9 @@ export class Weather {
     if (this.sortTimer > 0) return;
     this.sortTimer = 0.25;
     const R = 45000;
-    const items = [];
+    const SORT_BUCKETS = 256;
+    const buckets = Array.from({ length: SORT_BUCKETS }, () => []);
+    let itemCount = 0;
     const ci0 = Math.floor((camPos.x - R - X0) / CELL), ci1 = Math.floor((camPos.x + R - X0) / CELL);
     const cj0 = Math.floor((camPos.z - R - Z0) / CELL), cj1 = Math.floor((camPos.z + R - Z0) / CELL);
     this.nearClusters = [];
@@ -518,7 +520,9 @@ export class Weather {
           const px = cl.x + p.px * sx, pz = cl.z + p.pz * sz, py = base + p.py * th + th * 0.1;
           const size = p.size * (stratus ? Math.max(sx, sz) * 0.75 : Math.min(th * 1.1, Math.max(sx, sz) * 0.9) + 250);
           const dd = Math.hypot(px - camPos.x, py - camPos.y, pz - camPos.z);
-          items.push([dd, px, py, pz, size, vis * (fog ? 0.75 : 0.9), p.py, p.rot, dark]);
+          const bucket = Math.max(0, Math.min(SORT_BUCKETS - 1, Math.floor(dd / R * SORT_BUCKETS)));
+        buckets[bucket].push([px, py, pz, size, vis * (fog ? 0.75 : 0.9), p.py, p.rot, dark]);
+        itemCount++;
         }
       }
     }
@@ -530,13 +534,17 @@ export class Weather {
       const [ci, cj] = key.split(',').map(Number);
       if (ci < keepI0 || ci > keepI1 || cj < keepJ0 || cj > keepJ1) this.clusterCache.delete(key);
     }
-    items.sort((a, b) => b[0] - a[0]);
-    const n = Math.min(items.length, this.puffLimit || this.maxPuffs);
-    const off = items.length - n;
-    for (let k = 0; k < n; k++) {
-      const it = items[k + off];
-      this.iPos[k * 4] = it[1]; this.iPos[k * 4 + 1] = it[2]; this.iPos[k * 4 + 2] = it[3]; this.iPos[k * 4 + 3] = it[4];
-      this.iData[k * 4] = it[5]; this.iData[k * 4 + 1] = it[6]; this.iData[k * 4 + 2] = it[7]; this.iData[k * 4 + 3] = it[8];
+    // Distance buckets preserve approximate back-to-front cloud compositing
+    // without sorting and allocating an additional large array every rebuild.
+    const n = Math.min(itemCount, this.puffLimit || this.maxPuffs);
+    let written = 0;
+    for (let bucket = SORT_BUCKETS - 1; bucket >= 0 && written < n; bucket--) {
+      const group = buckets[bucket];
+      for (let i = 0; i < group.length && written < n; i++) {
+        const it = group[i], k = written++;
+        this.iPos[k * 4] = it[0]; this.iPos[k * 4 + 1] = it[1]; this.iPos[k * 4 + 2] = it[2]; this.iPos[k * 4 + 3] = it[3];
+        this.iData[k * 4] = it[4]; this.iData[k * 4 + 1] = it[5]; this.iData[k * 4 + 2] = it[6]; this.iData[k * 4 + 3] = it[7];
+      }
     }
     const g = this.clouds.geometry;
     g.instanceCount = n;
