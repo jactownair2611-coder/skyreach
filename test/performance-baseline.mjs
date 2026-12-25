@@ -38,7 +38,7 @@ console.log('Pre-globe laptop performance baseline checks passed.');
 assert.equal(AIRLINES.length, 50, 'keep the existing two-continent airline set');
 assert.equal(new Set(AIRLINES.map((a) => a.id)).size, AIRLINES.length, 'airline IDs must be unique');
 assert.equal(AIRPORTS.length, 40, 'preserve the original 40-airport Aerisia/Solaria network');
-assert.ok(CITIES.length < 30, 'do not restore new-continent cities');
+assert.equal(CITIES.length, 34, 'preserve the original 34 Aerisia/Solaria city footprints');
 assert.ok(WORLD.x1 < 500000, 'keep the existing Aerisia/Solaria world bounds');
 for (const id of ['A318','A19N','A321','A338','A345','A35U','B778','B735','BCS1','E75E','E90E','E95E','AT46','CRJ5','A30F','A31F','A21F','A332F','B738F','B752F','B744F','B762F','M11F','AT76F']) {
   assert.ok(TYPES[id], 'missing aircraft variant ' + id);
