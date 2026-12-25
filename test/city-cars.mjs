@@ -52,6 +52,14 @@ streamingCities.cityGroups.get(loadedId).traverse((object) => {
 });
 assert.ok(campusNames.length > 0,
   'generated city tiles should include recognizable school or hospital campuses');
+let campusWindowCount = 0;
+streamingCities.cityGroups.get(loadedId).traverse((object) => {
+  if (object.name === 'city-school' || object.name === 'city-hospital') {
+    campusWindowCount += object.userData.nightWindowPoints?.length || 0;
+  }
+});
+assert.ok(campusWindowCount >= 24,
+  'school and hospital campuses should expose enough windows for the city night-light system');
 const distantCity = CITIES.find((city, index) => index > 0
   && Math.hypot(city.x - firstCity.x, city.z - firstCity.z) > 100000);
 assert.ok(distantCity, 'test data should contain a distant city for streaming checks');
