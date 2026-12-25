@@ -1,6 +1,5 @@
 import { AIRLINES, TYPES, fleetForAirline, aircraftIdFor, liveriesFor } from '../src/aircraft/types.js';
 import { AIRPORTS, CITIES, WORLD } from '../src/world/geography.js';
-import { buildLayout } from '../src/world/airportLayout.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { QUALITY, detectTier } from '../src/core/quality.js';
@@ -54,10 +53,9 @@ assert.ok(liveriesFor(TYPES.A332F).every((a) => a.cargo));
 assert.ok(liveriesFor(TYPES.A21N).every((a) => !a.cargo && !a.private));
 assert.equal(aircraftIdFor(TYPES.B752F), 'B752F');
 for (const airport of AIRPORTS) {
-  const layout = buildLayout(airport);
-  assert.ok(layout.validation.connected, airport.id + ' taxi graph connected');
-  assert.ok(layout.validation.standClearanceOK, airport.id + ' gate stand clearance');
-  assert.ok(layout.validation.taxiwaySeparationOK, airport.id + ' taxiway separation');
+  assert.ok(airport.validation?.connected, airport.id + ' taxi graph connected');
+  assert.ok(airport.validation?.standClearanceOK, airport.id + ' gate stand clearance');
+  assert.ok(airport.validation?.taxiwaySeparationOK, airport.id + ' taxiway separation');
 }
 const airportsSource = readFileSync(new URL('../src/world/airports.js', import.meta.url), 'utf8');
 const citiesSource = readFileSync(new URL('../src/world/cities.js', import.meta.url), 'utf8');
