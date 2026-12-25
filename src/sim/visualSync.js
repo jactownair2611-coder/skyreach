@@ -54,6 +54,7 @@ export function syncVisual(ac, fm, sys, { night = 0, humidity = 0.5, turbulenceY
   st.wingFlex += (flexTarget - (st.wingFlex || 0)) * (1 - Math.exp(-dt * 4.8));
 
   const dens = cloudDensity || getCloudDensity() || 0;
+  st.cloudFlowSpeed = Math.max(0, fm.out.tas || 0, fm.out.ias || 0, fm.out.gs || 0);
   const targetFade = clamp(dens * 1.1, 0, 1);
   st.cloudFade = (st.cloudFade || 0) + (targetFade - (st.cloudFade || 0)) * (1 - Math.exp(-dt * 2.5));
 }

@@ -1342,6 +1342,39 @@ const approachN = (c, t, s) => c + clamp(t - c, -s, s);
 // control surface, so their hinges remain connected while the wing bends.
 // Smooth cantilever-style displacement: zero slope at the wing root, with
 // progressively increasing curvature toward the tip (no artificial hinge point).
+let WING_CLOUD_TEXTURE = null;
+function getWingCloudTexture() {
+  if (WING_CLOUD_TEXTURE) return WING_CLOUD_TEXTURE;
+  const width = 256, height = 96;
+  const pixels = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const u = x / (width - 1) * 2 - 1;
+      const v = y / (height - 1) * 2 - 1;
+      const edge = Math.max(0, Math.sin((u + 1) * Math.PI * 0.5));
+      const bend = 0.11 * Math.sin(u * 5.4) + 0.045 * Math.sin(u * 13.2 + 1.1);
+      const a = Math.exp(-Math.pow((v - bend) * 5.2, 2));
+      const b = 0.56 * Math.exp(-Math.pow((v + 0.30 + bend * 0.5) * 8.8, 2));
+      const c = 0.30 * Math.exp(-Math.pow((v - 0.48 + bend * 0.3) * 11.5, 2));
+      const breakup = 0.68 + 0.32 * (0.5 + 0.5 * Math.sin(x * 0.19 + Math.sin(y * 0.17) * 2.4));
+      const feather = Math.pow(Math.max(0, 1 - Math.abs(v) * 0.8), 1.6);
+      const alpha = clamp((a + b + c) * edge * breakup * feather * 0.82, 0, 0.86);
+      const k = (y * width + x) * 4;
+      pixels[k] = 255; pixels[k + 1] = 255; pixels[k + 2] = 255;
+      pixels[k + 3] = Math.round(alpha * 255);
+    }
+  }
+  WING_CLOUD_TEXTURE = new THREE.DataTexture(pixels, width, height, THREE.RGBAFormat);
+  WING_CLOUD_TEXTURE.colorSpace = THREE.NoColorSpace;
+  WING_CLOUD_TEXTURE.wrapS = THREE.ClampToEdgeWrapping;
+  WING_CLOUD_TEXTURE.wrapT = THREE.ClampToEdgeWrapping;
+  WING_CLOUD_TEXTURE.magFilter = THREE.LinearFilter;
+  WING_CLOUD_TEXTURE.minFilter = THREE.LinearMipmapLinearFilter;
+  WING_CLOUD_TEXTURE.generateMipmaps = true;
+  WING_CLOUD_TEXTURE.needsUpdate = true;
+  return WING_CLOUD_TEXTURE;
+}
+
 function wingFlexWeight(z, halfSpan) {
   const span = clamp(Math.abs(z) / halfSpan, 0, 1);
   const s2 = span * span;
@@ -1468,6 +1501,147 @@ export class AircraftVisual {
     // per-instance blur materials
     for (const e of this.parts.engines) if (e.blur) e.blur.material = e.blur.material.clone();
     if (this.parts.vapor.length) { const vm = this.parts.vapor[0].material.clone(); for (const v of this.parts.vapor) v.material = vm; this.vaporMat = vm; }
+    this._buildWingCloudWisps();
+  }
+  _buildWingCloudWisps() {
+    if (this.wingCloudMesh || !this.hi) return;
+    const t = this.type, perSide = 12, count = perSide * 2;
+    const halfSpan = Math.max(1, (t.span || 30) * 0.5);
+    const raked = t.wingtip === 'raked' || t.wingtip === 'raked787';
+    const rake = raked
+      ? (Number.isFinite(t.referenceGeometry?.rakedSpan) && t.referenceGeometry.rakedSpan > 0.1
+        ? t.referenceGeometry.rakedSpan
+        : (t.cat === 'regional' ? 1.6 : 3.4))
+      : 0;
+    const tipExt = (t.wingtip === 'none' || raked) ? 0 : (t.wingtipStub ?? 0.28);
+    const z0 = t.highWing ? 0 : (t.D || 3) * 0.375;
+    const b0 = Math.max(z0 + 1, halfSpan - rake - tipExt);
+    const spanAvail = b0 - z0;
+    const rootChord = t.rootChord || 8, kinkChord = t.kinkChord || rootChord * 0.65;
+    const tipChord = t.tipChord || rootChord * 0.25;
+    const kink = clamp(t.kink || 0.5, 0.08, 0.92);
+    const xLE0 = (this.info.xN || 0) - (t.wingS || 0.35) * (t.L || 30);
+    const sweepLE = Math.atan(Math.tan((t.sweep || 25) * DEG)
+      + 0.25 * (rootChord - tipChord) / Math.max(1, spanAvail));
+    const yRoot = t.highWing ? (t.H || 4) * 0.46 : (t.wingZ || -0.58) * (t.H || 4) * 0.5;
+    const dihedral = Math.tan((t.dihedral || 0) * DEG);
+    const chordAt = (eta) => eta < kink
+      ? lerp(rootChord, kinkChord, eta / kink)
+      : lerp(kinkChord, tipChord, (eta - kink) / (1 - kink));
+    const positionData = new Float32Array(count * 4);
+    const instanceData = new Float32Array(count * 4);
+    const particles = [];
+    for (let i = 0; i < count; i++) {
+      const side = i < perSide ? -1 : 1;
+      const row = i % perSide;
+      const eta = clamp(0.12 + (row + Math.random() * 0.78) / perSide * 0.78, 0.12, 0.92);
+      const chord = chordAt(eta);
+      particles.push({
+        side, eta, u: Math.random() * 0.92 - 0.08,
+        chord, travel: chord + 3.6,
+        size: 1.5 + Math.random() * 2.7,
+        aspect: 3.2 + Math.random() * 3.8,
+        opacity: 0.16 + Math.random() * 0.24,
+        angle: (Math.random() - 0.5) * 0.22,
+        phase: Math.random() * Math.PI * 2,
+        lift: 0.78 + Math.random() * 0.85,
+        lateral: (Math.random() - 0.5) * 0.55,
+      });
+    }
+    const base = new THREE.PlaneGeometry(1, 1);
+    const geometry = new THREE.InstancedBufferGeometry();
+    geometry.index = base.index;
+    geometry.setAttribute('position', base.attributes.position);
+    geometry.setAttribute('uv', base.attributes.uv);
+    geometry.setAttribute('iPos', new THREE.InstancedBufferAttribute(positionData, 4).setUsage(THREE.DynamicDrawUsage));
+    geometry.setAttribute('iData', new THREE.InstancedBufferAttribute(instanceData, 4).setUsage(THREE.DynamicDrawUsage));
+    geometry.instanceCount = count;
+    const material = new THREE.ShaderMaterial({
+      uniforms: { map: { value: getWingCloudTexture() } },
+      vertexShader: `
+        attribute vec4 iPos; attribute vec4 iData;
+        varying vec2 vUv; varying vec4 vData; varying float vFogDepth;
+        #include <common>
+        #include <logdepthbuf_pars_vertex>
+        void main() {
+          vUv = uv; vData = iData;
+          float c = cos(iData.y), s = sin(iData.y);
+          vec2 p = vec2(position.x * c - position.y * s, position.x * s + position.y * c);
+          p.x *= iData.z;
+          vec3 localPosition = iPos.xyz + vec3(p.x * iPos.w, 0.0, p.y * iPos.w);
+          vec4 mvC = modelViewMatrix * vec4(localPosition, 1.0);
+          vFogDepth = -mvC.z;
+          gl_Position = projectionMatrix * mvC;
+          #include <logdepthbuf_vertex>
+        }`,
+      fragmentShader: `
+        uniform sampler2D map;
+        varying vec2 vUv; varying vec4 vData; varying float vFogDepth;
+        #include <logdepthbuf_pars_fragment>
+        void main() {
+          #include <logdepthbuf_fragment>
+          float alpha = texture2D(map, vUv).a * vData.x;
+          if (alpha < 0.002) discard;
+          vec3 cloudColor = mix(vec3(0.68, 0.75, 0.84), vec3(0.98, 0.99, 1.0), vData.w);
+          gl_FragColor = vec4(cloudColor, alpha);
+        }`,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.NormalBlending,
+      side: THREE.DoubleSide,
+    });
+    this.wingCloudParticles = particles;
+    this.wingCloudLayout = { z0, spanAvail, halfSpan, xLE0, sweepLE, yRoot, dihedral, chordAt };
+    this.wingCloudMesh = new THREE.Mesh(geometry, material);
+    this.wingCloudMesh.name = 'wing-cloud-flythrough';
+    this.wingCloudMesh.frustumCulled = false;
+    this.wingCloudMesh.renderOrder = 5.7;
+    this.wingCloudMesh.visible = false;
+    this.hi.add(this.wingCloudMesh);
+  }
+  _updateWingCloudWisps(dt, time) {
+    const mesh = this.wingCloudMesh;
+    if (!mesh || !this.wingCloudParticles) return;
+    const strength = clamp(this.state.cloudFade || 0, 0, 1);
+    const airspeed = Math.max(0, this.state.cloudFlowSpeed || 0);
+    if (strength < 0.003 || airspeed < 25) { mesh.visible = false; return; }
+    mesh.visible = true;
+    const layout = this.wingCloudLayout, particles = this.wingCloudParticles;
+    const flow = clamp(airspeed * 0.30, 8, 42);
+    const pos = mesh.geometry.attributes.iPos.array;
+    const data = mesh.geometry.attributes.iData.array;
+    const tick = Math.min(0.12, Math.max(0, dt || 0));
+    const clock = time || 0;
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      p.u += flow * tick / Math.max(4, p.travel);
+      if (p.u > 1.08) {
+        p.u = -0.12 - Math.random() * 0.08;
+        p.eta = clamp(0.12 + Math.random() * 0.80, 0.12, 0.92);
+        p.chord = layout.chordAt(p.eta);
+        p.travel = p.chord + 3.6;
+      }
+      const zAbs = layout.z0 + p.eta * layout.spanAvail;
+      const leX = layout.xLE0 - (zAbs - layout.z0) * Math.tan(layout.sweepLE);
+      const x = leX + 1.35 - p.u * p.travel;
+      const flexLift = (this.wingFlexCurrent || 0) * wingFlexWeight(p.side * zAbs, layout.halfSpan);
+      const y = layout.yRoot + (zAbs - layout.z0) * layout.dihedral + flexLift
+        + p.lift + Math.sin(clock * 1.65 + p.phase) * 0.16;
+      const z = p.side * zAbs + p.lateral * Math.sin(clock * 1.1 + p.phase);
+      const enter = clamp((p.u + 0.14) / 0.20, 0, 1);
+      const exit = 1 - clamp((p.u - 0.82) / 0.26, 0, 1);
+      const envelope = (enter * enter * (3 - 2 * enter)) * (exit * exit * (3 - 2 * exit));
+      const pulse = 0.88 + 0.12 * Math.sin(clock * 2.2 + p.phase);
+      const k = i * 4;
+      pos[k] = x; pos[k + 1] = y; pos[k + 2] = z; pos[k + 3] = p.size;
+      data[k] = strength * p.opacity * envelope * pulse;
+      data[k + 1] = p.angle;
+      data[k + 2] = p.aspect;
+      data[k + 3] = 0.35 + pulse * 0.55;
+    }
+    mesh.geometry.attributes.iPos.needsUpdate = true;
+    mesh.geometry.attributes.iData.needsUpdate = true;
   }
   _ensureLo() {
     if (this.lo) return;
@@ -1557,6 +1731,7 @@ export class AircraftVisual {
       }
     }
 
+    this._updateWingCloudWisps(dt, time);
     const P = this.parts;
     // Aircraft-specific flap element travel and deflection. Multi-element systems
     // move their fore/aft panels by different amounts to preserve visible slot gaps.
@@ -1682,6 +1857,7 @@ export class AircraftVisual {
     // Dynamic wing skins and control-surface buffers are unique to this aircraft instance.
     for (const wing of this.wingFlexMeshes || []) wing.geometry.dispose();
     for (const patch of this.wingFlexSurfaceMeshes || []) patch.geometry.dispose();
+    if (this.wingCloudMesh) { this.hi?.remove(this.wingCloudMesh); this.wingCloudMesh.geometry.dispose(); this.wingCloudMesh.material.dispose(); this.wingCloudMesh = null; }
   }
 }
 
@@ -1691,7 +1867,7 @@ export function defaultVisualState(t) {
     flaps: 0, slats: 0, ailL: 0, ailR: 0, elev: 0, rudder: 0, speedbrake: 0, groundSpoilers: 0,
     gear: 1, n1: new Array(n).fill(0), rev: new Array(n).fill(0), steer: 0, wheelRot: [0, 0], compress: [0, 0, 0, 0, 0],
     lights: { nav: false, beacon: false, strobe: false, landing: false, taxi: false, turnoff: false, logo: false, wing: false },
-    doors: {}, doorPos: {}, vapor: 0, wingFlex: 0, night: 0,
+    doors: {}, doorPos: {}, vapor: 0, wingFlex: 0, cloudFade: 0, cloudFlowSpeed: 0, night: 0,
   };
 }
 
