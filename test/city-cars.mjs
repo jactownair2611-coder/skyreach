@@ -56,6 +56,9 @@ const distantCity = CITIES.find((city, index) => index > 0
   && Math.hypot(city.x - firstCity.x, city.z - firstCity.z) > 100000);
 assert.ok(distantCity, 'test data should contain a distant city for streaming checks');
 streamingCities.update(0, { x: distantCity.x, y: 80, z: distantCity.z }, 0.56);
+await waitFor(() => streamingCities.cityGroups.size === 1,
+  'the first city build should finish before another tile is scheduled');
+streamingCities.update(0, { x: distantCity.x, y: 80, z: distantCity.z }, 0.56);
 await waitFor(() => streamingCities.cityGroups.size === 2,
   'the next nearby city should be streamed in without building the full world');
 assert.ok(streamingCities.cityGroups.size <= 2,
