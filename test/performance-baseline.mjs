@@ -52,6 +52,23 @@ assert.ok(fleetForAirline('AFR').every((id) => TYPES[id].cargo));
 assert.ok(liveriesFor(TYPES.A332F).every((a) => a.cargo));
 assert.ok(liveriesFor(TYPES.A21N).every((a) => !a.cargo && !a.private));
 assert.equal(aircraftIdFor(TYPES.B752F), 'B752F');
+
+// ATR 42-600 must not retain the longer ATR 72's fuselage and undercarriage stations.
+const atr42 = TYPES.AT46;
+assert.equal(atr42.L, 22.67);
+assert.equal(atr42.span, 24.57);
+assert.equal(atr42.height, 7.59);
+assert.equal(atr42.D, 2.865);
+assert.equal(atr42.wingArea, 54.5);
+assert.equal(atr42.gear.wb, 8.78);
+assert.equal(atr42.gear.track, 4.10);
+assert.equal(atr42.engines.propD, 3.93);
+assert.equal(atr42.engines.pos[0], 0.33);
+assert.equal(atr42.windows.s1, 17.1);
+assert.equal(atr42.doors.find((door) => door.name === 'R1')?.s, 18.1);
+assert.equal(atr42.doors.find((door) => door.name === 'L1'), undefined);
+assert.notEqual(atr42.gear.wb, TYPES.AT76.gear.wb);
+
 for (const airport of AIRPORTS) {
   assert.ok(airport.validation?.connected, airport.id + ' taxi graph connected');
   assert.ok(airport.validation?.standClearanceOK, airport.id + ' gate stand clearance');

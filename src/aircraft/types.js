@@ -839,8 +839,17 @@ defineVariant('E95E', 'E195', 'Embraer E195-E2', {
   thrust: 2 * 78_000, vr: 135, vref: 127, engines: { model: 'PW1921G', fan: 1.48, nacD: 1.78, nacL: 3.3, blades: 22 },
 });
 defineVariant('AT46', 'AT76', 'ATR 42-600', {
-  L: 22.67, span: 24.57, wingArea: 54.5, mass: { empty: 11_250, mtow: 18_600, fuel: 4_500 },
-  thrust: 36_000, vr: 105, vref: 100, engines: { model: 'PW127M', propD: 3.93, nacD: 1.4, nacL: 2.4, n: 2, blades: 6 },
+  // ATR 42-600 dimensions and layout are distinct from the longer ATR 72 base.
+  // Keep the high-wing family geometry, but do not inherit the ATR 72 gear/cabin stations.
+  L: 22.67, span: 24.57, D: 2.865, H: 2.865, height: 7.59, wingArea: 54.5,
+  sweep: 3, dihedral: 2.5, rootChord: 2.57, kinkChord: 2.3, tipChord: 1.4,
+  wingS: 0.42, wingZ: 0.82, wingtip: 'none', wingtipH: 0, highWing: true,
+  mass: { empty: 11_250, mtow: 18_600, fuel: 4_500 },
+  thrust: 36_000, vr: 105, vref: 100,
+  engines: { model: 'PW127M', propD: 3.93, nacD: 1.4, nacL: 2.4, n: 2, pos: [0.33], blades: 6 },
+  gear: { type: 'sponson', track: 4.10, wb: 8.78, gearH: 2.3, noseS: 2.4, mainWheels: 2, wheelD: 0.85 },
+  doors: [paxDoor('R1', 'R', 18.1, 0.72, 1.75), cargoDoor('FWD', 4.4, 1.27, 1.53, 95)],
+  windows: { s0: 5.8, s1: 17.1, pitch: 0.76, skip: [], big: true },
 });
 defineVariant('CRJ5', 'CRJ7', 'Bombardier CRJ550', {
   L: 32.3, span: 23.2, mass: { empty: 21_500, mtow: 38_330, fuel: 9_800 },
