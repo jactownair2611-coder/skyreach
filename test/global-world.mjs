@@ -125,8 +125,11 @@ for (const [id, feature] of [['SIRR', 'mountain'], ['SSPN', 'forest'], ['SNOR', 
 for (const airport of AIRPORTS) {
   assert.ok(tileIntersectsAirportTerrain(airport.C.x - 250, airport.C.z - 250, 500),
     airport.id + ': terrain tile at airport centre must be refined');
-  assert.ok(!tileIntersectsAirportTerrain(airport.C.x + 50000, airport.C.z + 50000, 500),
-    airport.id + ': distant terrain tiles must not be forced to airport detail');
+  // A 50 km offset can overlap a different nearby airport's footprint.
+  // Use a tile beyond the global terrain bounds to assert a true world-distant
+  // tile does not trigger detail for any airport.
+  assert.ok(!tileIntersectsAirportTerrain(WORLD.x1 + 50000, WORLD.z1 + 50000, 500),
+    airport.id + ': off-world terrain tiles must not be forced to airport detail');
 }
 assert.ok(terrainSource.includes('tileIntersectsAirportTerrain(x0, z0, size)'),
   'terrain LOD must refine tiles intersecting airport footprints');
