@@ -1088,6 +1088,156 @@ function buildGearLeg(o, M, hi) {
 // ---------------------------------------------------------------- template
 const templates = new Map();
 
+// Model-specific external sensor and service-panel locations. These profiles
+// intentionally describe fuselage details only; wing planforms and wingtip
+// geometry continue to come from the unchanged aircraft type definitions.
+const AIRFRAME_DETAIL_PROFILES = Object.freeze({
+  A318: { radome: 1.35, ports: [0.19, 0.235, 0.28], antennas: [0.16, 0.54, 0.76], hatches: [0.48, 0.68], wipers: true },
+  A319: { radome: 1.4, ports: [0.19, 0.235, 0.28], antennas: [0.16, 0.54, 0.76], hatches: [0.48, 0.68], wipers: true },
+  A320: { radome: 1.42, ports: [0.19, 0.235, 0.28], antennas: [0.16, 0.54, 0.76], hatches: [0.48, 0.68], wipers: true },
+  A20N: { radome: 1.45, ports: [0.19, 0.235, 0.28], antennas: [0.15, 0.55, 0.77], hatches: [0.48, 0.69], wipers: true },
+  A21N: { radome: 1.55, ports: [0.19, 0.235, 0.28], antennas: [0.15, 0.56, 0.78], hatches: [0.5, 0.7], wipers: true },
+  A332: { radome: 1.8, ports: [0.16, 0.205, 0.25], antennas: [0.13, 0.48, 0.72, 0.84], hatches: [0.44, 0.67, 0.82], wipers: true },
+  A333: { radome: 1.8, ports: [0.16, 0.205, 0.25], antennas: [0.13, 0.48, 0.72, 0.84], hatches: [0.44, 0.67, 0.82], wipers: true },
+  A339: { radome: 1.85, ports: [0.16, 0.205, 0.25], antennas: [0.13, 0.49, 0.73, 0.85], hatches: [0.44, 0.68, 0.83], wipers: true },
+  A343: { radome: 1.82, ports: [0.16, 0.205, 0.25], antennas: [0.13, 0.47, 0.72, 0.84], hatches: [0.43, 0.66, 0.82], wipers: true },
+  A346: { radome: 1.9, ports: [0.16, 0.205, 0.25], antennas: [0.13, 0.47, 0.72, 0.84], hatches: [0.43, 0.66, 0.82], wipers: true },
+  A359: { radome: 1.72, ports: [0.17, 0.215, 0.26], antennas: [0.12, 0.48, 0.72, 0.84], hatches: [0.45, 0.68, 0.83], wipers: true },
+  A35K: { radome: 1.76, ports: [0.17, 0.215, 0.26], antennas: [0.12, 0.48, 0.72, 0.84], hatches: [0.45, 0.68, 0.83], wipers: true },
+  A388: { radome: 2.1, ports: [0.16, 0.21, 0.26], antennas: [0.11, 0.38, 0.59, 0.79, 0.88], hatches: [0.43, 0.65, 0.82], wipers: true },
+  B736: { radome: 1.35, ports: [0.2, 0.245, 0.29], antennas: [0.16, 0.52, 0.76], hatches: [0.48, 0.69], wipers: true },
+  B737: { radome: 1.4, ports: [0.2, 0.245, 0.29], antennas: [0.16, 0.52, 0.76], hatches: [0.48, 0.69], wipers: true },
+  B738: { radome: 1.45, ports: [0.2, 0.245, 0.29], antennas: [0.16, 0.53, 0.77], hatches: [0.48, 0.7], wipers: true },
+  B38M: { radome: 1.5, ports: [0.2, 0.245, 0.29], antennas: [0.16, 0.53, 0.77], hatches: [0.48, 0.7], wipers: true },
+  B752: { radome: 1.7, ports: [0.17, 0.215, 0.26], antennas: [0.13, 0.49, 0.74, 0.85], hatches: [0.45, 0.68, 0.82], wipers: true },
+  B763: { radome: 1.82, ports: [0.17, 0.215, 0.26], antennas: [0.12, 0.48, 0.73, 0.85], hatches: [0.44, 0.68, 0.83], wipers: true },
+  B772: { radome: 1.95, ports: [0.17, 0.215, 0.26], antennas: [0.12, 0.48, 0.74, 0.86], hatches: [0.45, 0.68, 0.84], wipers: true },
+  B77W: { radome: 2.0, ports: [0.17, 0.215, 0.26], antennas: [0.12, 0.48, 0.74, 0.86], hatches: [0.45, 0.68, 0.84], wipers: true },
+  B788: { radome: 1.82, ports: [0.18, 0.225, 0.27], antennas: [0.12, 0.47, 0.72, 0.85], hatches: [0.45, 0.68, 0.83], wipers: true },
+  B789: { radome: 1.86, ports: [0.18, 0.225, 0.27], antennas: [0.12, 0.47, 0.72, 0.85], hatches: [0.45, 0.68, 0.83], wipers: true },
+  B78X: { radome: 1.9, ports: [0.18, 0.225, 0.27], antennas: [0.12, 0.47, 0.72, 0.85], hatches: [0.45, 0.68, 0.83], wipers: true },
+  E175: { radome: 1.18, ports: [0.2, 0.25, 0.3], antennas: [0.15, 0.55, 0.78], hatches: [0.48, 0.7], wipers: true },
+  E190: { radome: 1.24, ports: [0.2, 0.25, 0.3], antennas: [0.15, 0.55, 0.78], hatches: [0.48, 0.7], wipers: true },
+  E290: { radome: 1.3, ports: [0.2, 0.25, 0.3], antennas: [0.15, 0.56, 0.79], hatches: [0.49, 0.71], wipers: true },
+  CRJ9: { radome: 1.15, ports: [0.2, 0.25, 0.3], antennas: [0.16, 0.56, 0.78], hatches: [0.47, 0.7], wipers: true },
+  DH8D: { radome: 1.32, ports: [0.18, 0.23, 0.28], antennas: [0.13, 0.48, 0.73], hatches: [0.46, 0.7], wipers: true },
+  AT76: { radome: 1.24, ports: [0.18, 0.23, 0.28], antennas: [0.14, 0.48, 0.73], hatches: [0.46, 0.7], wipers: true },
+  SF34: { radome: 1.1, ports: [0.18, 0.23, 0.28], antennas: [0.12, 0.5, 0.74], hatches: [0.45, 0.69], wipers: true },
+  S2000: { radome: 1.18, ports: [0.18, 0.23, 0.28], antennas: [0.12, 0.5, 0.74], hatches: [0.45, 0.69], wipers: true },
+  C172: { radome: null, ports: [0.16, 0.2], antennas: [0.4, 0.78], hatches: [0.55], wipers: false },
+  C208: { radome: null, ports: [0.16, 0.2, 0.25], antennas: [0.34, 0.66, 0.82], hatches: [0.5, 0.7], wipers: false },
+  PC12: { radome: null, ports: [0.16, 0.21, 0.26], antennas: [0.33, 0.65, 0.82], hatches: [0.5, 0.7], wipers: false },
+  SR22: { radome: null, ports: [0.15, 0.2], antennas: [0.42, 0.78], hatches: [0.55], wipers: false },
+});
+
+function buildAirframeSensorDetails(type, root, profile, xN, materials) {
+  const spec = AIRFRAME_DETAIL_PROFILES[type.id] || {};
+  const detail = new THREE.Group();
+  detail.name = 'airframe-sensors';
+
+  const makeInstances = (name, geometry, material, entries) => {
+    if (!entries.length) { geometry.dispose(); return; }
+    const mesh = new THREE.InstancedMesh(geometry, material, entries.length);
+    mesh.name = name;
+    const object = new THREE.Object3D();
+    const up = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      object.position.copy(entry.position);
+      if (entry.normal) object.quaternion.setFromUnitVectors(up, entry.normal);
+      else object.quaternion.identity();
+      object.scale.copy(entry.scale || new THREE.Vector3(1, 1, 1));
+      object.updateMatrix();
+      mesh.setMatrixAt(i, object.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    detail.add(mesh);
+  };
+
+  // Elliptical radome seam: the cross-section follows the nose profile for
+  // each aircraft's own diameter rather than using a shared round fuselage.
+  if (Number.isFinite(spec.radome)) {
+    const station = clamp(spec.radome, 0.5, type.nose.len * type.D + 4);
+    const section = profile(station);
+    const halfH = Math.max(0.16, (section.yT - section.yB) * 0.5);
+    const radius = Math.max(0.14, Math.min(section.hw, halfH) * 0.9);
+    const seam = new THREE.Mesh(
+      new THREE.TorusGeometry(radius, Math.max(0.009, type.D * 0.0022), 5, 40),
+      materials.dark
+    );
+    seam.rotation.y = Math.PI / 2;
+    seam.scale.set(section.hw / radius, halfH / radius, 1);
+    seam.position.set(xN - station, section.yM, 0);
+    seam.name = 'radome-seam';
+    detail.add(seam);
+  }
+
+  // Paired static pressure ports are set flush with each fuselage side. Their
+  // rims catch light while the dark centers remain legible up close.
+  const ports = [];
+  for (const stationRatio of (spec.ports || [0.2, 0.24])) {
+    const station = clamp(type.L * stationRatio, type.D * 0.9, type.L - type.tail.len * type.D - 1);
+    for (const side of [-1, 1]) {
+      const angle = side > 0 ? Math.PI / 2 : Math.PI * 1.5;
+      const position = fusPoint(profile, xN, station, angle, 1.006);
+      const normal = new THREE.Vector3(0, Math.cos(angle), Math.sin(angle));
+      ports.push({ position, normal, scale: new THREE.Vector3(0.09, 0.055, 0.025) });
+    }
+  }
+  makeInstances('static-pressure-ports', new THREE.SphereGeometry(1, 10, 7), materials.dark, ports);
+
+  // Small service-panel covers along the lower fuselage are instanced as one
+  // batch. They are deliberately subtle so the aircraft paint remains dominant.
+  const hatches = [];
+  for (const stationRatio of (spec.hatches || [0.48, 0.68])) {
+    const station = clamp(type.L * stationRatio, type.D * 1.5, type.L - type.tail.len * type.D - 1);
+    const position = fusPoint(profile, xN, station, Math.PI, 1.006);
+    hatches.push({
+      position,
+      normal: new THREE.Vector3(0, -1, 0),
+      scale: new THREE.Vector3(Math.max(0.12, type.D * 0.045), Math.max(0.12, type.D * 0.03), 0.025),
+    });
+  }
+  makeInstances('lower-service-panel-covers', new THREE.SphereGeometry(1, 10, 6), materials.chrome, hatches);
+
+  // Low-profile antenna fairings on the crown follow individual fuselage lengths.
+  const antennas = [];
+  for (const stationRatio of (spec.antennas || [0.16, 0.54, 0.76])) {
+    const station = clamp(type.L * stationRatio, type.D * 1.6, type.L - type.tail.len * type.D - 1);
+    const section = profile(station);
+    const position = fusPoint(profile, xN, station, 0, 1.004);
+    position.y += 0.055;
+    antennas.push({
+      position,
+      normal: new THREE.Vector3(0, 1, 0),
+      scale: new THREE.Vector3(type.D * 0.12, Math.max(0.065, type.D * 0.035), Math.max(0.08, type.D * 0.07)),
+    });
+    void section;
+  }
+  makeInstances('antenna-fairings', new THREE.SphereGeometry(1, 12, 8), materials.belly, antennas);
+
+  // Classic twin wipers sit at the windshield lower edge. These are not
+  // generated on high-wing/GA aircraft with a different windshield layout.
+  if (spec.wipers) {
+    const station = clamp(type.D * 0.58, 0.9, type.nose.len * type.D + 2.2);
+    const section = profile(station);
+    const wiperGeometry = new THREE.BoxGeometry(0.055, 0.035, Math.max(0.42, type.D * 0.24));
+    for (const side of [-1, 1]) {
+      const wiper = new THREE.Mesh(wiperGeometry, materials.dark);
+      wiper.position.set(xN - station - 0.03, section.yT - 0.12, side * Math.max(0.12, section.hw * 0.22));
+      wiper.rotation.x = side * 0.12;
+      wiper.name = 'windshield-wiper';
+      detail.add(wiper);
+    }
+  }
+
+  root.add(detail);
+  return detail;
+}
+
 function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
   const baseType = TYPES[typeId];
   // The selector uses a friendly alias for the MAX Advanced Technology
@@ -1155,6 +1305,7 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
     }
     // APU exhaust
     const apu = new THREE.Mesh(new THREE.CircleGeometry(0.12, 12), M.exhaust); apu.rotation.y = -Math.PI / 2; apu.position.set(xN - t.L + 0.01, prof(t.L).yM, 0); root.add(apu);
+    buildAirframeSensorDetails(t, root, prof, xN, M);
   }
 
   // --- wings
