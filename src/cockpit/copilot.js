@@ -16,7 +16,7 @@ const PROCEDURE_FLEETS = [
   [['E290','E175E2','E195E2'], { platform: 'E-Jet E2', title: 'Embraer E2 — integrated electrical and engine start flow', order: [1, 0], electrical: 'APU/EXT', alignment: true }],
   [['E145'], { platform: 'ERJ-145', title: 'Embraer ERJ-145 — APU, pneumatic and engine start flow', order: [1, 0], electrical: 'APU/EXT', alignment: true }],
   [['CRJ2','CRJ7','CRJ9','CRJX'], { platform: 'CRJ', title: 'Bombardier CRJ — APU, electrical and engine start flow', order: [1, 0], electrical: 'APU/EXT', alignment: true }],
-  [['DH8D'], { platform: 'Dash 8 Q400', title: 'Dash 8 Q400 — propeller, condition-lever and starter flow', order: [0, 1], electrical: 'GPU', alignment: true }],
+  [['DH8D'], { platform: 'Dash 8 Q400', title: 'Dash 8 Q400 — propeller, condition-lever and starter flow', order: [1, 0], electrical: 'GPU', alignment: true }],
   [['AT76'], { platform: 'ATR 72', title: 'ATR 72 — propeller, condition-lever and starter flow', order: [0, 1], electrical: 'GPU', alignment: false }],
   [['SF34'], { platform: 'Saab 340', title: 'Saab 340 — electrical, propeller and engine start flow', order: [0, 1], electrical: 'GPU', alignment: false }],
   [['S2000'], { platform: 'Saab 2000', title: 'Saab 2000 — electrical, propeller and engine start flow', order: [0, 1], electrical: 'GPU', alignment: false }],
