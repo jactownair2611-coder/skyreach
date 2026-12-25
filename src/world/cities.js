@@ -5,6 +5,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITIES, AIRPORTS, heightAt, inAirportBounds, surfaceAt } from './geography.js';
 import { rng, clamp, smoothstep } from '../core/math.js';
 
+const yieldCityFrame = () => new Promise((resolve) => {
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve());
+  else setTimeout(resolve, 0);
+});
+
 function worldPositionVarying(varyingName, localName) {
   return [
     'vec4 ' + localName + ' = vec4(transformed, 1.0);',
@@ -177,6 +182,7 @@ export class Cities {
     this.lightMeshes = [];
     this.cityGroups = new Map();
     this.builtCities = new Set();
+    this.buildingCities = new Set();
     this.highwayLinksBuilt = new Map();
     this._streamAcc = 0;
     this._lodTick = -1;
@@ -206,9 +212,11 @@ export class Cities {
     }
     this._lodTick = -1;
   }
-  build(cityIndices = []) {
-    const ci = cityIndices.find((id) => Number.isInteger(id) && id >= 0 && id < CITIES.length && !this.builtCities.has(id));
+  async build(cityIndices = []) {
+    const ci = cityIndices.find((id) => Number.isInteger(id) && id >= 0 && id < CITIES.length
+      && !this.builtCities.has(id) && !this.buildingCities.has(id));
     if (ci === undefined) return false;
+    this.buildingCities.add(ci);
     const c = CITIES[ci];
     const cityGroup = new THREE.Group();
     cityGroup.name = 'city-tile-' + ci;
@@ -229,7 +237,8 @@ export class Cities {
         roads.push({ c, a: toW(i * block, -ext), b: toW(i * block, ext), w: i % 5 === 0 ? 16 : 9, ci, axisU: i * block, rot });
         roads.push({ c, a: toW(-ext, i * block), b: toW(ext, i * block), w: i % 5 === 0 ? 16 : 9, ci, rot });
       }
-      for (let bi = -nb; bi < nb; bi++) for (let bj = -nb; bj < nb; bj++) {
+      for (let bi = -nb; bi < nb; bi++) {
+        for (let bj = -nb; bj < nb; bj++) {
         const u0 = bi * block, v0 = bj * block;
         const cu = u0 + block / 2, cv = v0 + block / 2;
         const d = Math.hypot(cu, cv) * (1 + 0.25 * Math.sin(Math.atan2(cv, cu) * 3 + ci));
@@ -275,7 +284,10 @@ export class Cities {
             houses.push({ lx: pl.x, lz: pl.z, x: q.x, z: q.z, y: heightAt(q.x, q.z) - 0.3, w: sw, d: sd, h: 3 + (r() < 0.35 ? 3 : 0), rot: rot + (side > 0 ? Math.PI : 0), tone: r() });
           }
         }
+        }
+        if ((bi + nb) % 4 === 3) await yieldCityFrame();
       }
+      await yieldCityFrame();
     }
     // towers instanced, one mesh per city so whole downtowns can be distance culled
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -288,7 +300,8 @@ export class Cities {
       const tg = boxUnit();
       const tmesh = new THREE.InstancedMesh(tg, this.bmat, list.length);
       const info = new Float32Array(list.length * 4);
-      list.forEach((t, i) => {
+      for (let i = 0; i < list.length; i++) {
+        const t = list[i];
         q.setFromAxisAngle(up, -t.rot);
         m.compose(p.set(t.x, t.y, t.z), q, s.set(t.w, t.h, t.d));
         tmesh.setMatrixAt(i, m);
@@ -296,7 +309,8 @@ export class Cities {
         if (t.style > 0.66) col.setHSL(0.55, 0.15, 0.35 + t.tone * 0.2);
         tmesh.setColorAt(i, col);
         info.set([t.w, t.h, t.style, t.d / t.w], i * 4);
-      });
+        if (i > 0 && i % 1800 === 0) await yieldCityFrame();
+      }
       tg.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 4));
       tmesh.computeBoundingSphere();
       tmesh.castShadow = true; tmesh.receiveShadow = true;
@@ -306,12 +320,14 @@ export class Cities {
       let rmesh = null;
       if (tall.length) {
         rmesh = new THREE.InstancedMesh(roofG, roofMat, tall.length);
-        tall.forEach((t, i) => {
+        for (let i = 0; i < tall.length; i++) {
+          const t = tall[i];
           q.setFromAxisAngle(up, -t.rot);
           m.compose(p.set(t.x, t.y + t.h, t.z), q, s.set(t.w, t.w, t.d));
           rmesh.setMatrixAt(i, m);
           lightPts.push([t.x, t.y + t.h + t.w * 0.25, t.z, 1]); // red obstruction light
-        });
+          if (i > 0 && i % 2400 === 0) await yieldCityFrame();
+        }
         rmesh.computeBoundingSphere();
         cityGroup.add(rmesh);
       }
@@ -327,22 +343,26 @@ export class Cities {
     const hmat = makeHouseSnowMaterial(this.winterU);
     const palette = [0xe8dcc4, 0xd9c7a7, 0xf1ede4, 0xc9d3d8, 0xe3c8a4, 0xbfc9b0, 0xdcb9a0];
     const CELL = 3000; const cells = new Map();
-    houses.forEach((h, i) => {
+    for (let i = 0; i < houses.length; i++) {
+      const h = houses[i];
       const k = Math.floor(h.x / CELL) + ',' + Math.floor(h.z / CELL);
       let c = cells.get(k); if (!c) { c = []; cells.set(k, c); } c.push(h);
       if (i % 3 === 0) lightPts.push([h.lx, h.y + 2.2, h.lz, 0]);
-    });
+      if (i > 0 && i % 3000 === 0) await yieldCityFrame();
+    }
     for (const list of cells.values()) {
       const hi = new THREE.InstancedMesh(hg, hmat, list.length), lo = new THREE.InstancedMesh(hgLo, hmat, list.length);
       let cx = 0, cz = 0;
-      list.forEach((h, i) => {
+      for (let i = 0; i < list.length; i++) {
+        const h = list[i];
         q.setFromAxisAngle(up, -h.rot);
         m.compose(p.set(h.x, h.y, h.z), q, s.set(h.w, h.h, h.d));
         hi.setMatrixAt(i, m); lo.setMatrixAt(i, m);
         col.set(palette[Math.floor(h.tone * palette.length)]);
         hi.setColorAt(i, col); lo.setColorAt(i, col);
         cx += h.x; cz += h.z;
-      });
+        if (i > 0 && i % 2400 === 0) await yieldCityFrame();
+      }
       hi.computeBoundingSphere(); lo.computeBoundingSphere();
       const cellAnchor = { x: cx / list.length, y: 0, z: cz / list.length };
       hi.userData.earthAnchor = cellAnchor;
@@ -351,6 +371,7 @@ export class Cities {
       hi.visible = false; lo.visible = false;
       cityGroup.add(hi, lo);
       this.houseCells.push({ hi, lo, count: list.length, x: cellAnchor.x, z: cellAnchor.z, cityId: ci });
+      await yieldCityFrame();
     }
     this.counts.towers += towers.length;
     this.counts.houses += houses.length;
@@ -380,6 +401,7 @@ export class Cities {
         if (i % 2 === 0 && w > 8 && Math.random() < 0.6) lightPts.push([x + tz * (w / 2 + 1), y + 8, z - tx * (w / 2 + 1), 2]);
       }
     };
+    let roadBuildCount = 0;
     for (const rd of roads) {
       // clip to city radius
       const c = rd.c;
@@ -392,6 +414,7 @@ export class Cities {
       const a = { x: mid.x + (rd.a.x - mid.x) * k, z: mid.z + (rd.a.z - mid.z) * k };
       const b = { x: mid.x + (rd.b.x - mid.x) * k, z: mid.z + (rd.b.z - mid.z) * k };
       addRibbon(a, b, rd.w, 60, 0.35, rd.ci);
+      if (++roadBuildCount % 8 === 0) await yieldCityFrame();
     }
     // highways between neighboring cities
     const links = [[0, 11], [11, 15], [15, 8], [0, 1], [1, 5], [5, 3], [3, 4], [3, 2], [2, 7], [2, 14], [14, 15], [5, 12], [12, 6], [6, 10], [10, 12], [1, 13], [11, 5], [4, 7]];
@@ -419,7 +442,10 @@ export class Cities {
     rg.setIndex(idx);
     rg.computeVertexNormals();
     const rn = rg.attributes.normal;
-    for (let i = 0; i < rn.count; i++) if (rn.getY(i) < 0) rn.setXYZ(i, -rn.getX(i), -rn.getY(i), -rn.getZ(i));
+    for (let i = 0; i < rn.count; i++) {
+      if (rn.getY(i) < 0) rn.setXYZ(i, -rn.getX(i), -rn.getY(i), -rn.getZ(i));
+      if (i > 0 && i % 12000 === 0) await yieldCityFrame();
+    }
     const roadMat = new THREE.MeshStandardMaterial({ color: 0x3b3c3e, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide });
     addSeasonalRoadSnow(roadMat, this.winterU);
     const roadMesh = new THREE.Mesh(rg, roadMat);
@@ -429,12 +455,14 @@ export class Cities {
 
     // night lights (points with warm glow)
     const lp = new Float32Array(lightPts.length * 3), lc = new Float32Array(lightPts.length * 3);
-    lightPts.forEach(([x, y, z, t], i) => {
+    for (let i = 0; i < lightPts.length; i++) {
+      const [x, y, z, t] = lightPts[i];
       lp.set([x, y, z], i * 3);
       if (t === 1) lc.set([1, 0.1, 0.05], i * 3);
       else if (t === 2) lc.set([1, 0.75, 0.42], i * 3);
       else lc.set([1, 0.85, 0.6], i * 3);
-    });
+      if (i > 0 && i % 5000 === 0) await yieldCityFrame();
+    }
     const lg = new THREE.BufferGeometry();
     lg.setAttribute('position', new THREE.BufferAttribute(lp, 3));
     lg.setAttribute('color', new THREE.BufferAttribute(lc, 3));
@@ -449,6 +477,7 @@ export class Cities {
     this.paths.push(...newPaths);
     this.cars.addPaths(newPaths);
     this.setDensity(this.density);
+    this.buildingCities.delete(ci);
     return true;
   }
   removeCity(cityId) {
@@ -510,7 +539,12 @@ export class Cities {
         if (this.cityGroups.size >= maxGroups && farthest != null && farthestDistance > 52000) {
           this.removeCity(farthest);
         }
-        if (wanted != null && this.cityGroups.size < maxGroups) this.build([wanted]);
+        if (wanted != null && this.cityGroups.size < maxGroups && !this.buildingCities.has(wanted)) {
+          this.build([wanted]).catch((error) => {
+            this.buildingCities.delete(wanted);
+            console.error('[Skyreach] City tile build failed:', wanted, error);
+          });
+        }
         // Keep a small nearby cache, but release distant geometry and GPU buffers.
         if (this.cityGroups.size > 3 && farthest != null && farthestDistance > 82000) {
           this.removeCity(farthest);
