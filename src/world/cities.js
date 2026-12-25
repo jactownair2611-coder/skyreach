@@ -122,6 +122,7 @@ function makeCivicComplex(spec) {
   root.position.set(spec.x, spec.y, spec.z);
   root.rotation.y = -spec.rot;
   root.userData.earthAnchor = { x: spec.x, y: 0, z: spec.z };
+  const nightWindowPoints = [];
 
   const bodyMat = new THREE.MeshStandardMaterial({
     color: hospital ? 0xd6e0e5 : 0xcfc7ae, roughness: 0.76, metalness: 0.04,
@@ -166,11 +167,15 @@ function makeCivicComplex(spec) {
         const wx = x - w / 2 + 4 + i * ((w - 8) / Math.max(1, nx - 1));
         placements.push([wx, wy, z + d / 2 + 0.09, 0]);
         placements.push([wx, wy, z - d / 2 - 0.09, Math.PI]);
+        nightWindowPoints.push(new THREE.Vector3(wx, wy, z + d / 2 + 0.18));
+        nightWindowPoints.push(new THREE.Vector3(wx, wy, z - d / 2 - 0.18));
       }
       for (let i = 0; i < nz; i++) {
         const wz = z - d / 2 + 4 + i * ((d - 8) / Math.max(1, nz - 1));
         placements.push([x + w / 2 + 0.09, wy, wz, Math.PI / 2]);
         placements.push([x - w / 2 - 0.09, wy, wz, -Math.PI / 2]);
+        nightWindowPoints.push(new THREE.Vector3(x + w / 2 + 0.18, wy, wz));
+        nightWindowPoints.push(new THREE.Vector3(x - w / 2 - 0.18, wy, wz));
       }
     }
     const windows = new THREE.InstancedMesh(unitWindow, glassMat, placements.length);
@@ -238,6 +243,8 @@ function makeCivicComplex(spec) {
     pole.position.set(-44, 5.5, 21); root.add(pole);
     box(-41.8, 9.3, 21, 4.2, 2.1, 0.12, accentMat, 'school-flag');
   }
+  root.updateMatrixWorld(true);
+  root.userData.nightWindowPoints = nightWindowPoints.map((point) => root.localToWorld(point.clone()));
   root.traverse((object) => {
     if (object.isMesh || object.isInstancedMesh) {
       object.userData.earthAnchor = root.userData.earthAnchor;
@@ -668,7 +675,13 @@ export class Cities {
     // Civic facilities are modeled as separate campus complexes so the city
     // does not consist only of generic residential and downtown buildings.
     for (const site of civicSites) {
-      cityGroup.add(makeCivicComplex(site));
+      const campus = makeCivicComplex(site);
+      cityGroup.add(campus);
+      // Campus windows share the city point-light buffer, so they switch on
+      // with the normal night cycle without introducing dynamic light objects.
+      for (const point of campus.userData.nightWindowPoints || []) {
+        lightPts.push([point.x, point.y, point.z, 0]);
+      }
       await yieldCityFrame();
     }
 
