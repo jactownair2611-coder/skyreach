@@ -3,6 +3,15 @@ import * as THREE from 'three';
 import { Cities, CityCars } from '../src/world/cities.js';
 import { CITIES } from '../src/world/geography.js';
 
+const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 0));
+async function waitFor(check, message, timeoutMs = 30000) {
+  const deadline = Date.now() + timeoutMs;
+  while (!check()) {
+    assert.ok(Date.now() < deadline, message + ' (timed out)');
+    await nextFrame();
+  }
+}
+
 const group = new THREE.Group();
 const emptyRoadTraffic = new CityCars(group, []);
 emptyRoadTraffic.cars.push({ p: { stale: true } });
@@ -32,15 +41,23 @@ assert.equal(streamingCities.cityGroups.size, 0,
 assert.equal(streamingCities.builtCities.size, 0);
 const firstCity = CITIES[0];
 streamingCities.update(0, { x: firstCity.x, y: 80, z: firstCity.z }, 0.56);
-assert.equal(streamingCities.cityGroups.size, 1,
-  'the nearest city should build after the streaming update interval');
+await waitFor(() => streamingCities.cityGroups.size === 1,
+  'the nearest city should finish its time-sliced build after the streaming update interval');
 const loadedId = [...streamingCities.builtCities][0];
 assert.ok(streamingCities.cityGroups.get(loadedId)?.children.length > 0,
   'a streamed city must contain visible scenery geometry');
+const campusNames = [];
+streamingCities.cityGroups.get(loadedId).traverse((object) => {
+  if (object.name === 'city-school' || object.name === 'city-hospital') campusNames.push(object.name);
+});
+assert.ok(campusNames.length > 0,
+  'generated city tiles should include recognizable school or hospital campuses');
 const distantCity = CITIES.find((city, index) => index > 0
   && Math.hypot(city.x - firstCity.x, city.z - firstCity.z) > 100000);
 assert.ok(distantCity, 'test data should contain a distant city for streaming checks');
 streamingCities.update(0, { x: distantCity.x, y: 80, z: distantCity.z }, 0.56);
+await waitFor(() => streamingCities.cityGroups.size === 2,
+  'the next nearby city should be streamed in without building the full world');
 assert.ok(streamingCities.cityGroups.size <= 2,
   'moving to a distant city must not cause all world cities to load');
 assert.ok(streamingCities.builtCities.size <= 2);
