@@ -275,8 +275,14 @@ export class Vegetation {
   }
   update(camPos, agl, force = false) {
     const radius = agl > 3500 ? 0 : agl > 1500 ? Math.min(2500, this.radius) : this.radius;
-    const moved = !this.center || Math.hypot(camPos.x - this.center.x, camPos.z - this.center.z) > 350 || this.lastRadius !== radius;
+    const moved = !this.center || Math.hypot(camPos.x - this.center.x, camPos.z - this.center.z) > 1100 || this.lastRadius !== radius;
     if (!moved && !force) return;
+    const now = performance.now();
+    // Avoid repeatedly rebuilding thousands of tree instances while a long cell
+    // generation is still pending. Keep the previous tree buffers visible between
+    // bounded rebuild attempts instead of hammering the CPU every world tick.
+    if (!force && now - (this.lastBuildAt || 0) < 700) return;
+    this.lastBuildAt = now;
     this.center = { x: camPos.x, z: camPos.z };
     this.lastRadius = radius;
     const renderAnchor = { x: camPos.x, y: 0, z: camPos.z };
