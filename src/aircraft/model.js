@@ -217,12 +217,17 @@ function wingtipHeightFor(typeId, variant, baseType) {
   return heights[typeId]?.[variant] ?? (baseType.wingtipH || 1.5);
 }
 function rakedWingtipLength(t) {
-  return t.cat === 'regional' ? 1.6 : 3.4;
+  const referenceSpan = t.referenceGeometry?.rakedSpan;
+  if (Number.isFinite(referenceSpan) && referenceSpan > 0.1) return referenceSpan;
+  if (Number.isFinite(t.rakedSpan) && t.rakedSpan > 0.1) return t.rakedSpan;
+  // The old generic 1.6 / 3.4 m extension made the tip too long on short
+  // regional wings and excessively swept on long-haul aircraft.
+  return t.cat === 'regional' ? 1.05 : 2.05;
 }
 function wingPlanform(t, side, xN) {
   const b = t.span / 2;
   const raked = t.wingtip === 'raked' || t.wingtip === 'raked787';
-  const rake = raked ? (t.cat === 'regional' ? 1.6 : 3.4) : 0;
+  const rake = raked ? rakedWingtipLength(t) : 0;
   const tipExt = (t.wingtip === 'none' || raked) ? 0 : 0.3;
   const b0 = b - rake - tipExt;
   const R = t.D / 2, Hh = t.H / 2;
@@ -240,25 +245,39 @@ function wingPlanform(t, side, xN) {
   };
   return { st, b0, z0, rake, xLE0, sweepLE, yRoot, G, chordAt, side };
 }
-function wingtipStations(t, tip, side) {
+function wingtipStations(t, tip, side, planform) {
   const out = [];
   const type = t.wingtip === 'maxAT' ? 'scimitar' : t.wingtip;
   const outward = V(0, -Math.sin(tip.roll * side) * 0, side); // unit lateral
   const c0 = tip.chord;
   if (type === 'raked' || type === 'raked787') {
-    const rake = t.cat === 'regional' ? 1.6 : 3.4;
-    const n = 6;
+    const rake = rakedWingtipLength(t);
+    const n = 9;
+    const localSweep = planform?.sweepLE ?? t.sweep * DEG;
+    const additionalSweepDeg = Number.isFinite(t.rakedSweepDeg)
+      ? t.rakedSweepDeg
+      : (t.cat === 'regional' ? 5.5 : (type === 'raked787' ? 6.5 : 7.5));
+    const chordRatio = Number.isFinite(t.rakedTipChordRatio)
+      ? t.rakedTipChordRatio
+      : (t.cat === 'regional' ? 0.56 : 0.52);
     for (let i = 1; i <= n; i++) {
       const u = i / n;
+      const shape = smoothstep(0, 1, u);
       const dz = rake * u;
-      const sweep = Math.tan(lerp(t.sweep + 8, t.sweep + 30, u) * DEG);
       const le = tip.le.clone();
-      le.x -= dz * Math.tan((t.sweep + 8 + 22 * u * u) * DEG);
+      // Continue the wing's existing leading-edge sweep, then add only a
+      // modest extra rake. The previous 30-degree increment pushed the tips
+      // far aft and pinched them into malformed, needle-like points.
+      le.x -= dz * Math.tan(localSweep + additionalSweepDeg * DEG * shape);
       le.z += dz * side;
-      le.y += dz * Math.tan(tip.roll * side) + (type === 'raked787' ? 0.6 * u * u : 0.05 * u);
-      const chord = lerp(c0, c0 * 0.22, Math.pow(u, 0.8));
-      le.x -= (c0 - chord) * 0.25 * u;
-      out.push({ le, chord, tc: tip.tc * (1 - 0.2 * u), roll: tip.roll, twist: tip.twist, v: 1 });
+      // Keep the extension in the wing's natural dihedral plane; raked tips
+      // are planform extensions, not small upward winglets.
+      le.y += dz * Math.tan(tip.roll * side);
+      const chord = lerp(c0, c0 * chordRatio, shape);
+      out.push({
+        le, chord, tc: lerp(tip.tc, tip.tc * 0.86, shape),
+        roll: tip.roll, twist: tip.twist, v: 1
+      });
     }
     return out;
   }
@@ -672,7 +691,7 @@ function buildWing(t, M, xN, side, hi) {
   }
   // wingtip device
   const tip = pf.st(1);
-  const wl = wingtipStations(t, tip, side);
+  const wl = wingtipStations(t, tip, side, pf);
   let tipLE = tip.le.clone(), tipChord = tip.chord;
   const wingletN = hi ? 26 : 10;
   if (wl.length) {
@@ -1580,11 +1599,7 @@ export class AircraftVisual {
     const t = this.type, perSide = 12, count = perSide * 2;
     const halfSpan = Math.max(1, (t.span || 30) * 0.5);
     const raked = t.wingtip === 'raked' || t.wingtip === 'raked787';
-    const rake = raked
-      ? (Number.isFinite(t.referenceGeometry?.rakedSpan) && t.referenceGeometry.rakedSpan > 0.1
-        ? t.referenceGeometry.rakedSpan
-        : (t.cat === 'regional' ? 1.6 : 3.4))
-      : 0;
+    const rake = raked ? rakedWingtipLength(t) : 0;
     const tipExt = (t.wingtip === 'none' || raked) ? 0 : (t.wingtipStub ?? 0.28);
     const z0 = t.highWing ? 0 : (t.D || 3) * 0.375;
     const b0 = Math.max(z0 + 1, halfSpan - rake - tipExt);
