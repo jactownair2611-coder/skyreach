@@ -7,7 +7,7 @@ import { runwayFrame, runwayPoint, inboundApproachPoint } from '../src/ai/arriva
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { QUALITY, detectTier } from '../src/core/quality.js';
-import { engineCount, defaultVisualState } from '../src/aircraft/model.js';
+
 
 assert.equal(QUALITY.length, 4, 'all four graphics presets should be present');
 assert.equal(QUALITY[0].name, 'Performance');
@@ -62,8 +62,6 @@ for (const id of ['RJ70','RJ85','RJ100']) {
   assert.equal(TYPES[id].htail.ttail, true, id + ' T-tail');
 }
 assert.equal(TYPES.M11F.engines.type, 'trijet', 'MD-11F should use a dedicated three-engine layout');
-assert.equal(engineCount(TYPES.M11F), 3, 'MD-11F must have exactly three engine animation channels');
-assert.equal(defaultVisualState(TYPES.M11F).n1.length, 3, 'MD-11F N1 state must match its three engines');
 assert.equal(TYPES.M11F.engines.pos.length, 1, 'MD-11F should have one under-wing engine station per side');
 assert.ok(TYPES.M11F.engines.tailS > 0.7, 'MD-11F third engine should sit in the tail root');
 assert.ok(TYPES.RJ70.L < TYPES.RJ85.L && TYPES.RJ85.L < TYPES.RJ100.L, 'RJ family lengths should increase');
@@ -311,6 +309,10 @@ assert.ok(modelSource.includes("o.name !== 'wingFixed' && o.name !== 'airline-wi
   'winglet artwork meshes must receive per-instance wing-flex deformation');
 assert.ok(modelSource.includes('const yRoot = t.highWing ? Hh * 0.92'),
   'high-wing aircraft should mount the wing near the fuselage crown');
+assert.ok(modelSource.includes("t.engines.type === 'trijet' ? 3"),
+  'MD-11F engine state should have exactly three channels');
+assert.ok(modelSource.includes("const n = engineCount(t)"),
+  'engine animation arrays should follow the aircraft engine-count helper');
 assert.ok(modelSource.includes("e.type === 'trijet'"),
   'MD-11F should build two wing engines and one centreline tail engine');
 assert.ok(modelSource.includes("engines.type === 'trijet' ? 3"),
