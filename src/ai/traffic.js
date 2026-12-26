@@ -889,22 +889,23 @@ export class Traffic {
       case 'holdShort': {
         f.timer += dt; f.n1T = 21;
         const r = f.depRw;
-        if (f.timer > 8 && !this.arrivalClose(f.ap, r.rw, 6) && this.lockRunway(f, f.ap, r.rw)) {
-          // Use the actual hold-to-runway connector before following the
-          // runway centreline. Skipping this node sent aircraft diagonally
-          // across the grass to a distant point on the runway.
+        if (f.timer > 8 && !this.arrivalClose(f.ap, r.rw, 6)) {
+          // Build the paved path before locking the runway. If a layout ever
+          // lacks a valid connector, the aircraft remains safely hold-short
+          // without reserving the runway indefinitely.
           const runwayStart = clamp(95 + (f.takeoffPerf - 1) * 260 + R() * 95, 70, 230);
           const entryPath = runwayEntryPath(f.ap, r.rw, r.endIdx, f.holdNode, runwayStart);
-          if (!entryPath) break;
-          f.takeoffStartAlong = runwayStart;
-          f.path = entryPath;
-          f.pi = 0; f._filleted = null; f._p0 = null;
-          const e = r.end;
-          f.rwU = { x: (e.far.x - e.thr.x) / r.rw.len, z: (e.far.z - e.thr.z) / r.rw.len };
-          f.state = 'lineup'; this.setLights(f, 'rwy');
-          this.setStopBar(f.ap, f.holdNode?.id, false);
-          this.releaseDepartureQueue(f);
-          f.say('lineup', { rw: r.end.name });
+          if (entryPath && this.lockRunway(f, f.ap, r.rw)) {
+            f.takeoffStartAlong = runwayStart;
+            f.path = entryPath;
+            f.pi = 0; f._filleted = null; f._p0 = null;
+            const e = r.end;
+            f.rwU = { x: (e.far.x - e.thr.x) / r.rw.len, z: (e.far.z - e.thr.z) / r.rw.len };
+            f.state = 'lineup'; this.setLights(f, 'rwy');
+            this.setStopBar(f.ap, f.holdNode?.id, false);
+            this.releaseDepartureQueue(f);
+            f.say('lineup', { rw: r.end.name });
+          }
         }
         break;
       }
