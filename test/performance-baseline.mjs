@@ -336,7 +336,7 @@ const wingtipGenerator = modelSource.slice(
 );
 assert.ok(wingtipGenerator.includes("if (!['downturned', 'raked', 'raked787'].includes(type)) return out;"),
   'vertical winglets must be disabled across all aircraft');
-assert.ok(modelSource.includes('function wingtipLowerStations() {\\n  // No lower winglet / split-scimitar geometry is generated.\\n  return [];'),
+assert.match(modelSource, /function wingtipLowerStations\(\) \{\s*\/\/ No lower winglet \/ split-scimitar geometry is generated\.\s*return \[\];/s,
   'lower winglet and split-scimitar geometry must be disabled');
 assert.ok(modelSource.includes('const tipExt = 0;'),
   'wing planforms must not reserve extra span for removed winglets');
