@@ -35,7 +35,24 @@ async function start() {
     // import against the real application URL before importing the generated module.
     code = code.replace(/(from\s*|import\s*\(\s*|import\s+)(['"])(\.{1,2}\/[^'"]+)\2/g,
       (m, pref, q, path) => pref + q + new URL(path, base).href + q);
-    await import(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+    // Blob modules can fail to resolve bare package names through an import map
+    // in some browsers. Resolve the only package aliases used by Skyreach to
+    // their real same-origin module URLs before creating the blob module.
+    code = code.replace(/(from\s*|import\s*\(\s*|import\s+)(['"])(three(?:\/addons\/[^'"]*)?)\2/g,
+      (m, pref, q, spec) => {
+        const path = spec === 'three'
+          ? './vendor/three.module.min.js'
+          : './vendor/addons/' + spec.slice('three/addons/'.length);
+        return pref + q + new URL(path, base).href + q;
+      });
+    const blobUrl = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+    try {
+      await import(blobUrl);
+    } catch (moduleError) {
+      URL.revokeObjectURL(blobUrl);
+      throw new Error('Generated module failed to load. Check its resolved imports: ' +
+        (moduleError && moduleError.message || moduleError));
+    }
   } catch (err) {
     show('Error while loading: ' + (err && err.message || err));
     console.error(err);
