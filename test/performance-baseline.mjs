@@ -82,7 +82,7 @@ for (const id of ['AER50','MRDRET','CSTSEA','SOLSOL','SBR75']) {
 assert.ok(fleetForAirline('AER').includes('A388'), 'Aerisia Airways must operate the A380');
 assert.ok(fleetForAirline('SOL').includes('A388'), 'Solaria Airlines must operate the A380');
 assert.equal(TYPES.A388.span, 79.75);
-assert.equal(TYPES.A388.wingtip, 'a380', 'A380 should use its own wingtip profile');
+assert.equal(TYPES.A388.wingtip, 'a380fence', 'A380 should use its own paired wingtip-fence profile');
 const hubAirports = AIRPORTS.filter((airport) => airport.size === 'hub');
 assert.ok(hubAirports.length >= 2, 'the airport network must retain multiple hubs');
 for (const airport of hubAirports) {
