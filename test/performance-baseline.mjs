@@ -42,8 +42,8 @@ assert.doesNotMatch(main, /GlobeMap|globe/i, 'main runtime should not load the g
 console.log('Pre-globe laptop performance baseline checks passed.');
 assert.equal(AIRLINES.length, 55, 'retain 50 regular airlines plus five special livery schemes');
 assert.equal(new Set(AIRLINES.map((a) => a.id)).size, AIRLINES.length, 'airline IDs must be unique');
-assert.equal(AIRPORTS.length, 40, 'preserve the original 40-airport Aerisia/Solaria network');
-assert.equal(CITIES.length, 34, 'preserve the original 34 Aerisia/Solaria city footprints');
+assert.equal(AIRPORTS.length, 41, 'retain the 40-airport network plus Sarlo International');
+assert.equal(CITIES.length, 35, 'retain the 34-city network plus Sarlo');
 assert.ok(WORLD.x1 < 500000, 'keep the existing Aerisia/Solaria world bounds');
 for (const id of ['A318','A19N','A321','A338','A345','A35U','B778','B735','BCS1','E75E','E90E','E95E','AT46','CRJ5','RJ70','RJ85','RJ100','A30F','A31F','A21F','A332F','B738F','B752F','B744F','B762F','M11F','AT76F']) {
   assert.ok(TYPES[id], 'missing aircraft variant ' + id);

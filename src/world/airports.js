@@ -345,7 +345,7 @@ export class Airports {
     const runwayY = (rw, p, offset = 0.5) =>
       (rw.overRoad ? bridgeSurfaceY(p.x, p.z) : E) + offset;
     const onOtherRunway = (x, z, runway) => {
-      if (ap.runwayLayout !== 'intersecting') return false;
+      if (!['intersecting', 'four-intersecting'].includes(ap.runwayLayout)) return false;
       for (const other of ap.runways) {
         if (other === runway) continue;
         const dx = x - other.center.x, dz = z - other.center.z;
