@@ -255,6 +255,7 @@ function wingPlanform(t, side, xN) {
 // device family; all surfaces are airfoil sections, not twisted rectangular plates.
 const WINGTIP_DESIGNS = {
   sharklet:   { root: 0.62, height: 2.42, cant: 8, sweep: 22, tip: 0.16, bend: 0.30, lower: null },
+  a320fence:  { root: 0.12, height: 1.82, cant: 4, sweep: 20, tip: 0.20, bend: 0.05, lower: 'fence' },
   a330fence:  { root: 0.16, height: 1.92, cant: 5, sweep: 18, tip: 0.24, bend: 0.06, lower: 'fence' },
   a380fence:  { root: 0.22, height: 1.72, cant: 12, sweep: 16, tip: 0.38, bend: 0.08, lower: 'shortFence' },
   blended737: { root: 1.05, height: 2.44, cant: 14, sweep: 31, tip: 0.18, bend: 0.38, lower: null },

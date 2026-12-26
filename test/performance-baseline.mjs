@@ -329,7 +329,7 @@ assert.ok(modelSource.includes("const lat = root * Math.sin(a)") === false);
 assert.ok(modelSource.includes("le.z += root * Math.sin(a) * side;"));
 assert.ok(modelSource.includes("le.y += root * (1 - Math.cos(a));"));
 assert.ok(modelSource.includes("const taper = Math.pow(smoothstep(0, 1, u), 0.82)"));
-assert.ok(modelSource.includes("if (t.wingtip === 'a320fence')"));
+assert.ok(modelSource.includes("a320fence:  { root: 0.12, height: 1.82"));
 assert.ok(modelSource.includes("return t.cat === 'regional' ? 0.86 : 1.55"),
   'raked tip segment should remain compact within the existing wing span');
 assert.ok(modelSource.includes("type === 'raked787' ? 2.2 : 2.8"),
