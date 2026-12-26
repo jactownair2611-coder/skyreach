@@ -129,16 +129,13 @@ assert.notEqual(atr42.gear.wb, TYPES.AT76.gear.wb);
 
 const sarlo = AIRPORTS.find((airport) => airport.id === 'SARL');
 assert.ok(sarlo, 'Sarlo International must exist');
-assert.equal(sarlo.runways.length, 4, 'Sarlo must have four MDW-style runways');
-assert.deepEqual(sarlo.runways.map((runway) => runway.len), [1964, 1680, 1988, 1176],
-  'Sarlo runway lengths should follow the four-runway Midway hierarchy');
-assert.deepEqual(sarlo.runways.map((runway) => runway.width), [46, 46, 46, 18],
-  'Sarlo should have three full-width runways and one narrow GA runway');
-assert.deepEqual(sarlo.runways.map((runway) => runway.id),
-  ['04R/22L', '04L/22R', '13L/31R', '13R/31L'],
-  'Sarlo runway pairs should carry Midway-style left/right designators');
-assert.ok(Math.abs(Math.abs(sarlo.runways[0].hdg - sarlo.runways[2].hdg) - 90) < 1e-6,
-  'Sarlo runway pairs should cross at right angles');
+assert.equal(sarlo.runways.length, 2, 'Sarlo must have two parallel side-by-side runways');
+assert.deepEqual(sarlo.runways.map((runway) => runway.len), [1964, 1680],
+  'Sarlo parallel runways should retain their distinct lengths');
+assert.ok(Math.abs(sarlo.runways[0].hdg - sarlo.runways[1].hdg) < 1e-6,
+  'Sarlo runways should be parallel rather than crossing');
+assert.ok(Math.abs(Math.abs(sarlo.runways[0].v - sarlo.runways[1].v) - 420) < 1e-6,
+  'Sarlo parallel runway centerlines should be 420 metres apart');
 assert.equal(sarlo.terminal.shape, 'cube', 'Sarlo terminal should use the cube design');
 assert.ok(sarlo.validation?.connected, 'Sarlo taxi graph must be connected');
 const brightwater = AIRPORTS.find((airport) => airport.id === 'SBWT');
@@ -181,6 +178,18 @@ assert.ok(Math.abs(bwRunwayIntersection.v) < 20, 'Brightwater crossing runway mu
 assert.ok(Math.abs(bwRunwayIntersection.u) < brightwater.runways[0].len / 2 - 50, 'Brightwater runway intersection must remain within the primary runway pavement');
 
 for (const airport of AIRPORTS) {
+  for (const runway of airport.runways) {
+    assert.ok(runway.exitNodes?.length >= 6, airport.id + ' ' + runway.id + ' has bidirectional rapid exits');
+    for (const exit of runway.exitNodes) {
+      assert.equal(exit.runwayNode.kind, 'runway');
+      assert.equal(exit.exitNode.kind, 'exit');
+      assert.equal(exit.taxiNode.kind, 'twy');
+      assert.ok(airport.edges.some((edge) => edge.kind === 'exit'
+        && ((edge.a === exit.runwayNode.id && edge.b === exit.exitNode.id)
+          || (edge.b === exit.runwayNode.id && edge.a === exit.exitNode.id))),
+      airport.id + ' rapid exit has a paved runway connection');
+    }
+  }
   assert.ok(airport.validation?.connected, airport.id + ' taxi graph connected');
   assert.ok(airport.validation?.standClearanceOK, airport.id + ' gate stand clearance');
   assert.ok(airport.validation?.taxiwaySeparationOK, airport.id + ' taxiway separation');

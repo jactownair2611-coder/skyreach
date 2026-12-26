@@ -58,7 +58,7 @@ export const CITIES = [
 // ---------------- Airports ----------------
 // hdg = runway heading (true), len = main runway length (m)
 export const AIRPORT_SPECS = [
-  { id: 'SARL', name: 'Sarlo International', city: 'Sarlo', x: -82000, z: -70000, hdg: 44, len: 1964, size: 'hub', superHeavyCapable: true, superGateIndex: 0, gates: 14, cargo: 3, runwayLayout: 'midway', runwayLengths: [1964, 1680, 1988, 1176], runwayWidths: [46, 46, 46, 18], terminalShape: 'cube', terminalStyle: 'hub', approachFeature: 'urban', approachLength: 1900 },
+  { id: 'SARL', name: 'Sarlo International', city: 'Sarlo', x: -82000, z: -70000, hdg: 44, len: 1964, size: 'hub', superHeavyCapable: true, superGateIndex: 0, gates: 14, cargo: 3, runwayLayout: 'parallel', parallelOffset: -420, parallelLengths: [1680], terminalShape: 'cube', terminalStyle: 'hub', approachFeature: 'urban', approachLength: 1900 },
   { id: 'SPMI', name: 'Port Meridian Intl', city: 'Port Meridian', x: 44000, z: 40500, hdg: 85, len: 3700, size: 'hub', superHeavyCapable: true, superGateIndex: 0, gates: 16, cargo: 5, runwayLayout: 'triple-parallel', parallelOffsets: [-1500, -3000], approachFeature: 'urban', approachLength: 1400 },
   { id: 'SHBY', name: 'Halcyon Bay Intl', city: 'Halcyon Bay', x: 6500, z: 55000, hdg: 100, len: 3600, size: 'hub', superHeavyCapable: true, superGateIndex: 0, gates: 14, cargo: 3, runwayLayout: 'parallel', parallelOffset: -1650, approachFeature: 'bay', approachLength: 2100 },
   { id: 'SNGT', name: 'Northgate Intl', city: 'Northgate', x: 10500, z: -62000, hdg: 140, len: 3500, size: 'hub', superHeavyCapable: true, superGateIndex: 0, gates: 12, cargo: 3, runwayLayout: 'parallel', parallelOffset: -1500, approachFeature: 'urban', approachLength: 1400 },

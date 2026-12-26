@@ -1006,15 +1006,22 @@ export class Traffic {
         const e = f.arrRw.end; const u = f.rwU; const rw = f.arrRw.rw;
         const dx = f.x - e.thr.x, dz = f.z - e.thr.z; const along = dx * u.x + dz * u.z; const cross = dx * -u.z + dz * u.x;
         const alongOf = (n) => (n.x - e.thr.x) * u.x + (n.z - e.thr.z) * u.z;
-        // pick the first exit we can comfortably slow down for (to ~10 m/s with ~2 m/s^2)
-        if (!f.exitN && f.v < 45) {
-          const need = Math.max(0, (f.v * f.v - 100) / 4) + 40;
-          let best = null;
-          for (const rn of rw.nodes) { const a2 = alongOf(rn); if (a2 > along + need && (!best || a2 < alongOf(best))) best = rn; }
-          f.exitN = best || rw.nodes.reduce((bb, n) => (alongOf(n) > alongOf(bb) ? n : bb));
+        // Select the first forward high-speed exit with enough runway remaining
+        // to decelerate smoothly. Keep a rolling taxi speed through the turn.
+        const runwayAxis = headingVec(rw.hdg);
+        const travelDirection = u.x * runwayAxis.x + u.z * runwayAxis.z >= 0 ? 1 : -1;
+        if (!f.exitN && f.v < 48) {
+          const need = Math.max(0, (f.v * f.v - 100) / 4) + 55;
+          const candidates = (rw.exitNodes || []).filter((exit) => exit.direction === travelDirection)
+            .filter((exit) => alongOf(exit.runwayNode) > along + need)
+            .sort((a, b) => alongOf(a.runwayNode) - alongOf(b.runwayNode));
+          f.exitN = candidates[0] || null;
         }
-        let vt = 9;
-        if (f.exitN) { const rem = alongOf(f.exitN) - along; vt = Math.max(9, Math.sqrt(Math.max(0, 81 + 2 * 1.8 * (rem - 75)))); vt = Math.min(vt, 21); }
+        let vt = 10;
+        if (f.exitN) {
+          const rem = alongOf(f.exitN.runwayNode) - along;
+          vt = Math.min(23, Math.max(10, Math.sqrt(Math.max(0, 100 + 2 * 1.8 * (rem - 85)))));
+        }
         const dec = f.v > 25 ? 2.4 : 1.8;
         f.v = f.v > vt ? Math.max(vt, f.v - dec * dt) : Math.min(vt, f.v + 0.6 * dt);
         f.hdg = wrap360(e.hdg - clamp(cross * 0.6, -3, 3));
@@ -1022,28 +1029,18 @@ export class Traffic {
         // Commit to the selected exit before the aircraft passes it. The old
         // ordering cleared an exit inside 35 m before the <75 m turnoff test,
         // so aircraft could repeatedly skip every exit and roll to the runway end.
-        const exitRemaining = f.exitN ? alongOf(f.exitN) - along : Infinity;
-        if (f.exitN && exitRemaining < 82) {
-          const exitN = f.exitN; f.exitN = null;
-          const holds = f.ap.nodes.filter((n) => n.kind === 'hold' && n.rwy === rw.id);
-          const hold = holds.find((n) => n.station === exitN.station && (rw !== f.ap.runways[0] || n.v >= 0))
-            || holds.find((n) => n.station === exitN.station)
-            || holds.reduce((best, n) => !best || Math.hypot(n.x - exitN.x, n.z - exitN.z) < Math.hypot(best.x - exitN.x, best.z - exitN.z) ? n : best, null);
-          if (hold) {
-            f.path = [{ x: exitN.x - u.x * 30, z: exitN.z - u.z * 30, slow: 8 }, { x: exitN.x, z: exitN.z, slow: 7 }, { x: hold.x, z: hold.z, slow: 7 }];
-            f.pi = 0; f._filleted = null; f.state = 'exit'; f.rev = 0; f.exitHold = hold; f.noStop = true;
-          } else {
-            // No graph hold node: take the aircraft off the runway edge and
-            // release the runway lock instead of leaving it rolling forever.
-            const side = cross >= 0 ? 1 : -1;
-            const tx = -u.z * side, tz = u.x * side;
-            f.path = [{ x: exitN.x, z: exitN.z, slow: 6 }, { x: exitN.x + tx * (rw.width / 2 + 28), z: exitN.z + tz * (rw.width / 2 + 28), slow: 5 }];
-            f.pi = 0; f._filleted = null; f.state = 'exit'; f.rev = 0;
-            f.exitHold = this.nearestNode(f.ap, exitN.x + tx * (rw.width / 2 + 28), exitN.z + tz * (rw.width / 2 + 28), ['twy', 'lane']) || exitN;
-            f.noStop = true;
-          }
+        const exitRemaining = f.exitN ? alongOf(f.exitN.runwayNode) - along : Infinity;
+        if (f.exitN && exitRemaining < 92) {
+          const selected = f.exitN; f.exitN = null;
+          const exitNode = selected.exitNode, taxiNode = selected.taxiNode;
+          f.path = [
+            { x: exitNode.x, z: exitNode.z, slow: 16 },
+            { x: taxiNode.x, z: taxiNode.z, slow: 11 },
+          ];
+          f.pi = 0; f._filleted = null; f.state = 'exit'; f.rev = 0;
+          f.exitHold = taxiNode; f.noStop = true;
         } else if (f.exitN && exitRemaining < -35) {
-          f.exitN = null; // genuinely passed an unusable exit; select the next one
+          f.exitN = null;
         }
         break;
       }
