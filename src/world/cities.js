@@ -625,7 +625,7 @@ export class Cities {
 
     // roads as ribbons sampled across terrain
     const pos = [], idx = [];
-    const addRibbon = (a, b, w, step = 60, lift = 0.35, cityId = activeCityId) => {
+    const addRibbon = (a, b, w, step = 60, lift = 0.35, cityId = activeCityId, recordPath = true, allowAirportAccess = false) => {
       let path = null;
       const L = Math.hypot(b.x - a.x, b.z - a.z);
       const n = Math.max(2, Math.ceil(L / step));
@@ -636,10 +636,10 @@ export class Cities {
         const t = i / n;
         const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
         const sf = surfaceAt(x, z);
-        const skip = sf.water || inAirportBounds(x, z, 30);
+        const skip = sf.water || (!allowAirportAccess && inAirportBounds(x, z, 30));
         if (skip) { started = false; path = null; continue; }
         const y = sf.h + lift;
-        if (!path) { path = { pts: [], w, hw: w > 20, cityId }; newPaths.push(path); }
+        if (!path) { path = { pts: [], w, hw: w > 20, cityId }; if (recordPath) newPaths.push(path); }
         path.pts.push(x, y, z);
         const vi = pos.length / 3;
         pos.push(x - tz * w / 2, y, z + tx * w / 2, x + tz * w / 2, y, z - tx * w / 2);
@@ -682,6 +682,137 @@ export class Cities {
         );
       }
       if (++roadBuildCount % 8 === 0) await yieldCityFrame();
+    }
+    // Airport access roads leave the city grid at its nearest outer street,
+    // route around the airport's full protected footprint, and enter only at
+    // the terminal's landside frontage. They never use runway or taxiway pavement.
+    const roundRoadCorners = (points, radius = 90) => {
+      if (points.length < 3) return points;
+      const rounded = [points[0]];
+      for (let i = 1; i < points.length - 1; i++) {
+        const prev = points[i - 1], corner = points[i], next = points[i + 1];
+        const ax = prev.x - corner.x, az = prev.z - corner.z;
+        const bx = next.x - corner.x, bz = next.z - corner.z;
+        const al = Math.hypot(ax, az), bl = Math.hypot(bx, bz);
+        const cut = Math.min(radius, al * 0.32, bl * 0.32);
+        if (cut < 2) { rounded.push(corner); continue; }
+        const p0 = { x: corner.x + ax / al * cut, z: corner.z + az / al * cut };
+        const p1 = { x: corner.x + bx / bl * cut, z: corner.z + bz / bl * cut };
+        rounded.push(p0);
+        for (let j = 1; j <= 6; j++) {
+          const t = j / 6, q = 1 - t;
+          rounded.push({
+            x: q * q * p0.x + 2 * q * t * corner.x + t * t * p1.x,
+            z: q * q * p0.z + 2 * q * t * corner.z + t * t * p1.z,
+          });
+        }
+      }
+      rounded.push(points[points.length - 1]);
+      return rounded;
+    };
+    for (const ap of AIRPORTS) {
+      if (ap.city !== c.name || !ap.terminal || !ap.bounds) continue;
+      let start = null, bestD = Infinity;
+      for (const road of newPaths) {
+        if (road.cityId !== ci || road.w > 16 || road.pts.length < 6) continue;
+        for (const index of [0, road.pts.length - 3]) {
+          const candidate = { x: road.pts[index], z: road.pts[index + 2] };
+          if (inAirportBounds(candidate.x, candidate.z, 0)) continue;
+          const d = Math.hypot(candidate.x - ap.C.x, candidate.z - ap.C.z);
+          if (d < bestD) { bestD = d; start = candidate; }
+        }
+      }
+      if (!start) continue;
+
+      const local = (point) => {
+        const dx = point.x - ap.C.x, dz = point.z - ap.C.z;
+        return { u: dx * ap.U.x + dz * ap.U.z, v: dx * ap.V.x + dz * ap.V.z };
+      };
+      const world = (u, v) => ap.W(u, v);
+      const bounds = ap.bounds, margin = 190;
+      const left = bounds.umin - margin, right = bounds.umax + margin;
+      const bottom = bounds.vmin - margin, top = bounds.vmax + margin;
+      const p0 = local(start);
+      const entry = world(0, ap.terminal.v1 + 28);
+      const controls = [start];
+      const addLocal = (u, v) => controls.push(world(u, v));
+      if (p0.v > top) {
+        addLocal(p0.u, top);
+        addLocal(0, top);
+      } else if (p0.v < bottom) {
+        const side = Math.abs(p0.u - left) <= Math.abs(p0.u - right) ? left : right;
+        addLocal(p0.u, bottom);
+        addLocal(side, bottom);
+        addLocal(side, top);
+        addLocal(0, top);
+      } else if (p0.u < left) {
+        addLocal(left, p0.v);
+        addLocal(left, top);
+        addLocal(0, top);
+      } else if (p0.u > right) {
+        addLocal(right, p0.v);
+        addLocal(right, top);
+        addLocal(0, top);
+      } else {
+        const distances = [
+          { side: 'left', d: p0.u - left },
+          { side: 'right', d: right - p0.u },
+          { side: 'bottom', d: p0.v - bottom },
+          { side: 'top', d: top - p0.v },
+        ].sort((a, b) => a.d - b.d);
+        const side = distances[0].side;
+        if (side === 'left') { addLocal(left, p0.v); addLocal(left, top); }
+        else if (side === 'right') { addLocal(right, p0.v); addLocal(right, top); }
+        else if (side === 'bottom') {
+          const edge = p0.u < 0 ? left : right;
+          addLocal(p0.u, bottom); addLocal(edge, bottom); addLocal(edge, top);
+        } else addLocal(p0.u, top);
+        addLocal(0, top);
+      }
+      controls.push(entry);
+
+      // Keep every segment outside the airport reserve, except the final
+      // centreline approach to the terminal forecourt on its landside (+V).
+      const protectedCrossing = (point) => {
+        const p = local(point);
+        const inside = p.u > bounds.umin && p.u < bounds.umax && p.v > bounds.vmin && p.v < bounds.vmax;
+        return inside && !(Math.abs(p.u) < 180 && p.v >= ap.terminal.v1 - 8);
+      };
+      const route = roundRoadCorners(controls);
+      let valid = true;
+      for (let i = 0; i < route.length - 1 && valid; i++) {
+        const a = route[i], b = route[i + 1];
+        const steps = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 90));
+        for (let j = 0; j <= steps; j++) {
+          const t = j / steps;
+          const point = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+          if (protectedCrossing(point) || surfaceAt(point.x, point.z).water) { valid = false; break; }
+        }
+      }
+      if (!valid) continue;
+
+      const accessPts = [];
+      for (let i = 0; i < route.length - 1; i++) {
+        const a = route[i], b = route[i + 1];
+        const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 34));
+        for (let j = 0; j < steps; j++) {
+          const t = j / steps, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
+          const sf = surfaceAt(x, z);
+          accessPts.push(x, sf.h + 0.48, z);
+        }
+      }
+      const end = route[route.length - 1], endSurface = surfaceAt(end.x, end.z);
+      accessPts.push(end.x, endSurface.h + 0.48, end.z);
+      if (accessPts.length < 6) continue;
+
+      for (let i = 0; i < route.length - 1; i++) {
+        addRibbon(route[i], route[i + 1], 24, 55, 0.48, ci, false, true);
+      }
+      newPaths.push({
+        pts: accessPts, w: 24, hw: true, cityId: ci,
+        airportId: ap.id, name: 'airport-access-road',
+      });
+      await yieldCityFrame();
     }
     // highways between neighboring cities
     const links = [[0, 11], [11, 15], [15, 8], [0, 1], [1, 5], [5, 3], [3, 4], [3, 2], [2, 7], [2, 14], [14, 15], [5, 12], [12, 6], [6, 10], [10, 12], [1, 13], [11, 5], [4, 7]];
