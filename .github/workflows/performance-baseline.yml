@@ -23,5 +23,7 @@ jobs:
           node --check src/main.js
           node --check src/core/quality.js
           node --check src/ai/traffic.js
+          node --check src/world/cities.js
+          node --check src/world/roadTraffic.js
       - name: Verify laptop preset and no-globe menu
         run: node test/performance-baseline.mjs
