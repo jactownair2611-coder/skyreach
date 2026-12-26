@@ -1010,7 +1010,7 @@ export class Traffic {
         // to decelerate smoothly. Keep a rolling taxi speed through the turn.
         const runwayAxis = headingVec(rw.hdg);
         const travelDirection = u.x * runwayAxis.x + u.z * runwayAxis.z >= 0 ? 1 : -1;
-        if (!f.exitN && f.v < 48) {
+        if (!f.exitN) {
           const need = Math.max(0, (f.v * f.v - 100) / 4) + 55;
           const candidates = (rw.exitNodes || []).filter((exit) => exit.direction === travelDirection)
             .filter((exit) => alongOf(exit.runwayNode) > along + need)

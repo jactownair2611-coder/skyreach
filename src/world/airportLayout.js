@@ -143,7 +143,7 @@ export function buildLayout(spec) {
       ],
       nodes: [],
     };
-    const stations = [-half + 45, -half * 0.5, 0, half * 0.5, half - 45];
+    const stations = [-half + 45, -half * 0.66, -half * 0.33, 0, half * 0.33, half * 0.66, half - 45];
     const sideSign = 1;
     const twyNodes = [];
     stations.forEach((u, si) => {
