@@ -1109,6 +1109,22 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
       root.add(new THREE.Mesh(sp, M.belly));
     }
   }
+  // BAe 146 / Avro RJ main units retract into the fuselage sides. These
+  // streamlined side fairings cover the structural mounting points.
+  if (gr.type === 'fuselage' && !gr.spring) {
+    const sS = xN - (xNG - gr.wb);
+    const pr = prof(sS);
+    const inner = pr.hw * 0.78;
+    const outer = gr.track / 2;
+    const fairingZ = (inner + outer) * 0.5;
+    const fairingDepth = Math.max(0.34, (outer - inner) * 0.5 + 0.18);
+    for (const sd of [-1, 1]) {
+      const fairing = new THREE.SphereGeometry(1, hi ? 28 : 10, hi ? 14 : 6);
+      fairing.scale(Math.max(1.55, gr.wheelD * 2.15), Hh * 0.28, fairingDepth);
+      fairing.translate(xNG - gr.wb - 0.12, pr.yB + Hh * 0.43, sd * fairingZ);
+      root.add(new THREE.Mesh(fairing, M.belly));
+    }
+  }
   // antenna & probes (hi only)
   if (hi) {
     const ant = new THREE.BoxGeometry(0.35, 0.28, 0.04); ant.translate(xN - t.L * 0.3, prof(t.L * 0.3).yT + 0.13, 0); root.add(new THREE.Mesh(ant, M.dark));
@@ -1223,10 +1239,11 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
     if (gr.type === 'nacelle') { attachY = info.engines.find((en) => en.side === m.side).pos.y - 0.6; }
     else if (gr.spring) attachY = -gr.gearH + rwM + Math.max(0.18, rwM * 0.8); // short stub at the wheel; the spring leg is drawn below
     else if (gr.type === 'sponson') attachY = prof(xN - m.x).yB + Hh * 0.25;
+    else if (gr.type === 'fuselage') attachY = prof(xN - m.x).yB + Hh * 0.50;
     else if (m.body) attachY = prof(t.L * 0.5).yB + 0.6;
     else { const { st } = wingY(Math.abs(m.z)); attachY = st.le.y - st.tc * st.chord * 0.3; }
     const len = attachY - (-gr.gearH + rwM);
-    const leg = buildGearLeg({ len, rw: rwM, ww: wwM, n: m.n, axleHalf: m.n === 2 ? wwM * 0.62 : wwM * 0.75, bogieL, nose: false, side: m.side, noDoor: gr.noDoors || gr.fixed || gr.type === 'nacelle' || gr.type === 'sponson' || m.body }, M, hi);
+    const leg = buildGearLeg({ len, rw: rwM, ww: wwM, n: m.n, axleHalf: m.n === 2 ? wwM * 0.62 : wwM * 0.75, bogieL, nose: false, side: m.side, noDoor: gr.noDoors || gr.fixed || gr.type === 'nacelle' || gr.type === 'sponson' || gr.type === 'fuselage' || m.body }, M, hi);
     leg.group.position.set(m.x, attachY, m.z);
     leg.group.name = 'gearMain';
     root.add(leg.group);
@@ -1503,7 +1520,7 @@ export class AircraftVisual {
     const halfSpan = Math.max(1, this.type.span * 0.5);
     this.wingFlexHalfSpan = halfSpan;
     dst.traverse((o) => {
-      if (!o.isMesh || o.name !== 'wingFixed' || !o.geometry.attributes.position) return;
+      if (!o.isMesh || (o.name !== 'wingFixed' && o.name !== 'airline-wingtip-art') || !o.geometry.attributes.position) return;
       // Each aircraft gets its own deformable wing skin; AI aircraft never mutate the shared template.
       o.geometry = o.geometry.clone();
       const position = o.geometry.attributes.position;

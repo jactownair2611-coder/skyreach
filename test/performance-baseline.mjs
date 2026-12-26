@@ -61,6 +61,13 @@ for (const id of ['RJ70','RJ85','RJ100']) {
   assert.equal(TYPES[id].htail.ttail, true, id + ' T-tail');
 }
 assert.ok(TYPES.RJ70.L < TYPES.RJ85.L && TYPES.RJ85.L < TYPES.RJ100.L, 'RJ family lengths should increase');
+for (const id of ['RJ70', 'RJ85', 'RJ100']) {
+  assert.equal(TYPES[id].highWing, false, id + ' must retain a low-wing layout');
+  assert.equal(TYPES[id].wingZ, -0.55, id + ' wing root should sit at low-wing height');
+  assert.equal(TYPES[id].gear.type, 'fuselage', id + ' main gear should use fuselage-side mountings');
+  assert.equal(TYPES[id].gear.track, 4.72, id + ' main-gear track');
+  assert.equal(TYPES[id].gear.wb, 11.2, id + ' main-gear wheelbase');
+}
 assert.ok(fleetForAirline('SBR').includes('RJ85'), 'SkyBridge Regional should operate the Avro RJ family');
 for (const id of ['AER50','MRDRET','CSTSEA','SOLSOL','SBR75']) {
   const special = AIRLINES.find((airline) => airline.id === id);
@@ -278,6 +285,10 @@ assert.ok(trafficSource.includes("wingtip: wingtipProfile"));
 assert.ok(modelSource.includes("a320fence: { r: 0.16, cant: 4"));
 assert.ok(modelSource.includes("if (t.wingtip === 'a320fence')"));
 assert.ok(modelSource.includes('airline-wingtip-art'), 'wingtip meshes should receive airline artwork');
+assert.ok(modelSource.includes("o.name !== 'wingFixed' && o.name !== 'airline-wingtip-art'"),
+  'winglet artwork meshes must receive per-instance wing-flex deformation');
+assert.ok(modelSource.includes("gr.type === 'fuselage'"),
+  'Avro RJ main gear should use fuselage-side fairings and attachment points');
 assert.ok(modelSource.includes('engineCowlTexture(al)'), 'commercial engines should receive airline paint');
 assert.ok(liverySource.includes('export function wingletTexture(al)') && liverySource.includes('export function engineCowlTexture(al)'),
   'wingtip and engine artwork functions should be present');

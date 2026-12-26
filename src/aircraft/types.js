@@ -862,12 +862,12 @@ defineVariant('RJ85', 'E175', 'Avro RJ85', {
   L: 28.55, span: 26.34, D: 3.56, H: 3.56, height: 8.95, wingArea: 77.3,
   sweep: 17, dihedral: 4,
   rootChord: 5.75, kinkChord: 3.45, tipChord: 1.08, kink: 0.46,
-  wingS: 0.355, wingZ: -0.04, wingtip: 'none', wingtipH: 0, highWing: false,
+  wingS: 0.355, wingZ: -0.55, wingtip: 'none', wingtipH: 0, highWing: false,
   nose: { len: 1.62, droop: 0.18, style: 'avro' }, tail: { len: 3.15, up: 0.48 },
   engines: { n: 4, type: 'turbofan', model: 'ALF502R-5', fan: 1.15, nacD: 1.52, nacL: 2.58, pos: [0.22, 0.48], drop: 1.02, fwd: 1.22, blades: 24, chevrons: false, color: 'livery' },
   htail: { span: 9.25, root: 2.5, tip: 0.98, sweep: 25, dihedral: 0, s: 0.98, z: 0, ttail: true },
   vtail: { h: 4.82, root: 4.75, tip: 1.7, sweep: 38, s: 0.82, dorsal: true },
-  gear: { type: 'twin', track: 8.2, wb: 10.9, gearH: 2.62, noseS: 3.15, mainWheels: 2, wheelD: 0.92 },
+  gear: { type: 'fuselage', track: 4.72, wb: 11.2, gearH: 2.62, noseS: 3.15, mainWheels: 2, wheelD: 0.92 },
   doors: [
     paxDoor('L1', 'L', 4.0, 0.82, 1.78), paxDoor('R1', 'R', 4.0, 0.82, 1.78),
     paxDoor('L2', 'L', 22.9, 0.82, 1.72), paxDoor('R2', 'R', 22.9, 0.82, 1.72),
@@ -883,7 +883,7 @@ defineVariant('RJ70', 'RJ85', 'Avro RJ70', {
   icao: 'RJ70', L: 26.19,
   mass: { empty: 22_800, mtow: 38_000, fuel: 8_800 },
   thrust: 31_100, vr: 120, vref: 114,
-  gear: { wb: 9.9, noseS: 2.95 },
+  gear: { wb: 11.2, noseS: 2.95 },
   doors: [
     paxDoor('L1', 'L', 3.8, 0.82, 1.78), paxDoor('R1', 'R', 3.8, 0.82, 1.78),
     paxDoor('L2', 'L', 20.8, 0.82, 1.72), paxDoor('R2', 'R', 20.8, 0.82, 1.72),
@@ -895,7 +895,7 @@ defineVariant('RJ100', 'RJ85', 'Avro RJ100', {
   icao: 'RJ1H', L: 30.99,
   mass: { empty: 25_600, mtow: 46_000, fuel: 10_500 },
   thrust: 31_100, vr: 132, vref: 122,
-  gear: { wb: 12.0, noseS: 3.25 },
+  gear: { wb: 11.2, noseS: 3.25 },
   doors: [
     paxDoor('L1', 'L', 4.0, 0.82, 1.78), paxDoor('R1', 'R', 4.0, 0.82, 1.78),
     paxDoor('L2', 'L', 25.0, 0.82, 1.72), paxDoor('R2', 'R', 25.0, 0.82, 1.72),
