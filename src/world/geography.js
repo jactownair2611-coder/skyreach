@@ -57,9 +57,9 @@ export const CITIES = [
 // ---------------- Airports ----------------
 // hdg = runway heading (true), len = main runway length (m)
 export const AIRPORT_SPECS = [
-  { id: 'SPMI', name: 'Port Meridian Intl', city: 'Port Meridian', x: 44000, z: 40500, hdg: 85, len: 3700, size: 'hub', gates: 16, cargo: 5, runwayLayout: 'triple-parallel', parallelOffsets: [-1500, -3000], approachFeature: 'urban', approachLength: 1400 },
-  { id: 'SHBY', name: 'Halcyon Bay Intl', city: 'Halcyon Bay', x: 6500, z: 55000, hdg: 100, len: 3600, size: 'hub', gates: 14, cargo: 3, runwayLayout: 'parallel', parallelOffset: -1650, approachFeature: 'bay', approachLength: 2100 },
-  { id: 'SNGT', name: 'Northgate Intl', city: 'Northgate', x: 10500, z: -62000, hdg: 140, len: 3500, size: 'hub', gates: 12, cargo: 3, runwayLayout: 'parallel', parallelOffset: -1500, approachFeature: 'urban', approachLength: 1400 },
+  { id: 'SPMI', name: 'Port Meridian Intl', city: 'Port Meridian', x: 44000, z: 40500, hdg: 85, len: 3700, size: 'hub', superHeavyCapable: true, superGateIndex: 0, gates: 16, cargo: 5, runwayLayout: 'triple-parallel', parallelOffsets: [-1500, -3000], approachFeature: 'urban', approachLength: 1400 },
+  { id: 'SHBY', name: 'Halcyon Bay Intl', city: 'Halcyon Bay', x: 6500, z: 55000, hdg: 100, len: 3600, size: 'hub', superHeavyCapable: true, superGateIndex: 0, gates: 14, cargo: 3, runwayLayout: 'parallel', parallelOffset: -1650, approachFeature: 'bay', approachLength: 2100 },
+  { id: 'SNGT', name: 'Northgate Intl', city: 'Northgate', x: 10500, z: -62000, hdg: 140, len: 3500, size: 'hub', superHeavyCapable: true, superGateIndex: 0, gates: 12, cargo: 3, runwayLayout: 'parallel', parallelOffset: -1500, approachFeature: 'urban', approachLength: 1400 },
   { id: 'SCDF', name: 'Cedar Falls Regional', city: 'Cedar Falls', x: -18500, z: -6500, hdg: 50, len: 2800, size: 'regional', gates: 8, cargo: 1, runwayLayout: 'intersecting', crossAngle: 72, crossOffsetU: 280, crossOffsetV: -90, approachFeature: 'urban', approachLength: 1250 },
   { id: 'SIRR', name: 'Ironridge Mountain', city: 'Ironridge', x: -33000, z: -43500, hdg: 120, len: 2500, size: 'regional', gates: 6, approachFeature: 'mountain', approachLength: 1850 },
   { id: 'SLKS', name: 'Lakeside Municipal', city: 'Lakeside', x: -500, z: 32000, hdg: 160, len: 2400, size: 'regional', gates: 6, runwayLayout: 'intersecting', crossAngle: -72, crossOffsetU: 500, approachFeature: 'lake', approachLength: 1500 },
@@ -93,7 +93,7 @@ export const AIRPORT_SPECS = [
   { id: 'SLGA', name: 'Laguna Azul', city: 'Laguna Azul', x: 299000, z: -45000, hdg: 142, len: 2400, size: 'small', gates: 4, island: true, approachFeature: 'lagoon', approachLength: 2800 },
   { id: 'SPNA', name: 'Pina Islet', city: 'Pina Islet', x: 324000, z: 75000, hdg: 151, len: 1900, size: 'small', gates: 3, island: true, approachFeature: 'beach', approachLength: 2700 },
   { id: 'SKAI', name: 'Kailani', city: 'Kailani', x: 469000, z: 95000, hdg: 127, len: 2200, size: 'small', gates: 4, island: true, approachFeature: 'cliff', approachLength: 2900 },
-  { id: 'SOLM', name: 'Solmara Intl', city: 'Solmara', x: 356000, z: 15000, hdg: 95, len: 3800, size: 'hub', gates: 16, cargo: 4, solaria: true, runwayLayout: 'triple-parallel', parallelOffsets: [-1550, -3100], approachFeature: 'coastal', approachLength: 1700 },
+  { id: 'SOLM', name: 'Solmara Intl', city: 'Solmara', x: 356000, z: 15000, hdg: 95, len: 3800, size: 'hub', superHeavyCapable: true, superGateIndex: 0, gates: 16, cargo: 4, solaria: true, runwayLayout: 'triple-parallel', parallelOffsets: [-1550, -3100], approachFeature: 'coastal', approachLength: 1700 },
   { id: 'SPBR', name: 'Puerto Brisa', city: 'Puerto Brisa', x: 362000, z: 49000, hdg: 130, len: 2900, size: 'regional', gates: 8, cargo: 1, solaria: true, approachFeature: 'beach', approachLength: 2600 },
   { id: 'SVRD', name: 'Verdemar Regional', city: 'Verdemar', x: 439000, z: -37000, hdg: 40, len: 2700, size: 'regional', gates: 6, solaria: true, approachFeature: 'mountain', approachLength: 2000 },
   { id: 'SPLY', name: 'Playa Dorada Intl', city: 'Playa Dorada', x: 446000, z: 30000, hdg: 165, len: 3100, size: 'regional', gates: 10, cargo: 1, solaria: true, runwayLayout: 'parallel', parallelOffset: -1500, approachFeature: 'beach', approachLength: 3000 },

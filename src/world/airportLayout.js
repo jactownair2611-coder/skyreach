@@ -208,6 +208,9 @@ export function buildLayout(spec) {
           : hub ? (i % 4 === 0 ? 88 : i % 2 === 0 ? 76 : 48)
             : regional ? 44 : 36;
       const gateClass = kind === 'cargo' ? 'cargo' : maxSpan >= 88 ? 'super' : maxSpan >= 70 ? 'wide' : 'standard';
+      const jetbridge = kind === 'terminal' && (i < jetbridges || dedicatedSuperStand);
+      const superHeavy = kind === 'terminal' && gateClass === 'super' && jetbridge
+        && (hub || dedicatedSuperStand);
       const id = kind === 'cargo' ? `C${i + 1}` : kind === 'remote' ? `R${i + 1}` : `G${i + 1}`;
       const terminalSection = kind === 'terminal' && hub
         ? Math.min(hubSectionCount - 1, Math.floor(i / hubSectionSize)) : -1;
@@ -220,7 +223,7 @@ export function buildLayout(spec) {
       const gate = {
         id, idx: gates.length, u, nose, hdg: wrap360(H + 90),
         laneNode: ln.id, standNode: st.id,
-        jetbridge: kind === 'terminal' && (i < jetbridges || dedicatedSuperStand),
+        jetbridge, superHeavy,
         cargo: kind === 'cargo', remote: kind === 'remote',
         heavy: hub || kind === 'cargo',
         apron: kind, gateClass, maxSpan,

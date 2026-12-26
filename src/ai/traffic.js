@@ -148,11 +148,11 @@ function fitsGate(g, ap, typeId) {
     return !!g.cargo && (!g.maxSpan || span + 4 <= g.maxSpan);
   }
   if (g.cargo) return false;
-  if (isHeavy(t) && ap.size !== 'hub') return false;
-  // Keep a minimum wingtip margin; the A380 is limited to marked super-heavy stands.
+  if (isHeavy(t) && ap.size !== 'hub' && !(typeId === 'A388' && g.superHeavy)) return false;
+  // The A380 is restricted to a bridged Code-F stand with extra wingtip clearance.
   const clearance = typeId === 'A388' ? 7 : isHeavy(t) ? 4 : 3;
   if (g.maxSpan && span + clearance > g.maxSpan) return false;
-  if (typeId === 'A388' && (g.gateClass !== 'super' || !g.jetbridge)) return false;
+  if (typeId === 'A388' && (!g.superHeavy || !g.jetbridge)) return false;
   return true;
 }
 function typesFor(ap, cargo) {
@@ -162,9 +162,36 @@ function typesFor(ap, cargo) {
   else {
     const fleet = ap.island ? ISLAND_FLEET : PAX_BY_SIZE;
     selected = fleet[ap.size] || fleet.small;
-    if (ap.superHeavyCapable) selected = [...selected, 'A388'];
+    if (ap.superHeavyCapable || ap.gates?.some((gate) => gate.superHeavy)) selected = [...selected, 'A388'];
   }
   return [...new Set(selected)].filter((id) => TYPES[id] && eligibleAirlinesFor(TYPES[id], cargo).length);
+}
+
+function trafficTypeWeight(typeId, { cargo = false, gate = null } = {}) {
+  const t = TYPES[typeId];
+  if (!t) return 0;
+  if (cargo || t.cargo) return t.cat === 'jumbo' ? 4.8 : t.cat === 'wide' ? 3.4 : 1;
+  if (typeId === 'A388') return gate ? (gate.superHeavy ? 15 : 0) : 4.8;
+  if (t.cat === 'jumbo') return gate?.superHeavy ? 5.2 : 4.4;
+  if (t.cat === 'wide') return 3.3;
+  if (t.cat === 'narrow') return 1.0;
+  if (t.cat === 'regional') return 0.55;
+  if (t.cat === 'turboprop') return 0.28;
+  if (t.cat === 'bizjet') return 0.14;
+  if (t.cat === 'ga') return 0.08;
+  return 0.5;
+}
+function pickTrafficType(types, options = {}) {
+  if (!types.length) return null;
+  const weights = types.map((id) => trafficTypeWeight(id, options));
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  if (!(total > 0)) return pick(types);
+  let roll = R() * total;
+  for (let i = 0; i < types.length; i++) {
+    roll -= weights[i];
+    if (roll <= 0) return types[i];
+  }
+  return types[types.length - 1];
 }
 function gateOriginFor(g, vis) { const f = headingVec(g.hdg); return { x: g.nose.x - f.x * (vis.info.xN + 1.2), z: g.nose.z - f.z * (vis.info.xN + 1.2) }; }
 function groundY(x, z) { return surfaceAt(x, z).h; }
@@ -264,7 +291,7 @@ export class Traffic {
   newFlight(ap, dest, cargo = R() < 0.18) {
     const types = typesFor(ap, cargo);
     if (!types.length) return null;
-    const typeId = pick(types);
+    const typeId = pickTrafficType(types, { cargo });
     const airline = airlineFor(TYPES[typeId], ap, isCargoType(typeId));
     if (!dest) dest = this.pickDest(ap, typeId, airline);
     const f = new AIFlight(this, { typeId, airline, ap, dest });
@@ -274,8 +301,9 @@ export class Traffic {
   pickDest(ap, typeId, airline = null) {
     const t = TYPES[typeId];
     const ok = AIRPORTS.filter((a) => a !== ap && apDist(a, ap) > 25000
-      && (!isHeavy(t) || a.size === 'hub') && (a.size !== 'small' || SMALL_OK.includes(t.cat))
-      && apDist(a, ap) < maxRange(t) && (!isCargoType(typeId) || a.gates.some((g) => g.cargo)));
+      && (a.size !== 'small' || SMALL_OK.includes(t.cat))
+      && apDist(a, ap) < maxRange(t)
+      && a.gates.some((g) => !g.occupied && fitsGate(g, a, typeId)));
     if (!ok.length) return AIRPORTS.find((a) => a !== ap);
     const key = (airline?.id || 'GEN') + ':' + ap.id;
     const recent = this.routeHistory.get(key) || [];
@@ -328,11 +356,19 @@ export class Traffic {
     const gates = ap.gates.filter((g) => !g.occupied);
     let n = 0;
     for (const g of gates) {
-      if (R() > frac || this.flights.length >= this.maxFlights()) continue;
+      if (this.flights.length >= this.maxFlights()) continue;
       const cargo = g.cargo;
       const types = typesFor(ap, cargo).filter((id) => TYPES[id] && fitsGate(g, ap, id));
       if (!types.length) continue;
-      const typeId = pick(types);
+
+      // Give Code-F stands a meaningful chance to seed one A380 at Medium traffic or above.
+      const alreadyHasA380 = this.flights.some((flight) => flight.typeId === 'A388'
+        && (flight.ap === ap || flight.dest === ap));
+      const seedA380 = !cargo && g.superHeavy && this.level >= 2 && !alreadyHasA380
+        && types.includes('A388') && R() < 0.38;
+      if (!seedA380 && R() > frac) continue;
+
+      const typeId = seedA380 ? 'A388' : pickTrafficType(types, { gate: g, cargo });
       const airline = airlineFor(TYPES[typeId], ap, cargo);
       const f = new AIFlight(this, { typeId, airline, ap, dest: this.pickDest(ap, typeId, airline) });
       this.flights.push(f);
@@ -351,7 +387,12 @@ export class Traffic {
     const origin = from.length ? pick(from) : AIRPORTS[0];
     const f = this.newFlight(origin, ap, ap.gates.some((g) => g.cargo) && R() < 0.2);
     if (!f) return null;
-    if ((isHeavy(f.t) && ap.size !== 'hub') || apDist(origin, ap) > maxRange(f.t) || (ap.size === 'small' && !SMALL_OK.includes(f.t.cat))) { this.remove(f); return null; }
+    if (!this.freeGates(ap, f.typeId).length
+      || (isHeavy(f.t) && ap.size !== 'hub' && !this.freeGates(ap, f.typeId).some((gate) => gate.superHeavy))
+      || apDist(origin, ap) > maxRange(f.t)
+      || (ap.size === 'small' && !SMALL_OK.includes(f.t.cat))) {
+      this.remove(f); return null;
+    }
     // Seed arrivals on the selected runway's extended centreline. The previous
     // 13-19 km spawn was inside the arrival pattern, while its IAF was 23-28 km
     // out; aircraft turned back toward a fix behind them and never stabilized.

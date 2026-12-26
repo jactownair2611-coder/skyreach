@@ -53,6 +53,18 @@ for (const airline of AIRLINES) {
   for (const id of fleet) assert.ok(TYPES[id], airline.id + ' references unknown aircraft ' + id);
 }
 assert.ok(fleetForAirline('AER').includes('A343'));
+assert.ok(fleetForAirline('AER').includes('A388'), 'Aerisia Airways must operate the A380');
+assert.ok(fleetForAirline('SOL').includes('A388'), 'Solaria Airlines must operate the A380');
+assert.equal(TYPES.A388.span, 79.75);
+const hubAirports = AIRPORTS.filter((airport) => airport.size === 'hub');
+assert.ok(hubAirports.length >= 2, 'the airport network must retain multiple hubs');
+for (const airport of hubAirports) {
+  const superStands = airport.gates.filter((gate) => gate.superHeavy && gate.jetbridge);
+  assert.ok(superStands.length >= 2, airport.id + ' needs multiple bridged A380 stands');
+  assert.ok(superStands.every((gate) => gate.maxSpan >= TYPES.A388.span + 7),
+    airport.id + ' A380 stands need sufficient wingspan clearance');
+  assert.ok(airport.validation?.standClearanceOK, airport.id + ' super-heavy stands must remain separated');
+}
 assert.ok(fleetForAirline('AFR').every((id) => TYPES[id].cargo));
 assert.ok(liveriesFor(TYPES.A332F).every((a) => a.cargo));
 assert.ok(liveriesFor(TYPES.A21N).every((a) => !a.cargo && !a.private));
@@ -228,6 +240,11 @@ assert.match(qualitySource, /cars: 900,/);
 assert.match(modelSource, /wing-cloud-flythrough/);
 assert.match(visualSource, /cloudFlowSpeed/);
 assert.match(trafficSource, /eligibleAirlinesFor/);
+assert.ok(trafficSource.includes('function pickTrafficType'), 'AI widebody selection must be weighted');
+assert.ok(trafficSource.includes('seedA380') && trafficSource.includes('gate.superHeavy'),
+  'AI must seed A380s on Code-F stands');
+assert.ok(trafficSource.includes('a.gates.some((g) => !g.occupied && fitsGate(g, a, typeId))'),
+  'AI routes must target airports with compatible free gates');
 assert.ok(trafficSource.includes('inboundApproachPoint(approachRunway.end, approachDistance)'), 'AI inbound flights should start on the selected runway extended centreline');
 assert.ok(trafficSource.includes('this.arrivalSetup(f, approachRunway)'), 'spawned arrivals should plan against the runway they were positioned for');
 assert.ok(trafficSource.includes('const directable = along > 10000'), 'AI approach plans should have a direct centreline intercept');
