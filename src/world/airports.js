@@ -345,7 +345,7 @@ export class Airports {
     const runwayY = (rw, p, offset = 0.5) =>
       (rw.overRoad ? bridgeSurfaceY(p.x, p.z) : E) + offset;
     const onOtherRunway = (x, z, runway) => {
-      if (!['intersecting', 'four-intersecting'].includes(ap.runwayLayout)) return false;
+      if (!['intersecting', 'four-intersecting', 'midway'].includes(ap.runwayLayout)) return false;
       for (const other of ap.runways) {
         if (other === runway) continue;
         const dx = x - other.center.x, dz = z - other.center.z;
@@ -370,7 +370,7 @@ export class Airports {
       // Edge markings stop at an intersecting runway's paved area, so
       // the crossing remains one clean, continuous pavement surface.
       for (const s of [-1, 1]) {
-        if (ap.runwayLayout === 'intersecting') {
+        if (['intersecting', 'four-intersecting', 'midway'].includes(ap.runwayLayout)) {
           for (let du = -L / 2; du < L / 2; du += 20) {
             const p = P(du + 10, s * (Wd / 2 - 1.2));
             if (!onOtherRunway(p.x, p.z, rw)) runwayQuad(white, rw, p, rw.hdg, 20.2, 0.9);

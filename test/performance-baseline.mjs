@@ -257,6 +257,7 @@ assert.ok(cityTrafficSpeed(CITY_TRAFFIC_FLEET[0], 16, 6)
   < cityTrafficSpeed(CITY_TRAFFIC_FLEET[0], 16, 100),
   'traffic should slow behind a close vehicle');
 const airportsSource = readFileSync(new URL('../src/world/airports.js', import.meta.url), 'utf8');
+assert.ok(airportsSource.includes("'four-intersecting', 'midway'"), 'Midway-style runway crossings should clip edge markings cleanly');
 const citiesSource = readFileSync(new URL('../src/world/cities.js', import.meta.url), 'utf8');
 const modelSource = readFileSync(new URL('../src/aircraft/model.js', import.meta.url), 'utf8');
 const visualSource = readFileSync(new URL('../src/sim/visualSync.js', import.meta.url), 'utf8');
