@@ -1177,7 +1177,7 @@ export class CityCars {
     const poolDummy = this.poolDummy, poolColor = this.poolColor;
     let emergencyCount = 0, trafficIndex = 0, groundPoolCount = 0, emergencyPoolCount = 0;
     for (const car of this.cars) {
-      const path = car.p, points = path.pts, cumulative = path.cum, n = cumulative.length;
+      let path = car.p;
       car.v += clamp(car.targetV - car.v, -5 * dt, 2.2 * dt);
       car.s += car.dir * car.v * dt;
       if (car.s >= path.len || car.s <= 0) {
@@ -1197,6 +1197,8 @@ export class CityCars {
           car.lastPath = null;
         }
       }
+      path = car.p;
+      const points = path.pts, cumulative = path.cum, n = cumulative.length;
 
       let i = Math.min(car.i, n - 2);
       while (i < n - 2 && cumulative[i + 1] < car.s) i++;
