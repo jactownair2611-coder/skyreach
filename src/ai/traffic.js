@@ -289,11 +289,15 @@ export class Traffic {
     const r = this.selectRunway(f.ap, f.t, 'departure', f);
     if (!r || !r.rw) return false;
     const hold = holdNodeForEnd(f.ap, r.rw, r.endIdx);
-    const start = this.nearestNode(f.ap, f.x, f.z, ['lane', 'twy'], f.hdg);
-    const tp = hold && start ? taxiPath(f.ap, start.id, hold.id) : null;
+    // The first visible departure starts on the gate's actual apron taxi-lane
+    // node. Starting from the stand coordinate left the aircraft off pavement
+    // and made its first leg cut diagonally across the grass.
+    const start = f.ap.nodes[f.gate.laneNode];
+    const tp = hold && start?.kind === 'lane' ? taxiPath(f.ap, start.id, hold.id) : null;
     if (!tp || !tp.path || tp.path.length < 2) return false;
-    const forward = headingVec(f.hdg);
-    f.path = [{ x: f.x + forward.x * 10, z: f.z + forward.z * 10 }, ...this.nodesToPts(f.ap, tp.path)];
+    const next = tp.path[1];
+    f.setPose(start.x, start.z, vecHeading(next.x - start.x, next.z - start.z), 0);
+    f.path = this.nodesToPts(f.ap, tp.path).slice(1);
     f.pi = 0; f._filleted = null;
     f.taxiRoute = tp.route.filter((n) => n && !(/^G[0-9]+$/.test(String(n))));
     f.holdNode = hold; f.depRw = r;

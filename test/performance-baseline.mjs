@@ -1,6 +1,7 @@
 import { AIRLINES, TYPES, fleetForAirline, aircraftIdFor, liveriesFor } from '../src/aircraft/types.js';
 import { AIRPORTS, CITIES, WORLD } from '../src/world/geography.js';
 import { headingVec } from '../src/core/math.js';
+import { taxiPath, holdNodeForEnd } from '../src/world/airportLayout.js';
 import { runwayFrame, runwayPoint, inboundApproachPoint } from '../src/ai/arrivalGeometry.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -130,6 +131,19 @@ for (const airport of AIRPORTS) {
   assert.ok(airport.validation?.standClearanceOK, airport.id + ' gate stand clearance');
   assert.ok(airport.validation?.taxiwaySeparationOK, airport.id + ' taxiway separation');
 }
+
+// Every airport's initial AI taxi-out spawn must start at its assigned gate's
+// connected apron lane node and have a valid graph route to a runway hold point.
+for (const airport of AIRPORTS) {
+  const gate = airport.gates.find((item) => !item.cargo) || airport.gates[0];
+  assert.ok(gate, airport.id + ' has an AI-usable gate');
+  const lane = airport.nodes[gate.laneNode];
+  assert.equal(lane?.kind, 'lane', airport.id + ' gate taxi start is an apron lane node');
+  const hold = holdNodeForEnd(airport, airport.runways[0], 0);
+  const route = hold && taxiPath(airport, lane.id, hold.id);
+  assert.ok(route && route.path.length >= 2, airport.id + ' gate lane connects to a runway hold');
+  assert.equal(route.path[0].id, lane.id, airport.id + ' taxi route begins at the gate lane node');
+}
 const airportsSource = readFileSync(new URL('../src/world/airports.js', import.meta.url), 'utf8');
 const citiesSource = readFileSync(new URL('../src/world/cities.js', import.meta.url), 'utf8');
 const modelSource = readFileSync(new URL('../src/aircraft/model.js', import.meta.url), 'utf8');
@@ -153,6 +167,9 @@ assert.ok(trafficSource.includes('const stableCrossTrack = Math.max(90'), 'final
 assert.ok(trafficSource.includes('export function eligibleAirlinesFor'));
 assert.ok(trafficSource.includes('airline.fleet?.includes(typeId)'));
 assert.ok(trafficSource.includes('this.primeInitialTaxi(f)'));
+assert.match(trafficSource, /const start = f\.ap\.nodes\[f\.gate\.laneNode\]/);
+assert.match(trafficSource, /f\.setPose\(start\.x, start\.z, vecHeading\(next\.x - start\.x, next\.z - start\.z\), 0\)/);
+assert.ok(trafficSource.includes('this.nodesToPts(f.ap, tp.path).slice(1)'));
 assert.ok(trafficSource.includes("f.state = 'taxiOut'"));
 assert.ok(fleetForAirline('SBR').includes('AT46'));
 assert.ok(!fleetForAirline('AER').includes('AT46'));
