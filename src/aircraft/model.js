@@ -251,148 +251,107 @@ function wingPlanform(t, side, xN) {
   };
   return { st, b0, z0, rake, xLE0, sweepLE, yRoot, G, chordAt, side };
 }
+// Aircraft-specific wingtip devices. Each profile describes a different real
+// device family; all surfaces are airfoil sections, not twisted rectangular plates.
+const WINGTIP_DESIGNS = {
+  sharklet:   { root: 0.62, height: 2.42, cant: 8, sweep: 22, tip: 0.16, bend: 0.30, lower: null },
+  a330fence:  { root: 0.16, height: 1.92, cant: 5, sweep: 18, tip: 0.24, bend: 0.06, lower: 'fence' },
+  a380fence:  { root: 0.22, height: 1.72, cant: 12, sweep: 16, tip: 0.38, bend: 0.08, lower: 'shortFence' },
+  blended737: { root: 1.05, height: 2.44, cant: 14, sweep: 31, tip: 0.18, bend: 0.38, lower: null },
+  maxSplit:   { root: 0.78, height: 2.48, cant: 20, sweep: 34, tip: 0.18, bend: 0.34, lower: 'maxScimitar' },
+  scimitar:   { root: 0.78, height: 2.44, cant: 18, sweep: 34, tip: 0.15, bend: 0.32, lower: 'scimitar' },
+  a220:       { root: 0.48, height: 1.72, cant: 16, sweep: 24, tip: 0.22, bend: 0.18, lower: null },
+  crj:        { root: 0.38, height: 1.38, cant: 18, sweep: 30, tip: 0.20, bend: 0.20, lower: null },
+  embraer:    { root: 0.36, height: 1.35, cant: 22, sweep: 25, tip: 0.24, bend: 0.16, lower: null },
+  bizjet:     { root: 0.34, height: 1.12, cant: 25, sweep: 32, tip: 0.12, bend: 0.22, lower: null },
+  boeing757:  { root: 0.92, height: 3.25, cant: 12, sweep: 32, tip: 0.17, bend: 0.34, lower: null },
+  boeing767:  { root: 0.92, height: 3.35, cant: 12, sweep: 32, tip: 0.17, bend: 0.34, lower: null },
+  boeing747:  { root: 0.72, height: 1.78, cant: 18, sweep: 27, tip: 0.22, bend: 0.26, lower: null },
+};
+
 function wingtipStations(t, tip, side, planform) {
   const out = [];
-  const type = t.wingtip === 'maxAT' ? 'scimitar' : t.wingtip;
-  const outward = V(0, -Math.sin(tip.roll * side) * 0, side); // unit lateral
+  const type = t.wingtip === 'maxAT' ? 'maxSplit' : t.wingtip;
   const c0 = tip.chord;
   if (type === 'downturned') {
-    // Avro RJ tips have a small downward droop, not an upright winglet.
-    const out = [];
     const span = 0.72, droop = 3.2 * DEG;
-    for (let i = 1; i <= 6; i++) {
-      const u = i / 6, dz = span * u;
-      const le = tip.le.clone();
-      le.z += dz * side;
-      le.y -= dz * Math.tan(droop);
+    for (let i = 1; i <= 8; i++) {
+      const u = i / 8, dz = span * u, le = tip.le.clone();
+      le.z += dz * side; le.y -= dz * Math.tan(droop);
       le.x -= dz * Math.tan((t.sweep + 1.5) * DEG);
-      out.push({
-        le, chord: lerp(tip.chord, tip.chord * 0.78, smoothstep(0, 1, u)),
-        tc: lerp(tip.tc, tip.tc * 0.88, u), roll: tip.roll, twist: tip.twist, v: 1
-      });
+      const chord = c0 * lerp(1, 0.72, smoothstep(0, 1, u));
+      out.push({ le, chord, tc: lerp(tip.tc, tip.tc * 0.82, u), roll: tip.roll, twist: tip.twist, v: 1 });
     }
     return out;
   }
   if (type === 'raked' || type === 'raked787') {
-    const rake = rakedWingtipLength(t);
-    const n = 9;
+    const rake = rakedWingtipLength(t), n = 12;
     const localSweep = planform?.sweepLE ?? t.sweep * DEG;
-    const additionalSweepDeg = Number.isFinite(t.rakedSweepDeg)
-      ? t.rakedSweepDeg
-      : (t.cat === 'regional' ? 1.4 : (type === 'raked787' ? 2.2 : 2.8));
-    const chordRatio = Number.isFinite(t.rakedTipChordRatio)
-      ? t.rakedTipChordRatio
-      : (t.cat === 'regional' ? 0.68 : 0.64);
+    const extra = Number.isFinite(t.rakedSweepDeg) ? t.rakedSweepDeg : (type === 'raked787' ? 2.2 : 2.8);
+    const ratio = Number.isFinite(t.rakedTipChordRatio) ? t.rakedTipChordRatio : 0.64;
     for (let i = 1; i <= n; i++) {
-      const u = i / n;
-      const shape = smoothstep(0, 1, u);
-      const dz = rake * u;
-      const le = tip.le.clone();
-      // Continue the wing's existing leading-edge sweep, then add only a
-      // modest extra rake. The previous 30-degree increment pushed the tips
-      // far aft and pinched them into malformed, needle-like points.
-      le.x -= dz * Math.tan(localSweep + additionalSweepDeg * DEG * shape);
-      le.z += dz * side;
-      // Keep the extension in the wing's natural dihedral plane; raked tips
-      // are planform extensions, not small upward winglets.
-      le.y += dz * Math.tan(tip.roll * side);
-      // Linear chord reduction avoids the pinched, needle-like last section;
-      // sweep still eases in smoothly for a clean planform transition.
-      const chord = lerp(c0, c0 * chordRatio, u);
-      out.push({
-        le, chord, tc: lerp(tip.tc, tip.tc * 0.86, u),
-        roll: tip.roll, twist: tip.twist, v: 1
-      });
+      const u = i / n, le = tip.le.clone(), dz = rake * u;
+      le.x -= dz * Math.tan(localSweep + extra * DEG * smoothstep(0, 1, u));
+      le.z += dz * side; le.y += dz * Math.tan(tip.roll * side);
+      const chord = c0 * lerp(1, ratio, u);
+      out.push({ le, chord, tc: lerp(tip.tc, tip.tc * 0.82, u), roll: tip.roll, twist: tip.twist, v: 1 });
     }
     return out;
   }
   if (type === 'none') return out;
-  // Aircraft-family profiles deliberately differ in bend radius, outward cant,
-  // upper-panel sweep and taper. These are not one generic fin scaled to size.
-  const P = {
-    sharklet: { r: 0.48, cant: 5, h: t.wingtipH, sw: 29, ct: 0.40, arcTaper: 0.84, bend: 0.18 },
-    a320fence: { r: 0.10, cant: 2, h: t.wingtipH, sw: 25, ct: 0.30, arcTaper: 0.91, bend: 0.05 },
-    blended: { r: 1.08, cant: 18, h: t.wingtipH, sw: 36, ct: 0.31, arcTaper: 0.86, bend: 0.24 },
-    scimitar: { r: 0.42, cant: 9, h: t.wingtipH, sw: 40, ct: 0.30, arcTaper: 0.92, bend: 0.12 },
-    a350: { r: 2.25, cant: 22, h: t.wingtipH, sw: 39, ct: 0.28, arcTaper: 0.78, bend: 0.34 },
-    a330: { r: 1.18, cant: 12, h: t.wingtipH, sw: 34, ct: 0.34, arcTaper: 0.88, bend: 0.26 },
-    a380: { r: 0.58, cant: 20, h: t.wingtipH, sw: 31, ct: 0.58, arcTaper: 0.90, bend: 0.10 },
-    canted: { r: 0.72, cant: 28, h: t.wingtipH, sw: 31, ct: 0.38, arcTaper: 0.87, bend: 0.16 },
-    crj: { r: 0.44, cant: 15, h: t.wingtipH, sw: 37, ct: 0.36, arcTaper: 0.90, bend: 0.13 },
-  }[type] || { r: 0.5, cant: 15, h: 1.5, sw: 40, ct: 0.4, arcTaper: 0.88, bend: 0.12 };
-  const psiMax = (90 - P.cant) * DEG;
-  const nArc = 8;
-  const base = tip.le.clone();
-  const r = P.r;
-  let lastLE = null, lastPsi = 0;
-  for (let i = 1; i <= nArc; i++) {
-    const psi = psiMax * (i / nArc);
-    // Quarter-circle blend from the horizontal wing into the upright fin.
-    // Lateral displacement starts slowly while vertical rise starts quickly;
-    // swapping these terms creates the outward-splayed, warped elbow seen in
-    // the previous build.
-    const lat = r * (1 - Math.cos(psi));
-    const up = r * Math.sin(psi);
-    const le = base.clone(); le.z += lat * side; le.y += up;
-    const u = i / nArc, blend = smoothstep(0, 1, u);
-    // Preserve a substantial chord through the root bend, then taper the fin
-    // progressively as it rises. The leading edge sweeps aft independently
-    // from the trailing edge so the section does not collapse into a blade.
-    const chord = lerp(c0, c0 * P.arcTaper, Math.pow(blend, 1.35));
-    const bendSweep = r * psi * Math.tan(P.sw * DEG) * (0.32 + P.bend * blend);
-    le.x -= (c0 - chord) * 0.34 + bendSweep;
-    out.push({
-      le, chord, tc: lerp(tip.tc, 0.105, blend),
-      roll: side * (tip.roll * side + psi), twist: -blend * 0.35 * DEG, v: 1
-    });
-    lastLE = le; lastPsi = psi;
+  const P = WINGTIP_DESIGNS[type] || WINGTIP_DESIGNS.bizjet;
+  const maxCant = (90 - P.cant) * DEG;
+  const nBend = 12, nFin = 8, root = P.root;
+  let last = tip.le.clone(), lastAngle = 0, chordAtBend = c0;
+  for (let i = 1; i <= nBend; i++) {
+    const u = i / nBend, a = maxCant * u;
+    // Correct quarter-circle: tangent begins along the wing and finishes upright.
+    const le = tip.le.clone();
+    le.z += root * Math.sin(a) * side;
+    le.y += root * (1 - Math.cos(a));
+    const chord = c0 * lerp(1, 0.88, smoothstep(0, 1, u));
+    le.x -= root * (1 - Math.cos(a)) * Math.tan(P.sweep * DEG) * 0.38;
+    out.push({ le, chord, tc: lerp(tip.tc, 0.105, u), roll: side * (tip.roll * side + a), twist: -u * 0.3 * DEG, v: 1 });
+    last = le; lastAngle = a; chordAtBend = chord;
   }
-  const hStraight = Math.max(0.1, P.h - r * (1 - Math.cos(psiMax)));
-  const nS = 4;
-  const cA = c0 * P.arcTaper, cB = c0 * P.ct;
-  for (let i = 1; i <= nS; i++) {
-    const u = i / nS, dist = hStraight / Math.sin(psiMax) * u;
-    const le = lastLE.clone();
-    le.z += dist * Math.cos(psiMax) * side; le.y += dist * Math.sin(psiMax);
-    // Upper fin keeps its family-specific sweep and has a gently rounded cap.
-    le.x -= dist * Math.tan(P.sw * DEG) * (0.92 + P.bend * u);
-    const chord = lerp(cA, cB, smoothstep(0, 1, u));
-    le.x -= (cA - chord) * 0.28;
-    out.push({
-      le, chord, tc: lerp(0.105, 0.065, u),
-      roll: side * lastPsi, twist: -u * 1.8 * DEG, v: 1
-    });
+  const rise = Math.max(0.2, P.height - root * (1 - Math.cos(maxCant)));
+  for (let i = 1; i <= nFin; i++) {
+    const u = i / nFin, dist = rise * u / Math.sin(maxCant);
+    const le = last.clone();
+    le.z += dist * Math.cos(maxCant) * side;
+    le.y += dist * Math.sin(maxCant);
+    le.x -= dist * Math.tan(P.sweep * DEG) * (0.82 + P.bend * u);
+    // Curved trailing-edge taper and a rounded, finite tip avoid a square slab.
+    const taper = Math.pow(smoothstep(0, 1, u), 0.82);
+    const chord = c0 * lerp(0.88, P.tip, taper);
+    le.x -= (chordAtBend - chord) * 0.22;
+    out.push({ le, chord, tc: lerp(0.105, 0.052, u), roll: side * lastAngle, twist: -u * 1.2 * DEG, v: 1 });
   }
   return out;
 }
+
 function wingtipLowerStations(t, tip, side) {
-  if (t.wingtip === 'a320fence') {
-    // Matching lower plate on the classic A320 wingtip fence.
-    const out = [];
-    const L = 0.72, dn = Math.sin(68 * DEG), outw = Math.cos(68 * DEG);
-    const c0 = tip.chord * 0.52;
-    for (let i = 1; i <= 4; i++) {
-      const u = i / 4;
-      const le = tip.le.clone();
-      le.x -= tip.chord * 0.10 + u * 0.12;
-      le.y -= u * L * dn; le.z += u * L * outw * side;
-      const chord = lerp(c0, c0 * 0.48, u);
-      out.push({ le, chord, tc: 0.08, roll: side * (-68 * DEG), twist: 0, v: 1 });
-    }
-    return out;
-  }
-  if (!['scimitar', 'maxAT'].includes(t.wingtip)) return [];
-  // 737 MAX AT winglet lower blade: 1.37 m long, raked down about 60 deg and swept back, tapering to a point
+  const type = t.wingtip === 'maxAT' ? 'maxSplit' : t.wingtip;
+  const design = WINGTIP_DESIGNS[type];
+  const lower = design?.lower;
+  if (!lower) return [];
   const out = [];
-  const L = 1.37, dn = Math.sin(60 * DEG), outw = Math.cos(60 * DEG);
-  const c0 = tip.chord * 0.62;
-  for (let i = 1; i <= 5; i++) {
-    const u = i / 5;
-    const le = tip.le.clone();
-    le.x -= tip.chord * 0.12 + u * L * Math.tan(48 * DEG) * 0.75;
-    le.y -= u * L * dn; le.z += u * L * outw * side;
-    const chord = lerp(c0, c0 * 0.28, Math.pow(u, 0.9));
-    out.push({ le, chord, tc: 0.09, roll: side * (-60 * DEG), twist: 0, v: 1 });
+  const cfg = lower === 'maxScimitar'
+    ? { length: 1.52, angle: 58, sweep: 46, chord: 0.62, tip: 0.12 }
+    : lower === 'scimitar'
+      ? { length: 1.08, angle: 54, sweep: 42, chord: 0.52, tip: 0.16 }
+      : lower === 'shortFence'
+        ? { length: 0.48, angle: 68, sweep: 18, chord: 0.48, tip: 0.22 }
+        : { length: 0.72, angle: 68, sweep: 18, chord: 0.50, tip: 0.20 };
+  const n = 9, a = cfg.angle * DEG;
+  for (let i = 1; i <= n; i++) {
+    const u = i / n, le = tip.le.clone();
+    const distance = cfg.length * u;
+    le.y -= distance * Math.sin(a);
+    le.z += distance * Math.cos(a) * side;
+    le.x -= tip.chord * 0.08 + distance * Math.tan(cfg.sweep * DEG);
+    const chord = tip.chord * cfg.chord * lerp(1, cfg.tip, Math.pow(u, 0.9));
+    out.push({ le, chord, tc: lerp(0.09, 0.045, u), roll: side * -a, twist: -u * 0.6 * DEG, v: 1 });
   }
   return out;
 }

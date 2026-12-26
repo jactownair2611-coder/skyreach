@@ -318,16 +318,17 @@ assert.ok(trafficSource.includes('runwayEntryPath(f.ap, r.rw, r.endIdx, f.holdNo
 assert.ok(trafficSource.includes('f.path = entryPath'), 'AI lineup should use the validated runway-entry path');
 assert.ok(trafficSource.includes("['A319', 'A320'].includes(typeId)"));
 assert.ok(trafficSource.includes("wingtip: wingtipProfile"));
-assert.ok(modelSource.includes("const lat = r * (1 - Math.cos(psi));"));
-assert.ok(modelSource.includes("const up = r * Math.sin(psi);"));
-assert.ok(modelSource.includes("const lat = r * Math.sin(psi), up = r * (1 - Math.cos(psi));") === false,
-  'winglet bend must rise upward before sweeping outward');
-assert.ok(modelSource.includes("a330: { r: 1.18, cant: 12"));
-assert.ok(modelSource.includes("a350: { r: 2.25, cant: 22"));
-assert.ok(modelSource.includes("scimitar: { r: 0.42, cant: 9"));
-assert.ok(modelSource.includes("a380: { r: 0.58, cant: 20"));
-assert.ok(modelSource.includes("const cA = c0 * P.arcTaper, cB = c0 * P.ct"));
-assert.ok(modelSource.includes("if (!['scimitar', 'maxAT'].includes(t.wingtip)) return []"));
+assert.ok(modelSource.includes("le.z += root * Math.sin(a) * side;"));
+assert.ok(modelSource.includes("le.y += root * (1 - Math.cos(a));"),
+  'winglet bend must start tangent to the wing and finish upright');
+assert.ok(modelSource.includes("const WINGTIP_DESIGNS = {"));
+assert.ok(modelSource.includes("maxSplit:   { root: 0.78, height: 2.48"));
+assert.ok(modelSource.includes("a330fence:  { root: 0.16, height: 1.92"));
+assert.ok(modelSource.includes("a380fence:  { root: 0.22, height: 1.72"));
+assert.ok(modelSource.includes("const lat = root * Math.sin(a)") === false);
+assert.ok(modelSource.includes("le.z += root * Math.sin(a) * side;"));
+assert.ok(modelSource.includes("le.y += root * (1 - Math.cos(a));"));
+assert.ok(modelSource.includes("const taper = Math.pow(smoothstep(0, 1, u), 0.82)"));
 assert.ok(modelSource.includes("if (t.wingtip === 'a320fence')"));
 assert.ok(modelSource.includes("return t.cat === 'regional' ? 0.86 : 1.55"),
   'raked tip segment should remain compact within the existing wing span');
