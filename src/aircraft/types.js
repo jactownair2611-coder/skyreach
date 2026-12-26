@@ -862,7 +862,7 @@ defineVariant('RJ85', 'E175', 'Avro RJ85', {
   L: 28.55, span: 26.34, D: 3.56, H: 3.56, height: 8.95, wingArea: 77.3,
   sweep: 17, dihedral: 4,
   rootChord: 5.75, kinkChord: 3.45, tipChord: 1.08, kink: 0.46,
-  wingS: 0.355, wingZ: -0.55, wingtip: 'none', wingtipH: 0, highWing: false,
+  wingS: 0.355, wingZ: 0.92, wingtip: 'none', wingtipH: 0, highWing: true,
   nose: { len: 1.62, droop: 0.18, style: 'avro' }, tail: { len: 3.15, up: 0.48 },
   engines: { n: 4, type: 'turbofan', model: 'ALF502R-5', fan: 1.15, nacD: 1.52, nacL: 2.58, pos: [0.22, 0.48], drop: 1.02, fwd: 1.22, blades: 24, chevrons: false, color: 'livery' },
   htail: { span: 9.25, root: 2.5, tip: 0.98, sweep: 25, dihedral: 0, s: 0.98, z: 0, ttail: true },
