@@ -318,6 +318,10 @@ assert.ok(trafficSource.includes('runwayEntryPath(f.ap, r.rw, r.endIdx, f.holdNo
 assert.ok(trafficSource.includes('f.path = entryPath'), 'AI lineup should use the validated runway-entry path');
 assert.ok(trafficSource.includes("['A319', 'A320'].includes(typeId)"));
 assert.ok(trafficSource.includes("wingtip: wingtipProfile"));
+assert.ok(modelSource.includes("const lat = r * (1 - Math.cos(psi));"));
+assert.ok(modelSource.includes("const up = r * Math.sin(psi);"));
+assert.ok(modelSource.includes("const lat = r * Math.sin(psi), up = r * (1 - Math.cos(psi));") === false,
+  'winglet bend must rise upward before sweeping outward');
 assert.ok(modelSource.includes("a330: { r: 1.18, cant: 12"));
 assert.ok(modelSource.includes("a350: { r: 2.25, cant: 22"));
 assert.ok(modelSource.includes("scimitar: { r: 0.42, cant: 9"));

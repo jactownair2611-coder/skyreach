@@ -327,7 +327,12 @@ function wingtipStations(t, tip, side, planform) {
   let lastLE = null, lastPsi = 0;
   for (let i = 1; i <= nArc; i++) {
     const psi = psiMax * (i / nArc);
-    const lat = r * Math.sin(psi), up = r * (1 - Math.cos(psi));
+    // Quarter-circle blend from the horizontal wing into the upright fin.
+    // Lateral displacement starts slowly while vertical rise starts quickly;
+    // swapping these terms creates the outward-splayed, warped elbow seen in
+    // the previous build.
+    const lat = r * (1 - Math.cos(psi));
+    const up = r * Math.sin(psi);
     const le = base.clone(); le.z += lat * side; le.y += up;
     const u = i / nArc, blend = smoothstep(0, 1, u);
     // Preserve a substantial chord through the root bend, then taper the fin
