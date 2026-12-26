@@ -6,6 +6,8 @@ import { TYPES, AIRLINES } from './types.js';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint } from './geom.js';
 import { makeGlowPointsMaterial } from '../world/cities.js';
+import { createGroundPoolMesh } from '../world/lightPools.js';
+import { heightAt } from '../world/geography.js';
 import { DEG, clamp, smoothstep, lerp } from '../core/math.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -1440,6 +1442,17 @@ export class AircraftVisual {
     const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); gg.setAttribute('color', new THREE.BufferAttribute(col, 3));
     this.glow = new THREE.Points(gg, glowMat); this.glow.frustumCulled = false; this.glow.renderOrder = 10;
     this.root.add(this.glow);
+    // Soft, ground-aligned light pools work for player and AI aircraft without
+    // enabling costly real-time shadow maps for every traffic aircraft.
+    this.groundPoolGroup = new THREE.Group();
+    this.groundPoolGroup.name = 'aircraft-ground-light-pools';
+    this.groundPool = createGroundPoolMesh(3);
+    this.groundPool.name = 'aircraft-ground-light-pools-mesh';
+    this.groundPoolGroup.add(this.groundPool);
+    this.root.add(this.groundPoolGroup);
+    this.groundPoolDummy = new THREE.Object3D();
+    this.groundPoolColor = new THREE.Color();
+    this.poolLights = info.lights.filter((light) => light.kind === 'landing' || light.kind === 'taxi');
     this.state = defaultVisualState(this.type);
     this.strobePhase = Math.random(); this.beaconPhase = Math.random();
     this.spots = [];
@@ -1702,6 +1715,7 @@ export class AircraftVisual {
       st.doorPos[k] = cur + clamp(tgt - cur, -sp * dt, sp * dt);
     }
     this._lights(dt, time, dist);
+    this._groundLightPools();
     if (!useHi) return;
 
     // Load-responsive aerodynamic wing bend. Fixed wing skins and movable controls
@@ -1838,6 +1852,78 @@ export class AircraftVisual {
     if (this.vaporMat) this.vaporMat.opacity = clamp(st.vapor, 0, 0.55);
     // logo light on tail
     if (this.tailMat) this.tailMat.emissiveIntensity = st.lights.logo ? 0.35 * st.night : 0;
+  }
+  _groundLightPools() {
+    const st = this.state, lt = st.lights, pool = this.groundPool;
+    const active = st.night > 0.12 && st.gear > 0.9 && (lt.landing || lt.taxi);
+    if (!active) {
+      pool.count = 0;
+      pool.visible = false;
+      return;
+    }
+
+    // Counter-rotate this child group so each light patch stays flat on the
+    // world surface even while the aircraft banks, pitches or turns.
+    this.root.updateMatrixWorld(true);
+    this.groundPoolGroup.quaternion.copy(this.root.quaternion).invert();
+    this.groundPoolGroup.position.set(0, 0, 0);
+    this.groundPoolGroup.updateMatrixWorld(true);
+
+    const dummy = this.groundPoolDummy, color = this.groundPoolColor;
+    let count = 0;
+    for (const light of this.poolLights) {
+      const on = light.kind === 'landing' ? lt.landing : lt.taxi;
+      if (!on) continue;
+
+      const source = this.root.localToWorld(light.pos.clone());
+      const localDir = light.kind === 'taxi' ? V(1, -0.18, 0) : light.dir.clone();
+      const dir = localDir.transformDirection(this.root.matrixWorld).normalize();
+      if (dir.y >= -0.012) continue;
+
+      const sourceGround = heightAt(source.x, source.z);
+      const clearance = source.y - sourceGround;
+      if (!Number.isFinite(clearance) || clearance < -0.25 || clearance > 180) continue;
+      let distance = Math.max(2, clearance / -dir.y);
+      if (distance > 420) continue;
+
+      let hitX = source.x, hitZ = source.z, groundY = sourceGround;
+      // Two terrain corrections keep the decal on sloped terrain without a
+      // long raycast or per-light scene query.
+      for (let pass = 0; pass < 3; pass++) {
+        hitX = source.x + dir.x * distance;
+        hitZ = source.z + dir.z * distance;
+        groundY = heightAt(hitX, hitZ);
+        const verticalError = source.y + dir.y * distance - groundY;
+        distance += verticalError / Math.max(0.02, -dir.y);
+        if (distance < 1 || distance > 420) break;
+      }
+      if (distance < 1 || distance > 420) continue;
+      hitX = source.x + dir.x * distance;
+      hitZ = source.z + dir.z * distance;
+      groundY = heightAt(hitX, hitZ);
+      if (Math.abs(source.y + dir.y * distance - groundY) > 3.5) continue;
+
+      const point = new THREE.Vector3(hitX, groundY + 0.045, hitZ);
+      dummy.position.copy(this.groundPoolGroup.worldToLocal(point));
+      dummy.rotation.set(0, Math.atan2(-dir.x, -dir.z), 0);
+      dummy.scale.set(
+        light.kind === 'taxi' ? 9.5 : 16,
+        light.kind === 'taxi' ? 20 : 42,
+        1
+      );
+      dummy.updateMatrix();
+      pool.setMatrixAt(count, dummy.matrix);
+      const strength = clamp(st.night, 0, 1) * (light.kind === 'taxi' ? 0.72 : 0.9);
+      color.setRGB(strength, strength * 0.94, strength * 0.84);
+      pool.setColorAt(count, color);
+      count++;
+    }
+    pool.count = count;
+    pool.visible = count > 0;
+    if (count > 0) {
+      pool.instanceMatrix.needsUpdate = true;
+      if (pool.instanceColor) pool.instanceColor.needsUpdate = true;
+    }
   }
   _lights(dt, time, dist) {
     const st = this.state, Ls = this.info.lights, col = this.glow.geometry.attributes.color;

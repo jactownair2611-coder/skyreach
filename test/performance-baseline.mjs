@@ -213,6 +213,7 @@ const qualitySource = readFileSync(new URL('../src/core/quality.js', import.meta
 const weatherSource = readFileSync(new URL('../src/world/weather.js', import.meta.url), 'utf8');
 const skySource = readFileSync(new URL('../src/world/sky.js', import.meta.url), 'utf8');
 const geographySource = readFileSync(new URL('../src/world/geography.js', import.meta.url), 'utf8');
+const lightPoolsSource = readFileSync(new URL('../src/world/lightPools.js', import.meta.url), 'utf8');
 assert.ok(airportsSource.includes('async build(ap)'));
 assert.match(citiesSource, /city-school/);
 assert.match(citiesSource, /city-hospital/);
@@ -257,4 +258,11 @@ assert.ok(weatherSource.includes('this.windAt(camPos.x, cloudLevel'));
 assert.ok(skySource.includes('moonLight'));
 assert.ok(skySource.includes('cloudShadow'));
 assert.doesNotMatch(geographySource, /export const CONTINENTS|EARTH_RADIUS/);
+assert.ok(citiesSource.includes('createGroundPoolMesh'), 'road traffic should use instanced ground-light pools');
+assert.ok(citiesSource.includes('this.groundLights') && citiesSource.includes('this.emergencyGroundLights'),
+  'car headlights, taillights and emergency beacons should spill onto the road');
+assert.ok(modelSource.includes('_groundLightPools()') && modelSource.includes('heightAt('),
+  'player and AI aircraft landing/taxi beams should project onto the terrain');
+assert.ok(lightPoolsSource.includes('AdditiveBlending') && lightPoolsSource.includes('InstancedMesh'),
+  'ground illumination should use soft-edged, batched light pools');
 console.log('Selective airline, airport, city and aircraft-effect checks passed.');

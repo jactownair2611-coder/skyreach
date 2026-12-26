@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITIES, AIRPORTS, heightAt, inAirportBounds, surfaceAt } from './geography.js';
 import { rng, clamp, smoothstep } from '../core/math.js';
 import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed } from './roadTraffic.js';
+import { createGroundPoolMesh } from './lightPools.js';
 
 const yieldCityFrame = () => new Promise((resolve) => {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve());
@@ -950,12 +951,23 @@ export class CityCars {
     this.emergencyLights.frustumCulled = false;
     group.add(this.emergencyLights);
 
+    // Instanced, soft-edged light spill on the road: one white pool per headlamp,
+    // one dim red pool per tail, plus red/blue flashes for emergency vehicles.
+    this.groundLights = createGroundPoolMesh(this.max * 2);
+    this.groundLights.name = 'city-traffic-head-tail-ground-light-pools';
+    group.add(this.groundLights);
+    this.emergencyGroundLights = createGroundPoolMesh(this.max * 2);
+    this.emergencyGroundLights.name = 'city-traffic-emergency-ground-light-pools';
+    group.add(this.emergencyGroundLights);
+
     this.cars = [];
     this.near = [];
     this.nearSet = new Set();
     this.nearT = 99;
     this.nearAt = null;
     this.m = new THREE.Matrix4();
+    this.poolDummy = new THREE.Object3D();
+    this.poolColor = new THREE.Color();
     this.renderAnchor = { x: 0, y: 0, z: 0 };
   }
   setLimit(n) {
@@ -1009,6 +1021,8 @@ export class CityCars {
     for (const mesh of this.meshes.values()) mesh.count = 0;
     this.lights.geometry.setDrawRange(0, 0);
     this.emergencyLights.geometry.setDrawRange(0, 0);
+    this.groundLights.count = 0;
+    this.emergencyGroundLights.count = 0;
   }
   spawn(car) {
     const cum = this.nearCum;
@@ -1044,11 +1058,15 @@ export class CityCars {
     for (const mesh of this.meshes.values()) mesh.userData.earthAnchor = this.renderAnchor;
     this.lights.userData.earthAnchor = this.renderAnchor;
     this.emergencyLights.userData.earthAnchor = this.renderAnchor;
+    this.groundLights.userData.earthAnchor = this.renderAnchor;
+    this.emergencyGroundLights.userData.earthAnchor = this.renderAnchor;
 
     const far = cam.y > 4500 || this.limit <= 0;
     for (const mesh of this.meshes.values()) mesh.visible = !far;
     this.lights.visible = !far && night > 0.15;
     this.emergencyLights.visible = !far;
+    this.groundLights.visible = !far && night > 0.15;
+    this.emergencyGroundLights.visible = !far;
     if (far) return;
 
     this.nearT += dt;
@@ -1106,7 +1124,8 @@ export class CityCars {
     const headTail = this.lp, emergency = this.ep;
     const lightOn = night > 0.15;
     const grouped = new Map(CITY_TRAFFIC_FLEET.map((type) => [type.id, []]));
-    let emergencyCount = 0, trafficIndex = 0;
+    const poolDummy = this.poolDummy, poolColor = this.poolColor;
+    let emergencyCount = 0, trafficIndex = 0, groundPoolCount = 0, emergencyPoolCount = 0;
     for (const car of this.cars) {
       const path = car.p, points = path.pts, cumulative = path.cum, n = cumulative.length;
       car.v += clamp(car.targetV - car.v, -5 * dt, 2.2 * dt);
@@ -1140,6 +1159,25 @@ export class CityCars {
         headTail[trafficIndex * 6 + 3] = x - fx * nose;
         headTail[trafficIndex * 6 + 4] = y + 0.82;
         headTail[trafficIndex * 6 + 5] = z - fz * nose;
+
+        // Headlights throw a broad, short beam onto the road ahead; tail lamps
+        // leave a smaller, dimmer red spill behind the vehicle.
+        poolDummy.position.set(x + fx * (nose + 4.5), y + 0.045, z + fz * (nose + 4.5));
+        poolDummy.rotation.set(0, Math.atan2(-fx, -fz), 0);
+        poolDummy.scale.set(Math.max(2.8, car.type.width * 1.35), Math.max(8, car.type.length * 0.95), 1);
+        poolDummy.updateMatrix();
+        this.groundLights.setMatrixAt(groundPoolCount, poolDummy.matrix);
+        poolColor.setRGB(0.94 * night, 0.88 * night, 0.75 * night);
+        this.groundLights.setColorAt(groundPoolCount, poolColor);
+        groundPoolCount++;
+
+        poolDummy.position.set(x - fx * (nose + 1.2), y + 0.04, z - fz * (nose + 1.2));
+        poolDummy.scale.set(Math.max(2.1, car.type.width * 0.95), Math.max(3.5, car.type.length * 0.32), 1);
+        poolDummy.updateMatrix();
+        this.groundLights.setMatrixAt(groundPoolCount, poolDummy.matrix);
+        poolColor.setRGB(0.72 * night, 0.045 * night, 0.025 * night);
+        this.groundLights.setColorAt(groundPoolCount, poolColor);
+        groundPoolCount++;
       }
       trafficIndex++;
 
@@ -1153,6 +1191,21 @@ export class CityCars {
         emergency[emergencyIndex + 3] = x + fx * barX + sideX;
         emergency[emergencyIndex + 4] = y + car.type.height + 0.08;
         emergency[emergencyIndex + 5] = z + fz * barX + sideZ;
+
+        // Roof beacons also tint the pavement immediately beside emergency vehicles.
+        const pulse = 0.22 + 0.78 * (0.5 + 0.5 * Math.sin(this.clock * 10.5));
+        for (const side of [-1, 1]) {
+          poolDummy.position.set(x + fx * barX + sideX * side * 0.85, y + 0.035, z + fz * barX + sideZ * side * 0.85);
+          poolDummy.rotation.set(0, Math.atan2(-fx, -fz), 0);
+          poolDummy.scale.set(2.8, 4.8, 1);
+          poolDummy.updateMatrix();
+          this.emergencyGroundLights.setMatrixAt(emergencyPoolCount, poolDummy.matrix);
+          const daylightFactor = 0.12 + 0.68 * night;
+          if (side < 0) poolColor.setRGB(0.92 * pulse * daylightFactor, 0.035 * pulse * daylightFactor, 0.02 * pulse * daylightFactor);
+          else poolColor.setRGB(0.02 * pulse * daylightFactor, 0.12 * pulse * daylightFactor, 0.95 * pulse * daylightFactor);
+          this.emergencyGroundLights.setColorAt(emergencyPoolCount, poolColor);
+          emergencyPoolCount++;
+        }
         emergencyCount++;
       }
     }
@@ -1172,6 +1225,17 @@ export class CityCars {
       }
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+
+    this.groundLights.count = lightOn ? groundPoolCount : 0;
+    if (groundPoolCount > 0) {
+      this.groundLights.instanceMatrix.needsUpdate = true;
+      if (this.groundLights.instanceColor) this.groundLights.instanceColor.needsUpdate = true;
+    }
+    this.emergencyGroundLights.count = emergencyPoolCount;
+    if (emergencyPoolCount > 0) {
+      this.emergencyGroundLights.instanceMatrix.needsUpdate = true;
+      if (this.emergencyGroundLights.instanceColor) this.emergencyGroundLights.instanceColor.needsUpdate = true;
     }
 
     this.lights.geometry.attributes.position.needsUpdate = true;
