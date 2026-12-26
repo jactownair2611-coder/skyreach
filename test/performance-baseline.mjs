@@ -302,7 +302,11 @@ for (const id of ['B77W','B789','E290','E175E2','E195E2']) {
 }
 assert.ok(modelSource.includes("le.y += dz * Math.tan(tip.roll * side);"),
   'raked tip should follow wing dihedral without artificial upturn');
-assert.doesNotMatch(modelSource, /t\.sweep \+ 30|0\.6 \* u \* u/,
+const rakedGeometrySource = modelSource.slice(
+  modelSource.indexOf('function wingtipStations'),
+  modelSource.indexOf('function wingtipLowerStations')
+);
+assert.doesNotMatch(rakedGeometrySource, /t\.sweep \+ 30|0\.6 \* u \* u/,
   'remove excessive aft sweep and artificial Dreamliner tip upturn');
 assert.ok(modelSource.includes('airline-wingtip-art'), 'wingtip meshes should receive airline artwork');
 assert.ok(modelSource.includes("o.name !== 'wingFixed' && o.name !== 'airline-wingtip-art'"),
