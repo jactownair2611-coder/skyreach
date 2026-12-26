@@ -307,17 +307,19 @@ function wingtipStations(t, tip, side, planform) {
     return out;
   }
   if (type === 'none') return out;
+  // Aircraft-family profiles deliberately differ in bend radius, outward cant,
+  // upper-panel sweep and taper. These are not one generic fin scaled to size.
   const P = {
-    sharklet: { r: 0.82, cant: 7, h: t.wingtipH, sw: 32, ct: 0.48 },
-    a320fence: { r: 0.13, cant: 3, h: t.wingtipH, sw: 29, ct: 0.38 },
-    blended: { r: 1.28, cant: 16, h: t.wingtipH, sw: 34, ct: 0.36 },
-    scimitar: { r: 0.30, cant: 12, h: t.wingtipH, sw: 43, ct: 0.24 },
-    a350: { r: 2.75, cant: 19, h: t.wingtipH, sw: 37, ct: 0.36 },
-    a330: { r: 0.68, cant: 9, h: t.wingtipH, sw: 33, ct: 0.46 },
-    a380: { r: 0.92, cant: 15, h: t.wingtipH, sw: 34, ct: 0.48 },
-    canted: { r: 0.82, cant: 25, h: t.wingtipH, sw: 33, ct: 0.46 },
-    crj: { r: 0.68, cant: 13, h: t.wingtipH, sw: 34, ct: 0.48 },
-  }[type] || { r: 0.5, cant: 15, h: 1.5, sw: 40, ct: 0.4 };
+    sharklet: { r: 0.48, cant: 5, h: t.wingtipH, sw: 29, ct: 0.40, arcTaper: 0.84, bend: 0.18 },
+    a320fence: { r: 0.10, cant: 2, h: t.wingtipH, sw: 25, ct: 0.30, arcTaper: 0.91, bend: 0.05 },
+    blended: { r: 1.08, cant: 18, h: t.wingtipH, sw: 36, ct: 0.31, arcTaper: 0.86, bend: 0.24 },
+    scimitar: { r: 0.42, cant: 9, h: t.wingtipH, sw: 40, ct: 0.30, arcTaper: 0.92, bend: 0.12 },
+    a350: { r: 2.25, cant: 22, h: t.wingtipH, sw: 39, ct: 0.28, arcTaper: 0.78, bend: 0.34 },
+    a330: { r: 1.18, cant: 12, h: t.wingtipH, sw: 34, ct: 0.34, arcTaper: 0.88, bend: 0.26 },
+    a380: { r: 0.58, cant: 20, h: t.wingtipH, sw: 31, ct: 0.58, arcTaper: 0.90, bend: 0.10 },
+    canted: { r: 0.72, cant: 28, h: t.wingtipH, sw: 31, ct: 0.38, arcTaper: 0.87, bend: 0.16 },
+    crj: { r: 0.44, cant: 15, h: t.wingtipH, sw: 37, ct: 0.36, arcTaper: 0.90, bend: 0.13 },
+  }[type] || { r: 0.5, cant: 15, h: 1.5, sw: 40, ct: 0.4, arcTaper: 0.88, bend: 0.12 };
   const psiMax = (90 - P.cant) * DEG;
   const nArc = 8;
   const base = tip.le.clone();
@@ -328,22 +330,33 @@ function wingtipStations(t, tip, side, planform) {
     const lat = r * Math.sin(psi), up = r * (1 - Math.cos(psi));
     const le = base.clone(); le.z += lat * side; le.y += up;
     const u = i / nArc, blend = smoothstep(0, 1, u);
-    const chord = lerp(c0, c0 * 0.91, blend);
-    le.x -= (c0 - chord) * 0.42 + (r * psi) * Math.tan(P.sw * DEG) * 0.5;
-    out.push({ le, chord, tc: lerp(tip.tc, 0.095, blend), roll: side * (tip.roll * side + psi), twist: 0, v: 1 });
+    // Preserve a substantial chord through the root bend, then taper the fin
+    // progressively as it rises. The leading edge sweeps aft independently
+    // from the trailing edge so the section does not collapse into a blade.
+    const chord = lerp(c0, c0 * P.arcTaper, Math.pow(blend, 1.35));
+    const bendSweep = r * psi * Math.tan(P.sw * DEG) * (0.32 + P.bend * blend);
+    le.x -= (c0 - chord) * 0.34 + bendSweep;
+    out.push({
+      le, chord, tc: lerp(tip.tc, 0.105, blend),
+      roll: side * (tip.roll * side + psi), twist: -blend * 0.35 * DEG, v: 1
+    });
     lastLE = le; lastPsi = psi;
   }
   const hStraight = Math.max(0.1, P.h - r * (1 - Math.cos(psiMax)));
   const nS = 4;
-  const cA = c0 * 0.85, cB = c0 * P.ct;
+  const cA = c0 * P.arcTaper, cB = c0 * P.ct;
   for (let i = 1; i <= nS; i++) {
     const u = i / nS, dist = hStraight / Math.sin(psiMax) * u;
     const le = lastLE.clone();
     le.z += dist * Math.cos(psiMax) * side; le.y += dist * Math.sin(psiMax);
-    le.x -= dist * Math.tan(P.sw * DEG);
-    const chord = lerp(cA, cB, u);
-    le.x -= (cA - chord) * 0.3;
-    out.push({ le, chord, tc: lerp(0.095, 0.075, u), roll: side * lastPsi, twist: -u * 1.2 * DEG, v: 1 });
+    // Upper fin keeps its family-specific sweep and has a gently rounded cap.
+    le.x -= dist * Math.tan(P.sw * DEG) * (0.92 + P.bend * u);
+    const chord = lerp(cA, cB, smoothstep(0, 1, u));
+    le.x -= (cA - chord) * 0.28;
+    out.push({
+      le, chord, tc: lerp(0.105, 0.065, u),
+      roll: side * lastPsi, twist: -u * 1.8 * DEG, v: 1
+    });
   }
   return out;
 }
