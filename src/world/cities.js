@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITIES, AIRPORTS, heightAt, inAirportBounds, surfaceAt } from './geography.js';
 import { rng, clamp, smoothstep } from '../core/math.js';
+import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed } from './roadTraffic.js';
 
 const yieldCityFrame = () => new Promise((resolve) => {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve());
@@ -869,55 +870,121 @@ export class CityCars {
     this.R = R;
     this.paths = [];
     this.addPaths(paths);
-    this.max = 600;
-    const body = new THREE.BoxGeometry(4.4, 1.0, 1.8).translate(0, 0.75, 0);
-    const cabin = new THREE.BoxGeometry(2.3, 0.65, 1.6).translate(-0.25, 1.55, 0);
-    const paint = (g, c) => { const g2 = g.toNonIndexed(); const n = g2.attributes.position.count; const cl = new Float32Array(n * 3); for (let i = 0; i < n; i++) cl.set(c, i * 3); g2.setAttribute('color', new THREE.BufferAttribute(cl, 3)); g2.deleteAttribute('uv'); return g2; };
-    const geo = mergeGeometries([paint(body, [1, 1, 1]), paint(cabin, [0.22, 0.25, 0.3])]);
-    this.mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }), this.max);
-    this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    const pal = [0xf2f2f2, 0x1b1b1d, 0x8c9096, 0xb3b7bc, 0x9a1c1c, 0x1f3c7a, 0x2d5a3a, 0xd8d0bd, 0x5a5d63, 0xc9a227];
-    const col = new THREE.Color();
-    for (let i = 0; i < this.max; i++) { col.set(pal[Math.floor(R() * pal.length)]); this.mesh.setColorAt(i, col); }
-    group.add(this.mesh);
-    // head / tail lights for night
+    this.max = 1100;
+    this.limit = 300;
+    this.clock = 0;
+
+    // Each vehicle family is one InstancedMesh: lots of traffic without
+    // creating a separate draw call for every individual car.
+    const tone = {
+      body: [1, 1, 1], glass: [0.12, 0.17, 0.22], trim: [0.055, 0.06, 0.07],
+      accent: [0.82, 0.84, 0.84], chrome: [0.58, 0.62, 0.66],
+      white: [0.94, 0.94, 0.9], taxiYellow: [1, 0.72, 0.04], busYellow: [1, 0.72, 0.03],
+      fireRed: [0.78, 0.035, 0.025], red: [1, 0.025, 0.015],
+      blue: [0.015, 0.12, 1], amber: [1, 0.42, 0.015],
+    };
+    const makePart = (size, at, shade) => {
+      const geo = new THREE.BoxGeometry(size[0], size[1], size[2]).translate(at[0], at[1], at[2]).toNonIndexed();
+      const rgb = tone[shade] || tone.body;
+      const colors = new Float32Array(geo.attributes.position.count * 3);
+      for (let i = 0; i < geo.attributes.position.count; i++) {
+        colors[i * 3] = rgb[0]; colors[i * 3 + 1] = rgb[1]; colors[i * 3 + 2] = rgb[2];
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geo.deleteAttribute('uv');
+      return geo;
+    };
+    const trafficMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.meshes = new Map();
+    for (const spec of CITY_TRAFFIC_FLEET) {
+      const parts = spec.parts.map((p) => makePart(p.size, p.at, p.tone));
+      const tire = new THREE.CylinderGeometry(spec.wheelRadius, spec.wheelRadius, 0.24, 10, 1).rotateX(Math.PI / 2);
+      const rim = new THREE.CylinderGeometry(spec.wheelRadius * 0.48, spec.wheelRadius * 0.48, 0.075, 9, 1).rotateX(Math.PI / 2);
+      for (const x of spec.wheelX) for (const side of [-1, 1]) {
+        const z = side * (spec.width / 2 - 0.06);
+        parts.push(tire.clone().translate(x, spec.wheelRadius, z));
+        parts.push(rim.clone().translate(x, spec.wheelRadius, side * (spec.width / 2 + 0.055)));
+      }
+      const geo = mergeGeometries(parts, false);
+      for (const partGeo of parts) partGeo.dispose();
+      tire.dispose(); rim.dispose();
+      geo.computeBoundingSphere();
+      const mesh = new THREE.InstancedMesh(geo, trafficMaterial, this.max);
+      mesh.name = 'city-traffic-' + spec.id;
+      mesh.count = 0; mesh.frustumCulled = false;
+      mesh.castShadow = false; mesh.receiveShadow = false;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      group.add(mesh);
+      this.meshes.set(spec.id, mesh);
+    }
+
+    // Head/tail glow points; emergency vehicles get separate roof strobes.
     this.lp = new Float32Array(this.max * 2 * 3);
-    const lc = new Float32Array(this.max * 2 * 3);
-    for (let i = 0; i < this.max; i++) { lc.set([1, 0.92, 0.75], i * 6); lc.set([0.9, 0.06, 0.03], i * 6 + 3); }
-    const lg = new THREE.BufferGeometry();
-    lg.setAttribute('position', new THREE.BufferAttribute(this.lp, 3).setUsage(THREE.DynamicDrawUsage));
-    lg.setAttribute('color', new THREE.BufferAttribute(lc, 3));
-    lg.setDrawRange(0, 0);
-    this.lights = new THREE.Points(lg, makeGlowPointsMaterial(1.4));
+    const lightColors = new Float32Array(this.max * 2 * 3);
+    for (let i = 0; i < this.max; i++) {
+      lightColors.set([1, 0.94, 0.78], i * 6);
+      lightColors.set([0.92, 0.045, 0.025], i * 6 + 3);
+    }
+    const lightGeo = new THREE.BufferGeometry();
+    lightGeo.setAttribute('position', new THREE.BufferAttribute(this.lp, 3).setUsage(THREE.DynamicDrawUsage));
+    lightGeo.setAttribute('color', new THREE.BufferAttribute(lightColors, 3));
+    lightGeo.setDrawRange(0, 0);
+    this.lights = new THREE.Points(lightGeo, makeGlowPointsMaterial(1.4));
     this.lights.frustumCulled = false;
     group.add(this.lights);
-    this.cars = []; this.limit = 300; this.near = []; this.nearSet = new Set(); this.nearT = 99; this.nearAt = null;
+
+    this.ep = new Float32Array(this.max * 2 * 3);
+    const emergencyColors = new Float32Array(this.max * 2 * 3);
+    for (let i = 0; i < this.max; i++) {
+      emergencyColors.set([1, 0.025, 0.015], i * 6);
+      emergencyColors.set([0.025, 0.18, 1], i * 6 + 3);
+    }
+    const emergencyGeo = new THREE.BufferGeometry();
+    emergencyGeo.setAttribute('position', new THREE.BufferAttribute(this.ep, 3).setUsage(THREE.DynamicDrawUsage));
+    emergencyGeo.setAttribute('color', new THREE.BufferAttribute(emergencyColors, 3));
+    emergencyGeo.setDrawRange(0, 0);
+    this.emergencyLights = new THREE.Points(emergencyGeo, makeGlowPointsMaterial(2.0));
+    this.emergencyLights.frustumCulled = false;
+    group.add(this.emergencyLights);
+
+    this.cars = [];
+    this.near = [];
+    this.nearSet = new Set();
+    this.nearT = 99;
+    this.nearAt = null;
     this.m = new THREE.Matrix4();
+    this.renderAnchor = { x: 0, y: 0, z: 0 };
   }
-  setLimit(n) { this.limit = Math.min(this.max, n); }
+  setLimit(n) {
+    this.limit = Math.max(0, Math.min(this.max, Math.floor(Number(n) || 0)));
+    if (this.cars.length > this.limit) this.cars.length = this.limit;
+  }
   refreshNear(cam) {
     const RAD = 7000;
     this.near = this.paths.filter((p) => Number.isFinite(p.len) && p.len > 1
       && Math.hypot(p.cx - cam.x, p.cz - cam.z) - p.rad < RAD);
     this.nearSet = new Set(this.near);
-    this.nearCum = []; let L = 0;
-    for (const p of this.near) { L += p.len; this.nearCum.push(L); }
-    this.nearLen = L; this.nearAt = { x: cam.x, z: cam.z }; this.nearT = 0;
+    this.nearCum = [];
+    let length = 0;
+    for (const p of this.near) { length += p.len; this.nearCum.push(length); }
+    this.nearLen = length;
+    this.nearAt = { x: cam.x, z: cam.z };
+    this.nearT = 0;
   }
   addPaths(paths) {
     for (const p of paths || []) {
       if (!p?.pts || p.pts.length < 6 || this.paths.includes(p)) continue;
       const n = p.pts.length / 3, a = p.pts;
       p.cum = new Float32Array(n);
-      let L = 0;
+      let length = 0;
       for (let i = 1; i < n; i++) {
-        L += Math.hypot(a[i * 3] - a[i * 3 - 3], a[i * 3 + 2] - a[i * 3 - 1]);
-        p.cum[i] = L;
+        length += Math.hypot(a[i * 3] - a[i * 3 - 3], a[i * 3 + 2] - a[i * 3 - 1]);
+        p.cum[i] = length;
       }
-      p.len = L;
+      p.len = length;
       p.cx = (a[0] + a[(n - 1) * 3]) / 2;
       p.cz = (a[2] + a[(n - 1) * 3 + 2]) / 2;
-      p.rad = L / 2;
+      p.rad = length / 2;
       p.speed = p.hw ? 26 + this.R() * 6 : p.w > 12 ? 15 + this.R() * 3 : 10 + this.R() * 3;
       if (Number.isFinite(p.len) && p.len > 1) this.paths.push(p);
     }
@@ -933,91 +1000,182 @@ export class CityCars {
     this.nearLen = 0;
     this.nearT = 99;
     this.nearAt = null;
-    this.mesh.count = this.cars.length;
-    this.lights.geometry.setDrawRange(0, this.cars.length * 2);
+    this.clearMeshes();
+  }
+  clearMeshes() {
+    for (const mesh of this.meshes.values()) mesh.count = 0;
+    this.lights.geometry.setDrawRange(0, 0);
+    this.emergencyLights.geometry.setDrawRange(0, 0);
   }
   spawn(car) {
     const cum = this.nearCum;
     if (!car || !this.near.length || !cum?.length || !(this.nearLen > 1)) return false;
-    const r = this.R() * this.nearLen;
-    let lo = 0, hi = cum.length - 1;
-    while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < r) lo = mid + 1; else hi = mid; }
-    const p = this.near[lo];
-    if (!p || !Number.isFinite(p.len) || p.len <= 1) return false;
-    car.p = p; car.s = this.R() * p.len; car.dir = this.R() < 0.5 ? 1 : -1; car.i = 0; car.v = p.speed;
-    return true;
+    for (let attempt = 0; attempt < 9; attempt++) {
+      const pick = this.R() * this.nearLen;
+      let lo = 0, hi = cum.length - 1;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < pick) lo = mid + 1; else hi = mid; }
+      const path = this.near[lo];
+      if (!path || !Number.isFinite(path.len) || path.len <= 1) return false;
+      const type = chooseCityVehicle(path, this.R);
+      const position = this.R() * path.len;
+      const direction = this.R() < 0.5 ? 1 : -1;
+      const clearance = type.length * 0.5 + 8;
+      const occupied = this.cars.some((other) => other !== car && other.p === path
+        && other.dir === direction && Math.abs(other.s - position) < clearance + other.type.length * 0.5);
+      if (occupied) continue;
+      car.p = path; car.type = type; car.s = position; car.dir = direction; car.i = 0;
+      car.v = path.speed * type.speed * (0.9 + this.R() * 0.2);
+      car.targetV = car.v;
+      car.color = new THREE.Color(type.palette[Math.floor(this.R() * type.palette.length)]);
+      return true;
+    }
+    return false;
   }
   update(cam, dt, night) {
     this.updateAcc = (this.updateAcc || 0) + dt;
     if (this.updateAcc < 0.05) return;
     dt = this.updateAcc;
     this.updateAcc = 0;
-    const renderAnchor = this.renderAnchor || (this.renderAnchor = {});
-    renderAnchor.x = cam.x; renderAnchor.y = 0; renderAnchor.z = cam.z;
-    this.mesh.userData.earthAnchor = renderAnchor;
-    this.lights.userData.earthAnchor = renderAnchor;
+    this.clock += dt;
+    this.renderAnchor.x = cam.x; this.renderAnchor.y = 0; this.renderAnchor.z = cam.z;
+    for (const mesh of this.meshes.values()) mesh.userData.earthAnchor = this.renderAnchor;
+    this.lights.userData.earthAnchor = this.renderAnchor;
+    this.emergencyLights.userData.earthAnchor = this.renderAnchor;
+
     const far = cam.y > 4500 || this.limit <= 0;
-    this.mesh.visible = !far; this.lights.visible = !far && night > 0.15;
+    for (const mesh of this.meshes.values()) mesh.visible = !far;
+    this.lights.visible = !far && night > 0.15;
+    this.emergencyLights.visible = !far;
     if (far) return;
+
     this.nearT += dt;
     if (!this.nearAt || this.nearT > 3 || Math.hypot(cam.x - this.nearAt.x, cam.z - this.nearAt.z) > 1200) {
       this.refreshNear(cam);
-      // A flight can move from a city to an airport with no nearby road ribbons.
-      // Clear stale cars before attempting to respawn them on an empty path list.
       if (!this.near.length || !(this.nearLen > 1) || !this.nearCum.length) {
         this.cars.length = 0;
-        this.mesh.count = 0;
-        this.lights.geometry.setDrawRange(0, 0);
+        this.clearMeshes();
         return;
       }
-      for (const c of this.cars) if (!this.nearSet.has(c.p) && !this.spawn(c)) {
-        this.cars.length = 0;
-        this.mesh.count = 0;
-        this.lights.geometry.setDrawRange(0, 0);
-        return;
+      for (const car of this.cars) {
+        if (!this.nearSet.has(car.p) && !this.spawn(car)) {
+          this.cars.length = 0;
+          this.clearMeshes();
+          return;
+        }
       }
     }
     if (!this.near.length || !(this.nearLen > 1) || !this.nearCum.length) {
       this.cars.length = 0;
-      this.mesh.count = 0;
-      this.lights.geometry.setDrawRange(0, 0);
+      this.clearMeshes();
       return;
     }
-    // density follows the amount of nearby road so suburbs do not look empty and towns are not jammed
-    const want = Math.min(this.limit, Math.round(this.nearLen / 90));
-    while (this.cars.length < want) { const c = {}; if (!this.spawn(c)) break; this.cars.push(c); }
-    if (this.cars.length > want) this.cars.length = want;
-    const m = this.m.elements, lp = this.lp, lit = night > 0.15;
-    for (let k = 0; k < this.cars.length; k++) {
-      const c = this.cars[k], p = c.p, a = p.pts, cum = p.cum, n = cum.length;
-      c.s += c.dir * c.v * dt;
-      if (c.s >= p.len) { c.s = p.len - 0.01; c.dir = -1; } else if (c.s <= 0) { c.s = 0.01; c.dir = 1; }
-      let i = Math.min(c.i, n - 2);
-      while (i < n - 2 && cum[i + 1] < c.s) i++;
-      while (i > 0 && cum[i] > c.s) i--;
-      c.i = i;
-      const seg = cum[i + 1] - cum[i] || 1, t = (c.s - cum[i]) / seg;
-      const x0 = a[i * 3], y0 = a[i * 3 + 1], z0 = a[i * 3 + 2], x1 = a[i * 3 + 3], y1 = a[i * 3 + 4], z1 = a[i * 3 + 5];
-      let fx = (x1 - x0) / seg * c.dir, fz = (z1 - z0) / seg * c.dir;
-      const off = p.w * 0.25;
-      const x = x0 + (x1 - x0) * t - fz * off, y = y0 + (y1 - y0) * t, z = z0 + (z1 - z0) * t + fx * off;
-      // rotation about Y that maps local +x to (fx, 0, fz)
-      m[0] = fx; m[1] = 0; m[2] = fz; m[3] = 0;
-      m[4] = 0; m[5] = 1; m[6] = 0; m[7] = 0;
-      m[8] = -fz; m[9] = 0; m[10] = fx; m[11] = 0;
-      m[12] = x; m[13] = y; m[14] = z; m[15] = 1;
-      this.mesh.setMatrixAt(k, this.m);
-      if (lit) {
-        lp[k * 6] = x + fx * 2.3; lp[k * 6 + 1] = y + 0.8; lp[k * 6 + 2] = z + fz * 2.3;
-        lp[k * 6 + 3] = x - fx * 2.3; lp[k * 6 + 4] = y + 0.9; lp[k * 6 + 5] = z - fz * 2.3;
+
+    // Populate roads at a higher but capped density. Vehicle type weights are
+    // biased toward buses in town and articulated freight on highways.
+    const wanted = cityTrafficDemand(this.nearLen, this.limit);
+    while (this.cars.length < wanted) {
+      const car = {};
+      if (!this.spawn(car)) break;
+      this.cars.push(car);
+    }
+    if (this.cars.length > wanted) this.cars.length = wanted;
+
+    // Follow the vehicle ahead on the same lane to keep traffic flowing without
+    // clipping through buses and trucks when the road density is high.
+    const lanes = new Map();
+    for (const car of this.cars) {
+      let paths = lanes.get(car.p);
+      if (!paths) { paths = [[], []]; lanes.set(car.p, paths); }
+      paths[car.dir > 0 ? 0 : 1].push(car);
+    }
+    for (const pair of lanes.values()) {
+      for (const lane of pair) {
+        lane.sort((a, b) => a.s - b.s);
+        for (let i = 0; i < lane.length; i++) {
+          const car = lane[i];
+          const leader = car.dir > 0 ? lane[i + 1] : lane[i - 1];
+          const gap = leader ? Math.abs(leader.s - car.s) - (leader.type.length + car.type.length) * 0.5 : Infinity;
+          car.targetV = cityTrafficSpeed(car.type, car.p.speed, gap);
+        }
       }
     }
-    this.mesh.count = this.cars.length;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (lit) {
-      this.lights.geometry.attributes.position.needsUpdate = true;
-      this.lights.geometry.setDrawRange(0, this.cars.length * 2);
-      this.lights.material.uniforms.uOpacity.value = night;
+
+    const headTail = this.lp, emergency = this.ep;
+    const lightOn = night > 0.15;
+    const grouped = new Map(CITY_TRAFFIC_FLEET.map((type) => [type.id, []]));
+    let emergencyCount = 0, trafficIndex = 0;
+    for (const car of this.cars) {
+      const path = car.p, points = path.pts, cumulative = path.cum, n = cumulative.length;
+      car.v += clamp(car.targetV - car.v, -5 * dt, 2.2 * dt);
+      car.s += car.dir * car.v * dt;
+      if (car.s >= path.len) { car.s = path.len - 0.01; car.dir = -1; }
+      else if (car.s <= 0) { car.s = 0.01; car.dir = 1; }
+
+      let i = Math.min(car.i, n - 2);
+      while (i < n - 2 && cumulative[i + 1] < car.s) i++;
+      while (i > 0 && cumulative[i] > car.s) i--;
+      car.i = i;
+      const segment = cumulative[i + 1] - cumulative[i] || 1;
+      const t = (car.s - cumulative[i]) / segment;
+      const x0 = points[i * 3], y0 = points[i * 3 + 1], z0 = points[i * 3 + 2];
+      const x1 = points[i * 3 + 3], y1 = points[i * 3 + 4], z1 = points[i * 3 + 5];
+      const fx = (x1 - x0) / segment * car.dir, fz = (z1 - z0) / segment * car.dir;
+      // Keep every vehicle in its own right-hand lane; larger vehicles stay inside
+      // road edges with the same lane-centre offset as normal passenger cars.
+      const offset = path.w * 0.25;
+      const x = x0 + (x1 - x0) * t - fz * offset;
+      const y = y0 + (y1 - y0) * t;
+      const z = z0 + (z1 - z0) * t + fx * offset;
+
+      const matrix = this.m.elements;
+      matrix[0] = fx; matrix[1] = 0; matrix[2] = fz; matrix[3] = 0;
+      matrix[4] = 0; matrix[5] = 1; matrix[6] = 0; matrix[7] = 0;
+      matrix[8] = -fz; matrix[9] = 0; matrix[10] = fx; matrix[11] = 0;
+      matrix[12] = x; matrix[13] = y; matrix[14] = z; matrix[15] = 1;
+      grouped.get(car.type.id).push({ car, matrix: this.m });
+
+      if (lightOn) {
+        const nose = car.type.length * 0.43;
+        headTail[trafficIndex * 6] = x + fx * nose;
+        headTail[trafficIndex * 6 + 1] = y + 0.76;
+        headTail[trafficIndex * 6 + 2] = z + fz * nose;
+        headTail[trafficIndex * 6 + 3] = x - fx * nose;
+        headTail[trafficIndex * 6 + 4] = y + 0.82;
+        headTail[trafficIndex * 6 + 5] = z - fz * nose;
+      }
+      trafficIndex++;
+
+      if (car.type.emergency) {
+        const emergencyIndex = emergencyCount * 6;
+        const sideX = -fz * 0.34, sideZ = fx * 0.34;
+        const barX = car.type.id === 'fireEngine' ? 1.8 : car.type.id === 'ambulance' ? 0.15 : -0.12;
+        emergency[emergencyIndex] = x + fx * barX - sideX;
+        emergency[emergencyIndex + 1] = y + car.type.height + 0.08;
+        emergency[emergencyIndex + 2] = z + fz * barX - sideZ;
+        emergency[emergencyIndex + 3] = x + fx * barX + sideX;
+        emergency[emergencyIndex + 4] = y + car.type.height + 0.08;
+        emergency[emergencyIndex + 5] = z + fz * barX + sideZ;
+        emergencyCount++;
+      }
     }
+
+    for (const spec of CITY_TRAFFIC_FLEET) {
+      const vehicles = grouped.get(spec.id), mesh = this.meshes.get(spec.id);
+      mesh.count = vehicles.length;
+      for (let i = 0; i < vehicles.length; i++) {
+        mesh.setMatrixAt(i, vehicles[i].matrix);
+        mesh.setColorAt(i, vehicles[i].car.color);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+
+    this.lights.geometry.attributes.position.needsUpdate = true;
+    this.lights.geometry.setDrawRange(0, lightOn ? this.cars.length * 2 : 0);
+    if (lightOn) this.lights.material.uniforms.uOpacity.value = night;
+    this.emergencyLights.geometry.attributes.position.needsUpdate = true;
+    this.emergencyLights.geometry.setDrawRange(0, emergencyCount * 2);
+    this.emergencyLights.material.uniforms.uOpacity.value =
+      0.38 + 0.55 * (0.5 + 0.5 * Math.sin(this.clock * 10.5));
   }
 }

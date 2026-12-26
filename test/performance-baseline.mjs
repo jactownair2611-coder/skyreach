@@ -1,6 +1,7 @@
 import { AIRLINES, TYPES, fleetForAirline, aircraftIdFor, liveriesFor } from '../src/aircraft/types.js';
 import { AIRPORTS, CITIES, WORLD } from '../src/world/geography.js';
 import { headingVec } from '../src/core/math.js';
+import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed } from '../src/world/roadTraffic.js';
 import { taxiPath, holdNodeForEnd, runwayEntryPath } from '../src/world/airportLayout.js';
 import { runwayFrame, runwayPoint, inboundApproachPoint } from '../src/ai/arrivalGeometry.js';
 import assert from 'node:assert/strict';
@@ -174,6 +175,35 @@ for (const airport of AIRPORTS) {
     }
   }
 }
+
+// City road traffic includes a varied passenger and service fleet while keeping
+// the simulation instanced and bounded for lower-end graphics presets.
+const trafficIds = new Set(CITY_TRAFFIC_FLEET.map((vehicle) => vehicle.id));
+for (const id of [
+  'sedan', 'suv', 'pickup', 'taxi', 'panelVan', 'deliveryVan',
+  'cityBus', 'schoolBus', 'coachBus', 'boxTruck', 'semiTrailer',
+  'fireEngine', 'policeSUV', 'ambulance'
+]) assert.ok(trafficIds.has(id), 'city traffic fleet must include ' + id);
+assert.equal(trafficIds.size, CITY_TRAFFIC_FLEET.length, 'city traffic vehicle IDs must be unique');
+for (const vehicle of CITY_TRAFFIC_FLEET) {
+  assert.ok(vehicle.weight > 0 && vehicle.speed > 0, vehicle.id + ' has valid spawn weight and speed');
+  assert.ok(vehicle.length >= 4 && vehicle.width >= 1.7 && vehicle.height >= 1.5,
+    vehicle.id + ' has plausible road-vehicle dimensions');
+  assert.ok(vehicle.parts.length >= 2 && vehicle.wheelX.length >= 2,
+    vehicle.id + ' has body, cab and wheel geometry');
+  assert.ok(vehicle.palette.length > 0, vehicle.id + ' has a paint palette');
+}
+assert.equal(chooseCityVehicle({ w: 9 }, () => 0).id, 'sedan');
+assert.equal(chooseCityVehicle({ w: 24, hw: true }, () => 0.85).id, 'semiTrailer',
+  'highway traffic weighting should favour heavy freight');
+assert.equal(cityTrafficDemand(720, 100), 10);
+assert.equal(cityTrafficDemand(72000, 60), 60);
+assert.ok(cityTrafficSpeed(CITY_TRAFFIC_FLEET.find((vehicle) => vehicle.id === 'semiTrailer'), 28)
+  < cityTrafficSpeed(CITY_TRAFFIC_FLEET.find((vehicle) => vehicle.id === 'sedan'), 28),
+  'trucks should travel slower than cars');
+assert.ok(cityTrafficSpeed(CITY_TRAFFIC_FLEET[0], 16, 6)
+  < cityTrafficSpeed(CITY_TRAFFIC_FLEET[0], 16, 100),
+  'traffic should slow behind a close vehicle');
 const airportsSource = readFileSync(new URL('../src/world/airports.js', import.meta.url), 'utf8');
 const citiesSource = readFileSync(new URL('../src/world/cities.js', import.meta.url), 'utf8');
 const modelSource = readFileSync(new URL('../src/aircraft/model.js', import.meta.url), 'utf8');
@@ -186,6 +216,9 @@ assert.ok(airportsSource.includes('async build(ap)'));
 assert.match(citiesSource, /city-school/);
 assert.match(citiesSource, /city-hospital/);
 assert.match(citiesSource, /cityStreamInterval/);
+assert.ok(citiesSource.includes('CITY_TRAFFIC_FLEET'), 'cities should use the varied shared road-traffic fleet');
+assert.ok(citiesSource.includes('this.emergencyLights'), 'emergency vehicles should have visible roof flashers');
+assert.ok(citiesSource.includes('cityTrafficDemand(this.nearLen, this.limit)'), 'city traffic should use a bounded road-density target');
 assert.match(modelSource, /wing-cloud-flythrough/);
 assert.match(visualSource, /cloudFlowSpeed/);
 assert.match(trafficSource, /eligibleAirlinesFor/);
