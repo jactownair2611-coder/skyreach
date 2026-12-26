@@ -92,6 +92,12 @@ for (let i = 0; i < right.frames.length; i++) {
 // Guard the scope: only A21N Sharklet receives the custom frame path, and no
 // lower winglet is generated.
 const model = readFileSync(new URL('../src/aircraft/model.js', import.meta.url), 'utf8');
+const loader = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+assert.ok(model.includes('./geom.js?v=a321neo-sharklet-orthogonal-01'), 'changed geometry helpers must use a fresh module URL');
+assert.ok(model.includes('./sharkletFrames.js?v=a321neo-sharklet-orthogonal-01'), 'Sharklet frame helper must have a versioned module URL');
+assert.ok(loader.includes('a321neo-sharklet-orthogonal-01'), 'runtime loader must rewrite the generated model import to the fresh URL');
+assert.ok(index.includes('src/main.js?v=a321neo-sharklet-orthogonal-01'), 'HTML must request the updated runtime loader');
 assert.match(model, /t\.icao === 'A21N' && type === 'sharklet'/);
 assert.match(model, /return a321neoSharkletStations\(tip, side\)/);
 assert.match(model, /function wingtipLowerStations\(\)\s*\{[^}]*return \[\]/s);
