@@ -988,9 +988,9 @@ export class Traffic {
         // Bound the varied VR by the speed achievable before the runway end.
         const safeRunwaySpeed = Math.sqrt(Math.max(0, 2 * accel * runwayRemaining * 0.78));
         const requestedRotateSpeed = f.vr + (f.rotateVariation || 0) * KT;
-        const rotateSpeed = Math.max(f.vr * 0.72, Math.min(requestedRotateSpeed, safeRunwaySpeed - 5 * KT));
+        const rotateSpeed = Math.min(requestedRotateSpeed, Math.max(20 * KT, safeRunwaySpeed - 16 * KT));
         if (f.v >= rotateSpeed) f.pitch = Math.min(7.2, f.pitch + 4.0 * dt);
-        if (f.v >= Math.min(safeRunwaySpeed - 1.5 * KT, rotateSpeed + 7 * KT) && f.pitch > 6.5) {
+        if (f.v >= Math.min(safeRunwaySpeed - 4 * KT, rotateSpeed + 7 * KT) && f.pitch > 6.5) {
           f.state = 'climb'; f.onGround = false; f.steer = 0; f.yawRate = 0; f.depAp = f.ap; f.cruiseAlt = this.cruiseAltFor(f); f.timer = 0; f.vs = 0.5;
           f.ap = f.dest; this.arrivalSetup(f); f.patAlt = f.ap.elev + 2500 * FT;
         }

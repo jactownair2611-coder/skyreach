@@ -309,7 +309,7 @@ assert.ok(trafficSource.includes('runwayEntryPath(f.ap, r.rw, r.endIdx, f.holdNo
 assert.ok(trafficSource.includes('f.path = entryPath'), 'AI lineup should use the validated runway-entry path');
 assert.ok(trafficSource.includes("['A319', 'A320'].includes(typeId)"));
 assert.ok(trafficSource.includes("wingtip: wingtipProfile"));
-assert.ok(modelSource.includes("a320fence: { r: 0.16, cant: 4"));
+assert.ok(modelSource.includes("a320fence: { r: 0.13, cant: 3"));
 assert.ok(modelSource.includes("if (t.wingtip === 'a320fence')"));
 assert.ok(modelSource.includes("return t.cat === 'regional' ? 0.86 : 1.55"),
   'raked tip segment should remain compact within the existing wing span');
