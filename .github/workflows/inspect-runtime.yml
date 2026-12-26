@@ -1,0 +1,32 @@
+name: Temporary runtime inspection
+on:
+  push:
+    branches: [inspect/a321-runtime]
+permissions:
+  contents: read
+  actions: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Decode packed runtime
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import zlib from 'node:zlib';
+          const files = fs.readdirSync('src').filter(x => /^main\\.data\\.\\d+\\.js$/.test(x)).sort((a,b) => Number(a.match(/\\d+/)[0])-Number(b.match(/\\d+/)[0]));
+          const b64 = files.map(f => fs.readFileSync('src/'+f,'utf8').match(/export const P\\d+ = ['"]([\\s\\S]*?)['"]/)[1]).join('');
+          const code = zlib.gunzipSync(Buffer.from(b64,'base64')).toString('utf8');
+          fs.writeFileSync('runtime-unpacked.mjs', code);
+          console.log('Packed parts:', files.length, 'Runtime bytes:', code.length);
+          console.log('Import statements:', [...code.matchAll(/(?:from|import)\\s*['"]([^'"]+)['"]/g)].map(x=>x[1]).join(', '));
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skyreach-unpacked-runtime
+          path: runtime-unpacked.mjs
+          retention-days: 1
