@@ -77,6 +77,10 @@ export class SkySystem {
     scene.add(this.hemi);
     this.ambient = new THREE.AmbientLight(0x223355, 0.05);
     scene.add(this.ambient);
+    // A separate low-power moon source keeps night lighting directional and subtle.
+    this.moonLight = new THREE.DirectionalLight(0xa9c5eb, 0);
+    this.moonLight.castShadow = false;
+    scene.add(this.moonLight); scene.add(this.moonLight.target);
 
     scene.fog = new THREE.FogExp2(0xa9c2d8, 0.00002);
     this.pmrem = new THREE.PMREMGenerator(renderer);
@@ -98,8 +102,8 @@ export class SkySystem {
   }
 
   // hours: 0..24, cover: 0..1 local cloud cover, vis: visibility meters, precip 0..1
-  update(hours, camPos, focus, { cover = 0.2, vis = 40000, precip = 0, inCloud = 0 } = {}) {
-    const { alt, az } = sunPosition(hours);
+  update(hours, camPos, focus, { cover = 0.2, vis = 40000, precip = 0, inCloud = 0, dayOfYear = 172 } = {}) {
+    const { alt, az } = sunPosition(hours, dayOfYear);
     dirFromAltAz(alt, az, this.sunDir);
     const elev = alt / DEG;
     const day = smoothstep(-6, 8, elev);
@@ -110,6 +114,7 @@ export class SkySystem {
     const blueHour = Math.exp(-Math.pow((elev + 4.2) / 5.5, 2));
     this.dayFactor = day;
     this.nightFactor = 1 - smoothstep(-12, -2, elev);
+    const cloudShadow = clamp(cover * 0.48 + precip * 0.22 + inCloud * 0.52, 0, 0.9);
     const u = this.sky.material.uniforms;
     u.sunPosition.value.copy(this.sunDir);
     // Aerosols and Mie scattering build a visible atmospheric veil near the horizon,
@@ -125,8 +130,13 @@ export class SkySystem {
     // moon roughly opposite the sun, offset
     const malt = -alt * 0.9 + 0.25, maz = az + Math.PI * 0.92;
     const md = dirFromAltAz(malt, maz, new THREE.Vector3());
+    const moonVisibility = smoothstep(-0.05, 0.1, malt) * (1 - cover * 0.82) * (1 - precip * 0.55);
     this.moon.position.copy(camPos).addScaledVector(md, 380000);
-    this.moon.material.opacity = smoothstep(-0.05, 0.1, malt) * (1 - cover * 0.85) * (0.3 + 0.7 * this.nightFactor);
+    this.moon.material.opacity = moonVisibility * (0.3 + 0.7 * this.nightFactor);
+    this.moonLight.intensity = 0.18 * moonVisibility * this.nightFactor;
+    this.moonLight.position.copy(focus).addScaledVector(md, 1200);
+    this.moonLight.target.position.copy(focus);
+    this.moonLight.target.updateMatrixWorld();
 
     // overcast dome
     const overcast = smoothstep(0.45, 1.0, cover);
@@ -136,7 +146,7 @@ export class SkySystem {
 
     // sun / moon light
     const sunVisible = elev > -3;
-    const shade = 1 - cover * 0.78 - precip * 0.1 - inCloud * 0.3;
+    const shade = 1 - cloudShadow;
     if (sunVisible) {
       const warm = new THREE.Color().setHSL(
         lerp(0.025, 0.12, smoothstep(0, 26, elev)),
@@ -148,7 +158,7 @@ export class SkySystem {
       this.sun.position.copy(focus).addScaledVector(this.sunDir, 1500);
     } else {
       this.sun.color.set(0x8fa6d8);
-      this.sun.intensity = 0.25 * this.moon.material.opacity;
+      this.sun.intensity = 0;
       this.sun.position.copy(focus).addScaledVector(md, 1500);
     }
     this.sun.target.position.copy(focus);
@@ -157,8 +167,8 @@ export class SkySystem {
     const skyCol = new THREE.Color().setHSL(0.58, lerp(0.15, 0.55, day * (1 - cover)), lerp(0.04, 0.65, day));
     const grd = new THREE.Color(0x4a4535).multiplyScalar(lerp(0.08, 1, day));
     this.hemi.color.copy(skyCol); this.hemi.groundColor.copy(grd);
-    this.hemi.intensity = lerp(0.25, 1.15, day) * (1 + cover * 0.35);
-    this.ambient.intensity = 0.15 + this.nightFactor * 0.42;
+    this.hemi.intensity = lerp(0.10, 1.18, day) * (1 + cover * 0.25) * (1 - inCloud * 0.34);
+    this.ambient.intensity = 0.055 + this.nightFactor * 0.13 + cover * 0.035 + inCloud * 0.025;
 
     // fog color: horizon tint
     const fc = this.fogColor;
@@ -176,7 +186,7 @@ export class SkySystem {
     this.scene.fog.color.copy(fc);
     const haze = 1 + horizonGlow * 0.55 + precip * 0.3 + inCloud * 1.2;
     this.scene.fog.density = (3.0 * haze) / Math.max(80, vis);
-    this.renderer.toneMappingExposure = lerp(0.54, 0.66, day) + this.nightFactor * 0.25 + horizonGlow * 0.045;
+    this.renderer.toneMappingExposure = lerp(0.55, 0.72, day) + this.nightFactor * 0.07 + horizonGlow * 0.05 - precip * 0.035;
 
     // environment map (reflections)
     const key = Math.round(elev * 2) + Math.round(cover * 10) * 1000;
@@ -193,8 +203,8 @@ export class SkySystem {
       this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 2000);
       this.scene.environment = this.envRT.texture;
     }
-    this.scene.environmentIntensity = lerp(0.08, 1.0, day) * (1 - cover * 0.4);
-    this.state = { elev, day, night: this.nightFactor, golden, horizonGlow, dawn, dusk, blueHour };
+    this.scene.environmentIntensity = clamp(lerp(0.045, 1.05, day) * (1 - cover * 0.48 - precip * 0.12 - inCloud * 0.16) + this.moonLight.intensity * 0.35, 0.025, 1.2);
+    this.state = { elev, day, night: this.nightFactor, golden, horizonGlow, dawn, dusk, blueHour, cloudShadow, moon: this.moonLight.intensity };
     return this.state;
   }
 }

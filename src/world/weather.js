@@ -108,6 +108,8 @@ export class Weather {
     this.lightningLife = 0;
     this.lightningDuration = 0.42;
     this.rainWind = new THREE.Vector3();
+    this.cloudWind = new THREE.Vector3();
+    this.cloudDrift = new THREE.Vector2();
     this.puffLimit = 14000;
     this.cloudClusterCount = 70;
     this.cloudPuffBase = 14;
@@ -461,6 +463,14 @@ export class Weather {
     U.fogDensity.value = this.scene.fog.density * 0.55;
     U.flash.value = this.lightning;
     this.updateFlyThroughClouds(aircraftPos || camPos, camPos, sky, dt);
+    // Advect the regional cloud field with the wind at cloud-base altitude.
+    const terrainY = heightAt(camPos.x, camPos.z);
+    const localWeather = this.sample(camPos.x, camPos.z);
+    const cloudLevel = terrainY + Math.max(1400, localWeather.base + 850);
+    this.windAt(camPos.x, cloudLevel, camPos.z, this.cloudWind);
+    this.cloudDrift.x += this.cloudWind.x * dt * 0.55;
+    this.cloudDrift.y += this.cloudWind.z * dt * 0.55;
+    const wrapWorld = (value, min, span) => ((value - min) % span + span) % span + min;
     // rebuild instance buffer every so often
     this.sortTimer -= dt;
     if (this.sortTimer > 0) return;
@@ -472,13 +482,15 @@ export class Weather {
     this.nearClusters = [];
     for (let cj = Math.max(0, cj0); cj <= Math.min(CZ - 1, cj1); cj++) for (let ci = Math.max(0, ci0); ci <= Math.min(CX - 1, ci1); ci++) {
       for (const cl of this.cellClusters(ci, cj)) {
-        const d = Math.hypot(cl.x - camPos.x, cl.z - camPos.z);
+        const cx = wrapWorld(cl.x + this.cloudDrift.x, X0, WORLD.x1 - WORLD.x0);
+        const cz = wrapWorld(cl.z + this.cloudDrift.y, Z0, WORLD.z1 - WORLD.z0);
+        const d = Math.hypot(cx - camPos.x, cz - camPos.z);
         if (d > R) continue;
-        const s = this.sample(cl.x, cl.z);
+        const s = this.sample(cx, cz);
         // fade in clusters by rank vs cover
         const vis = smoothstep(cl.rank, cl.rank + 0.12, s.cover * 1.08);
         if (vis <= 0.01) continue;
-        const ground = Math.max(0, heightAt(cl.x, cl.z));
+        const ground = Math.max(0, heightAt(cx, cz));
         const fog = s.type === 'FOG' || s.base < 80;
         const base = ground + (fog ? 15 : s.base);
         const thick = s.thick * (0.55 + cl.seed * 0.7);
@@ -486,9 +498,9 @@ export class Weather {
         const sx = stratus ? cl.sx * 1.9 : cl.sx, sz = stratus ? cl.sz * 1.9 : cl.sz;
         const th = stratus ? Math.min(thick, fog ? 140 : 700) : thick;
         const dark = clamp(s.precip * 0.9 + (s.cover - 0.6) * 0.6, 0, 1);
-        this.nearClusters.push({ x: cl.x, z: cl.z, y0: base, y1: base + th, sx, sz, vis, dark });
+        this.nearClusters.push({ x: cx, z: cz, y0: base, y1: base + th, sx, sz, vis, dark });
         for (const p of cl.puffs) {
-          const px = cl.x + p.px * sx, pz = cl.z + p.pz * sz, py = base + p.py * th + th * 0.1;
+          const px = cx + p.px * sx, pz = cz + p.pz * sz, py = base + p.py * th + th * 0.1;
           const size = p.size * (stratus ? Math.max(sx, sz) * 0.75 : Math.min(th * 1.1, Math.max(sx, sz) * 0.9) + 250);
           const dd = Math.hypot(px - camPos.x, py - camPos.y, pz - camPos.z);
           items.push([dd, px, py, pz, size, vis * (fog ? 0.75 : 0.9), p.py, p.rot, dark]);

@@ -75,7 +75,7 @@ const AIRLINE_HUBS = {
   VAL:['SBWT','SSRC','SPLY'], PRP:['SIRR','SHLD','SNGT'], ORN:['SWHV','SSRC','SPBR'], STL:['SNGT','SSRC','SPMI'],
   ISF:['SAZL','SHBS','SPMC'], IAT:['SAZL','SHBS','SPMC'], SWC:['SPMC','SPMI','SOLM']
 };
-function eligibleAirlinesFor(t, cargo = false) {
+export function eligibleAirlinesFor(t, cargo = false) {
   const typeId = aircraftIdFor(t);
   if (!typeId) return [];
   const freighter = cargo || !!t.cargo;
@@ -244,8 +244,8 @@ export class Traffic {
     this.populate(P.dep, true);
     // arrivals into the departure airport and the destination, plus enroute traffic for the sky
     const nArr = this.level;
-    for (let i = 0; i < nArr; i++) this.spawnInbound(P.dep, 22000 + i * 14000 + R() * 6000);
-    if (P.dest && P.dest !== P.dep) for (let i = 0; i < Math.max(1, nArr - 1); i++) this.spawnInbound(P.dest, 30000 + i * 15000);
+    for (let i = 0; i < nArr; i++) this.spawnInbound(P.dep, 13000 + i * 14000 + R() * 3500);
+    if (P.dest && P.dest !== P.dep) for (let i = 0; i < Math.max(1, nArr - 1); i++) this.spawnInbound(P.dest, 19000 + i * 15000);
     for (let i = 0; i < this.level * 2; i++) this.spawnEnroute();
   }
   maxFlights() {
@@ -281,6 +281,31 @@ export class Traffic {
     return dest;
   }
   freeGates(ap, typeId) { return ap.gates.filter((g) => !g.occupied && fitsGate(g, ap, typeId)); }
+  // Seed one visible taxi-out aircraft using the same connected taxi graph and
+  // runway occupancy logic as every later departure.
+  primeInitialTaxi(f) {
+    if (!f || !f.gate || !f.ap) return false;
+    const r = this.selectRunway(f.ap, f.t, 'departure', f);
+    if (!r || !r.rw) return false;
+    const hold = holdNodeForEnd(f.ap, r.rw, r.endIdx);
+    const start = this.nearestNode(f.ap, f.x, f.z, ['lane', 'twy'], f.hdg);
+    const tp = hold && start ? taxiPath(f.ap, start.id, hold.id) : null;
+    if (!tp || !tp.path || tp.path.length < 2) return false;
+    const forward = headingVec(f.hdg);
+    f.path = [{ x: f.x + forward.x * 10, z: f.z + forward.z * 10 }, ...this.nodesToPts(f.ap, tp.path)];
+    f.pi = 0; f._filleted = null;
+    f.taxiRoute = tp.route.filter((n) => n && !(/^G[0-9]+$/.test(String(n))));
+    f.holdNode = hold; f.depRw = r;
+    if (f.gate.occupied === f.id) f.gate.occupied = null;
+    if (f.client) this.G.ground?.aiRemove(f.id);
+    f.gate = null; f.client = null;
+    f.state = 'taxiOut'; f.timer = 0; f.engOn = true;
+    f.n1 = 22; f.n1T = 24; f.flaps = 0.3;
+    this.setLights(f, 'taxi');
+    f.say('taxi', { route: tp.route, rw: r.end.name });
+    return true;
+  }
+
   populate(ap, initial = false) {
     if (this.populated.has(ap.id)) return;
     this.populated.add(ap.id);
@@ -297,9 +322,11 @@ export class Traffic {
       const f = new AIFlight(this, { typeId, airline, ap, dest: this.pickDest(ap, typeId, airline) });
       this.flights.push(f);
       // staggered departures: the first couple leave soon so the airport comes alive immediately
-      const busy = R() < 0.45;
-      f.parkAt(ap, g, { turnaround: busy });
-      f.timer = initial && n < 2 ? 70 + n * 110 + R() * 40 : 180 + R() * 1500;
+      const primeCandidate = initial && n === 0;
+      f.parkAt(ap, g, { turnaround: primeCandidate ? false : R() < 0.45 });
+      const primed = primeCandidate && this.primeInitialTaxi(f);
+      // Stagger all remaining gate departures behind the initial taxi movement.
+      f.timer = initial && n < 2 ? (primed ? 0 : 35 + n * 45 + R() * 25) : 180 + R() * 1500;
       n++;
     }
   }
