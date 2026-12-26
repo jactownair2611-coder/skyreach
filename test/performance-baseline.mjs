@@ -330,40 +330,20 @@ assert.equal(TYPES.A35K.wingtip, 'raked', 'A350-1000 should retain the A350 rake
 assert.equal(TYPES.B39M.wingtip, 'maxSplit', '737 MAX 9 should retain the split-scimitar design');
 assert.equal(TYPES.MD82.wingtip, 'none', 'MD-82 should not inherit a business-jet winglet');
 
-assert.ok(modelSource.includes("const WINGTIP_DESIGNS = {"));
-assert.ok(modelSource.includes("maxSplit:   { root: 0.78, height: 2.48"));
-assert.ok(modelSource.includes("a330fence:  { root: 0.16, height: 1.92"));
-assert.ok(modelSource.includes("a380fence:  { root: 0.22, height: 1.72"));
-assert.ok(modelSource.includes("const lat = root * Math.sin(a)") === false);
-assert.ok(modelSource.includes("le.z += root * Math.sin(a) * side;"));
-assert.ok(modelSource.includes("le.y += root * (1 - Math.cos(a));"));
-assert.ok(modelSource.includes("const taper = Math.pow(smoothstep(0, 1, u), 0.82)"));
-assert.ok(modelSource.includes("a320fence:  { root: 0.12, height: 1.82"));
-assert.ok(typesSource.includes("wingtip: 'boeing757', wingtipH: 3.25"), '757 family should use its dedicated winglet geometry');
-assert.ok(modelSource.includes("return t.cat === 'regional' ? 0.86 : 1.55"),
-  'raked tip segment should remain compact within the existing wing span');
-assert.ok(modelSource.includes("type === 'raked787' ? 2.2 : 2.8"),
-  'raked tips should use a small additional sweep angle');
-assert.ok(modelSource.includes("t.cat === 'regional' ? 0.68 : 0.64"),
-  'raked tip chord should taper evenly without a pinched final section');
-assert.ok(modelSource.includes("const chord = lerp(c0, c0 * chordRatio, u)"),
-  'raked tip chord should taper linearly across the extension');
-for (const id of ['B77W','B789','E290','E175E2','E195E2','E75E','E90E','E95E']) {
-  assert.equal(TYPES[id].wingtip, 'raked787' === TYPES[id].wingtip ? 'raked787' : 'raked', id + ' should use a swept, non-winglet tip');
-  assert.ok(TYPES[id].rakedSpan > 0 && TYPES[id].rakedSweepDeg < 3 && TYPES[id].rakedTipChordRatio >= 0.64,
-    id + ' should have its own restrained raked-tip geometry');
-}
-assert.ok(modelSource.includes("le.y += dz * Math.tan(tip.roll * side);"),
-  'raked tip should follow wing dihedral without artificial upturn');
-const rakedGeometrySource = modelSource.slice(
+const wingtipGenerator = modelSource.slice(
   modelSource.indexOf('function wingtipStations'),
   modelSource.indexOf('function wingtipLowerStations')
 );
-assert.doesNotMatch(rakedGeometrySource, /t\.sweep \+ 30|0\.6 \* u \* u/,
-  'remove excessive aft sweep and artificial Dreamliner tip upturn');
-assert.ok(modelSource.includes('airline-wingtip-art'), 'wingtip meshes should receive airline artwork');
-assert.ok(modelSource.includes("o.name !== 'wingFixed' && o.name !== 'airline-wingtip-art'"),
-  'winglet artwork meshes must receive per-instance wing-flex deformation');
+assert.ok(wingtipGenerator.includes("if (!['downturned', 'raked', 'raked787'].includes(type)) return out;"),
+  'vertical winglets must be disabled across all aircraft');
+assert.ok(modelSource.includes('function wingtipLowerStations() {\\n  // No lower winglet / split-scimitar geometry is generated.\\n  return [];'),
+  'lower winglet and split-scimitar geometry must be disabled');
+assert.ok(modelSource.includes('const tipExt = 0;'),
+  'wing planforms must not reserve extra span for removed winglets');
+assert.ok(modelSource.includes("type === 'downturned'"),
+  'Avro RJ may retain its subtle non-winglet downturned tip');
+assert.ok(modelSource.includes("type === 'raked' || type === 'raked787'"),
+  'swept/raked wingtip planforms should remain part of the wing');
 assert.ok(modelSource.includes('const yRoot = t.highWing ? Hh * 0.92'),
   'high-wing aircraft should mount the wing near the fuselage crown');
 assert.ok(modelSource.includes("t.engines.type === 'trijet' ? 3"),

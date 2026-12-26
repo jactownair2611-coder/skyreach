@@ -200,7 +200,9 @@ function pivotFor(geom, mat, hinge) {
 
 // ---------------------------------------------------------------- wing
 function wingtipHeightFor(typeId, variant, baseType) {
-  if (variant === 'none' || variant === 'raked' || variant === 'raked787') return 0;
+  // Vertical winglet devices are disabled fleet-wide. Raked/downturned wing
+  // planforms remain part of the wing itself and do not add a vertical fin.
+  return 0;
   const heights = {
     B738: { blended: 2.44, scimitar: 2.44 },
     B38M: { scimitar: 2.45, maxAT: 2.45 },
@@ -234,7 +236,8 @@ function wingPlanform(t, side, xN) {
   const b = t.span / 2;
   const raked = t.wingtip === 'raked' || t.wingtip === 'raked787';
   const rake = raked ? rakedWingtipLength(t) : 0;
-  const tipExt = (t.wingtip === 'none' || raked || t.wingtip === 'downturned') ? 0 : 0.3;
+  // No extra span is reserved for vertical winglet devices.
+  const tipExt = 0;
   const b0 = b - rake - tipExt;
   const R = t.D / 2, Hh = t.H / 2;
   const z0 = t.highWing ? 0.0 : R * 0.75;
@@ -274,6 +277,9 @@ function wingtipStations(t, tip, side, planform) {
   const out = [];
   const type = t.wingtip === 'maxAT' ? 'maxSplit' : t.wingtip;
   const c0 = tip.chord;
+  // Keep only genuine planform tips; remove all canted/blended/fence/sharklet
+  // and split-scimitar surfaces until each can be rebuilt and validated.
+  if (!['downturned', 'raked', 'raked787'].includes(type)) return out;
   if (type === 'downturned') {
     const span = 0.72, droop = 3.2 * DEG;
     for (let i = 1; i <= 8; i++) {
@@ -331,30 +337,9 @@ function wingtipStations(t, tip, side, planform) {
   return out;
 }
 
-function wingtipLowerStations(t, tip, side) {
-  const type = t.wingtip === 'maxAT' ? 'maxSplit' : t.wingtip;
-  const design = WINGTIP_DESIGNS[type];
-  const lower = design?.lower;
-  if (!lower) return [];
-  const out = [];
-  const cfg = lower === 'maxScimitar'
-    ? { length: 1.52, angle: 58, sweep: 46, chord: 0.62, tip: 0.12 }
-    : lower === 'scimitar'
-      ? { length: 1.08, angle: 54, sweep: 42, chord: 0.52, tip: 0.16 }
-      : lower === 'shortFence'
-        ? { length: 0.48, angle: 68, sweep: 18, chord: 0.48, tip: 0.22 }
-        : { length: 0.72, angle: 68, sweep: 18, chord: 0.50, tip: 0.20 };
-  const n = 9, a = cfg.angle * DEG;
-  for (let i = 1; i <= n; i++) {
-    const u = i / n, le = tip.le.clone();
-    const distance = cfg.length * u;
-    le.y -= distance * Math.sin(a);
-    le.z += distance * Math.cos(a) * side;
-    le.x -= tip.chord * 0.08 + distance * Math.tan(cfg.sweep * DEG);
-    const chord = tip.chord * cfg.chord * lerp(1, cfg.tip, Math.pow(u, 0.9));
-    out.push({ le, chord, tc: lerp(0.09, 0.045, u), roll: side * (tip.roll * side - a), twist: -u * 0.35 * DEG, v: 1 });
-  }
-  return out;
+function wingtipLowerStations() {
+  // No lower winglet / split-scimitar geometry is generated.
+  return [];
 }
 
 // Build one wing side. Returns { group, surfaces, tipLE, lightPts, enginePoint(eta) }
