@@ -1902,7 +1902,7 @@ export class AircraftVisual {
       groundY = heightAt(hitX, hitZ);
       if (Math.abs(source.y + dir.y * distance - groundY) > 3.5) continue;
 
-      const point = new THREE.Vector3(hitX, groundY + 0.045, hitZ);
+      const point = new THREE.Vector3(hitX, groundY + 0.22, hitZ);
       dummy.position.copy(this.groundPoolGroup.worldToLocal(point));
       dummy.rotation.set(0, Math.atan2(-dir.x, -dir.z), 0);
       dummy.scale.set(
