@@ -1,7 +1,7 @@
 import { AIRLINES, TYPES, fleetForAirline, aircraftIdFor, liveriesFor } from '../src/aircraft/types.js';
 import { AIRPORTS, CITIES, WORLD } from '../src/world/geography.js';
 import { headingVec } from '../src/core/math.js';
-import { taxiPath, holdNodeForEnd } from '../src/world/airportLayout.js';
+import { taxiPath, holdNodeForEnd, runwayEntryPath } from '../src/world/airportLayout.js';
 import { runwayFrame, runwayPoint, inboundApproachPoint } from '../src/ai/arrivalGeometry.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -147,6 +147,33 @@ for (const airport of AIRPORTS) {
   assert.ok(firstTaxiwayIndex > 0 && firstTaxiwayIndex < route.path.length - 1,
     airport.id + ' initial taxi-out can begin on a paved taxiway node');
 }
+
+// Each runway lineup must follow the actual paved connector from its hold point,
+// then continue along the selected runway centreline. This prevents the old
+// direct hold-to-runway shortcut that crossed grass diagonally.
+for (const airport of AIRPORTS) {
+  for (const runway of airport.runways) {
+    for (const endIdx of [0, 1]) {
+      const hold = holdNodeForEnd(airport, runway, endIdx);
+      assert.ok(hold, airport.id + ' ' + runway.id + ' has a hold point for end ' + endIdx);
+      const entry = runwayEntryPath(airport, runway, endIdx, hold, 140);
+      assert.ok(entry && entry.length === 3, airport.id + ' ' + runway.id + ' has a connected runway-entry path');
+      const entryNode = airport.nodes[entry[0].id];
+      assert.equal(entryNode?.kind, 'runway', airport.id + ' lineup begins at the runway node');
+      const hasPavedConnector = airport.edges.some((edge) => edge.kind === 'conn'
+        && ((edge.a === hold.id && edge.b === entryNode.id)
+          || (edge.b === hold.id && edge.a === entryNode.id)));
+      assert.ok(hasPavedConnector, airport.id + ' lineup first leg uses a paved connector');
+      const end = runway.ends[endIdx], axis = headingVec(end.hdg);
+      const along = (p) => (p.x - end.thr.x) * axis.x + (p.z - end.thr.z) * axis.z;
+      const cross = (p) => (p.x - end.thr.x) * -axis.z + (p.z - end.thr.z) * axis.x;
+      assert.ok(along(entry[1]) > along(entry[0]), airport.id + ' lineup turns forward onto runway');
+      assert.ok(Math.abs(cross(entry[1])) < 1e-5 && Math.abs(cross(entry[2])) < 1e-5,
+        airport.id + ' lineup follow-on points stay on runway centreline');
+      assert.ok(along(entry[2]) > along(entry[1]), airport.id + ' lineup centreline points progress toward runway');
+    }
+  }
+}
 const airportsSource = readFileSync(new URL('../src/world/airports.js', import.meta.url), 'utf8');
 const citiesSource = readFileSync(new URL('../src/world/cities.js', import.meta.url), 'utf8');
 const modelSource = readFileSync(new URL('../src/aircraft/model.js', import.meta.url), 'utf8');
@@ -173,6 +200,9 @@ assert.ok(trafficSource.includes('this.primeInitialTaxi(f)'));
 assert.match(trafficSource, /const lane = f\.ap\.nodes\[f\.gate\.laneNode\]/);
 assert.match(trafficSource, /node\.kind === 'twy'/);
 assert.match(trafficSource, /this\.nodesToPts\(f\.ap, tp\.path\)\.slice\(startIndex \+ 1\)/);
+assert.ok(trafficSource.includes('runwayEntryPath(f.ap, r.rw, r.endIdx, f.holdNode, runwayStart)'),
+  'AI lineup must follow the graph-connected hold-to-runway connector');
+assert.ok(trafficSource.includes('f.path = entryPath'), 'AI lineup should use the validated runway-entry path');
 assert.ok(trafficSource.includes("['A319', 'A320'].includes(typeId)"));
 assert.ok(trafficSource.includes("wingtip: wingtipProfile"));
 assert.ok(modelSource.includes("a320fence: { r: 0.16, cant: 4"));

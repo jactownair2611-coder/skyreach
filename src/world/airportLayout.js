@@ -544,3 +544,46 @@ export function holdNodeForEnd(lay, rw, endIdx) {
   }
   return best;
 }
+
+
+// Build a safe runway-entry path from the selected hold-short connector.
+// The first point is the runway centreline node directly linked to the hold;
+// only then does the aircraft turn onto the runway for its lineup roll.
+export function runwayEntryPath(lay, rw, endIdx, holdNode, requestedAlong = 125) {
+  if (!lay || !rw || !rw.ends?.[endIdx] || !holdNode
+    || holdNode.kind !== 'hold' || holdNode.rwy !== rw.id
+    || !Number.isInteger(holdNode.station)) return null;
+
+  const runwayNode = lay.nodes.find((n) =>
+    n.kind === 'runway' && n.rwy === rw.id && n.station === holdNode.station
+  );
+  if (!runwayNode) return null;
+
+  // Refuse to invent a straight-line shortcut if the layout graph does not
+  // contain the actual paved hold-to-runway connector.
+  const connected = lay.edges.some((edge) => edge.kind === 'conn'
+    && ((edge.a === holdNode.id && edge.b === runwayNode.id)
+      || (edge.b === holdNode.id && edge.a === runwayNode.id)));
+  if (!connected) return null;
+
+  const end = rw.ends[endIdx];
+  const axis = headingVec(end.hdg);
+  const nodeAlong = (runwayNode.x - end.thr.x) * axis.x
+    + (runwayNode.z - end.thr.z) * axis.z;
+  const minAlong = Math.max(65, nodeAlong + 15);
+  const maxAlong = rw.len - 90;
+  if (maxAlong <= minAlong) return null;
+  const requested = Number.isFinite(Number(requestedAlong)) ? Number(requestedAlong) : 125;
+  const startAlong = Math.min(maxAlong, Math.max(minAlong, requested));
+  const pointAt = (along, slow) => ({
+    x: end.thr.x + axis.x * along,
+    z: end.thr.z + axis.z * along,
+    slow,
+  });
+
+  return [
+    { x: runwayNode.x, z: runwayNode.z, id: runwayNode.id, kind: 'runway', slow: 4 },
+    pointAt(startAlong, 4),
+    pointAt(startAlong + 55, 3),
+  ];
+}

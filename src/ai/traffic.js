@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { AircraftVisual } from '../aircraft/model.js?stable-flex-response-01';
 import { TYPES, AIRLINES, liveriesFor, aircraftIdFor } from '../aircraft/types.js';
 import { AIRPORTS, surfaceAt, cityInfluence } from '../world/geography.js';
-import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js';
+import { taxiPath, holdNodeForEnd, runwayEntryPath } from '../world/airportLayout.js';
 import { runwayFrame, runwayPoint, inboundApproachPoint } from './arrivalGeometry.js';
 import { bestRunwayEnd } from '../sim/nav.js?takeoff-performance-runway-selection-01';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, wrap360, angDiff, headingVec, vecHeading, headingToRotY, rng } from '../core/math.js';
@@ -890,14 +890,18 @@ export class Traffic {
         f.timer += dt; f.n1T = 21;
         const r = f.depRw;
         if (f.timer > 8 && !this.arrivalClose(f.ap, r.rw, 6) && this.lockRunway(f, f.ap, r.rw)) {
-          // line up: hold -> runway node -> point along the runway in the takeoff direction
-          const rn = f.ap.nodes.find((n) => n.kind === 'runway' && n.rwy === r.rw.id && n.station === f.holdNode.station) || r.rw.nodes[0];
-          const e = r.end; const u = { x: (e.far.x - e.thr.x) / r.rw.len, z: (e.far.z - e.thr.z) / r.rw.len };
-          // Vary the runway entry point slightly while preserving a safe takeoff distance.
+          // Use the actual hold-to-runway connector before following the
+          // runway centreline. Skipping this node sent aircraft diagonally
+          // across the grass to a distant point on the runway.
           const runwayStart = clamp(95 + (f.takeoffPerf - 1) * 260 + R() * 95, 70, 230);
+          const entryPath = runwayEntryPath(f.ap, r.rw, r.endIdx, f.holdNode, runwayStart);
+          if (!entryPath) break;
           f.takeoffStartAlong = runwayStart;
-          f.path = [{ x: e.thr.x + u.x * runwayStart, z: e.thr.z + u.z * runwayStart, slow: 4 }, { x: e.thr.x + u.x * (runwayStart + 55), z: e.thr.z + u.z * (runwayStart + 55), slow: 3 }];
-          f.pi = 0; f.rwU = u; f.state = 'lineup'; this.setLights(f, 'rwy');
+          f.path = entryPath;
+          f.pi = 0; f._filleted = null; f._p0 = null;
+          const e = r.end;
+          f.rwU = { x: (e.far.x - e.thr.x) / r.rw.len, z: (e.far.z - e.thr.z) / r.rw.len };
+          f.state = 'lineup'; this.setLights(f, 'rwy');
           this.setStopBar(f.ap, f.holdNode?.id, false);
           this.releaseDepartureQueue(f);
           f.say('lineup', { rw: r.end.name });
