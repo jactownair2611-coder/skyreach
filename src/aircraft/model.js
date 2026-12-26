@@ -1864,10 +1864,9 @@ export class AircraftVisual {
 
     // Counter-rotate this child group so each light patch stays flat on the
     // world surface even while the aircraft banks, pitches or turns.
-    this.root.updateMatrixWorld(true);
     this.groundPoolGroup.quaternion.copy(this.root.quaternion).invert();
     this.groundPoolGroup.position.set(0, 0, 0);
-    this.groundPoolGroup.updateMatrixWorld(true);
+    this.groundPoolGroup.updateWorldMatrix(true, false);
 
     const dummy = this.groundPoolDummy, color = this.groundPoolColor;
     let count = 0;
@@ -1875,9 +1874,9 @@ export class AircraftVisual {
       const on = light.kind === 'landing' ? lt.landing : lt.taxi;
       if (!on) continue;
 
-      const source = this.root.localToWorld(light.pos.clone());
+      const source = light.pos.clone().applyQuaternion(this.root.quaternion).add(this.root.position);
       const localDir = light.kind === 'taxi' ? V(1, -0.18, 0) : light.dir.clone();
-      const dir = localDir.transformDirection(this.root.matrixWorld).normalize();
+      const dir = localDir.applyQuaternion(this.root.quaternion).normalize();
       if (dir.y >= -0.012) continue;
 
       const sourceGround = heightAt(source.x, source.z);
