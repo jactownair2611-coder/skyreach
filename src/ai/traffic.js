@@ -8,6 +8,7 @@ import { AircraftVisual } from '../aircraft/model.js?stable-flex-response-01';
 import { TYPES, AIRLINES, liveriesFor, aircraftIdFor } from '../aircraft/types.js';
 import { AIRPORTS, surfaceAt, cityInfluence } from '../world/geography.js';
 import { taxiPath, holdNodeForEnd } from '../world/airportLayout.js';
+import { runwayFrame, runwayPoint, inboundApproachPoint } from './arrivalGeometry.js';
 import { bestRunwayEnd } from '../sim/nav.js?takeoff-performance-runway-selection-01';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, wrap360, angDiff, headingVec, vecHeading, headingToRotY, rng } from '../core/math.js';
 
@@ -244,8 +245,8 @@ export class Traffic {
     this.populate(P.dep, true);
     // arrivals into the departure airport and the destination, plus enroute traffic for the sky
     const nArr = this.level;
-    for (let i = 0; i < nArr; i++) this.spawnInbound(P.dep, 13000 + i * 14000 + R() * 3500);
-    if (P.dest && P.dest !== P.dep) for (let i = 0; i < Math.max(1, nArr - 1); i++) this.spawnInbound(P.dest, 19000 + i * 15000);
+    for (let i = 0; i < nArr; i++) this.spawnInbound(P.dep, 36000 + i * 7000 + R() * 2500);
+    if (P.dest && P.dest !== P.dep) for (let i = 0; i < Math.max(1, nArr - 1); i++) this.spawnInbound(P.dest, 38000 + i * 8000);
     for (let i = 0; i < this.level * 2; i++) this.spawnEnroute();
   }
   maxFlights() {
@@ -335,13 +336,22 @@ export class Traffic {
     const from = AIRPORTS.filter((a) => a !== ap && apDist(a, ap) > 30000);
     const origin = from.length ? pick(from) : AIRPORTS[0];
     const f = this.newFlight(origin, ap, ap.gates.some((g) => g.cargo) && R() < 0.2);
+    if (!f) return null;
     if ((isHeavy(f.t) && ap.size !== 'hub') || apDist(origin, ap) > maxRange(f.t) || (ap.size === 'small' && !SMALL_OK.includes(f.t.cat))) { this.remove(f); return null; }
-    const brg = vecHeading(origin.x - ap.x, origin.z - ap.z);
-    const d = headingVec(brg);
-    f.x = ap.x + d.x * dist; f.z = ap.z + d.z * dist;
-    f.y = ap.elev + clamp(dist * 0.055, 900, 7500);
-    f.hdg = wrap360(brg + 180); f.v = 250 * KT; f.onGround = false; f.gear = 0; f.engOn = true; f.n1 = 50;
-    f.state = 'descent'; f.ap = ap; this.setLights(f, 'air');
+    // Seed arrivals on the selected runway's extended centreline. The previous
+    // 13-19 km spawn was inside the arrival pattern, while its IAF was 23-28 km
+    // out; aircraft turned back toward a fix behind them and never stabilized.
+    const approachRunway = this.selectRunway(ap, f.t, 'arrival', f);
+    if (!approachRunway) { this.remove(f); return null; }
+    const approachDistance = clamp(Number(dist) || 36000, 30000, 45000);
+    const inbound = inboundApproachPoint(approachRunway.end, approachDistance);
+    f.x = inbound.x; f.z = inbound.z;
+    f.y = ap.elev + 2500 * FT + Math.max(0, approachDistance - 16000) * Math.tan(3 * DEG);
+    f.hdg = approachRunway.end.hdg;
+    f.v = 250 * KT; f.onGround = false; f.gear = 0; f.engOn = true; f.n1 = 50;
+    f.state = 'descent'; f.ap = ap;
+    this.arrivalSetup(f, approachRunway);
+    this.setLights(f, 'air');
     return f;
   }
   spawnEnroute() {
@@ -1036,15 +1046,8 @@ export class Traffic {
     return ft * FT;
   }
   // runway-frame helpers: along = metres before the threshold on the approach side, cross = metres right of centreline
-  rwFrame(f, x, z) {
-    const e = f.arrRw.end, u = f.rwU;
-    const dx = x - e.thr.x, dz = z - e.thr.z;
-    return { along: -(dx * u.x + dz * u.z), cross: dx * -u.z + dz * u.x };
-  }
-  rwPoint(f, along, cross) {
-    const e = f.arrRw.end, u = f.rwU;
-    return { x: e.thr.x - u.x * along - u.z * cross, z: e.thr.z - u.z * along + u.x * cross };
-  }
+  rwFrame(f, x, z) { return runwayFrame(f.arrRw.end, x, z); }
+  rwPoint(f, along, cross = 0) { return runwayPoint(f.arrRw.end, along, cross); }
   // Choose the side of the arrival pattern with the clearest terrain corridor.
   // Airport specs can explicitly set approachSide; otherwise sample both sides of
   // the runway and prefer the lower surrounding terrain, retaining current-side bias on ties.
@@ -1076,9 +1079,9 @@ export class Traffic {
 
   // Select the runway from wind, aircraft performance and traffic, then build
   // an arrival that resembles a managed STAR -> downwind/base -> final sequence.
-  arrivalSetup(f) {
+  arrivalSetup(f, selectedRunway = null) {
     const ap = f.ap;
-    const r = this.selectRunway(ap, f.t, 'arrival', f);
+    const r = selectedRunway || this.selectRunway(ap, f.t, 'arrival', f);
     if (!r) { f.dead = true; return; }
     const rw = r.rw, endIdx = r.endIdx;
     const end = rw.ends[endIdx];
@@ -1097,34 +1100,44 @@ export class Traffic {
     f.approachSide = side;
     const mountainProfile = ['mountain', 'cliff', 'mesa', 'valley'].includes(f.approachProfile);
     const routeSpread = f.routeSpread || (f.routeSpread = 0.88 + Math.random() * 0.24);
-    const offset = (mountainProfile ? (isHeavy(f.t) ? 10500 : 8200) : f.ap.size === 'small' ? 4800 : isHeavy(f.t) ? 8200 : 6800) * routeSpread;
+    const offset = (mountainProfile ? (isHeavy(f.t) ? 10500 : 8200) : f.ap.size === 'small' ? 3800 : isHeavy(f.t) ? 6500 : 5200) * routeSpread;
     const wps = [];
     if (mountainProfile) {
       // Terrain-aware arrival: stay high and wide around the ridge, then make
       // a deliberate base-to-final turn only after reaching the clear side.
       wps.push({ ...this.rwPoint(f, 30000, side * offset), name: 'RIDGE-IAF' });
-      wps.push({ ...this.rwPoint(f, 20500, side * offset * 0.92), name: 'RIDGE-DOWNWIND' });
-      wps.push({ ...this.rwPoint(f, 11200, side * offset * 0.78), name: 'MOUNTAIN-BASE' });
-      wps.push({ ...this.rwPoint(f, 6200, side * 2600), name: 'LATE-INTERCEPT' });
-      wps.push({ ...this.rwPoint(f, 3300, 0), name: 'FAF' });
+      wps.push({ ...this.rwPoint(f, 20500, side * offset * 0.88), name: 'RIDGE-DOWNWIND' });
+      wps.push({ ...this.rwPoint(f, 12500, side * offset * 0.55), name: 'MOUNTAIN-BASE' });
+      wps.push({ ...this.rwPoint(f, 10000, side * 850), name: 'LATE-INTERCEPT' });
+      wps.push({ ...this.rwPoint(f, 6800, 0), name: 'FAF' });
       f.wps = wps; f.wpi = 0; return;
     }
 
-    // Long, well-aligned arrivals use an extended centreline transition.
-    if (along > 30000 && Math.abs(cross) < Math.max(9000, along * 0.34)) {
-      const iafAlong = clamp(along - (7600 + Math.random() * 4200), 20000, 44000);
-      wps.push({ ...this.rwPoint(f, iafAlong, clamp(cross * 0.25, -3000, 3000)), name: 'IAF' });
-      wps.push({ ...this.rwPoint(f, 16000, 0), name: 'IF' });
-      wps.push({ ...this.rwPoint(f, 8500, 0), name: 'FAF' });
+    // Standard arrivals transition to the runway centreline before the FAF.
+    // This avoids the old short-final turn from a 1-2 km lateral offset.
+    const directable = along > 10000 && along < 52000
+      && Math.abs(cross) < Math.max(12000, along * 0.62);
+    if (directable) {
+      const captureAlong = clamp(along - clamp(along * 0.22, 3500, 8000), 7000, 42000);
+      const captureCross = clamp(cross * 0.18, -2200, 2200);
+      const ifAlong = Math.max(6500, Math.min(16000, captureAlong - 4200));
+      const fafAlong = Math.max(3200, Math.min(8000, ifAlong - 3500));
+      wps.push({ ...this.rwPoint(f, captureAlong, captureCross), name: 'IAF' });
+      wps.push({ ...this.rwPoint(f, ifAlong, 0), name: 'IF' });
+      wps.push({ ...this.rwPoint(f, fafAlong, 0), name: 'FAF' });
     } else {
-      // Build a predictable arrival-side sequence. The first fix is moved ahead
-      // of the aircraft if it is already near the field (e.g. after a go-around).
-      const iafAlong = clamp(Math.max(along + 2600 + Math.random() * 2200, 23000 + Math.random() * 5000), 20000, 40000);
+      // An off-axis arrival uses a compact pattern; its fixes are based on
+      // the aircraft's actual position so the IAF is not behind a short inbound.
+      const iafAlong = clamp(Math.max(along + 3500, 18000), 12000, 38000);
+      const downwindAlong = Math.max(9500, Math.min(22000, iafAlong - 3500));
+      const baseAlong = Math.max(7000, downwindAlong - 4200);
+      const interceptAlong = Math.max(5200, baseAlong - 2500);
+      const fafAlong = Math.max(3200, interceptAlong - 1800);
       wps.push({ ...this.rwPoint(f, iafAlong, side * offset), name: 'IAF' });
-      wps.push({ ...this.rwPoint(f, 22000, side * offset), name: 'DOWNWIND' });
-      wps.push({ ...this.rwPoint(f, 16000, side * offset * 0.68), name: 'BASE' });
-      wps.push({ ...this.rwPoint(f, 11200, side * offset * 0.25), name: 'INTERCEPT' });
-      wps.push({ ...this.rwPoint(f, 7500, 0), name: 'FAF' });
+      wps.push({ ...this.rwPoint(f, downwindAlong, side * offset), name: 'DOWNWIND' });
+      wps.push({ ...this.rwPoint(f, baseAlong, side * offset * 0.48), name: 'BASE' });
+      wps.push({ ...this.rwPoint(f, interceptAlong, side * offset * 0.08), name: 'INTERCEPT' });
+      wps.push({ ...this.rwPoint(f, fafAlong, 0), name: 'FAF' });
     }
     f.wps = wps;
     f.wpi = 0;
@@ -1213,19 +1226,19 @@ export class Traffic {
       // Capture the localizer while there is still enough distance to correct
       // the vertical path. Waiting until the FAF often left the aircraft high,
       // which previously triggered an unnecessary full orbit before landing.
-      const localizerCapture = along > 6500 && along < 24000
-        && Math.abs(cross) < Math.max(1800, f.arrRw.rw.width * 3.2)
-        && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 55;
+      const localizerCapture = along > 6500 && along < 28000
+        && Math.abs(cross) < Math.max(2600, f.arrRw.rw.width * 5.0)
+        && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 65;
       if (nav.done || localizerCapture) {
-        const aligned = along > 3000 && along < 24000
-          && Math.abs(cross) < Math.max(1100, f.arrRw.rw.width * 2.0)
-          && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 48;
+        const aligned = along > 3000 && along < 28000
+          && Math.abs(cross) < Math.max(160, f.arrRw.rw.width * 2.5)
+          && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 55;
         // Only traffic ahead on this runway should delay this arrival. A plane
         // behind us (larger distance-to-threshold) must not send us into a hold.
         const trafficGap = this.gapAhead(f, along);
         if (trafficGap < 4200 && along > 6500) {
           this.orbit(f, 'traffic'); f.say('hold');
-        } else if (!aligned && along < 3500) {
+        } else if (!aligned && along < 2200) {
           this.goAround(f);
           return;
         } else if (!aligned) {
@@ -1332,7 +1345,7 @@ export class Traffic {
           tgtAlt = gsAlt; f.vsCmd = -f.v * Math.tan(3 * DEG) + clamp((gsAlt - f.y) * 0.25, -3, 3);
         } else { tgtAlt = Math.min(f.patAlt, gsAlt); f.vsCmd = null; }
         // unstable: too high or not aligned close in -> go around (smoothly, no jumps)
-        const stableCrossTrack = Math.max(75, f.arrRw.rw.width * 1.4);
+        const stableCrossTrack = Math.max(90, Math.min(220, 90 + along * 0.04));
         const stableAltitudeError = Math.max(90, Math.min(180, along * 0.035));
         const unstableFinal = along < 3000 && (
           Math.abs(cross) > stableCrossTrack ||
