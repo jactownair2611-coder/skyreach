@@ -323,6 +323,10 @@ assert.ok(modelSource.includes("if (typeId === 'A21N' && variant === 'sharklet')
   'only the A321neo Sharklet should be enabled in this pass');
 assert.ok(modelSource.includes("const isA321Sharklet = t.icao === 'A21N' && type === 'sharklet';"),
   'A321neo Sharklet geometry must be isolated from other aircraft');
+assert.ok(modelSource.includes("twist: lerp(tip.twist, -0.3 * DEG, smoothstep(0, 1, u))"),
+  'A321neo Sharklet bend must transition smoothly from the parent wing twist');
+assert.ok(modelSource.includes("twist: -0.3 * DEG - smoothstep(0, 1, u) * 0.15 * DEG"),
+  'A321neo Sharklet fin must continue the bend twist without a discontinuity');
 assert.ok(modelSource.includes("sharklet:   { root: 0.85, height: 2.43, cant: 10, sweep: 24, tip: 0.16"),
   'A321neo Sharklet should use a curved 0.85 m root transition and 2.43 m height');
 assert.equal(TYPES.A21N.wingtip, 'sharklet', 'A321neo should inherit the A320neo Sharklet design');

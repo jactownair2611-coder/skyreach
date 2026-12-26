@@ -322,7 +322,7 @@ function wingtipStations(t, tip, side, planform) {
     le.y += root * (1 - Math.cos(a));
     const chord = c0 * lerp(1, 0.94, smoothstep(0, 1, u));
     le.x -= root * (1 - Math.cos(a)) * Math.tan(P.sweep * DEG) * 0.38;
-    out.push({ le, chord, tc: lerp(tip.tc, 0.105, u), roll: side * (tip.roll * side + a), twist: -u * 0.3 * DEG, v: 1 });
+    out.push({ le, chord, tc: lerp(tip.tc, 0.105, u), roll: side * (tip.roll * side + a), twist: lerp(tip.twist, -0.3 * DEG, smoothstep(0, 1, u)), v: 1 });
     last = le; lastAngle = a; chordAtBend = chord;
   }
   const rise = Math.max(0.2, P.height - root * (1 - Math.cos(maxCant)));
@@ -336,7 +336,7 @@ function wingtipStations(t, tip, side, planform) {
     const taper = Math.pow(smoothstep(0, 1, u), 0.82);
     const chord = c0 * lerp(0.94, P.tip, taper);
     le.x -= (chordAtBend - chord) * 0.22;
-    out.push({ le, chord, tc: lerp(0.105, 0.052, u), roll: side * (tip.roll * side + lastAngle), twist: -u * 0.45 * DEG, v: 1 });
+    out.push({ le, chord, tc: lerp(0.105, 0.052, u), roll: side * (tip.roll * side + lastAngle), twist: -0.3 * DEG - smoothstep(0, 1, u) * 0.15 * DEG, v: 1 });
   }
   return out;
 }
