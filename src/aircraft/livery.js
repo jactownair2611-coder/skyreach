@@ -27,6 +27,7 @@ export const COCKPIT = {
   boeing787: { mask: null, wins: [[[0.40, 5], [0.68, 4], [0.74, 46], [0.42, 62]], [[0.76, 22], [0.95, 28], [0.90, 64], [0.765, 62]]] },
   boeing747: { mask: null, wins: [] },
   embraer: { mask: null, wins: [[[0.41, 5], [0.66, 4], [0.70, 41], [0.43, 58]], [[0.72, 24], [0.86, 28], [0.86, 62], [0.73, 60]]] },
+  avro: { mask: null, wins: [[[0.39, 5], [0.64, 4], [0.69, 41], [0.42, 58]], [[0.70, 23], [0.82, 25], [0.82, 60], [0.71, 59]], [[0.84, 27], [0.94, 29], [0.93, 60], [0.845, 60]]] },
   crj: { mask: null, wins: [[[0.41, 5], [0.66, 4], [0.70, 41], [0.43, 58]], [[0.72, 24], [0.86, 28], [0.86, 62], [0.73, 60]]] },
   ga: { mask: null, wins: [[[0.53, 4], [0.78, 3], [0.8, 46], [0.55, 60]], [[0.81, 26], [0.98, 26], [0.98, 72], [0.82, 70]]] },
   q400: { mask: null, wins: [[[0.41, 5], [0.66, 4], [0.70, 41], [0.43, 58]], [[0.72, 24], [0.86, 28], [0.86, 62], [0.73, 60]]] },
@@ -287,6 +288,16 @@ function paintSide(t, al, flip, reg) {
   x.textBaseline = 'middle'; x.textAlign = flip ? 'right' : 'left';
   if (al.title !== false) x.fillText((al.title || al.name).toUpperCase(), 0, 0);
   x.restore();
+  if (al.specialTag) {
+    x.save();
+    x.translate(PX(L * 0.2), PY(71));
+    x.scale(kx / ky, 1);
+    x.fillStyle = al.cheat2 || al.cheat;
+    x.font = `800 ${Math.max(0.16, R * 0.2) * ky}px "Barlow", Arial, sans-serif`;
+    x.textBaseline = 'middle'; x.textAlign = flip ? 'right' : 'left';
+    x.fillText(al.specialTag.toUpperCase(), 0, 0);
+    x.restore();
+  }
   // logo near the door / type marker on nose
   if (al.private) { x.save(); x.translate(PX(L * 0.7), P(64)); x.scale(kx / ky, 1); x.fillStyle = al.cheat; x.textAlign = flip ? 'right' : 'left'; x.textBaseline = 'middle'; x.font = `700 ${Math.min(0.6, R * 0.3) * ky}px "Barlow", Arial, sans-serif`; x.fillText(reg, 0, 0); x.restore(); }
   x.save(); x.translate(PX(L * 0.86), PY(80)); x.scale(kx / ky, 1); x.fillStyle = '#333'; x.textAlign = flip ? 'right' : 'left'; x.font = `600 ${0.28 * ky}px "Barlow", Arial, sans-serif`; x.fillText(reg, 0, 0); x.restore();
@@ -362,6 +373,57 @@ export function wingTexture(maker) {
   x.fillStyle = g; x.fillRect(0, 0, 0.05 * s, s);
   const g2 = x.createLinearGradient(0.5 * s, 0, 0.55 * s, 0); g2.addColorStop(0, 'rgba(230,232,235,0.9)'); g2.addColorStop(1, 'rgba(230,232,235,0)');
   x.fillStyle = g2; x.fillRect(0.5 * s, 0, 0.05 * s, s);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  cache.set(key, tex);
+  return tex;
+}
+
+// Airline artwork for commercial engine cowlings and wingtip devices.
+export function engineCowlTexture(al) {
+  const key = 'engine-cowl|' + al.id;
+  if (cache.has(key)) return cache.get(key);
+  const w = 1024, h = 256;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  const base = x.createLinearGradient(0, 0, 0, h);
+  base.addColorStop(0, '#ffffff'); base.addColorStop(0.48, '#e9edf0'); base.addColorStop(1, '#cbd1d6');
+  x.fillStyle = base; x.fillRect(0, 0, w, h);
+  x.fillStyle = al.cheat; x.fillRect(0, h * 0.37, w, h * 0.14);
+  x.fillStyle = al.cheat2; x.fillRect(0, h * 0.32, w, h * 0.035);
+  x.fillStyle = '#f8f9fa'; x.fillRect(0, h * 0.53, w, h * 0.02);
+  x.fillStyle = al.tail; x.fillRect(0, h * 0.64, w, h * 0.045);
+  for (const center of [w * 0.22, w * 0.72]) drawLogo(x, al.logo, center, h * 0.23, h * 0.17, al.cheat, al.cheat2);
+  if (al.specialTag) {
+    x.fillStyle = al.cheat; x.font = '800 18px Arial, sans-serif';
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(al.specialTag.toUpperCase(), w * 0.5, h * 0.84, w * 0.72);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  cache.set(key, tex);
+  return tex;
+}
+
+export function wingletTexture(al) {
+  const key = 'winglet-art|' + al.id;
+  if (cache.has(key)) return cache.get(key);
+  const w = 512, h = 256;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  for (const offset of [0, w / 2]) {
+    const half = w / 2;
+    x.fillStyle = al.tail; x.fillRect(offset, 0, half, h);
+    x.fillStyle = al.cheat; x.fillRect(offset, 0, half * 0.24, h);
+    x.fillStyle = '#f5f6f7'; x.fillRect(offset + half * 0.24, 0, half * 0.05, h);
+    x.fillStyle = al.cheat2; x.fillRect(offset + half * 0.29, 0, half * 0.12, h);
+    x.fillStyle = al.tail2 || al.cheat; x.fillRect(offset + half * 0.6, 0, half * 0.045, h);
+    x.strokeStyle = al.cheat; x.lineWidth = 13;
+    for (let k = 0; k < 4; k++) {
+      const xx = offset + half * (0.68 + k * 0.075);
+      x.beginPath(); x.moveTo(xx, 0); x.lineTo(xx - half * 0.1, h); x.stroke();
+    }
+  }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   cache.set(key, tex);

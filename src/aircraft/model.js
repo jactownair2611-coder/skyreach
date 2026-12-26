@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TYPES, AIRLINES } from './types.js';
-import { fuselageTexture, tailTexture, wingTexture, spinnerTexture } from './livery.js';
+import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint } from './geom.js';
 import { makeGlowPointsMaterial } from '../world/cities.js';
 import { createGroundPoolMesh } from '../world/lightPools.js';
@@ -26,8 +26,11 @@ function materials(t, al) {
     fus: std('fus' + t.id + al.id, { map: fuselageTexture(t, al), metalness: 0.15, roughness: 0.33 }),
     tail: std('tail' + al.id, { map: tailTexture(t, al), metalness: 0.15, roughness: 0.35, emissive: '#ffffff', emissiveIntensity: 0, emissiveMap: tailTexture(t, al) }),
     wing: std('wing' + t.maker, { map: wingTexture(t.maker), metalness: 0.35, roughness: 0.42 }),
+    winglet: std('winglet-art-' + al.id, { map: wingletTexture(al), color: '#ffffff', metalness: 0.24, roughness: 0.42, side: THREE.DoubleSide }),
     belly: std('belly' + al.id, { color: al.belly, metalness: 0.15, roughness: 0.4, side: THREE.DoubleSide }),
-    cowl: std('cowl' + eng, { color: eng, metalness: 0.25, roughness: 0.3, side: THREE.DoubleSide }),
+    cowl: al.private
+      ? std('cowl' + eng, { color: eng, metalness: 0.25, roughness: 0.3, side: THREE.DoubleSide })
+      : std('cowl-art-' + al.id, { map: engineCowlTexture(al), color: '#ffffff', metalness: 0.22, roughness: 0.34, side: THREE.DoubleSide }),
     cowlGrey: std('cowlGrey', { color: '#c9cdd2', metalness: 0.3, roughness: 0.35, side: THREE.DoubleSide }),
     lip: std('lip', { color: '#dfe3e8', metalness: 0.95, roughness: 0.18, side: THREE.DoubleSide }),
     dark: std('dark', { color: '#151617', metalness: 0.2, roughness: 0.85, side: THREE.DoubleSide }),
@@ -53,7 +56,7 @@ function materials(t, al) {
 // ---------------------------------------------------------------- fuselage profile
 export function fuselageProfile(t) {
   const L = t.L, R = t.D / 2, Hh = t.H / 2, nl = t.nose.len * t.D, tl = t.tail.len * t.D;
-  const eT = { airbus: 0.6, a350: 0.64, boeing737: 0.52, boeing777: 0.6, boeing787: 0.7, boeing747: 0.62, boeing767: 0.58, embraer: 0.58, crj: 0.62, q400: 0.6, a220: 0.66 }[t.nose.style] || 0.6;
+  const eT = { airbus: 0.6, a350: 0.64, boeing737: 0.52, boeing777: 0.6, boeing787: 0.7, boeing747: 0.62, boeing767: 0.58, embraer: 0.58, avro: 0.58, crj: 0.62, q400: 0.6, a220: 0.66 }[t.nose.style] || 0.6;
   const d = t.nose.droop * Hh;
   const hump = t.nose.hump;
   const yEnd = t.tail.up * Hh, re = 0.06 * R;
@@ -369,6 +372,21 @@ function wingSurfaceProfile(t) {
     spoilerPanels:panels([[0.10,0.22],[0.25,0.37],[0.42,0.54],[0.58,0.70]],{speedAngleDeg:30,groundAngleDeg:45,rollAngleDeg:22})
   };
 
+  // Avro RJ: broad slat coverage, split trailing-edge flap elements and compact spoilers.
+  if (['RJ70', 'RJ85', 'RJ100'].includes(id)) {
+    return {
+      ...base,
+      slatSpans:[[.075,.19],[.205,.33],[.345,.49],[.505,.66],[.675,.78]],
+      slatChord:.125,slatAngleDeg:22,slatTravel:.072,slatDrop:.03,
+      flapSpans:[[.045,.34],[.35,.72]],
+      flapElements:[{x0:.64,x1:.82,travel:.15,drop:.03,angleDeg:31},{x0:.83,x1:1,travel:.19,drop:.04,angleDeg:39}],
+      ailSpans:[{a:.77,b:.96,droopDeg:0}],
+      spoilerPanels:panels([[.09,.18],[.20,.29],[.39,.48],[.50,.59],[.61,.70]],{
+        x0:.53,x1:.71,speedAngleDeg:28,groundAngleDeg:46,rollAngleDeg:22,rollOff:[0]
+      })
+    };
+  }
+
   // A330/A340: seven slat panels, two single-slotted flaps and six spoilers
   // per wing. Spoiler 1 has lower deployment limits and is not a roll panel.
   if (['A332','A333','A339','A343','A346'].includes(id)) {
@@ -550,6 +568,7 @@ function buildWing(t, M, xN, side, hi) {
   for (const span of layout.ailSpans) { bps.add(span.a); bps.add(span.b); }
   const etas = [...bps].sort((x, y) => x - y);
   const fixed = [];
+  const wingtipGeos = [];
   const hingeAt = (st, x) => {
     const p = st.le.clone();
     p.x -= st.chord * x;
@@ -657,17 +676,22 @@ function buildWing(t, M, xN, side, hi) {
   let tipLE = tip.le.clone(), tipChord = tip.chord;
   const wingletN = hi ? 26 : 10;
   if (wl.length) {
-    fixed.push(loftBand([tip, ...wl], 0, 1, { N: wingletN, capStart: false }));
+    wingtipGeos.push(loftBand([tip, ...wl], 0, 1, { N: wingletN, capStart: false }));
     const last = wl[wl.length - 1]; tipLE = last.le.clone(); tipChord = last.chord;
   }
   const lowerTip = wingtipLowerStations(t, tip, side);
-  if (lowerTip.length) fixed.push(loftBand([
+  if (lowerTip.length) wingtipGeos.push(loftBand([
     { ...tip, le: tip.le.clone().add(V(-tip.chord * 0.12, 0, 0)), chord: tip.chord * 0.62 },
     ...lowerTip
   ], 0, 1, { N: wingletN, capStart: true }));
   const wingGeo = mergeGeometries(fixed.map((x) => x.index ? x : x), false);
   const wm = new THREE.Mesh(wingGeo, M.wing); wm.name = 'wingFixed';
   g.add(wm);
+  if (wingtipGeos.length) {
+    const wingtipMesh = new THREE.Mesh(mergeGeometries(wingtipGeos, false), M.winglet);
+    wingtipMesh.name = 'airline-wingtip-art';
+    g.add(wingtipMesh);
+  }
   // nav light at main tip LE (slightly outboard), strobe there too
   const navPos = (t.wingtip === 'raked' || t.wingtip === 'raked787' || t.wingtip === 'none') ? tipLE.clone() : tip.le.clone().add(V(-tip.chord * 0.05, 0, side * 0.15));
   return { group: g, surfaces, pf, tipLE, tipChord, navPos, wingtipTop: tipLE };
@@ -800,6 +824,7 @@ function turbofanDesign(t, e) {
  if(/TRENT 7000|TRENT 700|TRENT 970|TRENT 895|TRENT 772|TRENT 556/.test(m))return{family:'Trent',intake:1.145,shoulder:.985,bulge:1.026,aft:.992,lip:.072,fanAt:.19,stators:32,nozzle:.795,inner:.67,swept:true,scale:1.04};
  if(/LEAP/.test(m))return{family:'LEAP',intake:1.145,shoulder:.985,bulge:1.027,aft:.997,lip:.074,fanAt:.18,stators:32,nozzle:.80,inner:.675,swept:true,scale:1.09,composite:true};
  if(/CFM56/.test(m))return{family:'CFM56',intake:1.12,shoulder:.98,bulge:1.014,aft:.985,lip:.066,fanAt:.205,stators:28,nozzle:.785,inner:.655,scale:.96};
+ if(/ALF502|LF507/.test(m))return{family:'ALF502',intake:1.105,shoulder:.975,bulge:1.008,aft:.976,lip:.058,fanAt:.22,stators:22,nozzle:.77,inner:.635,scale:.90};
  if(/CF34/.test(m))return{family:'CF34',intake:1.105,shoulder:.975,bulge:1.008,aft:.976,lip:.060,fanAt:.215,stators:24,nozzle:.775,inner:.64,scale:.92};
  if(/AE3007/.test(m))return{family:'AE3007',intake:1.09,shoulder:.975,bulge:1.012,aft:.972,lip:.058,fanAt:.22,stators:24,nozzle:.77,inner:.635,swept:false,scale:.90};
  if(/BR725|PASSPORT 20|PW306|TFE731|PW535/.test(m))return{family:'business jet',intake:1.105,shoulder:.98,bulge:1.018,aft:.978,lip:.062,fanAt:.21,stators:26,nozzle:.775,inner:.64,swept:false,scale:.92};

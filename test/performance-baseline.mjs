@@ -39,12 +39,12 @@ assert.doesNotMatch(html, /globe/i, 'globe picker should not return to the menu'
 assert.doesNotMatch(main, /GlobeMap|globe/i, 'main runtime should not load the globe picker');
 
 console.log('Pre-globe laptop performance baseline checks passed.');
-assert.equal(AIRLINES.length, 50, 'keep the existing two-continent airline set');
+assert.equal(AIRLINES.length, 55, 'retain 50 regular airlines plus five special livery schemes');
 assert.equal(new Set(AIRLINES.map((a) => a.id)).size, AIRLINES.length, 'airline IDs must be unique');
 assert.equal(AIRPORTS.length, 40, 'preserve the original 40-airport Aerisia/Solaria network');
 assert.equal(CITIES.length, 34, 'preserve the original 34 Aerisia/Solaria city footprints');
 assert.ok(WORLD.x1 < 500000, 'keep the existing Aerisia/Solaria world bounds');
-for (const id of ['A318','A19N','A321','A338','A345','A35U','B778','B735','BCS1','E75E','E90E','E95E','AT46','CRJ5','A30F','A31F','A21F','A332F','B738F','B752F','B744F','B762F','M11F','AT76F']) {
+for (const id of ['A318','A19N','A321','A338','A345','A35U','B778','B735','BCS1','E75E','E90E','E95E','AT46','CRJ5','RJ70','RJ85','RJ100','A30F','A31F','A21F','A332F','B738F','B752F','B744F','B762F','M11F','AT76F']) {
   assert.ok(TYPES[id], 'missing aircraft variant ' + id);
 }
 for (const airline of AIRLINES) {
@@ -53,6 +53,19 @@ for (const airline of AIRLINES) {
   for (const id of fleet) assert.ok(TYPES[id], airline.id + ' references unknown aircraft ' + id);
 }
 assert.ok(fleetForAirline('AER').includes('A343'));
+for (const id of ['RJ70','RJ85','RJ100']) {
+  assert.equal(TYPES[id].maker, 'Avro', id + ' manufacturer');
+  assert.equal(TYPES[id].engines.n, 4, id + ' four-engine configuration');
+  assert.equal(TYPES[id].engines.type, 'turbofan', id + ' turbofan configuration');
+  assert.equal(TYPES[id].wingtip, 'none', id + ' clean wingtip');
+  assert.equal(TYPES[id].htail.ttail, true, id + ' T-tail');
+}
+assert.ok(TYPES.RJ70.L < TYPES.RJ85.L && TYPES.RJ85.L < TYPES.RJ100.L, 'RJ family lengths should increase');
+assert.ok(fleetForAirline('SBR').includes('RJ85'), 'SkyBridge Regional should operate the Avro RJ family');
+for (const id of ['AER50','MRDRET','CSTSEA','SOLSOL','SBR75']) {
+  const special = AIRLINES.find((airline) => airline.id === id);
+  assert.ok(special?.special && special.fleet.length, id + ' should be selectable as a special livery');
+}
 assert.ok(fleetForAirline('AER').includes('A388'), 'Aerisia Airways must operate the A380');
 assert.ok(fleetForAirline('SOL').includes('A388'), 'Solaria Airlines must operate the A380');
 assert.equal(TYPES.A388.span, 79.75);
@@ -226,6 +239,7 @@ const weatherSource = readFileSync(new URL('../src/world/weather.js', import.met
 const skySource = readFileSync(new URL('../src/world/sky.js', import.meta.url), 'utf8');
 const geographySource = readFileSync(new URL('../src/world/geography.js', import.meta.url), 'utf8');
 const lightPoolsSource = readFileSync(new URL('../src/world/lightPools.js', import.meta.url), 'utf8');
+const liverySource = readFileSync(new URL('../src/aircraft/livery.js', import.meta.url), 'utf8');
 assert.ok(airportsSource.includes('async build(ap)'));
 assert.match(citiesSource, /city-school/);
 assert.match(citiesSource, /city-hospital/);
@@ -263,6 +277,10 @@ assert.ok(trafficSource.includes("['A319', 'A320'].includes(typeId)"));
 assert.ok(trafficSource.includes("wingtip: wingtipProfile"));
 assert.ok(modelSource.includes("a320fence: { r: 0.16, cant: 4"));
 assert.ok(modelSource.includes("if (t.wingtip === 'a320fence')"));
+assert.ok(modelSource.includes('airline-wingtip-art'), 'wingtip meshes should receive airline artwork');
+assert.ok(modelSource.includes('engineCowlTexture(al)'), 'commercial engines should receive airline paint');
+assert.ok(liverySource.includes('export function wingletTexture(al)') && liverySource.includes('export function engineCowlTexture(al)'),
+  'wingtip and engine artwork functions should be present');
 assert.ok(trafficSource.includes("f.state = 'taxiOut'"));
 assert.ok(fleetForAirline('SBR').includes('AT46'));
 assert.ok(!fleetForAirline('AER').includes('AT46'));

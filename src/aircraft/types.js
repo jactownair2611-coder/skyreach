@@ -765,7 +765,7 @@ function defineVariant(id, baseId, name, overrides = {}) {
   const base = TYPES[baseId];
   if (!base) throw new Error('Missing base aircraft ' + baseId + ' for ' + id);
   const variant = {
-    ...base, ...overrides, id, baseId, name, icao: id,
+    ...base, ...overrides, id, baseId, name, icao: overrides.icao || id,
     nose: { ...base.nose, ...(overrides.nose || {}) },
     tail: { ...base.tail, ...(overrides.tail || {}) },
     engines: {
@@ -854,6 +854,54 @@ defineVariant('AT46', 'AT76', 'ATR 42-600', {
 defineVariant('CRJ5', 'CRJ7', 'Bombardier CRJ550', {
   L: 32.3, span: 23.2, mass: { empty: 21_500, mtow: 38_330, fuel: 9_800 },
   thrust: 2 * 58_000, vr: 125, vref: 118,
+});
+
+// ---------------- Avro RJ family (BAe 146 / Avro Regional Jet)
+defineVariant('RJ85', 'E175', 'Avro RJ85', {
+  maker: 'Avro', cockpit: 'embraer', icao: 'RJ85', cat: 'regional',
+  L: 28.55, span: 26.34, D: 3.56, H: 3.56, height: 8.95, wingArea: 77.3,
+  sweep: 17, dihedral: 4,
+  rootChord: 5.75, kinkChord: 3.45, tipChord: 1.08, kink: 0.46,
+  wingS: 0.355, wingZ: -0.04, wingtip: 'none', wingtipH: 0, highWing: false,
+  nose: { len: 1.62, droop: 0.18, style: 'avro' }, tail: { len: 3.15, up: 0.48 },
+  engines: { n: 4, type: 'turbofan', model: 'ALF502R-5', fan: 1.15, nacD: 1.52, nacL: 2.58, pos: [0.22, 0.48], drop: 1.02, fwd: 1.22, blades: 24, chevrons: false, color: 'livery' },
+  htail: { span: 9.25, root: 2.5, tip: 0.98, sweep: 25, dihedral: 0, s: 0.98, z: 0, ttail: true },
+  vtail: { h: 4.82, root: 4.75, tip: 1.7, sweep: 38, s: 0.82, dorsal: true },
+  gear: { type: 'twin', track: 8.2, wb: 10.9, gearH: 2.62, noseS: 3.15, mainWheels: 2, wheelD: 0.92 },
+  doors: [
+    paxDoor('L1', 'L', 4.0, 0.82, 1.78), paxDoor('R1', 'R', 4.0, 0.82, 1.78),
+    paxDoor('L2', 'L', 22.9, 0.82, 1.72), paxDoor('R2', 'R', 22.9, 0.82, 1.72),
+    cargoDoor('FWD', 7.5, 1.05, 0.95), cargoDoor('AFT', 20.0, 1.05, 0.95),
+  ],
+  windows: { s0: 5.2, s1: 22.2, pitch: 0.54, skip: [[13.0, 13.8]] },
+  mass: { empty: 23_800, mtow: 42_184, fuel: 9_700 },
+  thrust: 31_100, vr: 125, vref: 118, ceiling: 31_000, vmo: 315, mmo: 0.72,
+  cg: 0.41, lnav: true, vnav: true,
+  flight: { liftSlope: 1.0, stallAoA: 0.2, maxLift: 1.0, drag: 1.02, rollAuthority: 0.88, pitchAuthority: 0.94, yawAuthority: 0.98, damping: 1.06 },
+});
+defineVariant('RJ70', 'RJ85', 'Avro RJ70', {
+  icao: 'RJ70', L: 26.19,
+  mass: { empty: 22_800, mtow: 38_000, fuel: 8_800 },
+  thrust: 31_100, vr: 120, vref: 114,
+  gear: { wb: 9.9, noseS: 2.95 },
+  doors: [
+    paxDoor('L1', 'L', 3.8, 0.82, 1.78), paxDoor('R1', 'R', 3.8, 0.82, 1.78),
+    paxDoor('L2', 'L', 20.8, 0.82, 1.72), paxDoor('R2', 'R', 20.8, 0.82, 1.72),
+    cargoDoor('FWD', 7.1, 1.05, 0.95), cargoDoor('AFT', 18.2, 1.05, 0.95),
+  ],
+  windows: { s0: 5.0, s1: 20.2, pitch: 0.53, skip: [[12.1, 12.9]] },
+});
+defineVariant('RJ100', 'RJ85', 'Avro RJ100', {
+  icao: 'RJ1H', L: 30.99,
+  mass: { empty: 25_600, mtow: 46_000, fuel: 10_500 },
+  thrust: 31_100, vr: 132, vref: 122,
+  gear: { wb: 12.0, noseS: 3.25 },
+  doors: [
+    paxDoor('L1', 'L', 4.0, 0.82, 1.78), paxDoor('R1', 'R', 4.0, 0.82, 1.78),
+    paxDoor('L2', 'L', 25.0, 0.82, 1.72), paxDoor('R2', 'R', 25.0, 0.82, 1.72),
+    cargoDoor('FWD', 7.5, 1.05, 0.95), cargoDoor('AFT', 22.0, 1.05, 0.95),
+  ],
+  windows: { s0: 5.2, s1: 24.3, pitch: 0.54, skip: [[13.0, 13.8]] },
 });
 
 // Freighter conversions and dedicated cargo variants.
@@ -962,14 +1010,20 @@ export const AIRLINES = [
   { id: 'SKF', name: 'Skyreach Flight Academy', private: true, ga: true, call: 'ACADEMY', style: 'stripe', top: '#ffffff', belly: '#ffffff', cheat: '#0077b6', cheat2: '#f9c74f', tail: '#0077b6', tail2: '#f9c74f', engine: '#ffffff', logo: 'wing', font: 'sans' },
   { id: 'IAT', name: 'Island Air Taxi', private: true, ga: true, call: 'AIR TAXI', style: 'tropic', top: '#ffffff', belly: '#ffffff', cheat: '#00a896', cheat2: '#f4a261', tail: '#00a896', tail2: '#f4a261', tailStyle: 'sunset', engine: '#ffffff', logo: 'palm', font: 'serif' },
   { id: 'GAY', name: 'Private', title: false, private: true, ga: true, call: 'NOVEMBER', style: 'private', top: '#fefae0', belly: '#fefae0', cheat: '#bc6c25', cheat2: '#283618', tail: '#fefae0', tail2: '#bc6c25', tailStyle: 'white', engine: '#fefae0', logo: 'circle', logoColor: '#bc6c25', logoColor2: '#283618', font: 'serif' },
-];
+  // ---- Special one-off fleet liveries
+  { id: 'AER50', name: 'Aerisia Airways – 50th Anniversary', title: 'AERISIA', special: true, specialTag: '50 YEARS', style: 'swoosh', top: '#ffffff', belly: '#eee9dc', cheat: '#0b3b74', cheat2: '#d9a521', tail: '#0b3b74', tail2: '#d9a521', engine: '#0b3b74', logo: 'wing', font: 'serif' },
+  { id: 'MRDRET', name: 'Meridian Air – Heritage', title: 'MERIDIAN', special: true, specialTag: 'HERITAGE FLEET', style: 'classic', top: '#fffdf4', belly: '#e8e2d2', cheat: '#9f1d2b', cheat2: '#1d2d44', tail: '#1d2d44', tail2: '#c1121f', tailStyle: 'bands', engine: '#9f1d2b', logo: 'sun', font: 'serif' },
+  { id: 'CSTSEA', name: 'Coastline – Ocean Guardian', title: 'COASTLINE', special: true, specialTag: 'OCEAN GUARDIAN', style: 'tropic', top: '#ffffff', belly: '#e5f4f7', cheat: '#007c91', cheat2: '#5bd3d0', tail: '#00566b', tail2: '#00a6b8', tail3: '#f4e6a2', tailStyle: 'sunset', engine: '#007c91', logo: 'wave', font: 'sans' },
+  { id: 'SOLSOL', name: 'Solaria – Solar Eclipse', title: 'SOLARIA', special: true, specialTag: 'SOLAR ECLIPSE', style: 'nose', top: '#20283a', belly: '#f4f0e4', cheat: '#20283a', cheat2: '#d8a93b', tail: '#20283a', tail2: '#f2bc43', tailStyle: 'split', engine: '#20283a', logo: 'sun', font: 'serif', titleColor: '#d8a93b' },
+  { id: 'SBR75', name: 'SkyBridge Regional – 75 Years', title: 'SKYBRIDGE', special: true, specialTag: '75 YEARS IN THE AIR', style: 'stripe', top: '#ffffff', belly: '#e9eee9', cheat: '#225a49', cheat2: '#d5b86a', tail: '#225a49', tail2: '#d5b86a', tailStyle: 'bands', engine: '#225a49', logo: 'arc', font: 'sans' },
+]; 
 
 const AIRLINE_FLEETS = {
   AER: ['A20N','A21N','A333','A338','A343','A345','A346','A359','A35K','A35U','A388','B744','B748','B77W','B789','B778'],
   MRD: ['B738','B739','B38M','B39M','B752','A321','B735'],
   CST: ['A319','A20N','A321','A333','A338','B788','BCS3'],
   HJT: ['E175','E190','E195','E75E','E90E','E95E','B738'],
-  SBR: ['E170','E175','CRJ2','CRJ5','CRJ7','CRJ9','BCS3','DH8D','AT76','AT46'],
+  SBR: ['E170','E175','CRJ2','CRJ5','CRJ7','CRJ9','BCS3','DH8D','AT76','AT46','RJ70','RJ85','RJ100'],
   NGT: ['B736','B737','B738','B739','B38M','B39M','B735','B752'],
   AFR: ['B763F','B77F','B748F','B744F','A30F','A31F','A332F','B752F','B762F','M11F'],
   GLC: ['B763F','B77F','B748F','B744F','B752F','A332F'],
@@ -986,7 +1040,7 @@ const AIRLINE_FLEETS = {
   SOL: ['A333','A359','A35U','B77W','B778','B789','B748','A388'],
   VRD: ['A319','A20N','A21N','BCS3','E175','CRJ9'],
   BRS: ['A319','A20N','B738','BCS3','E175','AT76'],
-  CAS: ['A20N','A21N','BCS3','AT76','AT46'],
+  CAS: ['A20N','A21N','BCS3','AT76','AT46','RJ70','RJ85'],
   OCN: ['A20N','A333','B788','B789'],
   AUR: ['A21N','A338','A333','A359','B789','B778'],
   RYL: ['A20N','A21N','B738','B77W','B789'],
@@ -1015,6 +1069,11 @@ const AIRLINE_FLEETS = {
   GAY: ['C172','PA28','SR22','BE58'],
   SKF: ['C172','PA28','SR22','E145'],
   IAT: ['DHC6','C208','PC12','AT76','SF34'],
+  AER50: ['A20N','A333','A359','A388','B77W','B789'],
+  MRDRET: ['B738','B752','B77W','B789'],
+  CSTSEA: ['A20N','A333','B788','B789'],
+  SOLSOL: ['A333','A359','A388','B77W','B789'],
+  SBR75: ['RJ70','RJ85','RJ100','E175','CRJ9'],
 };
 
 for (const airline of AIRLINES) {
