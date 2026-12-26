@@ -1187,9 +1187,19 @@ export class Traffic {
 
     // Standard arrivals transition to the runway centreline before the FAF.
     // This avoids the old short-final turn from a 1-2 km lateral offset.
-    const directable = along > 10000 && along < 52000
+    const directable = along > 6500 && along < 52000
       && Math.abs(cross) < Math.max(12000, along * 0.62);
-    if (directable) {
+    if (directable && along < 14000) {
+      // Short inbound aircraft must not be sent back to an 18 km IAF behind
+      // them. Build a compact, forward-only centreline intercept instead.
+      const captureAlong = Math.max(5200, along - Math.max(900, along * 0.18));
+      const ifAlong = Math.max(4300, captureAlong - 1800);
+      const fafAlong = Math.max(3200, ifAlong - 1500);
+      const captureCross = clamp(cross * 0.16, -1100, 1100);
+      wps.push({ ...this.rwPoint(f, captureAlong, captureCross), name: 'SHORT-INTERCEPT' });
+      wps.push({ ...this.rwPoint(f, ifAlong, 0), name: 'IF' });
+      wps.push({ ...this.rwPoint(f, fafAlong, 0), name: 'FAF' });
+    } else if (directable) {
       const captureAlong = clamp(along - clamp(along * 0.22, 3500, 8000), 7000, 42000);
       const captureCross = clamp(cross * 0.18, -2200, 2200);
       const ifAlong = Math.max(6500, Math.min(16000, captureAlong - 4200));

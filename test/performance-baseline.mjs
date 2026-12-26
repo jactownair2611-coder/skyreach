@@ -282,7 +282,8 @@ assert.ok(trafficSource.includes('a.gates.some((g) => !g.occupied && fitsGate(g,
   'AI routes must target airports with compatible free gates');
 assert.ok(trafficSource.includes('inboundApproachPoint(approachRunway.end, approachDistance)'), 'AI inbound flights should start on the selected runway extended centreline');
 assert.ok(trafficSource.includes('this.arrivalSetup(f, approachRunway)'), 'spawned arrivals should plan against the runway they were positioned for');
-assert.ok(trafficSource.includes('const directable = along > 10000'), 'AI approach plans should have a direct centreline intercept');
+assert.ok(trafficSource.includes('const directable = along > 6500'), 'AI short-final arrivals should remain eligible for a forward centreline intercept');
+assert.ok(trafficSource.includes('SHORT-INTERCEPT'), 'AI aircraft already close to the runway must not turn back toward a distant IAF');
 assert.ok(trafficSource.includes('Math.max(160, f.arrRw.rw.width * 2.5)'), 'AI must not capture final with a kilometre of cross-track error');
 assert.ok(trafficSource.includes('const stableCrossTrack = Math.max(90'), 'final stability limits should tighten toward the threshold');
 assert.ok(trafficSource.includes('export function eligibleAirlinesFor'));
