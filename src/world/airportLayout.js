@@ -67,16 +67,16 @@ export function buildLayout(spec) {
   // Additional runways can be parallel or intersecting without changing the
   // terminal/apron coordinate system.
   const rwyDefs = [{ v: 0, u: 0, hdg: H, len: L, w: rwW, twy: 'A', twyV: twyOff }];
-  if (spec.runwayLayout === 'intersecting') {
-    rwyDefs.push({
-      u: spec.crossOffsetU ?? 0,
-      v: spec.crossOffsetV ?? 0,
-      hdg: wrap360(H + (spec.crossAngle ?? 70)),
-      len: Math.round(L * 0.72),
-      w: Math.max(24, rwW - 8),
-      twy: 'B',
-      twyV: twyOff + 230,
-    });
+  if (spec.runwayLayout === 'intersecting' || spec.runwayLayout === 'four-intersecting') {
+    const extra = spec.runwayLayout === 'four-intersecting'
+      ? (spec.intersectingRunways || [{ angle: 45 }, { angle: 90 }, { angle: 135 }])
+      : [{ angle: spec.crossAngle ?? 70, u: spec.crossOffsetU ?? 0, v: spec.crossOffsetV ?? 0 }];
+    extra.forEach((cross, index) => rwyDefs.push({
+      u: cross.u ?? 0, v: cross.v ?? 0, hdg: wrap360(H + (cross.angle ?? 70)),
+      len: Number(spec.runwayLengths?.[index + 1]) || (spec.runwayLayout === 'four-intersecting' ? L : Math.round(L * 0.72)),
+      w: Math.max(24, rwW - 8 - index * 2),
+      twy: String.fromCharCode(66 + index), twyV: twyOff + 230 + index * 150,
+    }));
   } else if (hub || spec.runwayLayout === 'parallel' || spec.runwayLayout === 'triple-parallel') {
     const offsets = Array.isArray(spec.parallelOffsets) && spec.parallelOffsets.length
       ? spec.parallelOffsets
@@ -298,7 +298,7 @@ export function buildLayout(spec) {
       }
     }
 
-    if (spec.runwayLayout === 'intersecting') {
+    if (spec.runwayLayout === 'intersecting' || spec.runwayLayout === 'four-intersecting') {
       const tb = runways[1].twyNodes;
       // Join the taxiway systems where their actual centerline segments meet.
       // Runway-local U values cannot be compared across two different headings.
@@ -348,6 +348,15 @@ export function buildLayout(spec) {
         };
         splitTaxiEdge(junctionHit.ea, 'A');
         splitTaxiEdge(junctionHit.eb, 'B');
+      }
+      // Connect the remaining crossing-runway taxi lanes into the shared graph.
+      for (let ri = 2; ri < runways.length; ri++) {
+        let bestA = null, bestB = null, bestD = Infinity;
+        for (const a of runways[0].twyNodes) for (const b of runways[ri].twyNodes) {
+          const d = Math.hypot(a.x - b.x, a.z - b.z);
+          if (d < bestD) { bestD = d; bestA = a; bestB = b; }
+        }
+        if (bestA && bestB) link(bestA, bestB, `X${ri}`, 'conn');
       }
     } else {
       // Parallel runways use end-around taxiway connectors. Each runway has
@@ -444,7 +453,7 @@ export function buildLayout(spec) {
   const terminal = {
     u0: -termLen / 2, u1: termLen / 2, v0: terminalMinFace,
     v1: terminalMaxFace + (hub ? 360 : 45),
-    height: hub ? 24 : regional ? 14 : 10, style: terminalStyle, shape: terminalShape,
+    height: hub ? (terminalShape === 'cube' ? 34 : 24) : regional ? 14 : 10, style: terminalStyle, shape: terminalShape,
     sectionCount: hubSectionCount,
   };
   const remoteBldg = remoteN ? {

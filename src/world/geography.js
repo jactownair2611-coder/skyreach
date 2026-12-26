@@ -31,6 +31,7 @@ export const CITIES = [
   { name: 'Kestrel Point', x: -13000, z: 67500, tier: 1, r: 3000, coastal: true },
   { name: 'Highland', x: 12000, z: -38000, tier: 1, r: 3000 },
   { name: 'Eastmoor', x: 42000, z: -12000, tier: 2, r: 3800 },
+  { name: 'Sarlo', x: -82000, z: -70000, tier: 3, r: 7200 },
   // tropical island towns (island-hopping chain off the east and south coasts)
   { name: 'Palmera Cay', x: 94600, z: 10200, tier: 1, r: 1500, coastal: true },
   { name: 'Isla Azul', x: 96300, z: 75400, tier: 1, r: 2000, coastal: true },
@@ -57,6 +58,7 @@ export const CITIES = [
 // ---------------- Airports ----------------
 // hdg = runway heading (true), len = main runway length (m)
 export const AIRPORT_SPECS = [
+  { id: 'SARL', name: 'Sarlo International', city: 'Sarlo', x: -82000, z: -70000, hdg: 0, len: 5600, size: 'hub', superHeavyCapable: true, superGateIndex: 0, gates: 14, cargo: 3, runwayLayout: 'four-intersecting', intersectingRunways: [{ angle: 45 }, { angle: 90 }, { angle: 135 }], runwayLengths: [5600, 5600, 5600, 5600], terminalShape: 'cube', terminalStyle: 'hub', approachFeature: 'urban', approachLength: 1900 },
   { id: 'SPMI', name: 'Port Meridian Intl', city: 'Port Meridian', x: 44000, z: 40500, hdg: 85, len: 3700, size: 'hub', superHeavyCapable: true, superGateIndex: 0, gates: 16, cargo: 5, runwayLayout: 'triple-parallel', parallelOffsets: [-1500, -3000], approachFeature: 'urban', approachLength: 1400 },
   { id: 'SHBY', name: 'Halcyon Bay Intl', city: 'Halcyon Bay', x: 6500, z: 55000, hdg: 100, len: 3600, size: 'hub', superHeavyCapable: true, superGateIndex: 0, gates: 14, cargo: 3, runwayLayout: 'parallel', parallelOffset: -1650, approachFeature: 'bay', approachLength: 2100 },
   { id: 'SNGT', name: 'Northgate Intl', city: 'Northgate', x: 10500, z: -62000, hdg: 140, len: 3500, size: 'hub', superHeavyCapable: true, superGateIndex: 0, gates: 12, cargo: 3, runwayLayout: 'parallel', parallelOffset: -1500, approachFeature: 'urban', approachLength: 1400 },
@@ -109,6 +111,7 @@ const CITY_AIRPORTS = [
   { city: 'Cedar Falls', ap: 'SCDF', side: -1, r: 6500 },
   { city: 'Eastmoor', ap: 'SEMR', side: 1, r: 6000 },
   { city: 'Westhaven', ap: 'SWHV', side: -1, r: 6500 },
+  { city: 'Sarlo', ap: 'SARL', side: 1, r: 7800 },
 ];
 for (const ca of CITY_AIRPORTS) {
   const c = CITIES.find((k) => k.name === ca.city), s = AIRPORT_SPECS.find((k) => k.id === ca.ap);

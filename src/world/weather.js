@@ -498,12 +498,25 @@ export class Weather {
         const sx = stratus ? cl.sx * 1.9 : cl.sx, sz = stratus ? cl.sz * 1.9 : cl.sz;
         const th = stratus ? Math.min(thick, fog ? 140 : 700) : thick;
         const dark = clamp(s.precip * 0.9 + (s.cover - 0.6) * 0.6, 0, 1);
-        this.nearClusters.push({ x: cx, z: cz, y0: base, y1: base + th, sx, sz, vis, dark });
-        for (const p of cl.puffs) {
-          const px = cx + p.px * sx, pz = cz + p.pz * sz, py = base + p.py * th + th * 0.1;
-          const size = p.size * (stratus ? Math.max(sx, sz) * 0.75 : Math.min(th * 1.1, Math.max(sx, sz) * 0.9) + 250);
-          const dd = Math.hypot(px - camPos.x, py - camPos.y, pz - camPos.z);
-          items.push([dd, px, py, pz, size, vis * (fog ? 0.75 : 0.9), p.py, p.rot, dark]);
+        // Independent low, mid and high altitude decks add depth to the sky.
+        const layers = fog ? [{ y: 0, cover: 0, alpha: 0.75, scale: 1 }]
+          : [{ y: 0, cover: 0, alpha: 0.90, scale: 1 },
+            { y: 2600 + cl.seed * 900, cover: 0.22, alpha: 0.56, scale: 1.28 },
+            { y: 6100 + cl.seed * 1700, cover: 0.46, alpha: 0.34, scale: 1.62 }];
+        for (let li = 0; li < layers.length; li++) {
+          const layer = layers[li], layerVis = li === 0 ? vis : smoothstep(cl.rank + layer.cover, cl.rank + layer.cover + 0.16, s.cover * 1.12);
+          if (layerVis <= 0.015) continue;
+          const lx = cx + (li ? Math.sin(cl.seed * 19 + li) * 620 * li : 0);
+          const lz = cz + (li ? Math.cos(cl.seed * 23 + li) * 620 * li : 0);
+          const layerBase = base + layer.y, lsx = sx * layer.scale, lsz = sz * layer.scale;
+          const layerThick = li === 2 ? Math.max(260, th * 0.62) : th;
+          this.nearClusters.push({ x: lx, z: lz, y0: layerBase, y1: layerBase + layerThick, sx: lsx, sz: lsz, vis: layerVis, dark });
+          for (const p of cl.puffs) {
+            const px = lx + p.px * lsx, pz = lz + p.pz * lsz, py = layerBase + p.py * layerThick + layerThick * 0.1;
+            const size = p.size * (stratus ? Math.max(lsx, lsz) * 0.75 : Math.min(layerThick * 1.1, Math.max(lsx, lsz) * 0.9) + 250);
+            const dd = Math.hypot(px - camPos.x, py - camPos.y, pz - camPos.z);
+            items.push([dd, px, py, pz, size, layerVis * layer.alpha * (fog ? 0.75 : 0.9), p.py, p.rot + li * 0.37, dark]);
+          }
         }
       }
     }

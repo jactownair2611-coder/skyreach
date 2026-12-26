@@ -1044,7 +1044,7 @@ export class Airports {
     root.position.set(ap.C.x, E, ap.C.z);
     root.rotation.y = -H * DEG;
     const h = bounds.height || 24;
-    const depth = shape === 'pier' ? 152 : shape === 'cross' ? 132 : shape === 'satellite' ? 124 : 112;
+    const depth = shape === 'cube' ? 190 : shape === 'pier' ? 152 : shape === 'cross' ? 132 : shape === 'satellite' ? 124 : 112;
     const wallMats = [this.mats.wall, this.mats.wall, this.mats.roof, this.mats.roof, this.mats.wall, this.mats.wall];
 
     // Local X points landside (+V); the -X edge is kept clear for jetbridges.
@@ -1137,8 +1137,8 @@ export class Airports {
       root.add(connectorRoof);
     }
 
-    const coreWidth = shape === 'cross' ? 270 : shape === 'satellite' ? 210 : 190;
-    const coreDepth = shape === 'cross' ? 112 : 96;
+    const coreWidth = shape === 'cube' ? 260 : shape === 'cross' ? 270 : shape === 'satellite' ? 210 : 190;
+    const coreDepth = shape === 'cube' ? 190 : shape === 'cross' ? 112 : 96;
     const coreFront = spineFront + spineDepth + 22;
     addBlock(0, coreFront, coreDepth, coreWidth, h + 4, `terminal-${ap.id}-central-hall`, { overhang: 16 });
     const coreLink = new THREE.Mesh(new THREE.BoxGeometry(24, 7, 26), this.mats.glass);

@@ -235,8 +235,9 @@ class AIFlight {
     this.gate = null; this.client = null; this.lock = null; this.steer = 0;
     this.engOn = false;
     // Per-flight performance spread prevents identical types from using identical runway marks.
-    this.takeoffPerf = 0.94 + R() * 0.12;
-    this.rotateVariation = (R() - 0.5) * 4.0;
+    this.takeoffPerf = 0.92 + R() * 0.16;
+    // A broader, bounded VR spread creates different rotation points for consecutive same-type departures.
+    this.rotateVariation = (R() - 0.5) * 8.0;
     this.flareHeight = 6.2 + R() * 2.8;
     this.touchdownSink = 0.75 + R() * 0.55;
     this._stepAcc = 0;
