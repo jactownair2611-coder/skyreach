@@ -1,5 +1,7 @@
 import { AIRLINES, TYPES, fleetForAirline, aircraftIdFor, liveriesFor } from '../src/aircraft/types.js';
 import { AIRPORTS, CITIES, WORLD } from '../src/world/geography.js';
+import { headingVec } from '../src/core/math.js';
+import { runwayFrame, runwayPoint, inboundApproachPoint } from '../src/ai/arrivalGeometry.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { QUALITY, detectTier } from '../src/core/quality.js';
@@ -54,6 +56,20 @@ assert.ok(liveriesFor(TYPES.A332F).every((a) => a.cargo));
 assert.ok(liveriesFor(TYPES.A21N).every((a) => !a.cargo && !a.private));
 assert.equal(aircraftIdFor(TYPES.B752F), 'B752F');
 
+// Arrival coordinate transforms must preserve positive along and centreline cross-track.
+const testAxisHeading = 175 * Math.PI / 180;
+const testThr = { x: 1234, z: -5678 };
+const testDir = headingVec(175);
+const testEnd = { thr: testThr, far: { x: testThr.x + testDir.x * 3200, z: testThr.z + testDir.z * 3200 }, hdg: 175 };
+const inboundPoint = inboundApproachPoint(testEnd, 36000);
+const inboundFrame = runwayFrame(testEnd, inboundPoint.x, inboundPoint.z);
+assert.ok(Math.abs(inboundFrame.along - 36000) < 1e-6);
+assert.ok(Math.abs(inboundFrame.cross) < 1e-6);
+const rightOffset = runwayPoint(testEnd, 12000, 850);
+const rightFrame = runwayFrame(testEnd, rightOffset.x, rightOffset.z);
+assert.ok(Math.abs(rightFrame.along - 12000) < 1e-6);
+assert.ok(Math.abs(rightFrame.cross - 850) < 1e-6);
+
 // ATR 42-600 must not retain the longer ATR 72's fuselage and undercarriage stations.
 const atr42 = TYPES.AT46;
 assert.equal(atr42.L, 22.67);
@@ -69,6 +85,39 @@ assert.equal(atr42.windows.s1, 17.1);
 assert.equal(atr42.doors.find((door) => door.name === 'R1')?.s, 18.1);
 assert.equal(atr42.doors.find((door) => door.name === 'L1'), undefined);
 assert.notEqual(atr42.gear.wb, TYPES.AT76.gear.wb);
+
+const brightwater = AIRPORTS.find((airport) => airport.id === 'SBWT');
+assert.ok(brightwater, 'Brightwater airport must exist');
+assert.equal(brightwater.runways.length, 2);
+const bwU = headingVec(brightwater.H), bwV = headingVec(brightwater.H + 90);
+const toBrightwaterFrame = (point) => {
+  const dx = point.x - brightwater.C.x, dz = point.z - brightwater.C.z;
+  return { u: dx * bwU.x + dz * bwU.z, v: dx * bwV.x + dz * bwV.z };
+};
+const terminalBounds = brightwater.terminal;
+const overlapsBrightwaterTerminal = (point, margin = 32) => {
+  const p = toBrightwaterFrame(point);
+  return p.u >= terminalBounds.u0 - margin && p.u <= terminalBounds.u1 + margin
+    && p.v >= terminalBounds.v0 - margin && p.v <= terminalBounds.v1 + margin;
+};
+const secondaryRunway = brightwater.runways[1];
+for (let i = 0; i <= 80; i++) {
+  const along = -secondaryRunway.len / 2 + secondaryRunway.len * i / 80;
+  for (const across of [-secondaryRunway.width / 2, 0, secondaryRunway.width / 2]) {
+    assert.ok(!overlapsBrightwaterTerminal(secondaryRunway.point(along, across), 24),
+      'Brightwater secondary runway must clear its terminal');
+  }
+}
+for (const edge of brightwater.edges.filter((edge) => edge.name === 'B' && edge.kind === 'twy')) {
+  const a = brightwater.nodes[edge.a], b = brightwater.nodes[edge.b];
+  for (let i = 0; i <= 20; i++) {
+    const t = i / 20;
+    const point = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+    assert.ok(!overlapsBrightwaterTerminal(point, 42), 'Brightwater B taxiway must clear its terminal');
+  }
+}
+const bwRunwayCross = runwayFrame(secondaryRunway.ends[0], brightwater.runways[0].center.x, brightwater.runways[0].center.z);
+assert.ok(Math.abs(bwRunwayCross.cross) < 80, 'Brightwater crossing runway must still meet the primary runway near its centreline');
 
 for (const airport of AIRPORTS) {
   assert.ok(airport.validation?.connected, airport.id + ' taxi graph connected');
@@ -90,6 +139,11 @@ assert.match(citiesSource, /cityStreamInterval/);
 assert.match(modelSource, /wing-cloud-flythrough/);
 assert.match(visualSource, /cloudFlowSpeed/);
 assert.match(trafficSource, /eligibleAirlinesFor/);
+assert.ok(trafficSource.includes('inboundApproachPoint(approachRunway.end, approachDistance)'), 'AI inbound flights should start on the selected runway extended centreline');
+assert.ok(trafficSource.includes('this.arrivalSetup(f, approachRunway)'), 'spawned arrivals should plan against the runway they were positioned for');
+assert.ok(trafficSource.includes('const directable = along > 10000'), 'AI approach plans should have a direct centreline intercept');
+assert.ok(trafficSource.includes('Math.max(160, f.arrRw.rw.width * 2.5)'), 'AI must not capture final with a kilometre of cross-track error');
+assert.ok(trafficSource.includes('const stableCrossTrack = Math.max(90'), 'final stability limits should tighten toward the threshold');
 assert.ok(trafficSource.includes('export function eligibleAirlinesFor'));
 assert.ok(trafficSource.includes('airline.fleet?.includes(typeId)'));
 assert.ok(trafficSource.includes('this.primeInitialTaxi(f)'));
