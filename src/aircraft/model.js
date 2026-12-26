@@ -195,7 +195,7 @@ function wingtipHeightFor(typeId, variant, baseType) {
     B38M: { scimitar: 2.45, maxAT: 2.45 },
     A20N: { sharklet: 2.43, a320fence: 1.82 },
     A21N: { sharklet: 2.43, a320fence: 1.82 },
-    A319: { sharklet: 2.43 }, A320: { sharklet: 2.43 },
+    A319: { sharklet: 2.43, a320fence: 1.82 }, A320: { sharklet: 2.43, a320fence: 1.82 },
     A333: { a330: 2.74 }, A332: { a330: 2.74 }, A343: { a330: 2.74 }, A346: { a330: 2.74 },
     A388: { a330: 1.8 }, A339: { sharklet: 3.7 },
     A359: { a350: 4.4 }, A35K: { a350: 4.4 },
@@ -237,7 +237,7 @@ function wingPlanform(t, side, xN) {
 }
 function wingtipStations(t, tip, side) {
   const out = [];
-  const type = t.wingtip === 'maxAT' ? 'scimitar' : (t.wingtip === 'a320fence' ? 'sharklet' : t.wingtip);
+  const type = t.wingtip === 'maxAT' ? 'scimitar' : t.wingtip;
   const outward = V(0, -Math.sin(tip.roll * side) * 0, side); // unit lateral
   const c0 = tip.chord;
   if (type === 'raked' || type === 'raked787') {
@@ -260,6 +260,8 @@ function wingtipStations(t, tip, side) {
   if (type === 'none') return out;
   const P = {
     sharklet: { r: 0.55, cant: 8, h: t.wingtipH, sw: 38, ct: 0.42 },
+    // Classic A320-family wingtip fence: short, near-vertical upper plate.
+    a320fence: { r: 0.16, cant: 4, h: t.wingtipH, sw: 36, ct: 0.28 },
     blended: { r: 1.0, cant: 18, h: t.wingtipH, sw: 42, ct: 0.3 },
     // 737 MAX AT winglet: sharp junction (no big blend), 2.5 m upper blade tapering to a point
     scimitar: { r: 0.22, cant: 14, h: t.wingtipH, sw: 50, ct: 0.2 },
@@ -297,6 +299,21 @@ function wingtipStations(t, tip, side) {
   return out;
 }
 function wingtipLowerStations(t, tip, side) {
+  if (t.wingtip === 'a320fence') {
+    // Matching lower plate on the classic A320 wingtip fence.
+    const out = [];
+    const L = 0.72, dn = Math.sin(68 * DEG), outw = Math.cos(68 * DEG);
+    const c0 = tip.chord * 0.52;
+    for (let i = 1; i <= 4; i++) {
+      const u = i / 4;
+      const le = tip.le.clone();
+      le.x -= tip.chord * 0.10 + u * 0.12;
+      le.y -= u * L * dn; le.z += u * L * outw * side;
+      const chord = lerp(c0, c0 * 0.48, u);
+      out.push({ le, chord, tc: 0.08, roll: side * (-68 * DEG), twist: 0, v: 1 });
+    }
+    return out;
+  }
   if (!['scimitar', 'maxAT'].includes(t.wingtip)) return [];
   // 737 MAX AT winglet lower blade: 1.37 m long, raked down about 60 deg and swept back, tapering to a point
   const out = [];

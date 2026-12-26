@@ -179,7 +179,14 @@ class AIFlight {
     this.al = airline; this.airline = airline.id;
     this.callsign = `${airline.call} ${100 + Math.floor(R() * 899)}`;
     this.ap = ap; this.dest = dest;
-    this.vis = new AircraftVisual(typeId, airline.id, { lodDist: tr.G.quality ? tr.G.quality.aiLod : 900 });
+    // A320ceo aircraft can appear with either the classic upper/lower wingtip
+    // fences or the later blended Sharklets. Neo variants retain standard Sharklets.
+    const wingtipProfile = ['A319', 'A320'].includes(typeId) && R() < 0.48 ? 'a320fence' : null;
+    this.wingtipProfile = wingtipProfile || this.t.wingtip;
+    this.vis = new AircraftVisual(typeId, airline.id, {
+      lodDist: tr.G.quality ? tr.G.quality.aiLod : 900,
+      wingtip: wingtipProfile,
+    });
     this.vis.setShadows(!!(tr.G.quality && tr.G.gfx >= 2));
     tr.G.scene.add(this.vis.root);
     this.gearH = this.vis.gearH;
@@ -289,15 +296,18 @@ export class Traffic {
     const r = this.selectRunway(f.ap, f.t, 'departure', f);
     if (!r || !r.rw) return false;
     const hold = holdNodeForEnd(f.ap, r.rw, r.endIdx);
-    // The first visible departure starts on the gate's actual apron taxi-lane
-    // node. Starting from the stand coordinate left the aircraft off pavement
-    // and made its first leg cut diagonally across the grass.
-    const start = f.ap.nodes[f.gate.laneNode];
-    const tp = hold && start?.kind === 'lane' ? taxiPath(f.ap, start.id, hold.id) : null;
-    if (!tp || !tp.path || tp.path.length < 2) return false;
-    const next = tp.path[1];
+    // Route from the stand's apron lane to the runway, but place the aircraft
+    // on the first actual taxiway node. Some generated apron-lane nodes sit
+    // outside the rendered paved apron at compact fields, which made the
+    // initial taxi-out aircraft appear on grass despite having a valid route.
+    const lane = f.ap.nodes[f.gate.laneNode];
+    const tp = hold && lane?.kind === 'lane' ? taxiPath(f.ap, lane.id, hold.id) : null;
+    if (!tp || !tp.path || tp.path.length < 3) return false;
+    const startIndex = tp.path.findIndex((node, index) => index > 0 && node.kind === 'twy');
+    if (startIndex < 1 || startIndex >= tp.path.length - 1) return false;
+    const start = tp.path[startIndex], next = tp.path[startIndex + 1];
     f.setPose(start.x, start.z, vecHeading(next.x - start.x, next.z - start.z), 0);
-    f.path = this.nodesToPts(f.ap, tp.path).slice(1);
+    f.path = this.nodesToPts(f.ap, tp.path).slice(startIndex + 1);
     f.pi = 0; f._filleted = null;
     f.taxiRoute = tp.route.filter((n) => n && !(/^G[0-9]+$/.test(String(n))));
     f.holdNode = hold; f.depRw = r;
