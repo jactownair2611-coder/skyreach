@@ -67,7 +67,18 @@ export function buildLayout(spec) {
   // Additional runways can be parallel or intersecting without changing the
   // terminal/apron coordinate system.
   const rwyDefs = [{ v: 0, u: 0, hdg: H, len: L, w: rwW, twy: 'A', twyV: twyOff }];
-  if (spec.runwayLayout === 'intersecting' || spec.runwayLayout === 'four-intersecting') {
+  if (spec.runwayLayout === 'midway') {
+    // Midway-style field: two close parallel pairs crossing at right angles.
+    // The explicit suffixes preserve the L/R designators on both runway axes.
+    const lengths = spec.runwayLengths || [1964, 1680, 1988, 1176];
+    const widths = spec.runwayWidths || [46, 46, 46, 18];
+    rwyDefs[0] = { u: 0, v: 0, hdg: H, len: lengths[0], w: widths[0], twy: 'A', suffixA: 'R', suffixB: 'L' };
+    rwyDefs.push(
+      { u: 0, v: 220, hdg: H, len: lengths[1], w: widths[1], twy: 'B', suffixA: 'L', suffixB: 'R' },
+      { u: 0, v: 0, hdg: wrap360(H + 90), len: lengths[2], w: widths[2], twy: 'C', suffixA: 'L', suffixB: 'R' },
+      { u: -220, v: 0, hdg: wrap360(H + 90), len: lengths[3], w: widths[3], twy: 'D', suffixA: 'R', suffixB: 'L' },
+    );
+  } else if (spec.runwayLayout === 'intersecting' || spec.runwayLayout === 'four-intersecting') {
     const extra = spec.runwayLayout === 'four-intersecting'
       ? (spec.intersectingRunways || [{ angle: 45 }, { angle: 90 }, { angle: 135 }])
       : [{ angle: spec.crossAngle ?? 70, u: spec.crossOffsetU ?? 0, v: spec.crossOffsetV ?? 0 }];
@@ -109,8 +120,8 @@ export function buildLayout(spec) {
     const RU = headingVec(RH), RV = headingVec(RH + 90);
     const center = W(rd.u || 0, rd.v || 0);
     const point = (u, v) => ({ x: center.x + RU.x * u + RV.x * v, z: center.z + RU.z * u + RV.z * v });
-    let sufA = '', sufB = '';
-    if (parallelSet && parallelLabels.length) {
+    let sufA = rd.suffixA || '', sufB = rd.suffixB || '';
+    if (!rd.suffixA && parallelSet && parallelLabels.length) {
       sufA = parallelSuffix.get(ri) || '';
       sufB = sufA === 'L' ? 'R' : sufA === 'R' ? 'L' : sufA;
     }
@@ -298,7 +309,21 @@ export function buildLayout(spec) {
       }
     }
 
-    if (spec.runwayLayout === 'intersecting' || spec.runwayLayout === 'four-intersecting') {
+    if (spec.runwayLayout === 'midway') {
+      // Join the two parallel pairs and the crossing pair with short paved
+      // taxiway connectors between their nearest taxi-lane nodes.
+      const joinLanes = (left, right, name) => {
+        let a = null, b = null, best = Infinity;
+        for (const na of left.twyNodes) for (const nb of right.twyNodes) {
+          const d = Math.hypot(na.x - nb.x, na.z - nb.z);
+          if (d < best) { best = d; a = na; b = nb; }
+        }
+        if (a && b) link(a, b, name, 'conn');
+      };
+      joinLanes(runways[0], runways[1], 'AB');
+      joinLanes(runways[0], runways[2], 'AC');
+      joinLanes(runways[2], runways[3], 'CD');
+    } else if (spec.runwayLayout === 'intersecting' || spec.runwayLayout === 'four-intersecting') {
       const tb = runways[1].twyNodes;
       // Join the taxiway systems where their actual centerline segments meet.
       // Runway-local U values cannot be compared across two different headings.

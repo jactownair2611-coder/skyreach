@@ -128,8 +128,16 @@ assert.notEqual(atr42.gear.wb, TYPES.AT76.gear.wb);
 
 const sarlo = AIRPORTS.find((airport) => airport.id === 'SARL');
 assert.ok(sarlo, 'Sarlo International must exist');
-assert.equal(sarlo.runways.length, 4, 'Sarlo must have four intersecting runways');
-assert.ok(sarlo.runways.every((runway) => runway.len === 5600), 'all Sarlo runways must be 5600 m');
+assert.equal(sarlo.runways.length, 4, 'Sarlo must have four MDW-style runways');
+assert.deepEqual(sarlo.runways.map((runway) => runway.len), [1964, 1680, 1988, 1176],
+  'Sarlo runway lengths should follow the four-runway Midway hierarchy');
+assert.deepEqual(sarlo.runways.map((runway) => runway.width), [46, 46, 46, 18],
+  'Sarlo should have three full-width runways and one narrow GA runway');
+assert.deepEqual(sarlo.runways.map((runway) => runway.id),
+  ['04R/22L', '04L/22R', '13L/31R', '13R/31L'],
+  'Sarlo runway pairs should carry Midway-style left/right designators');
+assert.ok(Math.abs(Math.abs(sarlo.runways[0].hdg - sarlo.runways[2].hdg) - 90) < 1e-6,
+  'Sarlo runway pairs should cross at right angles');
 assert.equal(sarlo.terminal.shape, 'cube', 'Sarlo terminal should use the cube design');
 assert.ok(sarlo.validation?.connected, 'Sarlo taxi graph must be connected');
 const brightwater = AIRPORTS.find((airport) => airport.id === 'SBWT');
