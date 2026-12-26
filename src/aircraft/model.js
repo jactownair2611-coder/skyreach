@@ -306,7 +306,7 @@ function a321neoSharkletStations(tip, side) {
 
   const bendEnd = out[out.length - 1];
   const bendRise = rootRadius * (1 - Math.cos(bendAngle));
-  const finRise = Math.max(0.1, 2.43 - bendRise);
+  const finRise = Math.max(0.1, (2.43 - bendRise) / Math.cos(cantFromVertical));
   const finRoll = side * (tip.roll * side + bendAngle);
 
   // The upper fin has a swept leading edge and a long, continuously tapered

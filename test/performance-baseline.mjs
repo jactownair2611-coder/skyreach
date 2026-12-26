@@ -330,7 +330,7 @@ assert.ok(modelSource.includes("twist: -0.3 * DEG - smoothstep(0, 1, u) * 0.15 *
 assert.ok(modelSource.includes('function a321neoSharkletStations(tip, side)'),
   'A321neo Sharklet must use its own dedicated geometry generator');
 assert.ok(modelSource.includes('const rootRadius = 0.82;')
-  && modelSource.includes('const finRise = Math.max(0.1, 2.43 - bendRise);'),
+  && modelSource.includes('const finRise = Math.max(0.1, (2.43 - bendRise) / Math.cos(cantFromVertical));'),
   'A321neo Sharklet must use a curved root blend and 2.43 m overall rise');
 assert.ok(modelSource.includes('Math.tan(27 * DEG)')
   && modelSource.includes('const chordRatio = 0.10 + 0.84 * Math.pow(1 - u, 0.86);'),
