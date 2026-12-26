@@ -382,6 +382,33 @@ class Client {
 // service road spawn points (aircraft-local)
 function roadPt(c, side) { const toFace = c.gate ? (c.ap.faceOff - c.ap.noseOff) : 20; return { lx: c.xN + 1.2 + toFace - 6, lz: side * 48 }; }
 
+function makePassengerBus() {
+  const group = new THREE.Group(); group.name = 'remote-stand-passenger-shuttle';
+  const body = new THREE.MeshStandardMaterial({ color: 0xf0f0ec, roughness: 0.62 });
+  const lower = new THREE.MeshStandardMaterial({ color: 0x244d78, roughness: 0.6 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x172a3a, roughness: 0.18, metalness: 0.25 });
+  const tire = new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.92 });
+  const addBox = (w, h, d, mat, x, y, z) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; group.add(m); return m;
+  };
+  addBox(9.2, 1.45, 2.55, body, 0, 1.25, 0);
+  addBox(8.8, 0.48, 2.58, lower, 0, 0.72, 0);
+  addBox(7.6, 0.95, 2.48, glass, -0.15, 2.18, 0);
+  addBox(1.15, 0.95, 2.48, body, 3.45, 2.18, 0);
+  addBox(0.12, 0.42, 2.6, lower, 4.58, 1.45, 0);
+  addBox(0.12, 0.42, 2.6, lower, -4.58, 1.45, 0);
+  const wheels = [];
+  for (const x of [-2.9, 2.9]) for (const side of [-1, 1]) {
+    const g = new THREE.Group(); g.position.set(x, 0.48, side * 1.28); group.add(g);
+    const spin = new THREE.Group(); g.add(spin);
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.24, 14), tire);
+    wheel.rotation.x = Math.PI / 2; spin.add(wheel);
+    g.userData.spin = spin; wheels.push({ g, r: 0.48 });
+  }
+  return { group, wheels, wb: 5.4, back: -4.6 };
+}
+
 export class GroundOps {
   constructor(G) {
     this.G = G; mats();
@@ -569,15 +596,58 @@ export class GroundOps {
         const tgt = c.local(dx, fz);
         const hdg = c.hdgRel(90);
         if (instant) { v.place(tgt.x, tgt.z, hdg); v.done = true; c.vis.door(door, true); }
-        else { v.driveTo([...this.approach(c, -1, dx, dz), c.local(dx, -(Math.abs(dz) + 12)), tgt], hdg, { vmax: 4, align: 8 }); v.onDone = () => { c.vis.door(door, true); }; void i; }
+        else { v.driveTo([...this.approach(c, -1, dx, dz), c.local(dx, -(Math.abs(dz) + 12)), tgt], hdg, { vmax: 4, align: 8 }); v.onDone = () => { c.vis.door(door, true); if (door === 'L1') this.svcRemotePassengers(c); }; void i; }
         c.svc.stairs.units.push({ v, door });
       });
       c.svc.stairs.state = instant ? 'on' : 'arriving';
+      if (instant && list.includes('L1')) this.svcRemotePassengers(c);
     } else {
       const s = c.svc.stairs; if (!s) return;
       for (const u of s.units) { c.vis.door(u.door, false); const v = u.v; v.t0 = 4; v.waitThen = () => this.vehLeave(c, v, 7); }
       delete c.svc.stairs;
     }
+  }
+  svcRemotePassengers(c) {
+    if (!(c.gate?.remote || c.gate?.apron === 'remote') || c.t.cat === 'cargo' || c.t.cat === 'ga'
+      || !c.doors.includes('L1') || c.svc.shuttle) return;
+    const model = makePassengerBus();
+    const bus = new Veh(this, model, c.gy);
+    const road = roadPt(c, -1), start = c.local(road.lx, road.lz);
+    const targetLocal = { lx: c.xN + 8, lz: -(c.span / 2 + 9) };
+    const target = c.local(targetLocal.lx, targetLocal.lz);
+    bus.place(start.x, start.z, c.hdgRel(0));
+    c.veh.push(bus);
+    c.svc.shuttle = { bus, phase: 'arriving' };
+    bus.driveTo([
+      c.local(road.lx - 10, road.lz - 5),
+      c.local(targetLocal.lx + 8, targetLocal.lz - 4),
+      target,
+    ], c.hdgRel(0), { vmax: 5.5, align: 8 });
+    bus.onDone = () => {
+      if (!c.svc.shuttle || c.svc.shuttle.bus !== bus) return;
+      c.svc.shuttle.phase = 'boarding';
+      const count = 6;
+      let boarded = 0;
+      const doorX = c.doorX('L1'), doorZ = c.doorZ('L1');
+      const staging = c.local(c.xN + 3, -(c.span / 2 + 2.5));
+      const doorSide = c.local(doorX + 0.8, doorZ - 2.0);
+      for (let i = 0; i < count; i++) {
+        const passenger = new Crew(this, 'passenger', c.gy, (i * 7 + Math.floor(Math.random() * 13)) % 99);
+        const p = c.local(targetLocal.lx + ((i % 3) - 1) * 1.25, targetLocal.lz + (i < 3 ? -1.9 : 1.9));
+        passenger.place(p.x, p.z, c.hdgRel(0));
+        c.crew.push(passenger);
+        passenger.walk(staging.x, staging.z, 1.25).walk(doorSide.x, doorSide.z, 1.2)
+          .act('idle', 0.35).call((w) => {
+            w.leave = true;
+            boarded++;
+            if (boarded === count && c.svc.shuttle?.bus === bus) {
+              c.svc.shuttle.phase = 'departing';
+              this.vehLeave(c, bus, 5);
+              delete c.svc.shuttle;
+            }
+          });
+      }
+    };
   }
   svcBridge(c, on) {
     const b = this.bridgeFor(c, 0);

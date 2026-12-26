@@ -545,7 +545,8 @@ export function makeWorker(seed = 0, role = 'ramp') {
   mats();
   const skins = ['skin1', 'skin2', 'skin3'];
   const skin = skins[seed % 3];
-  const vest = role === 'marshal' || seed % 2 ? 'hivisO' : 'hivisY';
+  const casual = ['blueGSE', 'redGSE', 'whiteGSE', 'greenGSE', 'greyGSE'];
+  const vest = role === 'passenger' ? casual[seed % casual.length] : (role === 'marshal' || seed % 2 ? 'hivisO' : 'hivisY');
   const root = new THREE.Group(); root.name = 'worker';
   const J = {};
   const cap = (r, l, m, parent, y) => { const o = mesh(new THREE.CapsuleGeometry(r, l, 3, 10), m, 0, y, 0, parent); return o; };
@@ -571,10 +572,12 @@ export function makeWorker(seed = 0, role = 'ramp') {
   for (const sz of [-0.035, 0.035]) mesh(new THREE.SphereGeometry(0.011, 6, 5), 'boot', 0.095, 0.12, sz, head);
   // cap / helmet
   if (role === 'inspector') { const h = mesh(new THREE.SphereGeometry(0.12, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), 'helmetW', 0, 0.15, 0, head); h.scale.set(1.05, 0.9, 1.0); mesh(cyl(0.15, 0.15, 0.015, 16), 'helmetW', 0.02, 0.15, 0, head); }
-  else { const h = mesh(new THREE.SphereGeometry(0.112, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), 'navy', 0, 0.15, 0, head); h.scale.set(1, 0.75, 1); const brim = mesh(cyl(0.08, 0.08, 0.012, 12, 1, false, -Math.PI / 2, Math.PI), 'navy', 0.08, 0.15, 0, head); void brim; }
-  // ear defenders (band over the head + cups)
-  const band = mesh(new THREE.TorusGeometry(0.115, 0.012, 6, 16, Math.PI), 'darkGrey', 0, 0.1, 0, head); band.rotation.y = Math.PI / 2;
-  for (const sz of [-1, 1]) { const c = mesh(cyl(0.045, 0.045, 0.045, 12), 'earDef', 0, 0.1, sz * 0.11, head); c.rotation.x = Math.PI / 2; }
+  else if (role !== 'passenger') { const h = mesh(new THREE.SphereGeometry(0.112, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), 'navy', 0, 0.15, 0, head); h.scale.set(1, 0.75, 1); const brim = mesh(cyl(0.08, 0.08, 0.012, 12, 1, false, -Math.PI / 2, Math.PI), 'navy', 0.08, 0.15, 0, head); void brim; }
+  // Ear defenders are reserved for apron staff, not passengers.
+  if (role !== 'passenger') {
+    const band = mesh(new THREE.TorusGeometry(0.115, 0.012, 6, 16, Math.PI), 'darkGrey', 0, 0.1, 0, head); band.rotation.y = Math.PI / 2;
+    for (const sz of [-1, 1]) { const c = mesh(cyl(0.045, 0.045, 0.045, 12), 'earDef', 0, 0.1, sz * 0.11, head); c.rotation.x = Math.PI / 2; }
+  }
   // arms
   for (const s of ['L', 'R']) {
     const sz = s === 'L' ? -1 : 1;
