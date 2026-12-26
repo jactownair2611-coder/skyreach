@@ -883,8 +883,8 @@ export class CityCars {
       fireRed: [0.78, 0.035, 0.025], red: [1, 0.025, 0.015],
       blue: [0.015, 0.12, 1], amber: [1, 0.42, 0.015],
     };
-    const makePart = (size, at, shade) => {
-      const geo = new THREE.BoxGeometry(size[0], size[1], size[2]).translate(at[0], at[1], at[2]).toNonIndexed();
+    const colorGeometry = (source, shade) => {
+      const geo = source.index ? source.toNonIndexed() : source.clone();
       const rgb = tone[shade] || tone.body;
       const colors = new Float32Array(geo.attributes.position.count * 3);
       for (let i = 0; i < geo.attributes.position.count; i++) {
@@ -894,6 +894,9 @@ export class CityCars {
       geo.deleteAttribute('uv');
       return geo;
     };
+    const makePart = (size, at, shade) => colorGeometry(
+      new THREE.BoxGeometry(size[0], size[1], size[2]).translate(at[0], at[1], at[2]), shade
+    );
     const trafficMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.meshes = new Map();
     for (const spec of CITY_TRAFFIC_FLEET) {
@@ -902,8 +905,8 @@ export class CityCars {
       const rim = new THREE.CylinderGeometry(spec.wheelRadius * 0.48, spec.wheelRadius * 0.48, 0.075, 9, 1).rotateX(Math.PI / 2);
       for (const x of spec.wheelX) for (const side of [-1, 1]) {
         const z = side * (spec.width / 2 - 0.06);
-        parts.push(tire.clone().translate(x, spec.wheelRadius, z));
-        parts.push(rim.clone().translate(x, spec.wheelRadius, side * (spec.width / 2 + 0.055)));
+        parts.push(colorGeometry(tire.clone().translate(x, spec.wheelRadius, z), 'trim'));
+        parts.push(colorGeometry(rim.clone().translate(x, spec.wheelRadius, side * (spec.width / 2 + 0.055)), 'chrome'));
       }
       const geo = mergeGeometries(parts, false);
       for (const partGeo of parts) partGeo.dispose();
@@ -1127,12 +1130,7 @@ export class CityCars {
       const y = y0 + (y1 - y0) * t;
       const z = z0 + (z1 - z0) * t + fx * offset;
 
-      const matrix = this.m.elements;
-      matrix[0] = fx; matrix[1] = 0; matrix[2] = fz; matrix[3] = 0;
-      matrix[4] = 0; matrix[5] = 1; matrix[6] = 0; matrix[7] = 0;
-      matrix[8] = -fz; matrix[9] = 0; matrix[10] = fx; matrix[11] = 0;
-      matrix[12] = x; matrix[13] = y; matrix[14] = z; matrix[15] = 1;
-      grouped.get(car.type.id).push({ car, matrix: this.m });
+      grouped.get(car.type.id).push({ car, x, y, z, fx, fz });
 
       if (lightOn) {
         const nose = car.type.length * 0.43;
@@ -1163,8 +1161,14 @@ export class CityCars {
       const vehicles = grouped.get(spec.id), mesh = this.meshes.get(spec.id);
       mesh.count = vehicles.length;
       for (let i = 0; i < vehicles.length; i++) {
-        mesh.setMatrixAt(i, vehicles[i].matrix);
-        mesh.setColorAt(i, vehicles[i].car.color);
+        const item = vehicles[i];
+        const matrix = this.m.elements;
+        matrix[0] = item.fx; matrix[1] = 0; matrix[2] = item.fz; matrix[3] = 0;
+        matrix[4] = 0; matrix[5] = 1; matrix[6] = 0; matrix[7] = 0;
+        matrix[8] = -item.fz; matrix[9] = 0; matrix[10] = item.fx; matrix[11] = 0;
+        matrix[12] = item.x; matrix[13] = item.y; matrix[14] = item.z; matrix[15] = 1;
+        mesh.setMatrixAt(i, this.m);
+        mesh.setColorAt(i, item.car.color);
       }
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;

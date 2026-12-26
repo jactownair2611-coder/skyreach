@@ -209,6 +209,7 @@ const citiesSource = readFileSync(new URL('../src/world/cities.js', import.meta.
 const modelSource = readFileSync(new URL('../src/aircraft/model.js', import.meta.url), 'utf8');
 const visualSource = readFileSync(new URL('../src/sim/visualSync.js', import.meta.url), 'utf8');
 const trafficSource = readFileSync(new URL('../src/ai/traffic.js', import.meta.url), 'utf8');
+const qualitySource = readFileSync(new URL('../src/core/quality.js', import.meta.url), 'utf8');
 const weatherSource = readFileSync(new URL('../src/world/weather.js', import.meta.url), 'utf8');
 const skySource = readFileSync(new URL('../src/world/sky.js', import.meta.url), 'utf8');
 const geographySource = readFileSync(new URL('../src/world/geography.js', import.meta.url), 'utf8');
@@ -219,6 +220,10 @@ assert.match(citiesSource, /cityStreamInterval/);
 assert.ok(citiesSource.includes('CITY_TRAFFIC_FLEET'), 'cities should use the varied shared road-traffic fleet');
 assert.ok(citiesSource.includes('this.emergencyLights'), 'emergency vehicles should have visible roof flashers');
 assert.ok(citiesSource.includes('cityTrafficDemand(this.nearLen, this.limit)'), 'city traffic should use a bounded road-density target');
+assert.match(qualitySource, /cars: 100,/);
+assert.match(qualitySource, /cars: 200,/);
+assert.match(qualitySource, /cars: 540,/);
+assert.match(qualitySource, /cars: 900,/);
 assert.match(modelSource, /wing-cloud-flythrough/);
 assert.match(visualSource, /cloudFlowSpeed/);
 assert.match(trafficSource, /eligibleAirlinesFor/);
