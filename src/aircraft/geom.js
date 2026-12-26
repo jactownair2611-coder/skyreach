@@ -39,6 +39,9 @@ export function bandSection(x0, x1, tc, m, N = 26, thinTop = null) {
 const _v = new THREE.Vector3(), _up = new THREE.Vector3(), _cd = new THREE.Vector3();
 // Station: { le: Vector3, chord, tc, roll (rad), twist (rad), v (uv span), side (+1 right/-1 for fin etc) }
 export function stationFrame(st) {
+  // A321neo Sharklet stations supply their own orthogonal local frame.
+  // All other aircraft continue through the original roll/twist path below.
+  if (st.frame?.cd && st.frame?.up) return st.frame;
   const up = new THREE.Vector3(0, Math.cos(st.roll), -Math.sin(st.roll));
   const tw = st.twist || 0;
   const cd = new THREE.Vector3(-1, 0, 0).multiplyScalar(Math.cos(tw)).addScaledVector(up, Math.sin(tw));

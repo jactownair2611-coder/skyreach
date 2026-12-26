@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TYPES, AIRLINES } from './types.js';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
-import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint } from './geom.js';
+import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js';
+import { buildA321neoSharkletFrames } from './sharkletFrames.js';
 import { makeGlowPointsMaterial } from '../world/cities.js';
 import { createGroundPoolMesh } from '../world/lightPools.js';
 import { heightAt } from '../world/geography.js';
@@ -298,7 +299,6 @@ function a321neoSharkletStations(tip, side) {
       le,
       chord: tip.chord * chordRatio,
       tc: lerp(tip.tc, 0.105, u),
-      roll: side * (tip.roll * side + a),
       twist: lerp(tip.twist, -0.35 * DEG, smoothstep(0, 1, u)),
       v: 1
     });
@@ -307,7 +307,6 @@ function a321neoSharkletStations(tip, side) {
   const bendEnd = out[out.length - 1];
   const bendRise = rootRadius * (1 - Math.cos(bendAngle));
   const finRise = Math.max(0.1, (2.43 - bendRise) / Math.cos(cantFromVertical));
-  const finRoll = side * (tip.roll * side + bendAngle);
 
   // The upper fin has a swept leading edge and a long, continuously tapered
   // trailing edge. The chord contracts to 10% at the rounded tip instead of
@@ -324,10 +323,31 @@ function a321neoSharkletStations(tip, side) {
       le,
       chord: tip.chord * chordRatio,
       tc: lerp(0.105, 0.045, smoothstep(0, 1, u)),
-      roll: finRoll,
       twist: lerp(-0.35 * DEG, -0.15 * DEG, smoothstep(0, 1, u)),
       v: 1
     });
+  }
+
+  // Give every Sharklet section its own orthogonal frame. Span direction is
+  // measured in the aircraft Y/Z plane so leading-edge sweep does not rotate
+  // the chord away from the aircraft's longitudinal direction.
+  const sections = [tip, ...out];
+  const rootFrame = stationFrame(tip);
+  const frames = buildA321neoSharkletFrames(
+    sections.map((st) => [st.le.x, st.le.y, st.le.z]),
+    side,
+    {
+      cd: [rootFrame.cd.x, rootFrame.cd.y, rootFrame.cd.z],
+      up: [rootFrame.up.x, rootFrame.up.y, rootFrame.up.z]
+    },
+    sections.map((st) => st.twist || 0)
+  );
+  for (let i = 1; i < sections.length; i++) {
+    const frame = frames[i];
+    sections[i].frame = {
+      cd: V(frame.cd[0], frame.cd[1], frame.cd[2]),
+      up: V(frame.up[0], frame.up[1], frame.up[2])
+    };
   }
   return out;
 }
