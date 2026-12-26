@@ -322,6 +322,14 @@ assert.ok(trafficSource.includes("wingtip: wingtipProfile"));
 assert.ok(modelSource.includes("le.z += root * Math.sin(a) * side;"));
 assert.ok(modelSource.includes("le.y += root * (1 - Math.cos(a));"),
   'winglet bend must start tangent to the wing and finish upright');
+assert.ok(modelSource.includes("roll: side * (tip.roll * side + lastAngle)"), 'upper winglet must preserve the parent wing dihedral through the fin transition');
+assert.ok(modelSource.includes("roll: side * (tip.roll * side - a)"), 'lower split-scimitar blade must preserve parent wing dihedral');
+assert.equal(TYPES.A21N.wingtip, 'sharklet', 'A321neo should inherit the A320neo Sharklet design');
+assert.equal(TYPES.A319.wingtip, 'sharklet', 'A319neo should use the Airbus Sharklet design');
+assert.equal(TYPES.A35K.wingtip, 'raked', 'A350-1000 should retain the A350 raked tip');
+assert.equal(TYPES.B39M.wingtip, 'maxSplit', '737 MAX 9 should retain the split-scimitar design');
+assert.equal(TYPES.MD82.wingtip, 'none', 'MD-82 should not inherit a business-jet winglet');
+
 assert.ok(modelSource.includes("const WINGTIP_DESIGNS = {"));
 assert.ok(modelSource.includes("maxSplit:   { root: 0.78, height: 2.48"));
 assert.ok(modelSource.includes("a330fence:  { root: 0.16, height: 1.92"));

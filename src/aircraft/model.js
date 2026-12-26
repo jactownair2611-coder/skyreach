@@ -310,7 +310,7 @@ function wingtipStations(t, tip, side, planform) {
     const le = tip.le.clone();
     le.z += root * Math.sin(a) * side;
     le.y += root * (1 - Math.cos(a));
-    const chord = c0 * lerp(1, 0.88, smoothstep(0, 1, u));
+    const chord = c0 * lerp(1, 0.94, smoothstep(0, 1, u));
     le.x -= root * (1 - Math.cos(a)) * Math.tan(P.sweep * DEG) * 0.38;
     out.push({ le, chord, tc: lerp(tip.tc, 0.105, u), roll: side * (tip.roll * side + a), twist: -u * 0.3 * DEG, v: 1 });
     last = le; lastAngle = a; chordAtBend = chord;
@@ -324,9 +324,9 @@ function wingtipStations(t, tip, side, planform) {
     le.x -= dist * Math.tan(P.sweep * DEG) * (0.82 + P.bend * u);
     // Curved trailing-edge taper and a rounded, finite tip avoid a square slab.
     const taper = Math.pow(smoothstep(0, 1, u), 0.82);
-    const chord = c0 * lerp(0.88, P.tip, taper);
+    const chord = c0 * lerp(0.94, P.tip, taper);
     le.x -= (chordAtBend - chord) * 0.22;
-    out.push({ le, chord, tc: lerp(0.105, 0.052, u), roll: side * lastAngle, twist: -u * 1.2 * DEG, v: 1 });
+    out.push({ le, chord, tc: lerp(0.105, 0.052, u), roll: side * (tip.roll * side + lastAngle), twist: -u * 0.45 * DEG, v: 1 });
   }
   return out;
 }
@@ -352,7 +352,7 @@ function wingtipLowerStations(t, tip, side) {
     le.z += distance * Math.cos(a) * side;
     le.x -= tip.chord * 0.08 + distance * Math.tan(cfg.sweep * DEG);
     const chord = tip.chord * cfg.chord * lerp(1, cfg.tip, Math.pow(u, 0.9));
-    out.push({ le, chord, tc: lerp(0.09, 0.045, u), roll: side * -a, twist: -u * 0.6 * DEG, v: 1 });
+    out.push({ le, chord, tc: lerp(0.09, 0.045, u), roll: side * (tip.roll * side - a), twist: -u * 0.35 * DEG, v: 1 });
   }
   return out;
 }

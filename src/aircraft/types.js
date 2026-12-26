@@ -23,7 +23,7 @@ export const TYPES = {
     cg: 0.4, lnav: true, vnav: true, apuBay: true,
   },
   A21N: {
-    name: 'Airbus A321neo', maker: 'Airbus', icao: 'A21N', cat: 'narrow', cockpit: 'airbus', base: 'A20N',
+    name: 'Airbus A321neo', maker: 'Airbus', icao: 'A21N', cat: 'narrow', cockpit: 'airbus', base: 'A20N', wingtip: 'sharklet',
     L: 44.51, span: 35.8, wingS: 0.36,
     gear: { type: 'twin', track: 7.6, wb: 16.9, gearH: 3.75, noseS: 5.1, mainWheels: 2, wheelD: 1.22 },
     doors: [paxDoor('L1', 'L', 4.8), paxDoor('R1', 'R', 4.8), paxDoor('L2', 'L', 13.0), paxDoor('L4', 'L', 38.1), paxDoor('R4', 'R', 38.1), cargoDoor('FWD', 10.5), cargoDoor('AFT', 31.8)],
@@ -297,7 +297,7 @@ export const TYPES = {
   },
   // ---------------- Airbus family additions
   A319: {
-    name: 'Airbus A319neo', maker: 'Airbus', icao: 'A19N', cat: 'narrow', cockpit: 'airbus', base: 'A20N',
+    name: 'Airbus A319neo', maker: 'Airbus', icao: 'A19N', cat: 'narrow', cockpit: 'airbus', base: 'A20N', wingtip: 'sharklet',
     L: 33.84, wingS: 0.38,
     gear: { type: 'twin', track: 7.6, wb: 11.04, gearH: 3.7, noseS: 5.1, mainWheels: 2, wheelD: 1.14 },
     doors: [paxDoor('L1', 'L', 4.8), paxDoor('R1', 'R', 4.8), paxDoor('L2', 'L', 27.3), paxDoor('R2', 'R', 27.3), cargoDoor('FWD', 9.4), cargoDoor('AFT', 22.4)],
@@ -334,7 +334,7 @@ export const TYPES = {
     cg: 0.42, lnav: true, vnav: true,
   },
   A35K: {
-    name: 'Airbus A350-1000', maker: 'Airbus', icao: 'A35K', cat: 'wide', cockpit: 'airbus', base: 'A359',
+    name: 'Airbus A350-1000', maker: 'Airbus', icao: 'A35K', cat: 'wide', cockpit: 'airbus', base: 'A359', wingtip: 'raked',
     L: 73.79, wingArea: 464,
     engines: { n: 2, type: 'turbofan', model: 'Trent XWB-97', fan: 3.0, nacD: 3.45, nacL: 6.3, pos: [0.32], drop: 1.6, fwd: 3.0, blades: 22, chevrons: false, color: 'livery' },
     gear: { type: 'bogie6', track: 10.6, wb: 32.5, gearH: 5.75, noseS: 7.5, mainWheels: 6, wheelD: 1.37 },
@@ -368,7 +368,7 @@ export const TYPES = {
     mass: { empty: 44700, mtow: 85100, fuel: 23800 }, thrust: 121000, vr: 150, vref: 147,
   },
   B39M: {
-    name: 'Boeing 737 MAX 9', maker: 'Boeing', icao: 'B39M', cat: 'narrow', cockpit: 'boeing', base: 'B38M',
+    name: 'Boeing 737 MAX 9', maker: 'Boeing', icao: 'B39M', cat: 'narrow', cockpit: 'boeing', base: 'B38M', wingtip: 'maxSplit',
     L: 42.16,
     gear: { type: 'twin', track: 5.72, wb: 17.17, gearH: 3.35, noseS: 4.0, mainWheels: 2, wheelD: 1.12, noDoors: true },
     doors: [paxDoor('L1', 'L', 4.3, 0.86, 1.83), paxDoor('R1', 'R', 4.3, 0.76, 1.65), paxDoor('L2', 'L', 36.3, 0.76, 1.83), paxDoor('R2', 'R', 36.3, 0.76, 1.65), cargoDoor('FWD', 10.0, 1.3, 1.22), cargoDoor('AFT', 29.5, 1.22, 1.22)],
@@ -569,7 +569,7 @@ export const TYPES = {
     cg: 0.5, lnav: true, vnav: true,
   },
   MD82: {
-    name: 'McDonnell Douglas MD-82', maker: 'McDonnell Douglas', icao: 'MD82', cat: 'narrow', cockpit: 'boeing', base: 'B712',
+    name: 'McDonnell Douglas MD-82', maker: 'McDonnell Douglas', icao: 'MD82', cat: 'narrow', cockpit: 'boeing', base: 'B712', wingtip: 'none',
     L: 45.06, span: 32.87, wingArea: 112.3, rootChord: 7.3, kinkChord: 4.3, tipChord: 1.4, wingS: 0.43,
     engines: { n: 2, type: 'rear', model: 'JT8D-217C', fan: 1.25, nacD: 1.6, nacL: 6.1, s: 0.8, drop: -0.45, side: 2.85, blades: 34, chevrons: false, color: 'livery' },
     gear: { type: 'twin', track: 5.08, wb: 22.07, gearH: 2.75, noseS: 3.1, mainWheels: 2, wheelD: 1.05 },
