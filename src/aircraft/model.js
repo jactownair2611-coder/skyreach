@@ -93,7 +93,13 @@ export function fuselageProfile(t) {
       hw = re + (R - re) * ((yT - yB) / (2 * Hh));
     } else { yT = Hh; yB = -Hh; hw = R; }
     const yM = (yT + yB) / 2;
-    if (hump) yT += hump.h * smoothstep(nl * 0.5, nl * 1.55, s) * (1 - smoothstep(hump.s1, hump.s1 + 10, s));
+    if (hump) {
+      const riseStart = Number.isFinite(hump.s0) ? hump.s0 : nl * 1.55;
+      const riseEnd = riseStart + (Number.isFinite(hump.rise) ? hump.rise : 5.2);
+      const fallStart = Number.isFinite(hump.s1) ? hump.s1 : 31;
+      const fallEnd = fallStart + (Number.isFinite(hump.fall) ? hump.fall : 8.5);
+      yT += hump.h * smoothstep(riseStart, riseEnd, s) * (1 - smoothstep(fallStart, fallEnd, s));
+    }
     return { yT, yB, hw, yM };
   };
 }

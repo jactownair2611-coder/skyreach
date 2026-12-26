@@ -91,6 +91,10 @@ export function eligibleAirlinesFor(t, cargo = false) {
 }
 function airlineFor(t, ap, cargo) {
   const eligible = eligibleAirlinesFor(t, cargo);
+  if (t.cat === 'bizjet' || t.cat === 'ga') {
+    const privateLiveries = liveriesFor(t);
+    if (privateLiveries.length) return pick(privateLiveries);
+  }
   if (!eligible.length) return AIRLINES.find((a) => a.id === (cargo || t.cargo ? 'AFR' : 'AER'));
   if (cargo || t.cargo) {
     const local = eligible.filter((a) => (AIRLINE_HUBS[a.id] || []).includes(ap.id));
@@ -161,15 +165,17 @@ function fitsGate(g, ap, typeId) {
   return true;
 }
 function typesFor(ap, cargo) {
-  let selected;
-  if (cargo) selected = ap.size === 'hub' ? CARGO_TYPES
-    : ap.size === 'regional' ? ['A21F','B738F','B752F','B763F','AT76F'] : ['A21F','B738F','AT76F'];
-  else {
-    const fleet = ap.island ? ISLAND_FLEET : PAX_BY_SIZE;
-    selected = fleet[ap.size] || fleet.small;
-    if (ap.superHeavyCapable || ap.gates?.some((gate) => gate.superHeavy)) selected = [...selected, 'A388'];
-  }
-  return [...new Set(selected)].filter((id) => TYPES[id] && eligibleAirlinesFor(TYPES[id], cargo).length);
+  // Build AI availability from the complete aircraft catalogue rather than the
+  // hand-maintained airline fleet samples. This keeps every player aircraft
+  // eligible for AI traffic while airport runway/stand limits remain authoritative.
+  return Object.keys(TYPES).filter((id) => {
+    const t = TYPES[id];
+    const isFreighter = !!t.cargo || CARGO_TYPES.includes(id);
+    if (isFreighter !== !!cargo) return false;
+    if (ap.size === 'small' && !SMALL_OK.includes(t.cat)) return false;
+    if (t.cat === 'jumbo' && ap.size !== 'hub') return false;
+    return ap.gates?.some((gate) => fitsGate(gate, ap, id));
+  });
 }
 
 function trafficTypeWeight(typeId, { cargo = false, gate = null } = {}) {

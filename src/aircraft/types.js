@@ -126,7 +126,7 @@ export const TYPES = {
     L: 76.25, span: 68.4, D: 6.5, H: 7.0, height: 19.35, wingArea: 554, sweep: 37.5, dihedral: 7,
     rootChord: 14.8, kinkChord: 9.0, tipChord: 2.4, kink: 0.32, wingS: 0.33, wingZ: -0.5, tc: [0.135, 0.09],
     wingtip: 'raked', wingtipH: 0,
-    nose: { len: 1.5, droop: 0.2, style: 'boeing747', hump: { s1: 31, h: 2.2 } }, tail: { len: 2.8, up: 0.55, blade: true },
+    nose: { len: 1.5, droop: 0.2, style: 'boeing747', hump: { s0: 10.5, s1: 36, h: 2.35, rise: 5.2, fall: 8.5 } }, tail: { len: 2.8, up: 0.55, blade: true },
     engines: { n: 4, type: 'turbofan', model: 'GEnx-2B67', fan: 2.66, nacD: 3.1, nacL: 6.0, pos: [0.38, 0.66], drop: 1.6, fwd: 3.3, blades: 18, chevrons: true, color: 'livery' },
     htail: { span: 22.2, root: 7.6, tip: 2.6, sweep: 37, dihedral: 7, s: 0.88, z: 0.15 },
     vtail: { h: 10.0, root: 11.5, tip: 3.8, sweep: 45, s: 0.8 },
@@ -394,6 +394,7 @@ export const TYPES = {
   B744: {
     name: 'Boeing 747-400', maker: 'Boeing', icao: 'B744', cat: 'jumbo', cockpit: 'boeing', base: 'B748F', cargo: false,
     L: 70.66, span: 64.44, wingtip: 'canted', wingtipH: 1.8,
+    nose: { hump: { s0: 10.2, s1: 34.5, h: 2.35, rise: 5.2, fall: 8.5 } },
     engines: { n: 4, type: 'turbofan', model: 'CF6-80C2B5F', fan: 2.36, nacD: 2.75, nacL: 5.6, pos: [0.38, 0.66], drop: 1.5, fwd: 3.0, blades: 38, chevrons: false, color: 'livery' },
     gear: { type: 'jumbo', track: 11.0, wb: 25.6, gearH: 6.3, noseS: 8.8, mainWheels: 4, wheelD: 1.25 },
     doors: [paxDoor('L1', 'L', 7.0, 1.07, 1.93), paxDoor('R1', 'R', 7.0, 1.07, 1.93), paxDoor('L2', 'L', 17.2, 1.07, 1.93), paxDoor('R2', 'R', 17.2, 1.07, 1.93), paxDoor('L5', 'L', 60.8, 1.07, 1.93), paxDoor('R5', 'R', 60.8, 1.07, 1.93), paxDoor('UD', 'L', 13.5, 0.9, 1.6, 30), cargoDoor('FWD', 14.0, 2.7, 1.7), cargoDoor('AFT', 48.0, 2.7, 1.7)],
@@ -651,7 +652,7 @@ export const TYPES = {
   },
   B748: {
     name: 'Boeing 747-8 Intercontinental', maker: 'Boeing', icao: 'B748', cat: 'jumbo', cockpit: 'boeing', base: 'B748F', cargo: false,
-    nose: { hump: { s1: 37, h: 2.2 } },
+    nose: { hump: { s0: 10.5, s1: 38, h: 2.45, rise: 5.5, fall: 9 } },
     doors: [paxDoor('L1', 'L', 7.0, 1.07, 1.93), paxDoor('R1', 'R', 7.0, 1.07, 1.93), paxDoor('L2', 'L', 17.2, 1.07, 1.93), paxDoor('R2', 'R', 17.2, 1.07, 1.93), paxDoor('L5', 'L', 66.4, 1.07, 1.93), paxDoor('R5', 'R', 66.4, 1.07, 1.93), paxDoor('UD', 'L', 13.5, 0.9, 1.6, 30), cargoDoor('FWD', 14.0, 2.7, 1.7), cargoDoor('AFT', 52.0, 2.7, 1.7)],
     windows: { s0: 8.2, s1: 68.2, pitch: 0.533, skip: [[16.4, 18.1], [34.0, 35.2], [49.5, 50.7], [65.6, 67.3]], upper: true },
     mass: { empty: 220100, mtow: 447700, fuel: 193000 },
@@ -863,7 +864,7 @@ defineVariant('CRJ5', 'CRJ7', 'Bombardier CRJ550', {
 defineVariant('RJ85', 'E175', 'Avro RJ85', {
   maker: 'Avro', cockpit: 'embraer', icao: 'RJ85', cat: 'regional',
   L: 28.55, span: 26.34, D: 3.56, H: 3.56, height: 8.95, wingArea: 77.3,
-  sweep: 17, dihedral: 4,
+  sweep: 17, dihedral: -0.8,
   rootChord: 5.75, kinkChord: 3.45, tipChord: 1.08, kink: 0.46,
   wingS: 0.355, wingZ: 0.92, wingtip: 'none', wingtipH: 0, highWing: true,
   nose: { len: 1.62, droop: 0.18, style: 'avro' }, tail: { len: 3.15, up: 0.48 },
