@@ -296,7 +296,8 @@ assert.ok(modelSource.includes("t.cat === 'regional' ? 0.68 : 0.64"),
   'raked tip chord should taper evenly without a pinched final section');
 assert.ok(modelSource.includes("const chord = lerp(c0, c0 * chordRatio, u)"),
   'raked tip chord should taper linearly across the extension');
-for (const id of ['B77W','B789','E290','E175E2','E195E2']) {
+for (const id of ['B77W','B789','E290','E175E2','E195E2','E75E','E90E','E95E']) {
+  assert.equal(TYPES[id].wingtip, 'raked787' === TYPES[id].wingtip ? 'raked787' : 'raked', id + ' should use a swept, non-winglet tip');
   assert.ok(TYPES[id].rakedSpan > 0 && TYPES[id].rakedSweepDeg < 3 && TYPES[id].rakedTipChordRatio >= 0.64,
     id + ' should have its own restrained raked-tip geometry');
 }

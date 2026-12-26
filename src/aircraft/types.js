@@ -827,15 +827,18 @@ defineVariant('BCS1', 'BCS3', 'Airbus A220-100', {
   thrust: 84000, vr: 135, vref: 128, gear: { wb: 12.0 },
 });
 defineVariant('E75E', 'E175', 'Embraer E175-E2', {
-  L: 32.4, span: 31.0, mass: { empty: 22_500, mtow: 46_000, fuel: 13_000 },
+  L: 32.4, span: 31.0, wingtip: 'raked787', rakedSpan: 0.82, rakedSweepDeg: 1.4, rakedTipChordRatio: 0.68,
+  mass: { empty: 22_500, mtow: 46_000, fuel: 13_000 },
   thrust: 67_000, vr: 125, vref: 120, engines: { model: 'PW1715G', fan: 1.35, nacD: 1.65, nacL: 3.1, blades: 22 },
 });
 defineVariant('E90E', 'E190', 'Embraer E190-E2', {
-  L: 36.24, span: 33.72, mass: { empty: 34_000, mtow: 56_400, fuel: 13_690 },
+  L: 36.24, span: 33.72, wingtip: 'raked787', rakedSpan: 0.86, rakedSweepDeg: 1.4, rakedTipChordRatio: 0.68,
+  mass: { empty: 34_000, mtow: 56_400, fuel: 13_690 },
   thrust: 78_000, vr: 132, vref: 124, engines: { model: 'PW1919G', fan: 1.48, nacD: 1.78, nacL: 3.3, blades: 22 },
 });
 defineVariant('E95E', 'E195', 'Embraer E195-E2', {
-  L: 41.5, span: 35.12, mass: { empty: 35_300, mtow: 62_500, fuel: 13_690 },
+  L: 41.5, span: 35.12, wingtip: 'raked787', rakedSpan: 0.9, rakedSweepDeg: 1.4, rakedTipChordRatio: 0.68,
+  mass: { empty: 35_300, mtow: 62_500, fuel: 13_690 },
   thrust: 2 * 78_000, vr: 135, vref: 127, engines: { model: 'PW1921G', fan: 1.48, nacD: 1.78, nacL: 3.3, blades: 22 },
 });
 defineVariant('AT46', 'AT76', 'ATR 42-600', {
