@@ -68,7 +68,7 @@ export const AIRPORT_SPECS = [
   { id: 'SSRC', name: 'Sunreach Coastal', city: 'Sunreach', x: 49500, z: -50000, hdg: 10, len: 2900, size: 'regional', gates: 8, approachFeature: 'coast', approachLength: 2700 },
   { id: 'SCKY', name: 'Coral Key Island', city: 'Coral Key', x: 85500, z: 39500, hdg: 157, len: 2300, size: 'small', gates: 4, approachFeature: 'beach', approachLength: 3000 },
   { id: 'SRMS', name: 'Redmesa Regional', city: 'Redmesa', x: -63000, z: 68000, hdg: 135, len: 2600, size: 'regional', gates: 6, approachFeature: 'mesa', approachLength: 1750 },
-  { id: 'SBWT', name: 'Brightwater Intl', city: 'Brightwater', x: 23000, z: 18500, hdg: 175, len: 3200, size: 'regional', gates: 10, cargo: 2, runwayLayout: 'intersecting', crossAngle: -68, crossOffsetU: 600, crossOffsetV: -950, approachFeature: 'urban', approachLength: 1500 },
+  { id: 'SBWT', name: 'Brightwater Intl', city: 'Brightwater', x: 23000, z: 18500, hdg: 175, len: 3200, size: 'regional', gates: 10, cargo: 2, runwayLayout: 'intersecting', crossAngle: -68, crossOffsetU: 700, crossOffsetV: -900, approachFeature: 'urban', approachLength: 1500 },
   { id: 'SASH', name: 'Ashford County', city: 'Ashford', x: -50000, z: 31000, hdg: 95, len: 2000, size: 'small', gates: 4, approachFeature: 'rural', approachLength: 1100 },
   { id: 'SKPT', name: 'Kestrel Point', city: 'Kestrel Point', x: -22500, z: 69500, hdg: 80, len: 2200, size: 'small', gates: 4, approachFeature: 'cliff', approachLength: 2400 },
   { id: 'SHLD', name: 'Highland Regional', city: 'Highland', x: 21000, z: -31000, hdg: 20, len: 2500, size: 'regional', gates: 6, approachFeature: 'valley', approachLength: 1800 },

@@ -116,8 +116,14 @@ for (const edge of brightwater.edges.filter((edge) => edge.name === 'B' && edge.
     assert.ok(!overlapsBrightwaterTerminal(point, 42), 'Brightwater B taxiway must clear its terminal');
   }
 }
-const bwRunwayCross = runwayFrame(secondaryRunway.ends[0], brightwater.runways[0].center.x, brightwater.runways[0].center.z);
-assert.ok(Math.abs(bwRunwayCross.cross) < 80, 'Brightwater crossing runway must still meet the primary runway near its centreline');
+let bwRunwayIntersection = null;
+for (let i = 0; i <= 200; i++) {
+  const along = -secondaryRunway.len / 2 + secondaryRunway.len * i / 200;
+  const point = toBrightwaterFrame(secondaryRunway.point(along, 0));
+  if (!bwRunwayIntersection || Math.abs(point.v) < Math.abs(bwRunwayIntersection.v)) bwRunwayIntersection = point;
+}
+assert.ok(Math.abs(bwRunwayIntersection.v) < 20, 'Brightwater crossing runway must intersect the primary runway centreline');
+assert.ok(Math.abs(bwRunwayIntersection.u) < brightwater.runways[0].len / 2 - 50, 'Brightwater runway intersection must remain within the primary runway pavement');
 
 for (const airport of AIRPORTS) {
   assert.ok(airport.validation?.connected, airport.id + ' taxi graph connected');
