@@ -220,9 +220,9 @@ function rakedWingtipLength(t) {
   const referenceSpan = t.referenceGeometry?.rakedSpan;
   if (Number.isFinite(referenceSpan) && referenceSpan > 0.1) return referenceSpan;
   if (Number.isFinite(t.rakedSpan) && t.rakedSpan > 0.1) return t.rakedSpan;
-  // The old generic 1.6 / 3.4 m extension made the tip too long on short
-  // regional wings and excessively swept on long-haul aircraft.
-  return t.cat === 'regional' ? 1.05 : 2.05;
+  // The raked segment is a shaped portion of the existing span, not extra
+  // span. Keep it compact so the leading edge does not sweep excessively aft.
+  return t.cat === 'regional' ? 0.86 : 1.55;
 }
 function wingPlanform(t, side, xN) {
   const b = t.span / 2;
@@ -256,10 +256,10 @@ function wingtipStations(t, tip, side, planform) {
     const localSweep = planform?.sweepLE ?? t.sweep * DEG;
     const additionalSweepDeg = Number.isFinite(t.rakedSweepDeg)
       ? t.rakedSweepDeg
-      : (t.cat === 'regional' ? 5.5 : (type === 'raked787' ? 6.5 : 7.5));
+      : (t.cat === 'regional' ? 1.4 : (type === 'raked787' ? 2.2 : 2.8));
     const chordRatio = Number.isFinite(t.rakedTipChordRatio)
       ? t.rakedTipChordRatio
-      : (t.cat === 'regional' ? 0.56 : 0.52);
+      : (t.cat === 'regional' ? 0.68 : 0.64);
     for (let i = 1; i <= n; i++) {
       const u = i / n;
       const shape = smoothstep(0, 1, u);
@@ -273,9 +273,11 @@ function wingtipStations(t, tip, side, planform) {
       // Keep the extension in the wing's natural dihedral plane; raked tips
       // are planform extensions, not small upward winglets.
       le.y += dz * Math.tan(tip.roll * side);
-      const chord = lerp(c0, c0 * chordRatio, shape);
+      // Linear chord reduction avoids the pinched, needle-like last section;
+      // sweep still eases in smoothly for a clean planform transition.
+      const chord = lerp(c0, c0 * chordRatio, u);
       out.push({
-        le, chord, tc: lerp(tip.tc, tip.tc * 0.86, shape),
+        le, chord, tc: lerp(tip.tc, tip.tc * 0.86, u),
         roll: tip.roll, twist: tip.twist, v: 1
       });
     }
@@ -1188,20 +1190,20 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
     eng.group.position.set(xN + 0.02, prof(0.25).yM, 0);
     root.add(eng.group);
     info.engines.push({ ...eng, side: 0, pos: eng.group.position.clone() });
-  } else if (e.type === 'turbofan' || e.type === 'turboprop') {
+  } else if (e.type === 'turbofan' || e.type === 'turboprop' || e.type === 'trijet') {
     const posList = [];
     for (const f of e.pos) for (const side of [-1, 1]) posList.push({ f, side });
     posList.sort((a, b) => a.side * a.f - b.side * b.f); // left outboard .. right outboard
     for (const { f, side } of posList) {
       const z = e.type === 'turboprop' && gr.type === 'nacelle' ? gr.track / 2 : f * t.span / 2;
       const { st } = wingY(z);
-      const eng = e.type === 'turbofan' ? buildTurbofan(t, M, hi) : buildTurboprop(t, M, hi, side);
-      const ycl = e.type === 'turbofan' ? st.le.y - Math.max(e.drop, eng.Rm + 0.05) : st.le.y - e.drop;
+      const eng = e.type === 'turbofan' || e.type === 'trijet' ? buildTurbofan(t, M, hi) : buildTurboprop(t, M, hi, side);
+      const ycl = e.type === 'turbofan' || e.type === 'trijet' ? st.le.y - Math.max(e.drop, eng.Rm + 0.05) : st.le.y - e.drop;
       const xf = st.le.x + e.fwd;
       eng.group.position.set(xf, ycl, z * side);
       root.add(eng.group);
       // pylon
-      if (e.type === 'turbofan') {
+      if (e.type === 'turbofan' || e.type === 'trijet') {
         const b0 = { le: V(xf - eng.Ln * 0.3, ycl + eng.Rm * 0.82, z * side), chord: eng.Ln * 0.95, tc: 0.12, roll: Math.PI / 2, twist: 0, v: 0 };
         const b1 = { le: V(st.le.x + 0.4, st.le.y - st.tc * st.chord * 0.25, z * side), chord: st.chord * 0.85, tc: 0.06, roll: Math.PI / 2, twist: 0, v: 1 };
         const pg = loftBand([b0, b1], 0, 1, { N: hi ? 16 : 6, m: 0 });
@@ -1210,6 +1212,26 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
         root.add(new THREE.Mesh(mergeGeometries([pg, af.index ? af : af]), M.cowlGrey));
       }
       info.engines.push({ ...eng, side, pos: eng.group.position.clone() });
+    }
+    if (e.type === 'trijet') {
+      // MD-11 centre engine: mounted on the fuselage centreline in the dorsal
+      // tail root, with its inlet just ahead of the fin and its core extending aft.
+      const tailEng = buildTurbofan(t, M, hi);
+      const tailS = e.tailS ?? 0.78;
+      const tailProfile = prof(tailS * t.L);
+      const tailX = xN - tailS * t.L;
+      const tailY = tailProfile.yT + (e.tailRise ?? tailEng.Rm * 0.48);
+      tailEng.group.position.set(tailX, tailY, 0);
+      tailEng.group.name = 'engine-tail-center';
+      root.add(tailEng.group);
+      // A shallow dorsal fairing blends the upper fuselage into the centre nacelle.
+      const dorsal = new THREE.SphereGeometry(1, hi ? 36 : 14, hi ? 18 : 8);
+      dorsal.scale(tailEng.Ln * 0.52, tailEng.Rm * 0.44, tailEng.Rm * 0.78);
+      dorsal.translate(tailX - tailEng.Ln * 0.40, tailY - tailEng.Rm * 0.56, 0);
+      const dorsalMesh = new THREE.Mesh(dorsal, M.cowlGrey);
+      dorsalMesh.name = 'tailEngineDorsalFairing';
+      root.add(dorsalMesh);
+      info.engines.push({ ...tailEng, side: 0, pos: tailEng.group.position.clone() });
     }
   } else if (e.type === 'rear') {
     for (const side of [-1, 1]) {
@@ -2030,5 +2052,5 @@ export function defaultVisualState(t) {
   };
 }
 
-export function engineCount(t) { return t.engines.single ? 1 : t.engines.type === 'rear' ? 2 : t.engines.pos.length * 2; }
+export function engineCount(t) { return t.engines.single ? 1 : t.engines.type === 'rear' ? 2 : t.engines.type === 'trijet' ? 3 : t.engines.pos.length * 2; }
 export { TYPES, AIRLINES };

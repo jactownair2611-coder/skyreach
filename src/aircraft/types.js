@@ -87,7 +87,7 @@ export const TYPES = {
     name: 'Boeing 777-300ER', maker: 'Boeing', icao: 'B77W', cat: 'wide', cockpit: 'boeing',
     L: 73.86, span: 64.8, D: 6.2, H: 6.2, height: 18.5, wingArea: 436.8, sweep: 31.6, dihedral: 6,
     rootChord: 12.8, kinkChord: 8.2, tipChord: 2.1, kink: 0.31, wingS: 0.39, wingZ: -0.58, tc: [0.145, 0.1],
-    wingtip: 'raked', wingtipH: 0,
+    wingtip: 'raked', wingtipH: 0, rakedSpan: 1.65, rakedSweepDeg: 2.6, rakedTipChordRatio: 0.64,
     nose: { len: 1.5, droop: 0.2, style: 'boeing777' }, tail: { len: 3.0, up: 0.52, blade: true },
     engines: { n: 2, type: 'turbofan', model: 'GE90-115B', fan: 3.25, nacD: 3.9, nacL: 7.3, pos: [0.31], drop: 1.7, fwd: 3.4, blades: 22, chevrons: false, color: 'livery' },
     htail: { span: 21.5, root: 6.8, tip: 2.3, sweep: 34, dihedral: 7, s: 0.88, z: 0.22 },
@@ -110,7 +110,7 @@ export const TYPES = {
     name: 'Boeing 787-9 Dreamliner', maker: 'Boeing', icao: 'B789', cat: 'wide', cockpit: 'boeing',
     L: 62.81, span: 60.12, D: 5.77, H: 5.97, height: 17.02, wingArea: 360, sweep: 32.2, dihedral: 6.5,
     rootChord: 11.4, kinkChord: 7.0, tipChord: 1.7, kink: 0.31, wingS: 0.39, wingZ: -0.58, tc: [0.14, 0.095],
-    wingtip: 'raked787', wingtipH: 0, wingFlex: 1.6,
+    wingtip: 'raked787', wingtipH: 0, wingFlex: 1.6, rakedSpan: 1.5, rakedSweepDeg: 2.2, rakedTipChordRatio: 0.66,
     nose: { len: 1.75, droop: 0.32, style: 'boeing787' }, tail: { len: 3.0, up: 0.55, blade: true },
     engines: { n: 2, type: 'turbofan', model: 'GEnx-1B74', fan: 2.82, nacD: 3.25, nacL: 6.4, pos: [0.33], drop: 1.45, fwd: 3.2, blades: 18, chevrons: true, color: 'livery' },
     htail: { span: 19.0, root: 6.2, tip: 2.0, sweep: 34, dihedral: 7, s: 0.88, z: 0.22 },
@@ -193,7 +193,7 @@ export const TYPES = {
   },
   E290: {
     name: 'Embraer E190-E2', maker: 'Embraer', icao: 'E290', cat: 'regional', cockpit: 'embraer', base: 'E175',
-    L: 36.25, span: 33.72, wingArea: 103, rootChord: 5.9, kinkChord: 3.6, tipChord: 1.0, wingtip: 'raked787', wingtipH: 0, wingFlex: 0.6,
+    L: 36.25, span: 33.72, wingArea: 103, rootChord: 5.9, kinkChord: 3.6, tipChord: 1.0, wingtip: 'raked787', wingtipH: 0, wingFlex: 0.6, rakedSpan: 0.86, rakedSweepDeg: 1.4, rakedTipChordRatio: 0.68,
     engines: { n: 2, type: 'turbofan', model: 'PW1919G', fan: 1.85, nacD: 2.15, nacL: 3.9, pos: [0.32], drop: 0.9, fwd: 2.1, blades: 20, chevrons: false, color: 'livery' },
     gear: { type: 'twin', track: 5.9, wb: 14.4, gearH: 3.25, noseS: 3.6, mainWheels: 2, wheelD: 1.05 },
     doors: [paxDoor('L1', 'L', 3.8, 0.83, 1.83), paxDoor('R1', 'R', 3.8, 0.7, 1.4), paxDoor('L2', 'L', 32.0, 0.72, 1.65), paxDoor('R2', 'R', 32.0, 0.72, 1.4), cargoDoor('FWD', 8.0, 1.1, 0.9), cargoDoor('AFT', 26.5, 1.1, 0.9)],
@@ -202,7 +202,7 @@ export const TYPES = {
   },
   E175E2: {
     name: 'Embraer E175-E2', maker: 'Embraer', icao: 'E75L', cat: 'regional', cockpit: 'embraer', base: 'E290',
-    L: 32.4, span: 31.0, wingArea: 95, rootChord: 5.5, kinkChord: 3.3, tipChord: 0.95, wingtip: 'raked787', wingtipH: 0, wingFlex: 0.65,
+    L: 32.4, span: 31.0, wingArea: 95, rootChord: 5.5, kinkChord: 3.3, tipChord: 0.95, wingtip: 'raked787', wingtipH: 0, wingFlex: 0.65, rakedSpan: 0.82, rakedSweepDeg: 1.4, rakedTipChordRatio: 0.68,
     engines: { n: 2, type: 'turbofan', model: 'PW1715G', fan: 1.72, nacD: 2.02, nacL: 3.75, pos: [0.32], drop: 0.88, fwd: 2.0, blades: 20, chevrons: false, color: 'livery' },
     gear: { type: 'twin', track: 5.7, wb: 12.9, gearH: 3.1, noseS: 3.7, mainWheels: 2, wheelD: 1.0 },
     doors: [paxDoor('L1', 'L', 3.9, 0.83, 1.83), paxDoor('R1', 'R', 3.9, 0.7, 1.4), paxDoor('L2', 'L', 28.3, 0.72, 1.65), paxDoor('R2', 'R', 28.3, 0.72, 1.4), cargoDoor('FWD', 8.2, 1.1, 0.9), cargoDoor('AFT', 24.0, 1.1, 0.9)],
@@ -211,7 +211,7 @@ export const TYPES = {
   },
   E195E2: {
     name: 'Embraer E195-E2', maker: 'Embraer', icao: 'E295', cat: 'regional', cockpit: 'embraer', base: 'E290',
-    L: 41.5, span: 35.12, wingArea: 115, rootChord: 6.0, kinkChord: 3.7, tipChord: 1.0, wingtip: 'raked787', wingtipH: 0, wingFlex: 0.7,
+    L: 41.5, span: 35.12, wingArea: 115, rootChord: 6.0, kinkChord: 3.7, tipChord: 1.0, wingtip: 'raked787', wingtipH: 0, wingFlex: 0.7, rakedSpan: 0.9, rakedSweepDeg: 1.4, rakedTipChordRatio: 0.68,
     engines: { n: 2, type: 'turbofan', model: 'PW1921G', fan: 1.9, nacD: 2.2, nacL: 4.0, pos: [0.32], drop: 0.92, fwd: 2.15, blades: 20, chevrons: false, color: 'livery' },
     gear: { type: 'twin', track: 6.0, wb: 16.0, gearH: 3.3, noseS: 3.8, mainWheels: 2, wheelD: 1.08 },
     doors: [paxDoor('L1', 'L', 4.0, 0.83, 1.83), paxDoor('R1', 'R', 4.0, 0.7, 1.4), paxDoor('L2', 'L', 37.0, 0.72, 1.65), paxDoor('R2', 'R', 37.0, 0.72, 1.4), cargoDoor('FWD', 8.5, 1.1, 0.9), cargoDoor('AFT', 30.8, 1.1, 0.9)],
@@ -945,7 +945,7 @@ defineVariant('B762F', 'B763F', 'Boeing 767-200F', {
 defineVariant('M11F', 'B77F', 'McDonnell Douglas MD-11F', {
   L: 61.2, span: 51.7, D: 6.0, H: 6.0, wingArea: 338, sweep: 35,
   mass: { empty: 132_000, mtow: 286_000, fuel: 106_500 }, thrust: 270_000,
-  engines: { n: 3, model: 'GE CF6-80C2D1F', fan: 2.54, nacD: 3.0, nacL: 5.4, pos: [0.34, 0.67], blades: 24 },
+  engines: { n: 3, type: 'trijet', model: 'GE CF6-80C2D1F', fan: 2.54, nacD: 3.0, nacL: 5.4, pos: [0.34], drop: 1.55, fwd: 3.0, tailS: 0.78, tailRise: 0.72, blades: 24 },
 });
 defineVariant('AT76F', 'AT76', 'ATR 72-600F', {
   cargo: true, mass: { empty: 13_200, mtow: 23_000, fuel: 5_000 },

@@ -7,6 +7,7 @@ import { runwayFrame, runwayPoint, inboundApproachPoint } from '../src/ai/arriva
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { QUALITY, detectTier } from '../src/core/quality.js';
+import { engineCount, defaultVisualState } from '../src/aircraft/model.js';
 
 assert.equal(QUALITY.length, 4, 'all four graphics presets should be present');
 assert.equal(QUALITY[0].name, 'Performance');
@@ -60,6 +61,11 @@ for (const id of ['RJ70','RJ85','RJ100']) {
   assert.equal(TYPES[id].wingtip, 'none', id + ' clean wingtip');
   assert.equal(TYPES[id].htail.ttail, true, id + ' T-tail');
 }
+assert.equal(TYPES.M11F.engines.type, 'trijet', 'MD-11F should use a dedicated three-engine layout');
+assert.equal(engineCount(TYPES.M11F), 3, 'MD-11F must have exactly three engine animation channels');
+assert.equal(defaultVisualState(TYPES.M11F).n1.length, 3, 'MD-11F N1 state must match its three engines');
+assert.equal(TYPES.M11F.engines.pos.length, 1, 'MD-11F should have one under-wing engine station per side');
+assert.ok(TYPES.M11F.engines.tailS > 0.7, 'MD-11F third engine should sit in the tail root');
 assert.ok(TYPES.RJ70.L < TYPES.RJ85.L && TYPES.RJ85.L < TYPES.RJ100.L, 'RJ family lengths should increase');
 for (const id of ['RJ70', 'RJ85', 'RJ100']) {
   assert.equal(TYPES[id].highWing, true, id + ' must use the real Avro high-wing layout');
@@ -284,12 +290,18 @@ assert.ok(trafficSource.includes("['A319', 'A320'].includes(typeId)"));
 assert.ok(trafficSource.includes("wingtip: wingtipProfile"));
 assert.ok(modelSource.includes("a320fence: { r: 0.16, cant: 4"));
 assert.ok(modelSource.includes("if (t.wingtip === 'a320fence')"));
-assert.ok(modelSource.includes("return t.cat === 'regional' ? 1.05 : 2.05"),
-  'raked wingtip extensions should remain short and proportional to aircraft class');
-assert.ok(modelSource.includes("t.cat === 'regional' ? 5.5 : (type === 'raked787' ? 6.5 : 7.5)"),
-  'raked tips should use a modest family-specific sweep increment');
-assert.ok(modelSource.includes("t.cat === 'regional' ? 0.56 : 0.52"),
-  'raked tip chord should taper smoothly without pinching to a needle');
+assert.ok(modelSource.includes("return t.cat === 'regional' ? 0.86 : 1.55"),
+  'raked tip segment should remain compact within the existing wing span');
+assert.ok(modelSource.includes("type === 'raked787' ? 2.2 : 2.8"),
+  'raked tips should use a small additional sweep angle');
+assert.ok(modelSource.includes("t.cat === 'regional' ? 0.68 : 0.64"),
+  'raked tip chord should taper evenly without a pinched final section');
+assert.ok(modelSource.includes("const chord = lerp(c0, c0 * chordRatio, u)"),
+  'raked tip chord should taper linearly across the extension');
+for (const id of ['B77W','B789','E290','E175E2','E195E2']) {
+  assert.ok(TYPES[id].rakedSpan > 0 && TYPES[id].rakedSweepDeg < 3 && TYPES[id].rakedTipChordRatio >= 0.64,
+    id + ' should have its own restrained raked-tip geometry');
+}
 assert.ok(modelSource.includes("le.y += dz * Math.tan(tip.roll * side);"),
   'raked tip should follow wing dihedral without artificial upturn');
 assert.doesNotMatch(modelSource, /t\.sweep \+ 30|0\.6 \* u \* u/,
@@ -299,6 +311,12 @@ assert.ok(modelSource.includes("o.name !== 'wingFixed' && o.name !== 'airline-wi
   'winglet artwork meshes must receive per-instance wing-flex deformation');
 assert.ok(modelSource.includes('const yRoot = t.highWing ? Hh * 0.92'),
   'high-wing aircraft should mount the wing near the fuselage crown');
+assert.ok(modelSource.includes("e.type === 'trijet'"),
+  'MD-11F should build two wing engines and one centreline tail engine');
+assert.ok(modelSource.includes("engines.type === 'trijet' ? 3"),
+  'MD-11F engine animation state should contain exactly three channels');
+assert.ok(modelSource.includes("tailEng.group.position.set(tailX, tailY, 0)"),
+  'MD-11F third engine should be mounted on the fuselage centreline at the tail');
 assert.ok(modelSource.includes("gr.type === 'fuselage'"),
   'Avro RJ main gear should use fuselage-side fairings and attachment points');
 assert.ok(modelSource.includes('engineCowlTexture(al)'), 'commercial engines should receive airline paint');
