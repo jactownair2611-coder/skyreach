@@ -319,11 +319,12 @@ assert.ok(trafficSource.includes('runwayEntryPath(f.ap, r.rw, r.endIdx, f.holdNo
 assert.ok(trafficSource.includes('f.path = entryPath'), 'AI lineup should use the validated runway-entry path');
 assert.ok(trafficSource.includes("['A319', 'A320'].includes(typeId)"));
 assert.ok(trafficSource.includes("wingtip: wingtipProfile"));
-assert.ok(modelSource.includes("le.z += root * Math.sin(a) * side;"));
-assert.ok(modelSource.includes("le.y += root * (1 - Math.cos(a));"),
-  'winglet bend must start tangent to the wing and finish upright');
-assert.ok(modelSource.includes("roll: side * (tip.roll * side + lastAngle)"), 'upper winglet must preserve the parent wing dihedral through the fin transition');
-assert.ok(modelSource.includes("roll: side * (tip.roll * side - a)"), 'lower split-scimitar blade must preserve parent wing dihedral');
+assert.ok(modelSource.includes("if (typeId === 'A21N' && variant === 'sharklet') return 2.43;"),
+  'only the A321neo Sharklet should be enabled in this pass');
+assert.ok(modelSource.includes("const isA321Sharklet = t.icao === 'A21N' && type === 'sharklet';"),
+  'A321neo Sharklet geometry must be isolated from other aircraft');
+assert.ok(modelSource.includes("sharklet:   { root: 0.85, height: 2.43, cant: 10, sweep: 24, tip: 0.16"),
+  'A321neo Sharklet should use a curved 0.85 m root transition and 2.43 m height');
 assert.equal(TYPES.A21N.wingtip, 'sharklet', 'A321neo should inherit the A320neo Sharklet design');
 assert.equal(TYPES.A319.wingtip, 'sharklet', 'A319neo should use the Airbus Sharklet design');
 assert.equal(TYPES.A35K.wingtip, 'raked', 'A350-1000 should retain the A350 raked tip');
@@ -334,8 +335,8 @@ const wingtipGenerator = modelSource.slice(
   modelSource.indexOf('function wingtipStations'),
   modelSource.indexOf('function wingtipLowerStations')
 );
-assert.ok(wingtipGenerator.includes("if (!['downturned', 'raked', 'raked787'].includes(type)) return out;"),
-  'vertical winglets must be disabled across all aircraft');
+assert.ok(wingtipGenerator.includes("const isA321Sharklet = t.icao === 'A21N' && type === 'sharklet';"),
+  'only the A321neo Sharklet should be generated');
 assert.match(modelSource, /function wingtipLowerStations\(\) \{\s*\/\/ No lower winglet \/ split-scimitar geometry is generated\.\s*return \[\];/s,
   'lower winglet and split-scimitar geometry must be disabled');
 assert.ok(modelSource.includes('const tipExt = 0;'),

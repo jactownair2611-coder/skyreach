@@ -200,8 +200,9 @@ function pivotFor(geom, mat, hinge) {
 
 // ---------------------------------------------------------------- wing
 function wingtipHeightFor(typeId, variant, baseType) {
-  // Vertical winglet devices are disabled fleet-wide. Raked/downturned wing
-  // planforms remain part of the wing itself and do not add a vertical fin.
+  // Re-enable only the A321neo Sharklet for this focused first-aircraft pass.
+  // All other vertical devices stay disabled until their own model is reviewed.
+  if (typeId === 'A21N' && variant === 'sharklet') return 2.43;
   return 0;
   const heights = {
     B738: { blended: 2.44, scimitar: 2.44 },
@@ -257,7 +258,9 @@ function wingPlanform(t, side, xN) {
 // Aircraft-specific wingtip devices. Each profile describes a different real
 // device family; all surfaces are airfoil sections, not twisted rectangular plates.
 const WINGTIP_DESIGNS = {
-  sharklet:   { root: 0.62, height: 2.42, cant: 8, sweep: 22, tip: 0.16, bend: 0.30, lower: null },
+  // A321neo: narrow swept fin, broad root blending into the wing, rounded
+  // continuous bend and a strongly tapered upper tip. Dimensions in metres.
+  sharklet:   { root: 0.85, height: 2.43, cant: 10, sweep: 24, tip: 0.16, bend: 0.30, lower: null },
   a320fence:  { root: 0.12, height: 1.82, cant: 4, sweep: 20, tip: 0.20, bend: 0.05, lower: 'fence' },
   a330fence:  { root: 0.16, height: 1.92, cant: 5, sweep: 18, tip: 0.24, bend: 0.06, lower: 'fence' },
   a380fence:  { root: 0.22, height: 1.72, cant: 12, sweep: 16, tip: 0.38, bend: 0.08, lower: 'shortFence' },
@@ -277,9 +280,10 @@ function wingtipStations(t, tip, side, planform) {
   const out = [];
   const type = t.wingtip === 'maxAT' ? 'maxSplit' : t.wingtip;
   const c0 = tip.chord;
-  // Keep only genuine planform tips; remove all canted/blended/fence/sharklet
-  // and split-scimitar surfaces until each can be rebuilt and validated.
-  if (!['downturned', 'raked', 'raked787'].includes(type)) return out;
+  // Keep other fleet wingtip devices disabled. The A321neo Sharklet is the
+  // only vertical device enabled in this pass; other models remain untouched.
+  const isA321Sharklet = t.icao === 'A21N' && type === 'sharklet';
+  if (!isA321Sharklet && !['downturned', 'raked', 'raked787'].includes(type)) return out;
   if (type === 'downturned') {
     const span = 0.72, droop = 3.2 * DEG;
     for (let i = 1; i <= 8; i++) {
