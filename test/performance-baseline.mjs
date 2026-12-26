@@ -270,6 +270,7 @@ const airportsSource = readFileSync(new URL('../src/world/airports.js', import.m
 assert.ok(airportsSource.includes("'four-intersecting', 'midway'"), 'Midway-style runway crossings should clip edge markings cleanly');
 const citiesSource = readFileSync(new URL('../src/world/cities.js', import.meta.url), 'utf8');
 const modelSource = readFileSync(new URL('../src/aircraft/model.js', import.meta.url), 'utf8');
+const typesSource = readFileSync(new URL('../src/aircraft/types.js', import.meta.url), 'utf8');
 const visualSource = readFileSync(new URL('../src/sim/visualSync.js', import.meta.url), 'utf8');
 const trafficSource = readFileSync(new URL('../src/ai/traffic.js', import.meta.url), 'utf8');
 const qualitySource = readFileSync(new URL('../src/core/quality.js', import.meta.url), 'utf8');
@@ -330,6 +331,7 @@ assert.ok(modelSource.includes("le.z += root * Math.sin(a) * side;"));
 assert.ok(modelSource.includes("le.y += root * (1 - Math.cos(a));"));
 assert.ok(modelSource.includes("const taper = Math.pow(smoothstep(0, 1, u), 0.82)"));
 assert.ok(modelSource.includes("a320fence:  { root: 0.12, height: 1.82"));
+assert.ok(typesSource.includes("wingtip: 'boeing757', wingtipH: 3.25"), '757 family should use its dedicated winglet geometry');
 assert.ok(modelSource.includes("return t.cat === 'regional' ? 0.86 : 1.55"),
   'raked tip segment should remain compact within the existing wing span');
 assert.ok(modelSource.includes("type === 'raked787' ? 2.2 : 2.8"),

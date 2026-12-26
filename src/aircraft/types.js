@@ -380,7 +380,7 @@ export const TYPES = {
     name: 'Boeing 757-200', maker: 'Boeing', icao: 'B752', cat: 'narrow', cockpit: 'boeing',
     L: 47.32, span: 41.1, D: 3.76, H: 4.01, height: 13.6, wingArea: 185.3, sweep: 25, dihedral: 6,
     rootChord: 8.2, kinkChord: 4.9, tipChord: 1.6, kink: 0.34, wingS: 0.37, wingZ: -0.52, tc: [0.15, 0.11],
-    wingtip: 'boeing767', wingtipH: 3.35,
+    wingtip: 'boeing757', wingtipH: 3.25,
     nose: { len: 1.85, droop: 0.34, style: 'boeing767' }, tail: { len: 3.3, up: 0.55 },
     engines: { n: 2, type: 'turbofan', model: 'RB211-535E4', fan: 1.88, nacD: 2.3, nacL: 4.7, pos: [0.34], drop: 1.25, fwd: 2.6, blades: 22, chevrons: false, color: 'livery' },
     htail: { span: 15.2, root: 4.5, tip: 1.5, sweep: 31, dihedral: 7, s: 0.87, z: 0.2 },
