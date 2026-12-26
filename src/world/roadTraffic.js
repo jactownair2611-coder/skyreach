@@ -1,0 +1,124 @@
+// Shared, dependency-free data and traffic rules for procedural city road vehicles.
+const part = (size, at, tone = 'body') => ({ size, at, tone });
+
+export const CITY_TRAFFIC_FLEET = [
+  {
+    id: 'sedan', weight: 25, speed: 1.0, length: 4.6, width: 1.86, height: 2.0,
+    palette: [0xf3f3ef, 0x202329, 0x858b92, 0xb9bec4, 0x9c2926, 0x244c86, 0x326449, 0xc7b99e],
+    wheelRadius: 0.34, wheelX: [-1.38, 1.38],
+    parts: [part([4.55, 0.82, 1.86], [0, 0.76, 0]), part([2.45, 0.76, 1.62], [-0.12, 1.48, 0], 'glass'), part([1.92, 0.13, 1.58], [-0.12, 1.91, 0]), part([1.28, 0.09, 1.83], [1.45, 1.1, 0]), part([0.82, 0.08, 1.82], [-1.78, 1.08, 0])],
+  },
+  {
+    id: 'suv', weight: 15, speed: 0.96, length: 4.95, width: 2.02, height: 2.35,
+    palette: [0xf0f0eb, 0x202329, 0x747a82, 0x254b7d, 0x8c2523, 0x495b46, 0xc7c5bc],
+    wheelRadius: 0.42, wheelX: [-1.55, 1.55],
+    parts: [part([4.9, 1.04, 2.02], [0, 0.88, 0]), part([2.75, 0.96, 1.78], [-0.12, 1.83, 0], 'glass'), part([2.38, 0.14, 1.78], [-0.12, 2.38, 0]), part([1.25, 0.1, 1.98], [1.55, 1.35, 0])],
+  },
+  {
+    id: 'pickup', weight: 8, speed: 0.94, length: 5.55, width: 2.04, height: 2.2,
+    palette: [0xf0f0ec, 0x202329, 0x787e84, 0x8c2622, 0x244d82, 0x53654b, 0xd2c7ae],
+    wheelRadius: 0.4, wheelX: [-1.75, 1.72],
+    parts: [part([5.35, 0.92, 2.04], [0, 0.82, 0]), part([2.12, 0.92, 1.82], [1.08, 1.68, 0], 'glass'), part([1.82, 0.14, 1.82], [1.08, 2.22, 0]), part([1.7, 0.52, 1.96], [-1.35, 1.52, 0], 'trim'), part([1.65, 0.09, 1.8], [-1.35, 1.78, 0])],
+  },
+  {
+    id: 'taxi', weight: 5, speed: 0.98, length: 4.65, width: 1.88, height: 2.05,
+    palette: [0xf0bd19, 0xe5b21a, 0xe2a912],
+    wheelRadius: 0.34, wheelX: [-1.4, 1.4],
+    parts: [part([4.58, 0.82, 1.88], [0, 0.76, 0], 'taxiYellow'), part([2.45, 0.76, 1.64], [-0.1, 1.48, 0], 'glass'), part([1.9, 0.13, 1.58], [-0.1, 1.91, 0], 'taxiYellow'), part([0.58, 0.13, 0.42], [-0.18, 2.02, 0], 'amber')],
+  },
+  {
+    id: 'panelVan', weight: 8, speed: 0.9, length: 5.45, width: 2.05, height: 2.55,
+    palette: [0xf3f3ef, 0xe0e1df, 0x1d4e7c, 0xb6b9bd, 0x9a2925, 0x2d684c],
+    wheelRadius: 0.39, wheelX: [-1.72, 1.7],
+    parts: [part([5.35, 1.42, 2.05], [0, 1.0, 0]), part([2.18, 0.84, 1.92], [1.22, 2.02, 0], 'glass'), part([1.95, 0.14, 1.9], [1.22, 2.52, 0]), part([1.32, 0.7, 1.92], [-1.3, 1.94, 0], 'glass')],
+  },
+  {
+    id: 'deliveryVan', weight: 7, speed: 0.86, length: 6.0, width: 2.18, height: 2.8, heavy: true,
+    palette: [0xf2f2ef, 0xe1e2df, 0x1f4e80, 0x9d2724, 0x333b43],
+    wheelRadius: 0.42, wheelX: [-1.95, 1.95],
+    parts: [part([5.85, 1.72, 2.18], [-0.08, 1.13, 0]), part([2.05, 0.86, 2.02], [1.8, 2.14, 0], 'glass'), part([1.88, 0.14, 2.0], [1.8, 2.64, 0])],
+  },
+  {
+    id: 'cityBus', weight: 7, speed: 0.76, length: 12.0, width: 2.58, height: 3.35, bus: true,
+    palette: [0xf2f1ec, 0x1e5792, 0xb52d2b, 0x25805d, 0xd1a52b, 0xe6e8e6],
+    wheelRadius: 0.48, wheelX: [-4.35, 4.35],
+    parts: [part([11.9, 2.68, 2.58], [0, 1.72, 0]), part([10.4, 0.84, 2.54], [-0.1, 2.54, 0], 'glass'), part([11.5, 0.14, 2.48], [0, 3.13, 0]), part([11.2, 0.12, 0.04], [0, 1.22, 1.3], 'accent')],
+  },
+  {
+    id: 'schoolBus', weight: 3, speed: 0.72, length: 10.8, width: 2.52, height: 3.15, bus: true,
+    palette: [0xffffff],
+    wheelRadius: 0.47, wheelX: [-3.95, 3.9],
+    parts: [part([10.65, 2.42, 2.52], [0, 1.56, 0], 'busYellow'), part([8.25, 0.72, 2.48], [-0.25, 2.45, 0], 'glass'), part([10.4, 0.13, 2.42], [0, 2.86, 0], 'busYellow'), part([10.3, 0.12, 0.04], [0, 1.0, 1.28], 'trim'), part([0.5, 0.28, 0.08], [5.12, 1.15, 0], 'trim')],
+  },
+  {
+    id: 'coachBus', weight: 3, speed: 0.82, length: 13.2, width: 2.6, height: 3.55, bus: true, heavy: true,
+    palette: [0xf0f1ed, 0x1e4c7f, 0x8e2626, 0x2f6657, 0xb9bfc3],
+    wheelRadius: 0.49, wheelX: [-4.9, 4.9],
+    parts: [part([13.0, 2.82, 2.6], [0, 1.82, 0]), part([11.4, 0.92, 2.55], [-0.1, 2.72, 0], 'glass'), part([12.5, 0.15, 2.5], [0, 3.28, 0]), part([12.0, 0.1, 0.04], [0, 1.28, 1.31], 'accent')],
+  },
+  {
+    id: 'boxTruck', weight: 6, speed: 0.72, length: 9.2, width: 2.58, height: 3.8, heavy: true,
+    palette: [0xf0f0ec, 0xe2e3df, 0x3b5e8b, 0xa42b27, 0x737a80],
+    wheelRadius: 0.49, wheelX: [-3.45, -1.9, 3.55],
+    parts: [part([6.2, 3.0, 2.58], [-0.72, 1.94, 0]), part([2.35, 1.55, 2.45], [3.65, 1.42, 0]), part([2.0, 0.72, 2.4], [3.68, 2.35, 0], 'glass'), part([1.88, 0.13, 2.35], [3.65, 2.9, 0]), part([0.18, 0.45, 2.3], [4.75, 0.72, 0], 'trim')],
+  },
+  {
+    id: 'semiTrailer', weight: 7, speed: 0.64, length: 17.4, width: 2.62, height: 4.1, heavy: true,
+    palette: [0xf2f1ed, 0xe3e4e0, 0x24507d, 0x9d2c26, 0x68737e, 0xb9bfc4],
+    wheelRadius: 0.5, wheelX: [-5.8, -4.7, -3.6, 3.15, 5.4],
+    parts: [part([9.1, 3.25, 2.62], [-2.15, 2.1, 0]), part([2.85, 1.62, 2.55], [5.45, 1.42, 0]), part([2.32, 0.78, 2.48], [5.45, 2.39, 0], 'glass'), part([2.15, 0.14, 2.48], [5.45, 2.83, 0]), part([8.9, 0.1, 0.04], [-2.15, 0.63, 1.33], 'accent'), part([0.2, 0.42, 2.4], [6.88, 0.75, 0], 'trim')],
+  },
+  {
+    id: 'fireEngine', weight: 2, speed: 0.94, length: 9.5, width: 2.62, height: 3.2, heavy: true, emergency: 'fire',
+    palette: [0xffffff],
+    wheelRadius: 0.49, wheelX: [-3.4, 0, 3.25],
+    parts: [part([8.9, 1.55, 2.62], [-0.05, 1.22, 0], 'fireRed'), part([2.55, 1.52, 2.54], [3.1, 1.36, 0], 'fireRed'), part([2.15, 0.7, 2.46], [3.1, 2.28, 0], 'glass'), part([2.35, 0.13, 2.5], [3.1, 2.86, 0], 'fireRed'), part([6.4, 0.13, 0.34], [-0.8, 2.12, 0], 'trim'), part([5.9, 0.15, 0.1], [-0.8, 2.28, 0], 'chrome'), part([0.92, 0.13, 1.15], [1.8, 2.98, 0], 'trim'), part([0.36, 0.13, 0.3], [1.55, 3.07, -0.26], 'amber'), part([0.36, 0.13, 0.3], [2.05, 3.07, 0.26], 'red')],
+  },
+  {
+    id: 'policeSUV', weight: 2.5, speed: 1.08, length: 5.0, width: 2.04, height: 2.55, emergency: 'police',
+    palette: [0xffffff],
+    wheelRadius: 0.42, wheelX: [-1.58, 1.58],
+    parts: [part([4.95, 1.04, 2.04], [0, 0.88, 0]), part([2.8, 0.98, 1.8], [-0.12, 1.84, 0], 'glass'), part([2.42, 0.13, 1.8], [-0.12, 2.4, 0]), part([2.0, 0.2, 0.04], [0, 0.98, 1.04], 'trim'), part([0.9, 0.13, 1.15], [-0.12, 2.52, 0], 'trim'), part([0.32, 0.13, 0.3], [-0.38, 2.64, -0.28], 'red'), part([0.32, 0.13, 0.3], [0.14, 2.64, 0.28], 'blue')],
+  },
+  {
+    id: 'ambulance', weight: 1.8, speed: 1.02, length: 6.5, width: 2.32, height: 3.05, heavy: true, emergency: 'medical',
+    palette: [0xffffff],
+    wheelRadius: 0.43, wheelX: [-2.05, 2.08],
+    parts: [part([6.35, 1.88, 2.32], [-0.05, 1.28, 0], 'white'), part([2.12, 0.9, 2.22], [2.05, 2.52, 0], 'glass'), part([2.0, 0.14, 2.2], [2.05, 3.04, 0], 'white'), part([5.55, 0.16, 0.035], [-0.08, 1.45, 1.18], 'red'), part([5.55, 0.16, 0.035], [-0.08, 1.45, -1.18], 'red'), part([0.9, 0.13, 1.0], [0.15, 3.12, 0], 'trim'), part([0.32, 0.13, 0.26], [-0.1, 3.22, -0.24], 'red'), part([0.32, 0.13, 0.26], [0.4, 3.22, 0.24], 'blue')],
+  },
+];
+
+const fleetIds = new Set(CITY_TRAFFIC_FLEET.map((vehicle) => vehicle.id));
+if (fleetIds.size !== CITY_TRAFFIC_FLEET.length) throw new Error('City traffic vehicle IDs must be unique');
+
+export function chooseCityVehicle(path, random = Math.random) {
+  const highway = !!path?.hw || Number(path?.w) > 20;
+  const weighted = CITY_TRAFFIC_FLEET.map((vehicle) => ({
+    vehicle,
+    weight: vehicle.weight * (highway
+      ? vehicle.heavy ? 1.85 : vehicle.bus ? 0.8 : 1
+      : vehicle.heavy ? 0.62 : vehicle.bus ? 1.35 : 1),
+  }));
+  const total = weighted.reduce((sum, item) => sum + item.weight, 0);
+  let value = Math.max(0, Math.min(0.999999999, Number(random()) || 0)) * total;
+  for (const item of weighted) {
+    value -= item.weight;
+    if (value < 0) return item.vehicle;
+  }
+  return weighted[weighted.length - 1].vehicle;
+}
+
+export function cityTrafficDemand(nearRoadLength, limit, spacing = 72) {
+  const length = Math.max(0, Number(nearRoadLength) || 0);
+  const cap = Math.max(0, Math.floor(Number(limit) || 0));
+  const gap = Math.max(25, Number(spacing) || 72);
+  return Math.min(cap, Math.round(length / gap));
+}
+
+export function cityTrafficSpeed(vehicle, roadSpeed, gap = Infinity) {
+  const base = Math.max(0, Number(roadSpeed) || 0) * (Number(vehicle?.speed) || 1);
+  if (!Number.isFinite(gap)) return base;
+  const safe = Math.max(12, Number(vehicle?.length) || 4.5);
+  const factor = Math.max(0.12, Math.min(1, (gap - 5) / (safe * 1.8)));
+  return base * factor;
+}
