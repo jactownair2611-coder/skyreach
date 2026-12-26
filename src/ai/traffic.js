@@ -946,7 +946,8 @@ export class Traffic {
           // Build the paved path before locking the runway. If a layout ever
           // lacks a valid connector, the aircraft remains safely hold-short
           // without reserving the runway indefinitely.
-          const runwayStart = clamp(95 + (f.takeoffPerf - 1) * 260 + R() * 95, 70, 230);
+          // Keep some entry-point variation while preserving more runway for rotation.
+          const runwayStart = clamp(82 + (f.takeoffPerf - 1) * 90 + R() * 48, 55, 145);
           const entryPath = runwayEntryPath(f.ap, r.rw, r.endIdx, f.holdNode, runwayStart);
           if (entryPath && this.lockRunway(f, f.ap, r.rw)) {
             f.takeoffStartAlong = runwayStart;
@@ -983,9 +984,13 @@ export class Traffic {
         f.y = groundY(f.x, f.z) + f.gearH - 0.18;
         // Rotate at VR and complete the pitch-up without spending an extra
         // six knots accelerating with the nose still flat on the runway.
-        const rotateSpeed = f.vr + (f.rotateVariation || 0) * KT;
+        const runwayRemaining = Math.max(120, f.depRw.rw.len - (f.takeoffStartAlong || 100) - 95);
+        // Bound the varied VR by the speed achievable before the runway end.
+        const safeRunwaySpeed = Math.sqrt(Math.max(0, 2 * accel * runwayRemaining * 0.78));
+        const requestedRotateSpeed = f.vr + (f.rotateVariation || 0) * KT;
+        const rotateSpeed = Math.max(f.vr * 0.72, Math.min(requestedRotateSpeed, safeRunwaySpeed - 5 * KT));
         if (f.v >= rotateSpeed) f.pitch = Math.min(7.2, f.pitch + 4.0 * dt);
-        if (f.v > rotateSpeed + 3 * KT && f.pitch > 6.5) {
+        if (f.v >= Math.min(safeRunwaySpeed - 1.5 * KT, rotateSpeed + 7 * KT) && f.pitch > 6.5) {
           f.state = 'climb'; f.onGround = false; f.steer = 0; f.yawRate = 0; f.depAp = f.ap; f.cruiseAlt = this.cruiseAltFor(f); f.timer = 0; f.vs = 0.5;
           f.ap = f.dest; this.arrivalSetup(f); f.patAlt = f.ap.elev + 2500 * FT;
         }

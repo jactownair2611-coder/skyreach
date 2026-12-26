@@ -60,7 +60,7 @@ for (const id of ['RJ70','RJ85','RJ100']) {
   assert.equal(TYPES[id].maker, 'Avro', id + ' manufacturer');
   assert.equal(TYPES[id].engines.n, 4, id + ' four-engine configuration');
   assert.equal(TYPES[id].engines.type, 'turbofan', id + ' turbofan configuration');
-  assert.equal(TYPES[id].wingtip, 'none', id + ' clean wingtip');
+  assert.equal(TYPES[id].wingtip, 'downturned', id + ' subtle downturned wingtip');
   assert.equal(TYPES[id].htail.ttail, true, id + ' T-tail');
 }
 assert.equal(TYPES.M11F.engines.type, 'trijet', 'MD-11F should use a dedicated three-engine layout');
@@ -82,6 +82,7 @@ for (const id of ['AER50','MRDRET','CSTSEA','SOLSOL','SBR75']) {
 assert.ok(fleetForAirline('AER').includes('A388'), 'Aerisia Airways must operate the A380');
 assert.ok(fleetForAirline('SOL').includes('A388'), 'Solaria Airlines must operate the A380');
 assert.equal(TYPES.A388.span, 79.75);
+assert.equal(TYPES.A388.wingtip, 'a380', 'A380 should use its own wingtip profile');
 const hubAirports = AIRPORTS.filter((airport) => airport.size === 'hub');
 assert.ok(hubAirports.length >= 2, 'the airport network must retain multiple hubs');
 for (const airport of hubAirports) {
@@ -373,3 +374,9 @@ assert.ok(modelSource.includes('_groundLightPools()') && modelSource.includes('h
 assert.ok(lightPoolsSource.includes('AdditiveBlending') && lightPoolsSource.includes('InstancedMesh'),
   'ground illumination should use soft-edged, batched light pools');
 console.log('Selective airline, airport, city and aircraft-effect checks passed.');
+
+assert.ok(weatherSource.includes("y: 9800 + cl.seed * 1400"), 'weather should include a high cloud deck');
+assert.ok(weatherSource.includes("cover: 0.40, alpha: 0.43"), 'weather should render distinct cloud layers');
+assert.ok(modelSource.includes("type === 'downturned'"), 'Avro RJ should use a subtle downturned wingtip shape');
+assert.ok(trafficSource.includes('safeRunwaySpeed'), 'AI takeoff rotation must be bounded by runway remaining');
+assert.ok(airportsSource.includes('serviceSideV'), 'Sarlo hangars should be moved away from the remote apron');

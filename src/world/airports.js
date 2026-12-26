@@ -898,13 +898,16 @@ export class Airports {
     if (ap.cargoBldg) this.addBuilding(g, ap, ap.cargoBldg.u0, ap.cargoBldg.u1, ap.cargoBldg.v0, ap.cargoBldg.v1, ap.cargoBldg.height, 'cargo');
     // maintenance hangars near runway end
     const hgU = ap.bounds.umin + 260;
-    for (let k = 0; k < (hub ? 3 : 1); k++) this.addHangar(g, ap, hgU + k * 95, ap.faceOff + 30, hub ? 85 : 55);
+    // Keep Sarlo's maintenance buildings on the far side, clear of remote stands.
+    const serviceSideV = ap.id === 'SARL' ? -ap.faceOff - 150 : ap.faceOff + 30;
+    for (let k = 0; k < (hub ? 3 : 1); k++) this.addHangar(g, ap, hgU + k * 95, serviceSideV, hub ? 85 : 55);
     // control tower
     this.addTower(g, ap.tower.x, E, ap.tower.z, hub ? 70 : ap.size === 'regional' ? 42 : 22, ap.H);
     this.addSpottingArea(g, ap);
     // fuel farm
     for (let k = 0; k < (hub ? 4 : 2); k++) {
-      const p = W(hgU - 140 + (k % 2) * 30, ap.faceOff + 60 + Math.floor(k / 2) * 30);
+      const fuelV = ap.id === 'SARL' ? -ap.faceOff - 90 - Math.floor(k / 2) * 30 : ap.faceOff + 60 + Math.floor(k / 2) * 30;
+      const p = W(hgU - 140 + (k % 2) * 30, fuelV);
       const tank = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 12, 28), mats.wall);
       tank.position.set(p.x, E + 6, p.z); tank.castShadow = true; g.add(tank);
     }

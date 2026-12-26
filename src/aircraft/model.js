@@ -234,7 +234,7 @@ function wingPlanform(t, side, xN) {
   const b = t.span / 2;
   const raked = t.wingtip === 'raked' || t.wingtip === 'raked787';
   const rake = raked ? rakedWingtipLength(t) : 0;
-  const tipExt = (t.wingtip === 'none' || raked) ? 0 : 0.3;
+  const tipExt = (t.wingtip === 'none' || raked || t.wingtip === 'downturned') ? 0 : 0.3;
   const b0 = b - rake - tipExt;
   const R = t.D / 2, Hh = t.H / 2;
   const z0 = t.highWing ? 0.0 : R * 0.75;
@@ -256,6 +256,23 @@ function wingtipStations(t, tip, side, planform) {
   const type = t.wingtip === 'maxAT' ? 'scimitar' : t.wingtip;
   const outward = V(0, -Math.sin(tip.roll * side) * 0, side); // unit lateral
   const c0 = tip.chord;
+  if (type === 'downturned') {
+    // Avro RJ tips have a small downward droop, not an upright winglet.
+    const out = [];
+    const span = 0.72, droop = 3.2 * DEG;
+    for (let i = 1; i <= 6; i++) {
+      const u = i / 6, dz = span * u;
+      const le = tip.le.clone();
+      le.z += dz * side;
+      le.y -= dz * Math.tan(droop);
+      le.x -= dz * Math.tan((t.sweep + 1.5) * DEG);
+      out.push({
+        le, chord: lerp(tip.chord, tip.chord * 0.78, smoothstep(0, 1, u)),
+        tc: lerp(tip.tc, tip.tc * 0.88, u), roll: tip.roll, twist: tip.twist, v: 1
+      });
+    }
+    return out;
+  }
   if (type === 'raked' || type === 'raked787') {
     const rake = rakedWingtipLength(t);
     const n = 9;
@@ -291,16 +308,15 @@ function wingtipStations(t, tip, side, planform) {
   }
   if (type === 'none') return out;
   const P = {
-    sharklet: { r: 0.55, cant: 8, h: t.wingtipH, sw: 38, ct: 0.42 },
-    // Classic A320-family wingtip fence: short, near-vertical upper plate.
-    a320fence: { r: 0.16, cant: 4, h: t.wingtipH, sw: 36, ct: 0.28 },
-    blended: { r: 1.0, cant: 18, h: t.wingtipH, sw: 42, ct: 0.3 },
-    // 737 MAX AT winglet: sharp junction (no big blend), 2.5 m upper blade tapering to a point
-    scimitar: { r: 0.22, cant: 14, h: t.wingtipH, sw: 50, ct: 0.2 },
-    a350: { r: 2.4, cant: 22, h: t.wingtipH, sw: 45, ct: 0.3 },
-    a330: { r: 0.45, cant: 10, h: t.wingtipH, sw: 40, ct: 0.4 },
-    canted: { r: 0.6, cant: 28, h: t.wingtipH, sw: 40, ct: 0.4 },
-    crj: { r: 0.55, cant: 15, h: t.wingtipH, sw: 40, ct: 0.42 },
+    sharklet: { r: 0.82, cant: 7, h: t.wingtipH, sw: 32, ct: 0.48 },
+    a320fence: { r: 0.13, cant: 3, h: t.wingtipH, sw: 29, ct: 0.38 },
+    blended: { r: 1.28, cant: 16, h: t.wingtipH, sw: 34, ct: 0.36 },
+    scimitar: { r: 0.30, cant: 12, h: t.wingtipH, sw: 43, ct: 0.24 },
+    a350: { r: 2.75, cant: 19, h: t.wingtipH, sw: 37, ct: 0.36 },
+    a330: { r: 0.68, cant: 9, h: t.wingtipH, sw: 33, ct: 0.46 },
+    a380: { r: 0.92, cant: 15, h: t.wingtipH, sw: 34, ct: 0.48 },
+    canted: { r: 0.82, cant: 25, h: t.wingtipH, sw: 33, ct: 0.46 },
+    crj: { r: 0.68, cant: 13, h: t.wingtipH, sw: 34, ct: 0.48 },
   }[type] || { r: 0.5, cant: 15, h: 1.5, sw: 40, ct: 0.4 };
   const psiMax = (90 - P.cant) * DEG;
   const nArc = 8;
@@ -311,9 +327,10 @@ function wingtipStations(t, tip, side, planform) {
     const psi = psiMax * (i / nArc);
     const lat = r * Math.sin(psi), up = r * (1 - Math.cos(psi));
     const le = base.clone(); le.z += lat * side; le.y += up;
-    const chord = lerp(c0, c0 * 0.85, i / nArc);
-    le.x -= (c0 - chord) * 0.7 + (r * psi) * Math.tan(P.sw * DEG) * 0.5;
-    out.push({ le, chord, tc: 0.1, roll: side * (tip.roll * side + psi), twist: 0, v: 1 });
+    const u = i / nArc, blend = smoothstep(0, 1, u);
+    const chord = lerp(c0, c0 * 0.91, blend);
+    le.x -= (c0 - chord) * 0.42 + (r * psi) * Math.tan(P.sw * DEG) * 0.5;
+    out.push({ le, chord, tc: lerp(tip.tc, 0.095, blend), roll: side * (tip.roll * side + psi), twist: 0, v: 1 });
     lastLE = le; lastPsi = psi;
   }
   const hStraight = Math.max(0.1, P.h - r * (1 - Math.cos(psiMax)));
@@ -326,7 +343,7 @@ function wingtipStations(t, tip, side, planform) {
     le.x -= dist * Math.tan(P.sw * DEG);
     const chord = lerp(cA, cB, u);
     le.x -= (cA - chord) * 0.3;
-    out.push({ le, chord, tc: 0.09, roll: side * lastPsi, twist: 0, v: 1 });
+    out.push({ le, chord, tc: lerp(0.095, 0.075, u), roll: side * lastPsi, twist: -u * 1.2 * DEG, v: 1 });
   }
   return out;
 }
