@@ -65,7 +65,7 @@ export function buildA321neoSharkletFrames(points, side, baseFrame, twists) {
     // from rotating the chord upward with the thickness axis.
     const chordProjection = subtract(baseChord, scale(span, dot(baseChord, span)));
     let cd = normalize(chordProjection, 'projected chord axis');
-    cd = normalize(rotateAroundAxis(cd, span, -(twists[i] - twists[0])), 'twisted chord axis');
+    cd = normalize(rotateAroundAxis(cd, span, -side * (twists[i] - twists[0])), 'twisted chord axis');
     const up = normalize(scale(cross(cd, span), side), 'thickness axis');
     return { cd, up, span };
   });
