@@ -258,9 +258,6 @@ function wingPlanform(t, side, xN) {
 // Aircraft-specific wingtip devices. Each profile describes a different real
 // device family; all surfaces are airfoil sections, not twisted rectangular plates.
 const WINGTIP_DESIGNS = {
-  // A321neo: narrow swept fin, broad root blending into the wing, rounded
-  // continuous bend and a strongly tapered upper tip. Dimensions in metres.
-  sharklet:   { root: 0.85, height: 2.43, cant: 10, sweep: 24, tip: 0.16, bend: 0.30, lower: null },
   a320fence:  { root: 0.12, height: 1.82, cant: 4, sweep: 20, tip: 0.20, bend: 0.05, lower: 'fence' },
   a330fence:  { root: 0.16, height: 1.92, cant: 5, sweep: 18, tip: 0.24, bend: 0.06, lower: 'fence' },
   a380fence:  { root: 0.22, height: 1.72, cant: 12, sweep: 16, tip: 0.38, bend: 0.08, lower: 'shortFence' },
@@ -276,6 +273,65 @@ const WINGTIP_DESIGNS = {
   boeing747:  { root: 0.72, height: 1.78, cant: 18, sweep: 27, tip: 0.22, bend: 0.26, lower: null },
 };
 
+// Dedicated A321neo Sharklet: a swept, continuously curved upper fin with a
+// narrow rounded tip. This is deliberately independent of the generic wingtip
+// profile table so it cannot inherit another aircraft's rectangular fin shape.
+function a321neoSharkletStations(tip, side) {
+  const rootRadius = 0.82;
+  const cantFromVertical = 10 * DEG;
+  const bendAngle = Math.PI / 2 - cantFromVertical;
+  const bendSegments = 14;
+  const finSegments = 20;
+  const out = [];
+
+  // The lower transition is a true circular blend from the wing plane into
+  // the canted fin. A small swept-back movement starts before the fin rises.
+  for (let i = 1; i <= bendSegments; i++) {
+    const u = i / bendSegments;
+    const a = bendAngle * u;
+    const le = tip.le.clone();
+    le.z += rootRadius * Math.sin(a) * side;
+    le.y += rootRadius * (1 - Math.cos(a));
+    le.x -= 0.18 * Math.pow(smoothstep(0, 1, u), 1.35);
+    const chordRatio = lerp(1, 0.94, smoothstep(0, 1, u));
+    out.push({
+      le,
+      chord: tip.chord * chordRatio,
+      tc: lerp(tip.tc, 0.105, u),
+      roll: side * (tip.roll * side + a),
+      twist: lerp(tip.twist, -0.35 * DEG, smoothstep(0, 1, u)),
+      v: 1
+    });
+  }
+
+  const bendEnd = out[out.length - 1];
+  const bendRise = rootRadius * (1 - Math.cos(bendAngle));
+  const finRise = Math.max(0.1, (2.43 - bendRise) / Math.cos(cantFromVertical));
+  const finRoll = side * (tip.roll * side + bendAngle);
+
+  // The upper fin has a swept leading edge and a long, continuously tapered
+  // trailing edge. The chord contracts to 10% at the rounded tip instead of
+  // ending as a blunt rectangle.
+  for (let i = 1; i <= finSegments; i++) {
+    const u = i / finSegments;
+    const le = bendEnd.le.clone();
+    le.y += finRise * Math.cos(cantFromVertical) * u;
+    le.z += finRise * Math.sin(cantFromVertical) * u * side;
+    const sweep = finRise * Math.tan(27 * DEG) * (0.85 * u + 0.15 * u * u);
+    le.x -= sweep;
+    const chordRatio = 0.10 + 0.84 * Math.pow(1 - u, 0.86);
+    out.push({
+      le,
+      chord: tip.chord * chordRatio,
+      tc: lerp(0.105, 0.045, smoothstep(0, 1, u)),
+      roll: finRoll,
+      twist: lerp(-0.35 * DEG, -0.15 * DEG, smoothstep(0, 1, u)),
+      v: 1
+    });
+  }
+  return out;
+}
+
 function wingtipStations(t, tip, side, planform) {
   const out = [];
   const type = t.wingtip === 'maxAT' ? 'maxSplit' : t.wingtip;
@@ -283,7 +339,8 @@ function wingtipStations(t, tip, side, planform) {
   // Keep other fleet wingtip devices disabled. The A321neo Sharklet is the
   // only vertical device enabled in this pass; other models remain untouched.
   const isA321Sharklet = t.icao === 'A21N' && type === 'sharklet';
-  if (!isA321Sharklet && !['downturned', 'raked', 'raked787'].includes(type)) return out;
+  if (isA321Sharklet) return a321neoSharkletStations(tip, side);
+  if (!['downturned', 'raked', 'raked787'].includes(type)) return out;
   if (type === 'downturned') {
     const span = 0.72, droop = 3.2 * DEG;
     for (let i = 1; i <= 8; i++) {
@@ -322,7 +379,7 @@ function wingtipStations(t, tip, side, planform) {
     le.y += root * (1 - Math.cos(a));
     const chord = c0 * lerp(1, 0.94, smoothstep(0, 1, u));
     le.x -= root * (1 - Math.cos(a)) * Math.tan(P.sweep * DEG) * 0.38;
-    out.push({ le, chord, tc: lerp(tip.tc, 0.105, u), roll: side * (tip.roll * side + a), twist: -u * 0.3 * DEG, v: 1 });
+    out.push({ le, chord, tc: lerp(tip.tc, 0.105, u), roll: side * (tip.roll * side + a), twist: lerp(tip.twist, -0.3 * DEG, smoothstep(0, 1, u)), v: 1 });
     last = le; lastAngle = a; chordAtBend = chord;
   }
   const rise = Math.max(0.2, P.height - root * (1 - Math.cos(maxCant)));
@@ -336,7 +393,7 @@ function wingtipStations(t, tip, side, planform) {
     const taper = Math.pow(smoothstep(0, 1, u), 0.82);
     const chord = c0 * lerp(0.94, P.tip, taper);
     le.x -= (chordAtBend - chord) * 0.22;
-    out.push({ le, chord, tc: lerp(0.105, 0.052, u), roll: side * (tip.roll * side + lastAngle), twist: -u * 0.45 * DEG, v: 1 });
+    out.push({ le, chord, tc: lerp(0.105, 0.052, u), roll: side * (tip.roll * side + lastAngle), twist: -0.3 * DEG - smoothstep(0, 1, u) * 0.15 * DEG, v: 1 });
   }
   return out;
 }
