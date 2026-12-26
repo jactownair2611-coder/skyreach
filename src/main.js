@@ -31,7 +31,10 @@ async function start() {
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
     let code = await new Response(stream).text();
     const base = new URL('./', import.meta.url).href;
-    code = code.replace(/(from\s+|import\s+)(['"])(\.\/[^'"]+)\2/g, (m, pref, q, path) => pref + q + new URL(path, base).href + q);
+    // Blob modules have no directory of their own. Resolve every relative static and dynamic
+    // import against the real application URL before importing the generated module.
+    code = code.replace(/(from\s*|import\s*\(\s*|import\s+)(['"])(\.{1,2}\/[^'"]+)\2/g,
+      (m, pref, q, path) => pref + q + new URL(path, base).href + q);
     await import(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
   } catch (err) {
     show('Error while loading: ' + (err && err.message || err));

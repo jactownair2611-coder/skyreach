@@ -38,6 +38,8 @@ assert.match(html, /<select id="mGfx">[\s\S]*?<option value="0" selected>Perform
 assert.ok(html.includes('<option value="60" selected>60x</option>'), 'day/night cycle starts at an accelerated but controllable rate');
 assert.doesNotMatch(html, /globe/i, 'globe picker should not return to the menu');
 assert.doesNotMatch(main, /GlobeMap|globe/i, 'main runtime should not load the globe picker');
+assert.ok(main.includes("import\\s*\\(\\s*"), 'loader rewrites dynamic imports before loading the blob module');
+assert.ok(main.includes("\\.{1,2}\\/"), 'loader rewrites both ./ and ../ relative module paths');
 
 console.log('Pre-globe laptop performance baseline checks passed.');
 assert.equal(AIRLINES.length, 55, 'retain 50 regular airlines plus five special livery schemes');
