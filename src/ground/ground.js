@@ -49,6 +49,12 @@ function bakeSnapshot(root) {
 
 const $ = (id) => document.getElementById(id);
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const REMOTE_BUS_MATS = {
+  body: new THREE.MeshStandardMaterial({ color: 0xf0f0ec, roughness: 0.62 }),
+  lower: new THREE.MeshStandardMaterial({ color: 0x244d78, roughness: 0.6 }),
+  glass: new THREE.MeshStandardMaterial({ color: 0x172a3a, roughness: 0.18, metalness: 0.25 }),
+  tire: new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.92 }),
+};
 
 // ---------------------------------------------------------------- frames
 // Aircraft-local planar frame: x forward (nose), z right wing. pose = {x, z, hdg}
@@ -384,12 +390,10 @@ function roadPt(c, side) { const toFace = c.gate ? (c.ap.faceOff - c.ap.noseOff)
 
 function makePassengerBus() {
   const group = new THREE.Group(); group.name = 'remote-stand-passenger-shuttle';
-  const body = new THREE.MeshStandardMaterial({ color: 0xf0f0ec, roughness: 0.62 });
-  const lower = new THREE.MeshStandardMaterial({ color: 0x244d78, roughness: 0.6 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x172a3a, roughness: 0.18, metalness: 0.25 });
-  const tire = new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.92 });
+  const { body, lower, glass, tire } = REMOTE_BUS_MATS;
   const addBox = (w, h, d, mat, x, y, z) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.geometry.userData.temp = true;
     m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; group.add(m); return m;
   };
   addBox(9.2, 1.45, 2.55, body, 0, 1.25, 0);
@@ -403,6 +407,7 @@ function makePassengerBus() {
     const g = new THREE.Group(); g.position.set(x, 0.48, side * 1.28); group.add(g);
     const spin = new THREE.Group(); g.add(spin);
     const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.24, 14), tire);
+    wheel.geometry.userData.temp = true;
     wheel.rotation.x = Math.PI / 2; spin.add(wheel);
     g.userData.spin = spin; wheels.push({ g, r: 0.48 });
   }
