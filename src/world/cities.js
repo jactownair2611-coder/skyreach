@@ -437,8 +437,8 @@ export class Cities {
       // grid streets
       const nb = Math.ceil(ext / block);
       for (let i = -nb; i <= nb; i++) {
-        roads.push({ c, a: toW(i * block, -ext), b: toW(i * block, ext), w: i % 5 === 0 ? 16 : 9, ci, axisU: i * block, rot });
-        roads.push({ c, a: toW(-ext, i * block), b: toW(ext, i * block), w: i % 5 === 0 ? 16 : 9, ci, rot });
+        roads.push({ c, a: toW(i * block, -ext), b: toW(i * block, ext), w: i % 5 === 0 ? 16 : 9, ci, axis: 'u', axisU: i * block, rot });
+        roads.push({ c, a: toW(-ext, i * block), b: toW(ext, i * block), w: i % 5 === 0 ? 16 : 9, ci, axis: 'v', axisV: i * block, rot });
       }
       for (let bi = -nb; bi < nb; bi++) {
         for (let bj = -nb; bj < nb; bj++) {
@@ -660,7 +660,27 @@ export class Cities {
       const k = Math.min(1, lim / half);
       const a = { x: mid.x + (rd.a.x - mid.x) * k, z: mid.z + (rd.a.z - mid.z) * k };
       const b = { x: mid.x + (rd.b.x - mid.x) * k, z: mid.z + (rd.b.z - mid.z) * k };
-      addRibbon(a, b, rd.w, 60, 0.35, rd.ci);
+      // Split traffic paths at perpendicular street crossings. The road
+      // surface remains continuous, while cars can select a branch at each junction.
+      const cuts = [0, 1];
+      for (const cross of roads) {
+        if (cross === rd || cross.ci !== rd.ci || cross.axis === rd.axis) continue;
+        const u = rd.axis === 'u' ? rd.axisU : cross.axisU;
+        const v = rd.axis === 'v' ? rd.axisV : cross.axisV;
+        const p = { x: c.x + u * Math.cos(rd.rot) - v * Math.sin(rd.rot), z: c.z + u * Math.sin(rd.rot) + v * Math.cos(rd.rot) };
+        const along = ((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / Math.max(1, (b.x - a.x) ** 2 + (b.z - a.z) ** 2);
+        if (along > 0.015 && along < 0.985) cuts.push(along);
+      }
+      cuts.sort((x, y) => x - y);
+      const uniqueCuts = cuts.filter((value, index) => index === 0 || value - cuts[index - 1] > 0.012);
+      for (let j = 0; j < uniqueCuts.length - 1; j++) {
+        const t0 = uniqueCuts[j], t1 = uniqueCuts[j + 1];
+        addRibbon(
+          { x: a.x + (b.x - a.x) * t0, z: a.z + (b.z - a.z) * t0 },
+          { x: a.x + (b.x - a.x) * t1, z: a.z + (b.z - a.z) * t1 },
+          rd.w, 60, 0.35, rd.ci
+        );
+      }
       if (++roadBuildCount % 8 === 0) await yieldCityFrame();
     }
     // highways between neighboring cities
@@ -872,7 +892,7 @@ export class CityCars {
     this.paths = [];
     this.addPaths(paths);
     this.max = 1100;
-    this.limit = 300;
+    this.limit = 420;
     this.clock = 0;
 
     // Each vehicle family is one InstancedMesh: lots of traffic without
@@ -1003,12 +1023,42 @@ export class CityCars {
       p.speed = p.hw ? 26 + this.R() * 6 : p.w > 12 ? 15 + this.R() * 3 : 10 + this.R() * 3;
       if (Number.isFinite(p.len) && p.len > 1) this.paths.push(p);
     }
+    // Create endpoint connections for the split road segments. A vehicle can
+    // continue straight or take a perpendicular street at any grid junction.
+    const endpoints = new Map();
+    for (const path of this.paths) {
+      path.links = [[], []];
+      const count = path.pts.length / 3;
+      for (let end = 0; end < 2; end++) {
+        const i = end ? count - 1 : 0;
+        const key = `${Math.round(path.pts[i * 3] / 3)}:${Math.round(path.pts[i * 3 + 2] / 3)}`;
+        const bucket = endpoints.get(key) || [];
+        bucket.push({ path, end });
+        endpoints.set(key, bucket);
+      }
+    }
+    for (const bucket of endpoints.values()) if (bucket.length > 1) {
+      for (const item of bucket) for (const other of bucket) {
+        if (other.path !== item.path) item.path.links[item.end].push(other);
+      }
+    }
     this.nearT = 99;
     this.nearAt = null;
   }
   removePathsForCity(cityId) {
     this.paths = this.paths.filter((path) => path.cityId !== cityId);
     this.cars = this.cars.filter((car) => car.p?.cityId !== cityId);
+    const endpoints = new Map();
+    for (const path of this.paths) {
+      path.links = [[], []];
+      const n = path.pts.length / 3;
+      for (let end = 0; end < 2; end++) {
+        const i = end ? n - 1 : 0;
+        const key = `${Math.round(path.pts[i * 3] / 3)}:${Math.round(path.pts[i * 3 + 2] / 3)}`;
+        const bucket = endpoints.get(key) || []; bucket.push({ path, end }); endpoints.set(key, bucket);
+      }
+    }
+    for (const bucket of endpoints.values()) if (bucket.length > 1) for (const item of bucket) for (const other of bucket) if (other.path !== item.path) item.path.links[item.end].push(other);
     this.near = [];
     this.nearSet.clear();
     this.nearCum = new Float64Array(0);
@@ -1130,8 +1180,23 @@ export class CityCars {
       const path = car.p, points = path.pts, cumulative = path.cum, n = cumulative.length;
       car.v += clamp(car.targetV - car.v, -5 * dt, 2.2 * dt);
       car.s += car.dir * car.v * dt;
-      if (car.s >= path.len) { car.s = path.len - 0.01; car.dir = -1; }
-      else if (car.s <= 0) { car.s = 0.01; car.dir = 1; }
+      if (car.s >= path.len || car.s <= 0) {
+        const end = car.s >= path.len ? 1 : 0;
+        const links = path.links?.[end] || [];
+        const choices = links.filter((link) => link.path !== car.lastPath || links.length === 1);
+        if (choices.length) {
+          const next = choices[Math.floor(this.R() * choices.length)];
+          car.lastPath = path;
+          car.p = next.path;
+          car.dir = next.end === 0 ? 1 : -1;
+          car.s = next.end === 0 ? 0.02 : car.p.len - 0.02;
+          car.i = next.end === 0 ? 0 : car.p.cum.length - 2;
+        } else {
+          car.s = end ? path.len - 0.01 : 0.01;
+          car.dir *= -1;
+          car.lastPath = null;
+        }
+      }
 
       let i = Math.min(car.i, n - 2);
       while (i < n - 2 && cumulative[i + 1] < car.s) i++;
