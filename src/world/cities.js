@@ -293,9 +293,9 @@ function addSeasonalRoadSnow(mat, winterU) {
 }
 function houseGeom() {
   const body = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-  // gable roof prism
+  // Lower roof pitch keeps the roof proportional on two- and three-storey homes.
   const roof = new THREE.BufferGeometry();
-  const h = 0.55, o = 0.08;
+  const h = 0.30, o = 0.06;
   const v = [
     -0.5 - o, 1, -0.5 - o, 0.5 + o, 1, -0.5 - o, 0, 1 + h, -0.5 - o,
     -0.5 - o, 1, 0.5 + o, 0, 1 + h, 0.5 + o, 0.5 + o, 1, 0.5 + o,
@@ -305,16 +305,31 @@ function houseGeom() {
   roof.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
   roof.computeVertexNormals();
   const b = body.toNonIndexed(); b.deleteAttribute('uv');
-  // color body vs roof
+  // Shared facade panes make the instanced house geometry read as occupied, multi-storey housing.
+  const panes = [];
+  for (const y of [0.27, 0.70]) {
+    for (const x of [-0.24, 0.24]) for (const z of [-0.507, 0.507]) {
+      const pane = new THREE.BoxGeometry(0.075, 0.12, 0.014).translate(x, y, z).toNonIndexed();
+      pane.deleteAttribute('uv'); panes.push(pane);
+    }
+    for (const x of [-0.507, 0.507]) for (const z of [-0.23, 0.23]) {
+      const pane = new THREE.BoxGeometry(0.014, 0.12, 0.075).translate(x, y, z).toNonIndexed();
+      pane.deleteAttribute('uv'); panes.push(pane);
+    }
+  }
+  const windows = mergeGeometries(panes);
+  const wc = new Float32Array(windows.attributes.position.count * 3);
+  for (let i = 0; i < wc.length; i += 3) { wc[i] = 0.12; wc[i + 1] = 0.21; wc[i + 2] = 0.26; }
+  windows.setAttribute('color', new THREE.BufferAttribute(wc, 3));
   const cb = new Float32Array(b.attributes.position.count * 3).fill(1);
   const cr = new Float32Array(roof.attributes.position.count * 3);
   for (let i = 0; i < cr.length; i += 3) { cr[i] = 0.42; cr[i + 1] = 0.3; cr[i + 2] = 0.26; }
   b.setAttribute('color', new THREE.BufferAttribute(cb, 3));
   roof.setAttribute('color', new THREE.BufferAttribute(cr, 3));
-  // chimney
-  const ch = new THREE.BoxGeometry(0.12, 0.5, 0.12).translate(0.25, 1.35, 0.2).toNonIndexed(); ch.deleteAttribute('uv');
+  // Chimney remains last so the distant LOD builder can omit it cheaply.
+  const ch = new THREE.BoxGeometry(0.10, 0.32, 0.10).translate(0.25, 1.18, 0.2).toNonIndexed(); ch.deleteAttribute('uv');
   ch.setAttribute('color', new THREE.BufferAttribute(new Float32Array(ch.attributes.position.count * 3).fill(0.5), 3));
-  return mergeGeometries([b, roof, ch]);
+  return mergeGeometries([b, roof, windows, ch]);
 }
 // cheaper distant house: no chimney, no bottom face
 function houseGeomLo() {
@@ -450,14 +465,24 @@ export class Cities {
           const n = 2 + Math.floor(r() * 3);
           for (let k = 0; k < n; k++) {
             const w = 16 + r() * 20, dpt = 14 + r() * 18;
-            const hgt = 9 + r() * (c.tier === 1 ? 14 : 38);
+            const hgt = 13 + r() * (c.tier === 1 ? 18 : 42);
             const ou = (r() - 0.5) * (block - 18 - w), ov = (r() - 0.5) * (block - 18 - dpt);
             const q = toW(cu + ou, cv + ov);
             const lim = obstacleCap(q.x, q.z); if (lim < 8) continue;
             towers.push({ x: q.x, z: q.z, y: heightAt(q.x, q.z) - 1, w, d: dpt, h: Math.min(hgt, lim), rot, style: r() * 0.6, tone: r(), ci });
           }
         } else {
-          // suburbs: homes around block perimeter
+          // Suburban walk-up apartments sit between detached homes and the mid-rise ring.
+          if (r() < 0.16) {
+            const aw = 18 + r() * 12, ad = 14 + r() * 10;
+            const aq = toW(cu + (r() - 0.5) * (block - aw - 18), cv + (r() - 0.5) * (block - ad - 18));
+            const aLimit = obstacleCap(aq.x, aq.z);
+            if (aLimit >= 12) towers.push({
+              x: aq.x, z: aq.z, y: heightAt(aq.x, aq.z) - 1, w: aw, d: ad,
+              h: Math.min(12 + r() * 14, aLimit), rot, style: 0.12 + r() * 0.28, tone: r(), ci,
+            });
+          }
+          // Detached and semi-detached houses with one to three visible storeys.
           const per = 4;
           for (let a = 0; a < per; a++) for (const side of [-1, 1]) {
             if (r() < 0.12) continue;
@@ -467,7 +492,8 @@ export class Cities {
             const sw = 9 + r() * 5, sd = 8 + r() * 5;
             if (obstacleCap(q.x, q.z) < 4) continue;
             const pl = toW(hu, hv + side * (sd / 2 + 1.5)); // porch light on the street side
-            houses.push({ lx: pl.x, lz: pl.z, x: q.x, z: q.z, y: heightAt(q.x, q.z) - 0.3, w: sw, d: sd, h: 3 + (r() < 0.35 ? 3 : 0), rot: rot + (side > 0 ? Math.PI : 0), tone: r() });
+            const floors = r() < 0.14 ? 3 : r() < 0.78 ? 2 : 1;
+            houses.push({ lx: pl.x, lz: pl.z, x: q.x, z: q.z, y: heightAt(q.x, q.z) - 0.3, w: sw, d: sd, h: floors * (2.9 + r() * 0.25), rot: rot + (side > 0 ? Math.PI : 0), tone: r() });
           }
         }
         }
