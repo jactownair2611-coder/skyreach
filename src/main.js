@@ -31,7 +31,7 @@ async function start() {
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
     let code = await new Response(stream).text();
     // Force the updated A321neo geometry module to bypass any cached pre-fix copy.
-    code = code.replace(/(\.\/aircraft\/model\.js\?v=)[^'"]+/, (match, prefix) => prefix + 'a321neo-sharklet-orthogonal-01');
+    code = code.replace(/(\.\/aircraft\/model\.js\?v=)[^'"]+/, (match, prefix) => prefix + 'a321neo-sharklet-rebuild-03');
     const base = new URL('./', import.meta.url).href;
     // Blob modules have no directory of their own. Resolve every relative static and dynamic
     // import against the real application URL before importing the generated module.
