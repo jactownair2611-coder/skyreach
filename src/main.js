@@ -36,11 +36,11 @@ async function start() {
     code = code.replace(/(\.\/aircraft\/types\.js)(?:\?v=[^'\"]*)?/, '$1?v=sarlo-air-01');
 
     // Refresh changed simulation modules as one coherent runtime set.
-    code = code.replace(/(\\.\\/world\\/cities\\.js)(?:\\?v=[^'"]*)?/g, '$1?v=city-turns-01');
-    code = code.replace(/(\\.\\/cockpit\\/cockpit\\.js)(?:\\?v=[^'"]*)?/g, '$1?v=cockpit-sightline-01');
-    code = code.replace(/(\\.\\/sim\\/flight\\.js)(?:\\?v=[^'"]*)?/g, '$1?v=flight-controls-01');
-    code = code.replace(/(\\.\\/world\\/sky\\.js)(?:\\?v=[^'"]*)?/g, '$1?v=cloud-lighting-01');
-    code = code.replace(/(\\.\\/world\\/weather\\.js)(?:\\?v=[^'"]*)?/g, '$1?v=cloud-lighting-01');
+    code = code.replace(/(\.\/world\/cities\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-turns-01');
+    code = code.replace(/(\.\/cockpit\/cockpit\.js)(?:\?v=[^'"]*)?/g, '$1?v=cockpit-sightline-01');
+    code = code.replace(/(\.\/sim\/flight\.js)(?:\?v=[^'"]*)?/g, '$1?v=flight-controls-01');
+    code = code.replace(/(\.\/world\/sky\.js)(?:\?v=[^'"]*)?/g, '$1?v=cloud-lighting-01');
+    code = code.replace(/(\.\/world\/weather\.js)(?:\?v=[^'"]*)?/g, '$1?v=cloud-lighting-01');
     const base = new URL('./', import.meta.url).href;
     // Blob modules have no directory of their own. Resolve every relative static and dynamic
     // import against the real application URL before importing the generated module.
