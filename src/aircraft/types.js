@@ -997,6 +997,8 @@ export const AIRLINES = [
   { id: 'ORN', name: 'Orange Air', call: 'ORANGE', style: 'nose', top: '#ffffff', belly: '#ffffff', cheat: '#ff6d00', cheat2: '#ff9e00', tail: '#ff6d00', tail2: '#ffffff', engine: '#ff6d00', logo: 'circle', font: 'sans' },
   { id: 'STL', name: 'Silverline', call: 'SILVERLINE', style: 'stripe', top: '#e9ecef', belly: '#adb5bd', cheat: '#212529', cheat2: '#c1121f', tail: '#212529', tail2: '#c1121f', engine: '#212529', logo: 'bird', font: 'sans' },
   { id: 'HRZ', name: 'Horizon Pacific', call: 'HORIZON', style: 'tropic', top: '#ffffff', belly: '#ffffff', cheat: '#3d348b', cheat2: '#f18701', tail: '#3d348b', tail2: '#f18701', tail3: '#f7b801', tailStyle: 'sunset', engine: '#3d348b', logo: 'sun', font: 'sans' },
+  // Sarlo Air: modern, value-focused purple-and-white livery with a clean rear-fuselage sweep.
+  { id: 'SRL', name: 'Sarlo Air', call: 'SARLO', style: 'swoosh', top: '#ffffff', belly: '#f7f5fb', cheat: '#4b1fa8', cheat2: '#a855f7', tail: '#351078', tail2: '#8b35df', tailStyle: 'split', engine: '#4b1fa8', logo: 'chevron', font: 'sans', titleColor: '#351078' },
   // ---- cargo
   { id: 'ISF', name: 'Island Freight', call: 'ISLAND FREIGHT', style: 'stripe', top: '#ffffff', belly: '#ffffff', cheat: '#2b9348', cheat2: '#f9c74f', tail: '#2b9348', tail2: '#f9c74f', tailStyle: 'split', engine: '#ffffff', logo: 'box', font: 'sans', cargo: true },
   { id: 'SWC', name: 'SwiftCargo', call: 'SWIFT', style: 'euro', top: '#ffffff', belly: '#ffffff', cheat: '#3f37c9', cheat2: '#f72585', tail: '#3f37c9', tail2: '#f72585', tailStyle: 'split', engine: '#3f37c9', logo: 'chevron', font: 'sans', cargo: true },
@@ -1059,6 +1061,7 @@ const AIRLINE_FLEETS = {
   ORN: ['A20N','A333','B772','B77W','B789'],
   STL: ['A20N','B737','B738','B739','E175'],
   HRZ: ['A319','A20N','A333','B788','B789'],
+  SRL: ['DH8D','B737','B738','E195E2'],
   SWC: ['B763F','B77F','B748F','B744F','A30F','A31F','A332F','B738F','B752F','M11F'],
   ISF: ['B763F','B77F','B748F','A30F','A31F','B744F','B752F','A332F'],
   PVA: ['GLF6','GL7T','LJ75','E55P'],
