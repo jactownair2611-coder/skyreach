@@ -78,7 +78,8 @@ const AIRLINE_HUBS = {
   BRS:['SPBR','SBRZ','SSHL'], CAS:['SCAS','SVRD','SOLM'], OCN:['SOLM','SPLY','STRT'], HRZ:['SPLY','SOLM','SPBR'],
   AUR:['SPMI','SHBY','SOLM'], RYL:['SPMI','SNGT'], TRN:['SHBY','SPMI','SOLM'], ZPH:['SNGT','SBWT','SOLM'],
   BLT:['SWHV','SHBY','SGLD'], RDR:['SBWT','SWHV','SNGT'], SMT:['SIRR','SNGT','SHLD'], EMR:['SBWT','SEMR','SOLM'],
-  VAL:['SBWT','SSRC','SPLY'], PRP:['SIRR','SHLD','SNGT'], ORN:['SWHV','SSRC','SPBR'], STL:['SNGT','SSRC','SPMI'],
+  VAL:['SBWT','SSRC','SPLY'],
+  SRL:['SARL'], PRP:['SIRR','SHLD','SNGT'], ORN:['SWHV','SSRC','SPBR'], STL:['SNGT','SSRC','SPMI'],
   ISF:['SAZL','SHBS','SPMC'], IAT:['SAZL','SHBS','SPMC'], SWC:['SPMC','SPMI','SOLM']
 };
 export function eligibleAirlinesFor(t, cargo = false) {
