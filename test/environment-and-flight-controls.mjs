@@ -29,9 +29,10 @@ assert.ok(sky.includes('cloudDiffuseTransmission(cover)'));
 assert.ok(weather.includes('const directSun = clamp((sky.sun?.intensity || 0) / 3.4, 0, 1);'),
   'cloud shading follows the attenuated direct sun');
 assert.ok(weather.includes('const diffuseSky = clamp((sky.hemi?.intensity || 0) / 1.18, 0, 1);'));
-assert.ok(cockpit.includes('const sightlineDrop = t.cat === \'ga\' ? 0.12 : 0.22;'));
-assert.ok(cockpit.includes('this.gsY = clamp(') && cockpit.includes('-0.56, -0.30)'),
-  'glareshield is moved below the windshield sightline');
+assert.ok(cockpit.includes('const top = gs - 0.035, bottom = -0.84;'));
+assert.ok(!cockpit.includes('sightlineDrop'));
+assert.ok(cockpit.includes('this.gsY = clamp((pW.y - this.E.y) * (0.6 / Math.max(dx, 0.7)) - 0.015, -0.32, -0.12);'),
+  'original glareshield and autopilot dashboard position is restored');
 assert.ok(flight.includes('const pedalSteer = clamp(ctl.rud, -1, 1)'),
   'rudder pedals also command nose-wheel steering at low speed');
 assert.ok(flight.includes('const steerTarget = clamp(ctl.tiller * maxSteer * DEG + pedalSteer'));
