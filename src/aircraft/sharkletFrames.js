@@ -33,7 +33,7 @@ export const A321NEO_SHARKLET_DIMENSIONS=Object.freeze({
 // span axis, eliminating the kink previously introduced at the fin root.
 export function buildA321neoSharkletPath(count=64,rootSpan=[0,0,1]) {
   const rs=normalize(rootSpan,"root path tangent");
-  const p0=[0,0,0],p1=scale(rs,0.30),p2=[-1.05,2.92,0.70],p3=[-0.98,A321NEO_SHARKLET_DIMENSIONS.height-0.07,A321NEO_SHARKLET_DIMENSIONS.outboardPerSide];
+  const p0=[0,0,0],p1=scale(rs,0.30),p2=[-1.05,2.925,0.70],p3=[-0.98,A321NEO_SHARKLET_DIMENSIONS.height-0.07,A321NEO_SHARKLET_DIMENSIONS.outboardPerSide];
   const smooth=t=>t*t*(3-2*t);
   return Array.from({length:count+1},(_,i)=>{
     const u=i/count,v=1-u,b0=v*v*v,b1=3*v*v*u,b2=3*v*u*u,b3=u*u*u;
