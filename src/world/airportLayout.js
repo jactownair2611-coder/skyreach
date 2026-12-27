@@ -650,7 +650,7 @@ export function buildLayout(spec) {
   const invalidEdges = edges.filter((e) =>
     !nodes[e.a] || !nodes[e.b] || !Number.isFinite(e.len) || e.len < 0.1
   ).length;
-  const standGroups = [terminalGates, remoteGates, cargoGates].filter((group) => group.length);
+  const standGroups = [...terminalConcourseGates, remoteGates, cargoGates].filter((group) => group.length);
   let standClearanceOK = true;
   for (const group of standGroups) {
     const ordered = [...group].sort((a, b) => a.u - b.u);
@@ -661,6 +661,15 @@ export function buildLayout(spec) {
     }
   }
   const taxiwaySeparationOK = laneOff - twyOff >= (hub ? 108 : regional ? 64 : 56);
+  const expectedAircraftLength = Number(spec.maxAircraftLength) || (hub ? 80 : regional ? 62 : 40);
+  const requiredConcourseRowGap = expectedAircraftLength + 35;
+  const concourseStandRowClearanceOK = terminalConcourseGates.every((rowGates, rowIndex) =>
+    terminalConcourseGates.slice(rowIndex + 1).every((nextRow) =>
+      rowGates.every((gate) => nextRow.every((other) =>
+        Math.abs(gate.noseOff - other.noseOff) >= requiredConcourseRowGap
+      ))
+    )
+  );
   const terminalCenter = { u: (terminal.u0 + terminal.u1) / 2, v: (terminal.v0 + terminal.v1) / 2 };
   const terminalHalf = { u: (terminal.u1 - terminal.u0) / 2, v: (terminal.v1 - terminal.v0) / 2 };
   const runwayTerminalClearanceOK = runways.every((rw) => {
@@ -767,6 +776,7 @@ export function buildLayout(spec) {
     disconnectedNodes: nodes.length - queue.length,
     invalidEdges,
     standClearanceOK,
+    concourseStandRowClearanceOK,
     taxiwaySeparationOK,
     runwayTerminalClearanceOK,
     terminalTaxiwayClearanceOK,
