@@ -1118,8 +1118,12 @@ export class Traffic {
     const terminal = free.filter((g) => !g.remote);
     // Give some arrivals a bus gate so the remote apron is part of normal operations.
     const pool = remote.length && terminal.length && R() < 0.28 ? remote : terminal.length ? terminal : remote;
-    pool.sort((a, b) => (b.jetbridge - a.jetbridge) || (Math.abs(a.u) - Math.abs(b.u)));
-    return pool[Math.floor(R() * Math.min(3, pool.length))];
+    // Spread arrivals across the available concourses instead of repeatedly
+    // choosing only the three most central gate positions. Keep jetbridge
+    // stands preferred for aircraft that can use them.
+    const bridged = pool.filter((gate) => gate.jetbridge);
+    const candidates = bridged.length ? bridged : pool;
+    return candidates[Math.floor(R() * candidates.length)];
   }
   // path from the apron lane into a nose-in stand: smooth quarter-turn off the lane, then straight to the stop line.
   // `ref` is the taxi node we arrive from (decides which way along the lane we travel)
