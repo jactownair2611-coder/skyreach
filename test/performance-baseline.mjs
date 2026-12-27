@@ -204,7 +204,7 @@ for (let i = 0; i <= 200; i++) {
 assert.ok(Math.abs(bwRunwayIntersection.v) < 20, 'Brightwater crossing runway must intersect the primary runway centreline');
 assert.ok(Math.abs(bwRunwayIntersection.u) < brightwater.runways[0].len / 2 - 50, 'Brightwater runway intersection must remain within the primary runway pavement');
 
-const rapidExitAirportIds = new Set(['SPMI', 'SHBY', 'SNGT', 'SOLM', 'FLCH']);
+const rapidExitAirportIds = new Set(['SPMI', 'SHBY', 'SNGT', 'SOLM', 'FLCH', 'SARL']);
 for (const airport of AIRPORTS) {
   for (const runway of airport.runways) {
     if (rapidExitAirportIds.has(airport.id)) {
