@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { AIRPORTS, AIRPORT_SPECS, CITIES } from '../src/world/geography.js';
 import { TYPES, AIRLINES, fleetForAirline } from '../src/aircraft/types.js';
 import { moisture, aridity, speciesAt } from '../src/world/biomes.js';
+import { taxiPath } from '../src/world/airportLayout.js';
 
 const cityNames = ['Coralhaven', 'Palmereef', 'Beachport', 'Azure Range', 'Saba Point'];
 for (const name of cityNames) {
@@ -18,6 +19,25 @@ assert.equal(airport('FLCH').runways.length, 3, 'Coralhaven has triple parallel 
 assert.equal(airport('FLSU').runways.length, 2, 'Palmereef has intersecting runways');
 assert.equal(airport('FLBP').runways.length, 1, 'Beachport is a single-runway coastal field');
 assert.equal(airport('FLAZ').runways.length, 4, 'Azure Range has four intersecting runways');
+const azure = airport('FLAZ');
+assert.equal(spec('FLAZ').runwayLayout, 'midway');
+assert.equal(spec('FLAZ').terminalShape, 'midway');
+assert.equal(spec('FLAZ').hdg, 44);
+assert.deepEqual(azure.runways.map((rw) => Math.round(rw.len)), [1964, 1680, 1988, 1176]);
+assert.deepEqual(azure.runways.map((rw) => Math.round(rw.width)), [46, 46, 46, 18]);
+assert.equal(azure.terminal.centerU, 1450, 'terminal is offset clear of central runway crossings');
+assert.equal(azure.terminal.sectionCount, 3, 'terminal is split into three concourse piers');
+assert.equal(azure.gates.length, 17, 'passenger, remote and cargo gates are generated');
+assert.ok(azure.validation.connected, 'all taxiway and gate nodes are connected');
+assert.equal(azure.validation.invalidEdges, 0);
+assert.ok(azure.validation.standClearanceOK && azure.validation.taxiwaySeparationOK);
+assert.ok(azure.validation.runwayTerminalClearanceOK, 'no runway footprint intersects the terminal');
+assert.ok(azure.validation.gateSpawnClearanceOK, 'gate spawn points are clear of runway pavements');
+assert.ok(azure.validation.gateNodesValid, 'all gates have valid lane and stand spawn nodes');
+for (const gate of azure.gates.filter((gate) => gate.apron === 'terminal')) {
+  assert.ok(Number.isInteger(gate.laneNode) && Number.isInteger(gate.standNode));
+  assert.ok(taxiPath(azure, gate.laneNode, gate.standNode), `${gate.id} has a connected stand taxi path`);
+}
 assert.equal(spec('FLBP').approachFeature, 'beach');
 assert.equal(spec('FLBP').approachEnd, 1);
 assert.ok(spec('FLBP').len < spec('FLCH').len, 'Beachport is smaller than the primary hub');
@@ -30,13 +50,26 @@ assert.deepEqual(spec('FLSB').allowedAircraftCategories, ['ga']);
 assert.equal(TYPES.DHC6.cat, 'turboprop');
 assert.equal(TYPES.C172.cat, 'ga');
 const trafficSource = readFileSync(new URL('../src/ai/traffic.js', import.meta.url), 'utf8');
+const groundSource = readFileSync(new URL('../src/ground/ground.js', import.meta.url), 'utf8');
 assert.ok(trafficSource.includes('const idAllowed = ap.allowedAircraftIds?.includes(typeId) || false;')
   && trafficSource.includes('const categoryAllowed = ap.allowedAircraftCategories?.includes(t.cat) || false;')
   && trafficSource.includes('if (!idAllowed && !categoryAllowed) return false;'),
   'Saba strip accepts the Twin Otter or GA aircraft rather than requiring both restrictions at once');
 assert.match(trafficSource, /BEACH-FAF/, 'Beachport has a dedicated coastal final approach');
 
+assert.ok(groundSource.includes('surfaceAt(this.pos.x, this.pos.z).h + 0.09'),
+  'each jetbridge foundation follows the pavement elevation at its own apron position');
+assert.ok(groundSource.includes('surfaceAt(parkedPose.x, parkedPose.z).h + 0.09'),
+  'AI ground equipment shares the parked aircraft local ground datum');
+
 const sarlo = spec('SARL');
+assert.equal(sarlo.runwayLayout, 'parallel', 'Sarlo has its restored side-by-side runway pair');
+assert.equal(sarlo.quickExits, true, 'Sarlo retains its older rapid-exit layout');
+assert.deepEqual(airport('SARL').runways.map((rw) => Math.round(rw.len)), [1964, 1680]);
+assert.equal(Math.abs(airport('SARL').runways[1].v), 420, 'Sarlo runway centerlines remain close together');
+assert.ok(airport('SARL').runways.every((rw) => rw.rapidExitNodes.length > 0), 'both Sarlo runways have quick exits');
+assert.ok(airport('SARL').validation.connected && airport('SARL').validation.gateNodesValid);
+assert.ok(airport('SARL').validation.runwayTerminalClearanceOK && airport('SARL').validation.gateSpawnClearanceOK);
 assert.equal(sarlo.maxAircraftSpan, 51.92);
 assert.equal(sarlo.maxAircraftLength, 61.37);
 assert.equal(sarlo.standSpacing, undefined, 'Sarlo uses the original regional stand layout');
