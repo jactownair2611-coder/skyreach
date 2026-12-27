@@ -33,10 +33,14 @@ async function start() {
     // Force the updated A321neo geometry module to bypass any cached pre-fix copy.
     code = code.replace(/(\.\/aircraft\/model\.js\?v=)[^'"]+/, (match, prefix) => prefix + 'wingtips-original-01');
     // Refresh the airline registry so the picker sees newly added carriers.
-    code = code.replace(/(\.\/aircraft\/types\.js)(?:\?v=[^'\"]*)?/, '$1?v=sarlo-air-01');
+    code = code.replace(/(\.\/aircraft\/types\.js)(?:\?v=[^'\"]*)?/g, '$1?v=fellia-airlines-02');
 
     // Refresh changed simulation modules as one coherent runtime set.
     code = code.replace(/(\.\/world\/cities\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-turns-01');
+    code = code.replace(/(\.\/world\/geography\.js)(?:\?v=[^'"]*)?/g, '$1?v=fellia-geography-01');
+    code = code.replace(/(\.\/world\/airportLayout\.js)(?:\?v=[^'"]*)?/g, '$1?v=fellia-airports-01');
+    code = code.replace(/(\.\/world\/biomes\.js)(?:\?v=[^'"]*)?/g, '$1?v=fellia-biomes-01');
+    code = code.replace(/(\.\/ai\/traffic\.js)(?:\?v=[^'"]*)?/g, '$1?v=fellia-traffic-01');
     code = code.replace(/(\.\/cockpit\/cockpit\.js)(?:\?v=[^'"]*)?/g, '$1?v=cockpit-original-02');
     code = code.replace(/(\.\/sim\/flight\.js)(?:\?v=[^'"]*)?/g, '$1?v=flight-controls-02');
     code = code.replace(/(\.\/world\/sky\.js)(?:\?v=[^'"]*)?/g, '$1?v=cloud-lighting-01');
