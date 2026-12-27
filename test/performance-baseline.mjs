@@ -42,7 +42,7 @@ assert.ok(main.includes("import\\s*\\(\\s*"), 'loader rewrites dynamic imports b
 assert.ok(main.includes("\\.{1,2}\\/"), 'loader rewrites both ./ and ../ relative module paths');
 
 console.log('Pre-globe laptop performance baseline checks passed.');
-assert.equal(AIRLINES.length, 55, 'retain 50 regular airlines plus five special livery schemes');
+assert.equal(AIRLINES.length, 56, 'retain 50 regular airlines, five special liveries and Sarlo Air');
 assert.equal(new Set(AIRLINES.map((a) => a.id)).size, AIRLINES.length, 'airline IDs must be unique');
 assert.equal(AIRPORTS.length, 41, 'retain the 40-airport network plus Sarlo International');
 assert.equal(CITIES.length, 35, 'retain the 34-city network plus Sarlo');
