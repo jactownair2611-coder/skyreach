@@ -208,15 +208,16 @@ const rapidExitAirportIds = new Set(['SPMI', 'SHBY', 'SNGT', 'SOLM', 'FLCH']);
 for (const airport of AIRPORTS) {
   for (const runway of airport.runways) {
     if (rapidExitAirportIds.has(airport.id)) {
-      assert.ok(runway.exitNodes?.length >= 6, airport.id + ' ' + runway.id + ' has bidirectional rapid exits');
+      assert.ok(runway.rapidExitNodes?.length >= 6, airport.id + ' ' + runway.id + ' has bidirectional rapid exits');
     } else {
-      assert.equal(runway.exitNodes?.length || 0, 0, airport.id + ' ' + runway.id + ' should use conventional exits');
+      assert.equal(runway.rapidExitNodes?.length || 0, 0, airport.id + ' ' + runway.id + ' should use conventional exits');
+      assert.ok(runway.exitNodes?.some((exit) => !exit.rapid), airport.id + ' ' + runway.id + ' retains conventional runway exits');
     }
     for (const exit of runway.exitNodes || []) {
       assert.equal(exit.runwayNode.kind, 'runway');
-      assert.equal(exit.exitNode.kind, 'exit');
+      assert.equal(exit.exitNode.kind, exit.rapid ? 'exit' : 'hold');
       assert.equal(exit.taxiNode.kind, 'twy');
-      assert.ok(airport.edges.some((edge) => edge.kind === 'exit'
+      assert.ok(airport.edges.some((edge) => edge.kind === (exit.rapid ? 'exit' : 'conn')
         && ((edge.a === exit.runwayNode.id && edge.b === exit.exitNode.id)
           || (edge.b === exit.runwayNode.id && edge.a === exit.exitNode.id))),
       airport.id + ' rapid exit has a paved runway connection');
