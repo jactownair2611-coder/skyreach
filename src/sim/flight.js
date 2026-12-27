@@ -186,9 +186,9 @@ export class FlightModel {
     // keyboard/controller rudder input still turns the aircraft while taxiing.
     const gsKt = (this.out.gs || 0) / KT;
     const maxSteer = gsKt < 12 ? 72 : gsKt > 40 ? 8 : lerp(72, 8, (gsKt - 12) / 28);
-    const pedalSteer = clamp(ctl.rud, -1, 1) * (gsKt < 40 ? 9 : 5) * DEG;
+    const pedalSteer = clamp(ctl.rud, -1, 1) * (gsKt < 40 ? 16 : 8) * DEG;
     const steerTarget = clamp(ctl.tiller * maxSteer * DEG + pedalSteer, -maxSteer * DEG, maxSteer * DEG);
-    s.steer += clamp(steerTarget - s.steer, -dt * 2.0, dt * 2.0);
+    s.steer += clamp(steerTarget - s.steer, -dt * 2.6, dt * 2.6);
 
     // ---- atmosphere
     const alt = this.pos.y;
