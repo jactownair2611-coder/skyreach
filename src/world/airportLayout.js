@@ -680,6 +680,7 @@ export function buildLayout(spec) {
     centerU: terminalCenterU,
     height: hub ? (terminalShape === 'cube' ? 34 : 24) : regional ? 14 : 10, style: terminalStyle, shape: terminalShape,
     sectionCount: terminalConcourseCount,
+    fingerPiers: terminalConcourseCount > 0,
     rowSpacing: terminalRowSpacing,
     concourseDepth: terminalConcourseDepth,
   };
