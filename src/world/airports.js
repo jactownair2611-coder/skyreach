@@ -1108,6 +1108,20 @@ export class Airports {
       });
       modules.push({ ...module, frontV, sectionId });
 
+      if (shape !== 'midway') {
+        const concourseSign = new THREE.Mesh(
+          new THREE.PlaneGeometry(32, 5),
+          new THREE.MeshBasicMaterial({
+            map: signTex(`CONCOURSE ${String.fromCharCode(65 + sectionId)}`),
+            transparent: true,
+            toneMapped: false,
+          })
+        );
+        concourseSign.position.set(frontV - 0.28, h + 5.0, -centerU);
+        concourseSign.rotation.y = -Math.PI / 2;
+        root.add(concourseSign);
+      }
+
       if (shape === 'midway') {
         // Midway's three passenger concourses read as separate gate piers,
         // with a raised glass clerestory and a clear A/B/C identity from above.
@@ -1156,14 +1170,39 @@ export class Airports {
     const terminalLength = bounds.u1 - bounds.u0;
     // Narrow landside spine joins independent concourses; no full-depth bar.
     addBlock(terminalCenterU, spineFront, spineDepth, terminalLength + 78, spineHeight, `terminal-${ap.id}-landside-spine`, { overhang: 6 });
+    // Route every concourse through a shared side corridor outside all
+    // pier footprints. Direct centerline links would pass through the next pier.
+    const corridorU = terminalCenterU + Math.max(...modules.map((module) => module.width)) / 2 + 22;
     for (const module of modules) {
-      const connectorDepth = Math.max(8, spineFront - module.backV);
-      const connector = new THREE.Mesh(new THREE.BoxGeometry(connectorDepth, 6.2, 18), this.mats.glass);
-      connector.position.set(module.backV + connectorDepth / 2, 7.2, -module.centerU);
+      const rearLinkV = module.backV + 12;
+      const sideWidth = Math.max(12, corridorU - module.centerU);
+      const sideLink = new THREE.Mesh(
+        new THREE.BoxGeometry(18, 6.2, sideWidth),
+        this.mats.glass
+      );
+      sideLink.position.set(rearLinkV, 7.2, -(module.centerU + corridorU) / 2);
+      sideLink.name = `terminal-${ap.id}-concourse-side-link-${module.sectionId + 1}`;
+      root.add(sideLink);
+      const sideRoof = new THREE.Mesh(
+        new THREE.BoxGeometry(21, 0.8, sideWidth + 3),
+        this.mats.roof
+      );
+      sideRoof.position.set(rearLinkV, 10.6, -(module.centerU + corridorU) / 2);
+      root.add(sideRoof);
+
+      const connectorDepth = Math.max(8, spineFront - rearLinkV);
+      const connector = new THREE.Mesh(
+        new THREE.BoxGeometry(connectorDepth, 6.2, 18),
+        this.mats.glass
+      );
+      connector.position.set(rearLinkV + connectorDepth / 2, 7.2, -corridorU);
       connector.name = `terminal-${ap.id}-concourse-link-${module.sectionId + 1}`;
       root.add(connector);
-      const connectorRoof = new THREE.Mesh(new THREE.BoxGeometry(connectorDepth + 3, 0.8, 21), this.mats.roof);
-      connectorRoof.position.set(module.backV + connectorDepth / 2, 10.6, -module.centerU);
+      const connectorRoof = new THREE.Mesh(
+        new THREE.BoxGeometry(connectorDepth + 3, 0.8, 21),
+        this.mats.roof
+      );
+      connectorRoof.position.set(rearLinkV + connectorDepth / 2, 10.6, -corridorU);
       root.add(connectorRoof);
     }
 
@@ -1236,7 +1275,8 @@ export class Airports {
  
   }
   addBuilding(g, ap, u0, u1, v0, v1, h, kind) {
-    if (kind === 'terminal' && ap.size === 'hub' && ap.gates?.length) {
+    if (kind === 'terminal' && ap.gates?.length
+      && (ap.size === 'hub' || (ap.terminal?.sectionCount || 0) > 1)) {
       this.addHubTerminal(g, ap, { ...ap.terminal, height: h });
       return;
     }
