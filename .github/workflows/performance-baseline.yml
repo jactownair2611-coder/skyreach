@@ -40,3 +40,5 @@ jobs:
         run: node test/environment-and-flight-controls.mjs
       - name: Validate mirrored A321neo Sharklet frames
         run: node test/a321neo-sharklet.mjs
+      - name: Validate Fellia geography, airports, airlines and aircraft limits
+        run: node test/fellia-airports.mjs
