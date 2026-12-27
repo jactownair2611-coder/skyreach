@@ -161,9 +161,9 @@ export function buildLayout(spec) {
     });
     for (let i = 0; i < rw.nodes.length - 1; i++) link(rw.nodes[i], rw.nodes[i + 1], rw.id, 'runway');
     rw.twyNodes = twyNodes; rw.twyName = rd.twy;
-    // High-speed exits are reserved for explicitly designated major parallel-runway hubs.
-    // Smaller fields, single-runway regionals and intersecting-runway airports use
-    // conventional 90-degree exits so their taxi network remains compact and legible.
+    // High-speed exits are opt-in per airport. This permits designated regional
+    // fields such as Sarlo to retain their older paired-runway rapid exits while
+    // keeping smaller and intersecting-runway airports conventional.
     rw.exitNodes = [];
     rw.rapidExitNodes = [];
     // Every runway keeps conventional perpendicular turnoffs, using the existing
@@ -174,7 +174,7 @@ export function buildLayout(spec) {
         rw.exitNodes.push({ ...station, direction, rapid: false });
       }
     }
-    const rapidExitEligible = spec.quickExits === true && hub
+    const rapidExitEligible = spec.quickExits === true
       && !['intersecting', 'four-intersecting', 'midway'].includes(spec.runwayLayout);
     if (rapidExitEligible) {
       for (const rn of rw.nodes.slice(1, -1)) {
@@ -210,14 +210,19 @@ export function buildLayout(spec) {
   // between the largest neighbouring wingspans. Regional and small fields
   // retain aircraft-appropriate stand spacing.
   const spacing = spec.standSpacing || (hub ? 100 : regional ? 58 : 48);
-  const termLen = nG * spacing + 40;
+  const terminalCenterU = Number.isFinite(spec.terminalOffsetU) ? spec.terminalOffsetU : 0;
+  const midwayTerminal = hub && terminalShape === 'midway';
+  const midwaySectionCount = midwayTerminal ? 3 : 1;
+  const midwaySectionSize = midwayTerminal ? Math.ceil(nG / midwaySectionCount) : nG;
+  const midwayGap = midwayTerminal ? (Number(spec.midwayConcourseGap) || 130) : 0;
+  const termLen = nG * spacing + 40 + midwayGap * Math.max(0, midwaySectionCount - 1);
   const gates = [];
   const cargoN = spec.cargo || 0;
-  const cargoStart = termLen / 2 + 140;
+  const cargoStart = terminalCenterU + termLen / 2 + 140;
   const cargoSpacing = 108;
   const remoteN = spec.remote ?? (hub ? 3 : regional ? 2 : 0);
   const remoteSpacing = largeAircraft ? 100 : 68;
-  const remoteCenterU = -termLen / 2 - 200 - (remoteN - 1) * remoteSpacing / 2;
+  const remoteCenterU = terminalCenterU - termLen / 2 - 200 - (remoteN - 1) * remoteSpacing / 2;
   // Remote parking sits on its own outer apron, away from the terminal frontage.
   const remoteLaneOff = laneOff + (largeAircraft ? 155 : 125);
   const remoteNoseOff = remoteLaneOff + (largeAircraft ? 165 : regional ? 125 : 105);
@@ -225,8 +230,17 @@ export function buildLayout(spec) {
   const jbCount = hub ? nG - 2 : regional ? Math.ceil(nG / 2) : 0;
   const hubSectionCount = !hub ? 1
     : terminalShape === 'arc' ? nG
-      : terminalShape === 'pier' ? 3 : 4;
+      : terminalShape === 'pier' || terminalShape === 'midway' ? 3 : 4;
   const hubSectionSize = terminalShape === 'arc' ? 1 : Math.ceil(nG / hubSectionCount);
+  const midwayGateU = (index, centerU, standSpacing) => {
+    const section = Math.min(midwaySectionCount - 1, Math.floor(index / midwaySectionSize));
+    const first = section * midwaySectionSize;
+    const inSection = Math.min(midwaySectionSize, nG - first);
+    const inSectionIndex = index - first;
+    const sectionPitch = midwaySectionSize * standSpacing + midwayGap;
+    const sectionCenter = (section - (midwaySectionCount - 1) / 2) * sectionPitch;
+    return centerU + sectionCenter + (inSectionIndex - (inSection - 1) / 2) * standSpacing;
+  };
   const hubGateFace = (index, u) => {
     if (!hub) return faceOff;
     const section = Math.min(hubSectionCount - 1, Math.floor(index / hubSectionSize));
@@ -247,7 +261,9 @@ export function buildLayout(spec) {
     const groupGates = [];
     const laneNodes = [];
     for (let i = 0; i < count; i++) {
-      const u = centerU - count * standSpacing / 2 + standSpacing * (i + 0.5);
+      const u = kind === 'terminal' && midwayTerminal
+        ? midwayGateU(i, centerU, standSpacing)
+        : centerU - count * standSpacing / 2 + standSpacing * (i + 0.5);
       const ln = addNode(u, laneV, 'lane', { apron: kind });
       laneNodes.push(ln);
       const dedicatedSuperStand = kind === 'terminal' && spec.superHeavyCapable && i === (spec.superGateIndex ?? 0);
@@ -317,7 +333,7 @@ export function buildLayout(spec) {
   };
 
   const terminalGates = addStandGroup({
-    kind: 'terminal', count: nG, centerU: 0, spacing,
+    kind: 'terminal', count: nG, centerU: terminalCenterU, spacing,
     laneV: laneOff, noseV: noseOff, faceV: faceOff, jetbridges: jbCount,
   });
   const remoteGates = addStandGroup({
@@ -507,7 +523,7 @@ export function buildLayout(spec) {
     bounds.vmax = Math.max(bounds.vmax, v + 28);
   }
 
-  const tower = W(-termLen / 2 - 70, faceOff + 90);
+  const tower = W(terminalCenterU - termLen / 2 - 70, faceOff + 90);
   // Visitor deck on the side opposite the terminal/apron.
   const spottingU = -Math.min(360, L * 0.12);
   const spottingV = -(rwW / 2 + 170);
@@ -520,11 +536,16 @@ export function buildLayout(spec) {
   bounds.umax = Math.max(bounds.umax, spottingU + spottingArea.length / 2 + 12);
   bounds.vmin = Math.min(bounds.vmin, spottingV - spottingArea.depth / 2 - 12);
   const terminal = {
-    u0: -termLen / 2, u1: termLen / 2, v0: terminalMinFace,
+    u0: terminalCenterU - termLen / 2, u1: terminalCenterU + termLen / 2, v0: terminalMinFace,
     v1: terminalMaxFace + (hub ? 360 : 45),
+    centerU: terminalCenterU,
     height: hub ? (terminalShape === 'cube' ? 34 : 24) : regional ? 14 : 10, style: terminalStyle, shape: terminalShape,
     sectionCount: hubSectionCount,
   };
+  bounds.umin = Math.min(bounds.umin, terminal.u0 - 20);
+  bounds.umax = Math.max(bounds.umax, terminal.u1 + 20);
+  bounds.vmin = Math.min(bounds.vmin, terminal.v0 - 20);
+  bounds.vmax = Math.max(bounds.vmax, terminal.v1 + 20);
   const remoteBldg = remoteN ? {
     u0: remoteCenterU - 42, u1: remoteCenterU + 42,
     v0: remoteFaceOff + 12, v1: remoteFaceOff + 42, height: 9,
@@ -560,12 +581,48 @@ export function buildLayout(spec) {
     }
   }
   const taxiwaySeparationOK = laneOff - twyOff >= (hub ? 108 : regional ? 64 : 56);
+  const terminalCenter = { u: (terminal.u0 + terminal.u1) / 2, v: (terminal.v0 + terminal.v1) / 2 };
+  const terminalHalf = { u: (terminal.u1 - terminal.u0) / 2, v: (terminal.v1 - terminal.v0) / 2 };
+  const runwayTerminalClearanceOK = runways.every((rw) => {
+    const angle = (rw.hdg - H) * DEG;
+    const along = [Math.cos(angle), Math.sin(angle)];
+    const across = [-Math.sin(angle), Math.cos(angle)];
+    const delta = [rw.u - terminalCenter.u, rw.v - terminalCenter.v];
+    const halfLength = rw.len / 2, halfWidth = rw.width / 2;
+    const axes = [[1, 0], [0, 1], along, across];
+    let bestGap = -Infinity;
+    for (const axis of axes) {
+      const runwayRadius = Math.abs(axis[0] * along[0] + axis[1] * along[1]) * halfLength
+        + Math.abs(axis[0] * across[0] + axis[1] * across[1]) * halfWidth;
+      const terminalRadius = Math.abs(axis[0]) * terminalHalf.u + Math.abs(axis[1]) * terminalHalf.v;
+      const gap = Math.abs(axis[0] * delta[0] + axis[1] * delta[1]) - runwayRadius - terminalRadius;
+      bestGap = Math.max(bestGap, gap);
+    }
+    return bestGap >= 35;
+  });
+  const gateSpawnClearanceOK = gates.every((gate) => runways.every((rw) => {
+    const angle = (rw.hdg - H) * DEG;
+    const du = gate.u - rw.u, dv = gate.noseOff - rw.v;
+    const along = du * Math.cos(angle) + dv * Math.sin(angle);
+    const across = -du * Math.sin(angle) + dv * Math.cos(angle);
+    const outsideAlong = Math.max(0, Math.abs(along) - rw.len / 2);
+    const outsideAcross = Math.max(0, Math.abs(across) - rw.width / 2);
+    const clearance = Math.hypot(outsideAlong, outsideAcross);
+    return clearance >= Math.max(70, (gate.maxSpan || 36) * 0.5 + 28);
+  }));
+  const gateNodesValid = gates.every((gate) =>
+    Number.isInteger(gate.laneNode) && Number.isInteger(gate.standNode)
+      && !!nodes[gate.laneNode] && !!nodes[gate.standNode]
+  );
   const validation = {
     connected: queue.length === nodes.length,
     disconnectedNodes: nodes.length - queue.length,
     invalidEdges,
     standClearanceOK,
     taxiwaySeparationOK,
+    runwayTerminalClearanceOK,
+    gateSpawnClearanceOK,
+    gateNodesValid,
     runwayCount: runways.length,
     gateCount: gates.length,
   };
@@ -573,7 +630,7 @@ export function buildLayout(spec) {
   return {
     ...spec, H, U, V, C, W, rwW, twyOff, laneOff, faceOff, noseOff, terminalStyle, terminalShape,
     runways, gates, apronZones, nodes, edges, adj, bounds, tower, spottingArea, terminal, remoteBldg, cargoBldg, termLen, validation,
-    remoteLaneOff, remoteNoseOff, remoteFaceOff, cargoLaneOff, cargoNoseOff, cargoFaceOff,
+    remoteLaneOff, remoteNoseOff, remoteFaceOff, cargoLaneOff, cargoNoseOff, cargoFaceOff, terminalCenterU,
   };
 }
 
