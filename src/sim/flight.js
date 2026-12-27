@@ -162,9 +162,9 @@ export class FlightModel {
     const ctl = this.ctl, s = this.surf;
     // ---- actuators
     const hydRate = this.hyd ? 1 : 0.15;
-    s.elev += clamp(ctl.elev - s.elev, -dt * 3, dt * 3);
-    s.ail += clamp(ctl.ail - s.ail, -dt * 3.5, dt * 3.5);
-    s.rud += clamp(ctl.rud - s.rud, -dt * 2.5, dt * 2.5);
+    s.elev += clamp(ctl.elev - s.elev, -dt * 3.8, dt * 3.8);
+    s.ail += clamp(ctl.ail - s.ail, -dt * 4.2, dt * 4.2);
+    s.rud += clamp(ctl.rud - s.rud, -dt * 3.8, dt * 3.8);
     const det = this.detents[clamp(ctl.flapIdx, 0, this.detents.length - 1)];
     s.slat += clamp(det.slat - s.slat, -dt * 0.09 * hydRate, dt * 0.09 * hydRate);
     s.flap += clamp(det.flap - s.flap, -dt * 0.05 * hydRate, dt * 0.05 * hydRate);
@@ -181,10 +181,14 @@ export class FlightModel {
     const armedTrigger = ctl.spoilersArmed && thrIdle && ((this.airT || 0) > 2 || gsNow > 72 * KT);
     const gsTarget = mainsDown && (armedTrigger || ctl.rev.some((r) => r)) ? 1 : 0;
     s.groundSpoiler += clamp(gsTarget - s.groundSpoiler, -dt * 1.5, dt * 2);
-    // nose-wheel steering: full 72 deg authority at taxi speed, fading smoothly to rudder-pedal steering (~8 deg) by 40 kt
+    // Nose-wheel steering responds to both the tiller and rudder pedals. The tiller
+    // retains full low-speed authority; pedals provide a smaller steering angle so
+    // keyboard/controller rudder input still turns the aircraft while taxiing.
     const gsKt = (this.out.gs || 0) / KT;
     const maxSteer = gsKt < 12 ? 72 : gsKt > 40 ? 8 : lerp(72, 8, (gsKt - 12) / 28);
-    s.steer += clamp(ctl.tiller * maxSteer * DEG - s.steer, -dt * 1.1, dt * 1.1);
+    const pedalSteer = clamp(ctl.rud, -1, 1) * (gsKt < 40 ? 9 : 5) * DEG;
+    const steerTarget = clamp(ctl.tiller * maxSteer * DEG + pedalSteer, -maxSteer * DEG, maxSteer * DEG);
+    s.steer += clamp(steerTarget - s.steer, -dt * 2.0, dt * 2.0);
 
     // ---- atmosphere
     const alt = this.pos.y;
@@ -226,17 +230,17 @@ export class FlightModel {
     const mcrit = t.mmo - 0.04;
     if (mach > mcrit) CD += 0.4 * (mach - mcrit) * (mach - mcrit) * 10;
     if (this.stall) CD += this.stall * 0.25;
-    const CY = -0.85 * beta + 0.12 * s.rud;
+    const CY = -0.85 * beta + 0.18 * s.rud;
     // moments
     const vn = Math.max(V, 15);
     const p = this.w.x, r = -this.w.y, qp = this.w.z;
     const ph = p * b / (2 * vn), rh = r * b / (2 * vn), qh = qp * c / (2 * vn);
-    const auth = clamp(V / 45, 0.15, 1);
-    let Cl = (0.115 * s.ail * (profile.rollAuthority ?? 1) - 0.48 * ph * (profile.damping ?? 1) - 0.09 * beta + 0.08 * rh) ;
+    const auth = clamp(V / 38, 0.22, 1);
+    let Cl = (0.13 * s.ail * (profile.rollAuthority ?? 1) - 0.48 * ph * (profile.damping ?? 1) - 0.09 * beta + 0.08 * rh) ;
     Cl += (Math.random() - 0.5) * this.stall * 0.04;
     // roll spoilers
     Cl += 0.05 * s.ail * clamp(Math.abs(s.ail) * 2 - 0.3, 0, 1);
-    let Cn = (0.13 * beta - 0.19 * rh * (profile.damping ?? 1) + 0.085 * s.rud * (profile.yawAuthority ?? 1) - 0.012 * s.ail - 0.03 * ph);
+    let Cn = (0.13 * beta - 0.19 * rh * (profile.damping ?? 1) + 0.12 * s.rud * (profile.yawAuthority ?? 1) - 0.012 * s.ail - 0.03 * ph);
     const Cm0 = 0.04 - flapE * 0.12;
     let Cm = Cm0 - 1.15 * aEff - 17 * qh * (profile.damping ?? 1) + 1.45 * (s.elev * 0.35 + ctl.trim * 0.12) * (profile.pitchAuthority ?? 1) - this.stall * 0.12;
     // thrust pitching (underslung engines)
