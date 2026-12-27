@@ -336,7 +336,7 @@ assert.ok(sharkletSource.includes('transportVector(previousChord,previousSpan,sp
   'A321neo Sharklet sections must use continuous parallel transport');
 assert.ok(sharkletSource.includes('[0,after[1]-before[1],after[2]-before[2]]'),
   'A321neo Sharklet frames must preserve longitudinal chord alignment while following the vertical fin arc');
-assert.ok(sharkletSource.includes('chordRatio:1-0.925*smooth(u)'),
+assert.ok(sharkletSource.includes('chordRatio:1-0.72*smooth(u)'),
   'A321neo Sharklet chord taper must be smooth without piecewise station kinks');
 assert.ok(modelSource.includes('if (isA321Sharklet) return a321neoSharkletStations(tip, side);'),
   'A321neo must route only its Sharklet through the dedicated profile');
