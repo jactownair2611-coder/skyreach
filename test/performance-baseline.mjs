@@ -324,7 +324,7 @@ assert.ok(modelSource.includes("const isA321Sharklet = t.icao === 'A21N' && type
   'A321neo Sharklet geometry must be isolated from other aircraft');
 assert.ok(modelSource.includes('function a321neoSharkletStations(tip, side)'),
   'A321neo Sharklet must use its own dedicated geometry generator');
-assert.ok(modelSource.includes('buildA321neoSharkletPath(64, canonicalRootSpan)'),
+assert.ok(modelSource.includes('buildA321neoSharkletPath(64,canonicalRootSpan)'),
   'A321neo Sharklet must use a 64-section path aligned to the actual wing-root tangent');
 assert.ok(modelSource.includes('buildA321neoSharkletFrames(points,side'),
   'A321neo Sharklet must use its custom section-frame builder');
