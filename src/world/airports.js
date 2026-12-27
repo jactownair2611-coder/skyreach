@@ -1597,8 +1597,8 @@ export class Airports {
           const spot = this.floodSpots[i], gate = selected[i];
           if (!gate) { spot.intensity = 0; continue; }
           const half = (gate.maxSpan || 44) * 0.5;
-          const source = nearestAp.W(gate.u + half, (gate.faceOff ?? nearestAp.faceOff) - 3);
-          const target = nearestAp.W(gate.u, ((gate.laneOff ?? nearestAp.laneOff) + (gate.noseOff ?? nearestAp.noseOff)) * 0.5);
+          const source = gate.nose || nearestAp.W(gate.u, gate.v ?? gate.faceOff);
+          const target = nearestAp.W(gate.laneOff ?? nearestAp.laneOff, gate.v ?? gate.faceOff);
           spot.position.set(source.x, nearestAp.elev + 22, source.z);
           spot.target.position.set(target.x, nearestAp.elev + 0.2, target.z);
           spot.distance = 360;
