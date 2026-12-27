@@ -146,6 +146,7 @@ export function buildLayout(spec) {
     const stations = [-half + 45, -half * 0.66, -half * 0.33, 0, half * 0.33, half * 0.66, half - 45];
     const sideSign = 1;
     const twyNodes = [];
+    const conventionalExitStations = [];
     stations.forEach((u, si) => {
       const rp = point(u, 0), hp = point(u, sideSign * (rd.w / 2 + 45)), tp = point(u, sideSign * (rd.w / 2 + 45 + 120));
       const rn = addNodeAt(u, 0, rp, 'runway', { rwy: rw.id });
@@ -154,6 +155,7 @@ export function buildLayout(spec) {
       const tn = addNodeAt(u, sideSign * (rd.w / 2 + 165), tp, 'twy', { rwy: rw.id });
       const cname = `${rd.twy}${si + 1}`;
       link(rn, hs, cname, 'conn'); link(hs, tn, cname, 'conn');
+      conventionalExitStations.push({ runwayNode: rn, exitNode: hs, taxiNode: tn });
       twyNodes.push(tn);
       rn.station = si; hs.station = si; tn.station = si; hs.conn = cname;
     });
@@ -163,6 +165,15 @@ export function buildLayout(spec) {
     // Smaller fields, single-runway regionals and intersecting-runway airports use
     // conventional 90-degree exits so their taxi network remains compact and legible.
     rw.exitNodes = [];
+    rw.rapidExitNodes = [];
+    // Every runway keeps conventional perpendicular turnoffs, using the existing
+    // runway-to-hold-to-taxi connectors. These are the only exits at small and
+    // intersecting-runway airports.
+    for (const station of conventionalExitStations.slice(1, -1)) {
+      for (const direction of [-1, 1]) {
+        rw.exitNodes.push({ ...station, direction, rapid: false });
+      }
+    }
     const rapidExitEligible = spec.quickExits === true && hub
       && !['intersecting', 'four-intersecting', 'midway'].includes(spec.runwayLayout);
     if (rapidExitEligible) {
@@ -180,7 +191,9 @@ export function buildLayout(spec) {
           });
           link(rn, exitNode, rd.twy + 'X' + rn.station, 'exit');
           link(exitNode, taxiNode, rd.twy + 'X' + rn.station, 'conn');
-          rw.exitNodes.push({ runwayNode: rn, exitNode, taxiNode, direction });
+          const rapidExit = { runwayNode: rn, exitNode, taxiNode, direction, rapid: true };
+          rw.exitNodes.push(rapidExit);
+          rw.rapidExitNodes.push(rapidExit);
           twyNodes.push(taxiNode);
         }
       }
