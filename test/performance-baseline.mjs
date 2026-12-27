@@ -204,10 +204,15 @@ for (let i = 0; i <= 200; i++) {
 assert.ok(Math.abs(bwRunwayIntersection.v) < 20, 'Brightwater crossing runway must intersect the primary runway centreline');
 assert.ok(Math.abs(bwRunwayIntersection.u) < brightwater.runways[0].len / 2 - 50, 'Brightwater runway intersection must remain within the primary runway pavement');
 
+const rapidExitAirportIds = new Set(['SPMI', 'SHBY', 'SNGT', 'SOLM', 'FLCH']);
 for (const airport of AIRPORTS) {
   for (const runway of airport.runways) {
-    assert.ok(runway.exitNodes?.length >= 6, airport.id + ' ' + runway.id + ' has bidirectional rapid exits');
-    for (const exit of runway.exitNodes) {
+    if (rapidExitAirportIds.has(airport.id)) {
+      assert.ok(runway.exitNodes?.length >= 6, airport.id + ' ' + runway.id + ' has bidirectional rapid exits');
+    } else {
+      assert.equal(runway.exitNodes?.length || 0, 0, airport.id + ' ' + runway.id + ' should use conventional exits');
+    }
+    for (const exit of runway.exitNodes || []) {
       assert.equal(exit.runwayNode.kind, 'runway');
       assert.equal(exit.exitNode.kind, 'exit');
       assert.equal(exit.taxiNode.kind, 'twy');
