@@ -246,7 +246,11 @@ export function buildLayout(spec) {
   const remoteLaneOff = laneOff + (largeAircraft ? 155 : 125);
   const remoteNoseOff = remoteLaneOff + (largeAircraft ? 165 : regional ? 125 : 105);
   const remoteFaceOff = remoteNoseOff + 22;
-  const jbCount = hub ? nG - 2 : regional ? Math.ceil(nG / 2) : 0;
+  const jbCount = hub ? Math.max(0, nG - 2) : regional ? Math.ceil(nG / 2) : 0;
+  const noBridgeCount = Math.max(0, nG - jbCount);
+  const noBridgeGateIndices = new Set(Array.from({ length: noBridgeCount }, (_, i) =>
+    Math.min(nG - 1, Math.round(((i + 1) * nG) / (noBridgeCount + 1)) - 1)
+  ));
   const hubSectionCount = Math.max(1, terminalConcourseCount);
   const hubSectionSize = Math.max(1, maxConcourseGateCount);
   const hubGateFace = (section, u) => {
@@ -288,7 +292,10 @@ export function buildLayout(spec) {
           : hub ? (globalIndex % 4 === 0 ? 88 : globalIndex % 2 === 0 ? 76 : 48)
             : regional ? 44 : 36);
       const gateClass = kind === 'cargo' ? 'cargo' : maxSpan >= 88 ? 'super' : maxSpan >= 70 ? 'wide' : 'standard';
-      const jetbridge = kind === 'terminal' && (globalIndex < jetbridges || dedicatedSuperStand);
+      const jetbridge = kind === 'terminal' && (
+        dedicatedSuperStand
+        || (hub ? !noBridgeGateIndices.has(globalIndex) : regional && globalIndex % 2 === 0)
+      );
       const superHeavy = kind === 'terminal' && gateClass === 'super' && jetbridge
         && (hub || dedicatedSuperStand);
       const id = kind === 'cargo' ? `C${i + 1}` : kind === 'remote' ? `R${i + 1}` : `G${globalIndex + 1}`;
@@ -598,12 +605,14 @@ export function buildLayout(spec) {
   bounds.umin = Math.min(bounds.umin, spottingU - spottingArea.length / 2 - 12);
   bounds.umax = Math.max(bounds.umax, spottingU + spottingArea.length / 2 + 12);
   bounds.vmin = Math.min(bounds.vmin, spottingV - spottingArea.depth / 2 - 12);
-  const terminalSpineExtra = (hub || terminalConcourseCount > 1) ? 78 : 0;
+  const hasConcourseTerminal = hub || terminalConcourseCount > 1;
+  const terminalSpineExtra = hasConcourseTerminal ? 78 : 0;
+  const terminalBackExtent = hasConcourseTerminal ? 360 : 45;
   const terminal = {
     u0: terminalCenterU - (termLen + terminalSpineExtra) / 2,
     u1: terminalCenterU + (termLen + terminalSpineExtra) / 2,
     v0: terminalMinFace,
-    v1: terminalMaxFace + 360,
+    v1: terminalMaxFace + terminalBackExtent,
     centerU: terminalCenterU,
     height: hub ? (terminalShape === 'cube' ? 34 : 24) : regional ? 14 : 10, style: terminalStyle, shape: terminalShape,
     sectionCount: terminalConcourseCount,
