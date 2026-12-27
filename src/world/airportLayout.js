@@ -607,7 +607,13 @@ export function buildLayout(spec) {
     .every((edge) => {
       const a = nodes[edge.a], b = nodes[edge.b];
       if (!a || !b) return false;
-      const ax = a.u, ay = a.v, dx = b.u - ax, dy = b.v - ay;
+      const aDx = a.x - C.x, aDz = a.z - C.z;
+      const bDx = b.x - C.x, bDz = b.z - C.z;
+      const ax = aDx * U.x + aDz * U.z;
+      const ay = aDx * V.x + aDz * V.z;
+      const bx = bDx * U.x + bDz * U.z;
+      const by = bDx * V.x + bDz * V.z;
+      const dx = bx - ax, dy = by - ay;
       const minX = terminal.u0 - 35, maxX = terminal.u1 + 35;
       const minY = terminal.v0 - 35, maxY = terminal.v1 + 35;
       let t0 = 0, t1 = 1;
