@@ -32,6 +32,54 @@ function rotateAroundAxis(vector, axis, angle) {
  * points are leading-edge station positions; side is +1 (right) or -1 (left).
  * chordReference/upReference are the existing wing-tip station axes.
  */
+
+// Published A321-family dimensional anchors. Airbus gives 35.80 m span with
+// Sharklets and 34.10 m without; the Sharklet vertical envelope is 2.43 m.
+export const A321NEO_SHARKLET_DIMENSIONS = Object.freeze({
+  spanWithSharklet: 35.80,
+  bareWingSpan: 34.10,
+  height: 2.43,
+  outboardPerSide: (35.80 - 34.10) / 2
+});
+
+// Photo-traced normalized leading-edge path constrained to the published
+// envelope above. The public airport-planning data does not publish OEM CAD
+// airfoil stations, so the envelope is exact and the contour is photo-derived.
+export function buildA321neoSharkletPath(count = 48) {
+  const p0 = [0, 0, 0];
+  const p1 = [-0.04, 0.05, 0.28];
+  const p2 = [-1.05, 2.42, 0.70];
+  const p3 = [-0.98, A321NEO_SHARKLET_DIMENSIONS.height, A321NEO_SHARKLET_DIMENSIONS.outboardPerSide];
+  const chordTable = [
+    [0.00, 1.00],
+    [0.10, 0.96],
+    [0.25, 0.86],
+    [0.50, 0.66],
+    [0.72, 0.43],
+    [0.88, 0.22],
+    [1.00, 0.075]
+  ];
+  const smooth = (t) => t * t * (3 - 2 * t);
+  const chordAt = (u) => {
+    for (let i = 0; i < chordTable.length - 1; i++) {
+      const [a, va] = chordTable[i], [b, vb] = chordTable[i + 1];
+      if (u <= b) return va + (vb - va) * smooth((u - a) / (b - a));
+    }
+    return chordTable[chordTable.length - 1][1];
+  };
+  return Array.from({ length: count + 1 }, (_, i) => {
+    const u = i / count, v = 1 - u;
+    const b0 = v * v * v, b1 = 3 * v * v * u, b2 = 3 * v * u * u, b3 = u * u * u;
+    return {
+      u,
+      x: b0 * p0[0] + b1 * p1[0] + b2 * p2[0] + b3 * p3[0],
+      y: b0 * p0[1] + b1 * p1[1] + b2 * p2[1] + b3 * p3[1],
+      z: b0 * p0[2] + b1 * p1[2] + b2 * p2[2] + b3 * p3[2],
+      chordRatio: chordAt(u)
+    };
+  });
+}
+
 export function buildA321neoSharkletFrames(points, side, baseFrame, twists) {
   if (!Array.isArray(points) || points.length < 2 || points.length !== twists?.length) {
     throw new TypeError('A321neo Sharklet points and twists must have matching station counts');
