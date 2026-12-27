@@ -1042,12 +1042,13 @@ export class Airports {
       if (!sections.has(key)) sections.set(key, []);
       sections.get(key).push(gate);
     }
+    const terminalCenterU = Number.isFinite(bounds.centerU) ? bounds.centerU : 0;
     const root = new THREE.Group();
     root.name = `hub-terminal-${ap.id}-${shape}`;
     root.position.set(ap.C.x, E, ap.C.z);
     root.rotation.y = -H * DEG;
     const h = bounds.height || 24;
-    const depth = shape === 'cube' ? 190 : shape === 'pier' ? 152 : shape === 'cross' ? 132 : shape === 'satellite' ? 124 : 112;
+    const depth = shape === 'cube' ? 190 : shape === 'midway' ? 148 : shape === 'pier' ? 152 : shape === 'cross' ? 132 : shape === 'satellite' ? 124 : 112;
     const wallMats = [this.mats.wall, this.mats.wall, this.mats.roof, this.mats.roof, this.mats.wall, this.mats.wall];
 
     // Local X points landside (+V); the -X edge is kept clear for jetbridges.
@@ -1128,7 +1129,7 @@ export class Airports {
     const spineHeight = Math.max(12, h * 0.72);
     const terminalLength = bounds.u1 - bounds.u0;
     // Narrow landside spine joins independent concourses; no full-depth bar.
-    addBlock(0, spineFront, spineDepth, terminalLength + 78, spineHeight, `terminal-${ap.id}-landside-spine`, { overhang: 6 });
+    addBlock(terminalCenterU, spineFront, spineDepth, terminalLength + 78, spineHeight, `terminal-${ap.id}-landside-spine`, { overhang: 6 });
     for (const module of modules) {
       const connectorDepth = Math.max(8, spineFront - module.backV);
       const connector = new THREE.Mesh(new THREE.BoxGeometry(connectorDepth, 6.2, 18), this.mats.glass);
@@ -1140,31 +1141,31 @@ export class Airports {
       root.add(connectorRoof);
     }
 
-    const coreWidth = shape === 'cube' ? 260 : shape === 'cross' ? 270 : shape === 'satellite' ? 210 : 190;
-    const coreDepth = shape === 'cube' ? 190 : shape === 'cross' ? 112 : 96;
+    const coreWidth = shape === 'cube' ? 260 : shape === 'midway' ? 236 : shape === 'cross' ? 270 : shape === 'satellite' ? 210 : 190;
+    const coreDepth = shape === 'cube' ? 190 : shape === 'midway' ? 132 : shape === 'cross' ? 112 : 96;
     const coreFront = spineFront + spineDepth + 22;
-    addBlock(0, coreFront, coreDepth, coreWidth, h + 4, `terminal-${ap.id}-central-hall`, { overhang: 16 });
+    addBlock(terminalCenterU, coreFront, coreDepth, coreWidth, h + 4, `terminal-${ap.id}-central-hall`, { overhang: 16 });
     const coreLink = new THREE.Mesh(new THREE.BoxGeometry(24, 7, 26), this.mats.glass);
-    coreLink.position.set(coreFront - 12, 7.5, 0);
+    coreLink.position.set(coreFront - 12, 7.5, -terminalCenterU);
     root.add(coreLink);
 
     if (shape === 'cross') {
       const wing = new THREE.Mesh(new THREE.BoxGeometry(64, h * 0.8, 235), this.mats.wall);
-      wing.position.set(coreFront + coreDepth - 12, h * 0.4, 0);
+      wing.position.set(coreFront + coreDepth - 12, h * 0.4, -terminalCenterU);
       wing.castShadow = true; wing.receiveShadow = true;
       root.add(wing);
       const wingRoof = new THREE.Mesh(new THREE.BoxGeometry(72, 1.4, 245), this.mats.roof);
-      wingRoof.position.set(coreFront + coreDepth - 12, h * 0.8 + 0.7, 0);
+      wingRoof.position.set(coreFront + coreDepth - 12, h * 0.8 + 0.7, -terminalCenterU);
       root.add(wingRoof);
     }
 
     const landsideCanopy = new THREE.Mesh(new THREE.BoxGeometry(18, 0.9, terminalLength * 0.48), this.mats.roof);
-    landsideCanopy.position.set(coreFront + coreDepth + 10, 7, 0);
+    landsideCanopy.position.set(coreFront + coreDepth + 10, 7, -terminalCenterU);
     root.add(landsideCanopy);
     const entranceColumns = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.45, 0.45, 7, 8), this.mats.metal, 8);
     const transform = new THREE.Object3D();
     for (let i = 0; i < 8; i++) {
-      transform.position.set(coreFront + coreDepth + 18, 3.5, -terminalLength * 0.24 + i * terminalLength * 0.48 / 7);
+      transform.position.set(coreFront + coreDepth + 18, 3.5, -terminalCenterU - terminalLength * 0.24 + i * terminalLength * 0.48 / 7);
       transform.updateMatrix();
       entranceColumns.setMatrixAt(i, transform.matrix);
     }
@@ -1175,7 +1176,7 @@ export class Airports {
       new THREE.PlaneGeometry(Math.min(150, terminalLength * 0.24), 8),
       new THREE.MeshBasicMaterial({ map: signTex(ap.name), transparent: true, toneMapped: false })
     );
-    sign.position.set(coreFront + coreDepth + 18, h + 8, 0);
+    sign.position.set(coreFront + coreDepth + 18, h + 8, -terminalCenterU);
     sign.rotation.y = Math.PI / 2;
     root.add(sign);
 
