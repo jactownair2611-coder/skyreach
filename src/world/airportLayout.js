@@ -251,7 +251,7 @@ export function buildLayout(spec) {
       const ln = addNode(u, laneV, 'lane', { apron: kind });
       laneNodes.push(ln);
       const dedicatedSuperStand = kind === 'terminal' && spec.superHeavyCapable && i === (spec.superGateIndex ?? 0);
-      const airportSpanCap = Number.isFinite(spec.maxAircraftSpan) ? spec.maxAircraftSpan + 3 : null;
+      const airportSpanCap = Number.isFinite(spec.maxAircraftSpan) ? spec.maxAircraftSpan + 4 : null;
       const maxSpan = dedicatedSuperStand ? 88 : airportSpanCap ?? (kind === 'cargo'
         ? (hub ? 82 : regional ? 54 : 38)
         : kind === 'remote'
