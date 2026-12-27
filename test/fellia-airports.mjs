@@ -37,6 +37,7 @@ assert.equal(sarlo.maxAircraftLength, 61.37);
 assert.equal(sarlo.standSpacing, 68, 'Sarlo widebody-capable stands retain wingtip clearance');
 assert.equal(TYPES.B764.span, 51.92);
 assert.equal(TYPES.B764.L, 61.37);
+assert.ok(airport('SARL').gates.some((gate) => gate.maxSpan >= TYPES.B764.span + 4), 'Sarlo has a gate with proper 767-400ER clearance');
 assert.ok(TYPES.B77W.span > sarlo.maxAircraftSpan, '777-300ER is too large for Sarlo');
 assert.ok(TYPES.A333.span > sarlo.maxAircraftSpan, 'A330-300 is too large for Sarlo');
 
