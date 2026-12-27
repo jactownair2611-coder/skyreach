@@ -225,11 +225,15 @@ export function buildLayout(spec) {
       : terminalShape === 'pier' ? 152
         : terminalShape === 'cross' ? 132
           : terminalShape === 'satellite' ? 124 : 112;
-  // Keep the next aircraft row beyond both the previous concourse and the
-  // tail envelope of the longest aircraft assigned to that airport.
-  const terminalRowSpacing = Number(spec.concourseRowSpacing)
-    || (hub ? 320 : regional ? 300 : 240);
+  // Keep the next row beyond the previous pier, its service lane and the
+  // tail envelope of the largest aircraft expected at this airport.
   const concourseLaneFaceGap = hub ? 130 : regional ? 105 : 85;
+  const concourseRowVariation = hub
+    ? (terminalShape === 'arc' ? 82 : terminalShape === 'satellite' ? 72
+      : terminalShape === 'pier' ? 62 : terminalShape === 'cross' ? 54 : 0)
+    : 0;
+  const terminalRowSpacing = Number(spec.concourseRowSpacing)
+    || (terminalConcourseDepth + concourseLaneFaceGap + concourseRowVariation + 40);
   const termLen = maxConcourseGateCount * spacing + 40;
   const gates = [];
   const cargoN = spec.cargo || 0;
@@ -370,7 +374,9 @@ export function buildLayout(spec) {
       kind: 'terminal', count, centerU: terminalCenterU, spacing,
       laneV: concourseIndex === 0
         ? laneOff
-        : faceOff + rowOffset - concourseLaneFaceGap,
+        : faceOff + rowOffset
+          + (hub ? hubGateFace(concourseIndex, terminalCenterU) - faceOff : 0)
+          - concourseLaneFaceGap,
       noseV: noseOff + rowOffset,
       faceV: faceOff + rowOffset,
       jetbridges: jbCount,
@@ -401,8 +407,8 @@ export function buildLayout(spec) {
     kind: 'terminal',
     concourseIndex,
     gates: rowGates,
-    laneOff: laneOff + concourseIndex * terminalRowSpacing,
-    noseOff: noseOff + concourseIndex * terminalRowSpacing,
+    laneOff: rowGates[0]?.laneOff ?? laneOff,
+    noseOff: rowGates[0]?.noseOff ?? noseOff,
     v0: concourseIndex === 0
       ? twyOff + 14
       : Math.max(...terminalConcourseGates[concourseIndex - 1].map((gate) => gate.faceOff))
