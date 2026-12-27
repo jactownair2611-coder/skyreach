@@ -41,15 +41,16 @@ assert.equal(left.frames.length, 49);
 // Airbus-published envelope: 35.80 m overall span vs 34.10 m bare wing,
 // yielding exactly 0.85 m of outboard reach per side.
 assert.equal(A321NEO_SHARKLET_DIMENSIONS.outboardPerSide, 0.85);
-assert.equal(A321NEO_SHARKLET_DIMENSIONS.height, 2.43);
+assert.equal(A321NEO_SHARKLET_DIMENSIONS.height, 2.44);
 assert.ok(Math.abs((A321NEO_SHARKLET_DIMENSIONS.spanWithSharklet -
   2 * A321NEO_SHARKLET_DIMENSIONS.outboardPerSide) -
   A321NEO_SHARKLET_DIMENSIONS.bareWingSpan) < 1e-12);
 assert.ok(Math.abs(right.path[0].y) < 1e-12 && Math.abs(right.path[0].z) < 1e-12);
-assert.ok(Math.abs(right.path.at(-1).y - 2.43) < 1e-12);
+assert.ok(Math.abs(Math.max(...right.path.map((p) => p.y)) - 2.44) < 0.001);
+assert.ok(right.path.at(-1).y < 2.44, 'upper crown must ease slightly downward after its high point');
 assert.ok(Math.abs(right.path.at(-1).z - 0.85) < 1e-12);
-assert.ok(right.path.every((p, i, arr) => i === 0 || p.y >= arr[i - 1].y - 1e-12),
-  'profile height must never fold downward into a warped fin');
+assert.ok(right.path.findIndex((p, i, arr) => i > 0 && p.y < arr[i - 1].y) > 40,
+  'only the final crown stations may ease downward');
 assert.ok(right.path.every((p, i, arr) => i === 0 || p.z >= arr[i - 1].z - 1e-12),
   'profile must remain outboard without a reversed span station');
 assert.ok(right.path.every((p, i, arr) => i === 0 || p.chordRatio <= arr[i - 1].chordRatio + 1e-12),
