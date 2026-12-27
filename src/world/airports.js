@@ -1174,39 +1174,24 @@ export class Airports {
     const terminalLength = bounds.u1 - bounds.u0;
     // Narrow landside spine joins independent concourses; no full-depth bar.
     addBlock(terminalCenterU, spineFront, spineDepth, terminalLength, spineHeight, `terminal-${ap.id}-landside-spine`, { overhang: 6 });
-    // Route every concourse through a shared side corridor outside all
-    // pier footprints. Direct centerline links would pass through the next pier.
-    const corridorU = terminalCenterU + Math.max(...modules.map((module) => module.width)) / 2 + 22;
+    // Each pier meets the shared landside spine at its own centerline.
+    // These short links form a recognizable comb layout without crossing
+    // another concourse or creating a long corridor outside the terminal.
     for (const module of modules) {
-      const rearLinkV = module.backV + 12;
-      const sideWidth = Math.max(12, corridorU - module.centerU);
-      const sideLink = new THREE.Mesh(
-        new THREE.BoxGeometry(18, 6.2, sideWidth),
-        this.mats.glass
-      );
-      sideLink.position.set(rearLinkV, 7.2, -(module.centerU + corridorU) / 2);
-      sideLink.name = `terminal-${ap.id}-concourse-side-link-${module.sectionId + 1}`;
-      root.add(sideLink);
-      const sideRoof = new THREE.Mesh(
-        new THREE.BoxGeometry(21, 0.8, sideWidth + 3),
-        this.mats.roof
-      );
-      sideRoof.position.set(rearLinkV, 10.6, -(module.centerU + corridorU) / 2);
-      root.add(sideRoof);
-
+      const rearLinkV = module.backV + 2;
       const connectorDepth = Math.max(8, spineFront - rearLinkV);
       const connector = new THREE.Mesh(
-        new THREE.BoxGeometry(connectorDepth, 6.2, 18),
+        new THREE.BoxGeometry(connectorDepth, 6.2, 20),
         this.mats.glass
       );
-      connector.position.set(rearLinkV + connectorDepth / 2, 7.2, -corridorU);
+      connector.position.set(rearLinkV + connectorDepth / 2, 7.2, -module.centerU);
       connector.name = `terminal-${ap.id}-concourse-link-${module.sectionId + 1}`;
       root.add(connector);
       const connectorRoof = new THREE.Mesh(
-        new THREE.BoxGeometry(connectorDepth + 3, 0.8, 21),
+        new THREE.BoxGeometry(connectorDepth + 3, 0.8, 23),
         this.mats.roof
       );
-      connectorRoof.position.set(rearLinkV + connectorDepth / 2, 10.6, -corridorU);
+      connectorRoof.position.set(rearLinkV + connectorDepth / 2, 10.6, -module.centerU);
       root.add(connectorRoof);
     }
 
