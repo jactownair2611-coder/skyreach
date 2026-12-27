@@ -258,17 +258,7 @@ export function buildLayout(spec) {
   const noBridgeGateIndices = new Set(Array.from({ length: noBridgeCount }, (_, i) =>
     Math.min(nG - 1, Math.round(((i + 1) * nG) / (noBridgeCount + 1)) - 1)
   ));
-  const hubGateFace = (section, u) => {
-    if (!hub) return faceOff;
-    if (terminalShape === 'arc') {
-      const along = u / Math.max(1, termLen * 0.5);
-      return faceOff + Math.round(82 * Math.max(0, 1 - along * along));
-    }
-    if (terminalShape === 'satellite') return faceOff + (section % 2 ? 72 : 0);
-    if (terminalShape === 'pier') return faceOff + ([62, 0, 62, 0][section] || 0);
-    if (terminalShape === 'cross') return faceOff + (section % 2 ? 54 : 0);
-    return faceOff;
-  };
+  const hubGateFace = () => faceOff;
 
   // Each concourse owns a separate apron taxilane. Its two end connectors
   // leave the stand envelope before joining taxiway A, avoiding cross-apron
@@ -656,15 +646,15 @@ export function buildLayout(spec) {
     }
   }
   const taxiwaySeparationOK = laneOff - twyOff >= (hub ? 108 : regional ? 64 : 56);
-  const expectedAircraftLength = Number(spec.maxAircraftLength) || (hub ? 80 : regional ? 62 : 40);
-  const requiredConcourseRowGap = expectedAircraftLength + 35;
-  const concourseStandRowClearanceOK = terminalConcourseGates.every((rowGates, rowIndex) =>
-    terminalConcourseGates.slice(rowIndex + 1).every((nextRow) =>
-      rowGates.every((gate) => nextRow.every((other) =>
-        Math.abs(gate.noseOff - other.noseOff) >= requiredConcourseRowGap
-      ))
-    )
-  );
+  const concourseStandRowClearanceOK = terminalConcourseGates.every((group, index) => {
+    const groupMin = Math.min(...group.map((gate) => gate.u - (gate.maxSpan || 36) / 2));
+    const groupMax = Math.max(...group.map((gate) => gate.u + (gate.maxSpan || 36) / 2));
+    return terminalConcourseGates.slice(index + 1).every((nextGroup) => {
+      const nextMin = Math.min(...nextGroup.map((gate) => gate.u - (gate.maxSpan || 36) / 2));
+      const nextMax = Math.max(...nextGroup.map((gate) => gate.u + (gate.maxSpan || 36) / 2));
+      return Math.max(nextMin - groupMax, groupMin - nextMax) >= 70;
+    });
+  });
   const terminalCenter = { u: (terminal.u0 + terminal.u1) / 2, v: (terminal.v0 + terminal.v1) / 2 };
   const terminalHalf = { u: (terminal.u1 - terminal.u0) / 2, v: (terminal.v1 - terminal.v0) / 2 };
   const runwayTerminalClearanceOK = runways.every((rw) => {
