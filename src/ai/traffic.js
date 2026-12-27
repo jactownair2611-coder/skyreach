@@ -31,7 +31,7 @@ const ISLAND_FLEET = {
   regional: ['A319', 'A20N', 'A21N', 'B737', 'B738', 'E175', 'E190', 'E75E', 'E90E', 'E290', 'RJ70', 'RJ85', 'CRJ5', 'CRJ7', 'CRJ9', 'BCS3', 'BCS1', 'DH8D', 'AT76', 'AT46', 'DHC6', 'GLF6', 'C68A', 'LJ75', 'C208', 'PC12', 'E145', 'B712'],
   small: ['DHC6', 'DHC6', 'AT76', 'AT46', 'DH8D', 'CRJ2', 'CRJ5', 'E175', 'C68A', 'LJ75', 'E55P', 'C208', 'BE58', 'PC12', 'C172', 'SR22'],
 };
-const TROPIC_IDS = ['ISA', 'PLM', 'HBS', 'CRL', 'SUN', 'LAG', 'MNG', 'TRT', 'REF', 'KAI', 'SOL', 'VRD', 'BRS', 'CAS', 'OCN', 'HRZ', 'CST', 'FEL', 'PCO', 'DUN', 'AZB'];
+const TROPIC_IDS = ['ISA', 'PLM', 'HBS', 'CRL', 'SUN', 'LAG', 'MNG', 'TRT', 'REF', 'KAI', 'SOL', 'VRD', 'BRS', 'CAS', 'OCN', 'HRZ', 'CST', 'FEL', 'PCO', 'DUN', 'AZB', 'FCA', 'OAS'];
 const PAX_AIRLINES = AIRLINES.filter((a) => !a.cargo && !a.private && !a.special);
 const TROPIC_AIRLINES = PAX_AIRLINES.filter((a) => TROPIC_IDS.includes(a.id));
 const PRIVATE_AIRLINES = AIRLINES.filter((a) => a.private);
@@ -81,7 +81,8 @@ const AIRLINE_HUBS = {
   VAL:['SBWT','SSRC','SPLY'],
   SRL:['SARL'], PRP:['SIRR','SHLD','SNGT'], ORN:['SWHV','SSRC','SPBR'], STL:['SNGT','SSRC','SPMI'],
   ISF:['SAZL','SHBS','SPMC'], IAT:['SAZL','SHBS','SPMC','FLSB'], SWC:['SPMC','SPMI','SOLM'],
-  FEL:['FLCH','FLSU','FLBP'], PCO:['FLBP','FLAZ','FLCH'], DUN:['FLSU','FLAZ','FLDN'], AZB:['FLAZ','FLCH','FLBP'], FLC:['FLCH','FLSU','FLAZ']
+  FEL:['FLCH','FLSU','FLBP'], PCO:['FLBP','FLAZ','FLCH'], DUN:['FLSU','FLAZ','FLDN'], AZB:['FLAZ','FLCH','FLBP'], FLC:['FLCH','FLSU','FLAZ'],
+  FCA:['FLBP','FLCH','FLAZ'], OAS:['FLSU','FLDN','FLWS','FLSB']
 };
 export function eligibleAirlinesFor(t, cargo = false) {
   const typeId = aircraftIdFor(t);
@@ -1208,6 +1209,17 @@ export class Traffic {
       wps.push({ ...this.rwPoint(f, 12500, side * offset * 0.55), name: 'MOUNTAIN-BASE' });
       wps.push({ ...this.rwPoint(f, 10000, side * 850), name: 'LATE-INTERCEPT' });
       wps.push({ ...this.rwPoint(f, 6800, 0), name: 'FAF' });
+      f.wps = wps; f.wpi = 0; return;
+    }
+    if (f.approachProfile === 'beach') {
+      // Coastal island-style arrival: a long, stable, gently curving path,
+      // then a straight centreline final that carries the aircraft across the shore.
+      const coastalIaf = Math.max(26000, Math.min(38000, (f.ap.approachLength || 6500) * 4.5));
+      wps.push({ ...this.rwPoint(f, coastalIaf, side * offset), name: 'COASTAL-IAF' });
+      wps.push({ ...this.rwPoint(f, 17000, side * offset * 0.72), name: 'BEACH-DOWNWIND' });
+      wps.push({ ...this.rwPoint(f, 10500, side * 700), name: 'SHORELINE-BASE' });
+      wps.push({ ...this.rwPoint(f, 7000, 0), name: 'BEACH-INTERCEPT' });
+      wps.push({ ...this.rwPoint(f, 3600, 0), name: 'BEACH-FAF' });
       f.wps = wps; f.wpi = 0; return;
     }
 
