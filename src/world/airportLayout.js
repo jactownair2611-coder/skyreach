@@ -387,13 +387,24 @@ export function buildLayout(spec) {
     const makeSide = (side, sideCount, firstIndex) => {
       if (!sideCount) return [];
       const wallU = pierCenterU + side * terminalPierWidth / 2;
-      const noseU = wallU + side * (hub ? 58 : 48);
-      const laneU = wallU + side * (hub ? 58 + 44 + 72 : 48 + 32 + 58);
+      // Keep the nose close enough to the pier for a standard jetbridge
+      // extension to reach the forward passenger door. The taxi lane remains
+      // well outside the parked-aircraft envelope.
+      const noseU = wallU + side * (hub ? 16 : 14);
+      const laneOffset = hub ? 174 : regional ? 138 : 115;
+      const laneU = wallU + side * laneOffset;
       const laneNodesForSide = [];
       const sideGates = [];
-      const taxiEntry = addNode(laneU, twyOff, 'lane', {
-        apron: 'terminal', concourseIndex, concourseSide: side,
-      });
+      const taxiEntryPoint = W(laneU, twyOff);
+      let taxiEntry = twyA.find((node) =>
+        Math.hypot(node.x - taxiEntryPoint.x, node.z - taxiEntryPoint.z) < 0.5
+      );
+      if (!taxiEntry) {
+        taxiEntry = addNodeAt(laneU, twyOff, taxiEntryPoint, 'lane', {
+          apron: 'terminal', concourseIndex, concourseSide: side,
+        });
+        twyA.push(taxiEntry);
+      }
       laneNodesForSide.push(taxiEntry);
       for (let i = 0; i < sideCount; i++) {
         const globalIndex = firstIndex + i;
@@ -427,7 +438,7 @@ export function buildLayout(spec) {
           heavy: hub, apron: 'terminal', gateClass, maxSpan,
           maxAircraftSpan: spec.maxAircraftSpan ?? null,
           maxAircraftLength: spec.maxAircraftLength ?? null,
-          laneOff: laneU, noseOff: pierFrontV - Math.abs(noseU - wallU), faceOff: pierFrontV,
+          laneOff: laneU, noseOff: v, faceOff: pierFrontV,
           bridgeDistance: Math.abs(noseU - wallU),
           terminalSection: concourseIndex, concourseIndex,
           concourseName: String.fromCharCode(65 + concourseIndex),
@@ -445,7 +456,6 @@ export function buildLayout(spec) {
         link(laneNodesForSide[i], laneNodesForSide[i + 1],
           'P' + String.fromCharCode(65 + concourseIndex) + (side < 0 ? 'L' : 'R'), 'lane');
       }
-      twyA.push(taxiEntry);
       return sideGates;
     };
     const rowGates = [
@@ -478,7 +488,8 @@ export function buildLayout(spec) {
     gates: rowGates,
     laneOff,
     noseOff,
-    v0: twyOff + 14,
+    // Keep the apron slab beyond the main taxiway's paved edge and light envelope.
+    v0: twyOff + ((hub || largeAircraft) ? 25 : 22),
     faceOff,
     fingerPier: true,
     pierCenterU: rowGates[0]?.pierCenterU ?? terminalCenterU,
@@ -712,14 +723,26 @@ export function buildLayout(spec) {
   const invalidEdges = edges.filter((e) =>
     !nodes[e.a] || !nodes[e.b] || !Number.isFinite(e.len) || e.len < 0.1
   ).length;
-  const standGroups = [...terminalConcourseGates, remoteGates, cargoGates].filter((group) => group.length);
+  const standGroups = [
+    ...terminalConcourseGates.flatMap((group) => [-1, 1]
+      .map((side) => group.filter((gate) => gate.concourseSide === side))
+      .filter((sideGates) => sideGates.length)),
+    remoteGates,
+    cargoGates,
+  ].filter((group) => group.length);
   let standClearanceOK = true;
   for (const group of standGroups) {
-    const ordered = [...group].sort((a, b) => a.u - b.u);
+    const fingerPierGroup = group[0].concourseSide != null;
+    const ordered = [...group].sort((a, b) =>
+      fingerPierGroup ? a.v - b.v : a.u - b.u
+    );
     for (let i = 1; i < ordered.length; i++) {
       const clearanceMargin = Number.isFinite(spec.maxAircraftSpan) ? 8 : 10;
       const required = ((ordered[i - 1].maxSpan || 0) + (ordered[i].maxSpan || 0)) / 2 + clearanceMargin;
-      if (ordered[i].u - ordered[i - 1].u < required) standClearanceOK = false;
+      const separation = fingerPierGroup
+        ? ordered[i].v - ordered[i - 1].v
+        : ordered[i].u - ordered[i - 1].u;
+      if (separation < required) standClearanceOK = false;
     }
   }
   const taxiwaySeparationOK = laneOff - twyOff >= (hub ? 108 : regional ? 64 : 56);
@@ -819,7 +842,8 @@ export function buildLayout(spec) {
 
   const gateSpawnClearanceOK = gates.every((gate) => runways.every((rw) => {
     const angle = (rw.hdg - H) * DEG;
-    const du = gate.u - rw.u, dv = gate.noseOff - rw.v;
+    const du = gate.u - rw.u;
+    const dv = (gate.concourseSide != null ? gate.v : gate.noseOff) - rw.v;
     const along = du * Math.cos(angle) + dv * Math.sin(angle);
     const across = -du * Math.sin(angle) + dv * Math.cos(angle);
     const outsideAlong = Math.max(0, Math.abs(along) - rw.len / 2);
