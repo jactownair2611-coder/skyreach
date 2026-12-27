@@ -93,4 +93,4 @@ assert.match(model, /t\.icao === 'A21N' && type === 'sharklet'/);
 assert.match(model, /return a321neoSharkletStations\(tip, side\)/);
 assert.match(model, /function wingtipLowerStations\(\)\s*\{[^}]*return \[\]/s);
 
-console.log('A321neo Sharklet tests passed: published envelope, monotonic photo-traced path, orthogonality, chord alignment, mirroring, and scope.');
+console.log('A321neo Sharklet tests passed: published envelope, reference-informed crown path, orthogonality, chord alignment, mirroring, and scope.');
