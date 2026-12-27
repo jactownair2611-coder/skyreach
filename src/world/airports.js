@@ -1108,7 +1108,33 @@ export class Airports {
       });
       modules.push({ ...module, frontV, sectionId });
 
-      if (shape === 'satellite') {
+      if (shape === 'midway') {
+        // Midway's three passenger concourses read as separate gate piers,
+        // with a raised glass clerestory and a clear A/B/C identity from above.
+        const clerestory = new THREE.Mesh(
+          new THREE.BoxGeometry(depth * 0.62, 2.4, width * 0.58),
+          this.mats.glass
+        );
+        clerestory.position.set(frontV + depth * 0.55, h + 2.0, -centerU);
+        root.add(clerestory);
+        const canopy = new THREE.Mesh(
+          new THREE.BoxGeometry(depth + 18, 1.0, width + 14),
+          this.mats.roof
+        );
+        canopy.position.set(frontV + depth * 0.55, h + 3.7, -centerU);
+        root.add(canopy);
+        const concourseSign = new THREE.Mesh(
+          new THREE.PlaneGeometry(34, 5),
+          new THREE.MeshBasicMaterial({
+            map: signTex(`CONCOURSE ${String.fromCharCode(65 + sectionId)}`),
+            transparent: true,
+            toneMapped: false,
+          })
+        );
+        concourseSign.position.set(frontV - 0.28, h + 5.0, -centerU);
+        concourseSign.rotation.y = -Math.PI / 2;
+        root.add(concourseSign);
+      } else if (shape === 'satellite') {
         const cap = new THREE.Mesh(new THREE.BoxGeometry(depth * 0.74, 1.2, 26), this.mats.dark);
         cap.position.set(frontV + depth * 0.52, h + 2.1, -centerU);
         root.add(cap);
@@ -1148,6 +1174,29 @@ export class Airports {
     const coreLink = new THREE.Mesh(new THREE.BoxGeometry(24, 7, 26), this.mats.glass);
     coreLink.position.set(coreFront - 12, 7.5, -terminalCenterU);
     root.add(coreLink);
+
+    if (shape === 'midway') {
+      // A taller glazed atrium distinguishes the central terminal from the
+      // three gate piers and gives the landside hall a recognizable focal mass.
+      const atrium = new THREE.Mesh(
+        new THREE.BoxGeometry(coreDepth * 0.66, h * 0.42, coreWidth * 0.68),
+        this.mats.glass
+      );
+      atrium.position.set(coreFront + coreDepth * 0.52, h + 4 + h * 0.21, -terminalCenterU);
+      root.add(atrium);
+      const atriumRoof = new THREE.Mesh(
+        new THREE.BoxGeometry(coreDepth * 0.72, 1.4, coreWidth * 0.74),
+        this.mats.roof
+      );
+      atriumRoof.position.set(coreFront + coreDepth * 0.52, h + 4 + h * 0.42 + 0.7, -terminalCenterU);
+      root.add(atriumRoof);
+      const frontCanopy = new THREE.Mesh(
+        new THREE.BoxGeometry(22, 1.0, coreWidth * 0.84),
+        this.mats.roof
+      );
+      frontCanopy.position.set(coreFront + coreDepth + 8, 8.5, -terminalCenterU);
+      root.add(frontCanopy);
+    }
 
     if (shape === 'cross') {
       const wing = new THREE.Mesh(new THREE.BoxGeometry(64, h * 0.8, 235), this.mats.wall);
