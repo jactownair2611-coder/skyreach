@@ -31,7 +31,7 @@ const ISLAND_FLEET = {
   regional: ['A319', 'A20N', 'A21N', 'B737', 'B738', 'E175', 'E190', 'E75E', 'E90E', 'E290', 'RJ70', 'RJ85', 'CRJ5', 'CRJ7', 'CRJ9', 'BCS3', 'BCS1', 'DH8D', 'AT76', 'AT46', 'DHC6', 'GLF6', 'C68A', 'LJ75', 'C208', 'PC12', 'E145', 'B712'],
   small: ['DHC6', 'DHC6', 'AT76', 'AT46', 'DH8D', 'CRJ2', 'CRJ5', 'E175', 'C68A', 'LJ75', 'E55P', 'C208', 'BE58', 'PC12', 'C172', 'SR22'],
 };
-const TROPIC_IDS = ['ISA', 'PLM', 'HBS', 'CRL', 'SUN', 'LAG', 'MNG', 'TRT', 'REF', 'KAI', 'SOL', 'VRD', 'BRS', 'CAS', 'OCN', 'HRZ', 'CST'];
+const TROPIC_IDS = ['ISA', 'PLM', 'HBS', 'CRL', 'SUN', 'LAG', 'MNG', 'TRT', 'REF', 'KAI', 'SOL', 'VRD', 'BRS', 'CAS', 'OCN', 'HRZ', 'CST', 'FEL', 'PCO', 'DUN', 'AZB'];
 const PAX_AIRLINES = AIRLINES.filter((a) => !a.cargo && !a.private && !a.special);
 const TROPIC_AIRLINES = PAX_AIRLINES.filter((a) => TROPIC_IDS.includes(a.id));
 const PRIVATE_AIRLINES = AIRLINES.filter((a) => a.private);
@@ -80,7 +80,8 @@ const AIRLINE_HUBS = {
   BLT:['SWHV','SHBY','SGLD'], RDR:['SBWT','SWHV','SNGT'], SMT:['SIRR','SNGT','SHLD'], EMR:['SBWT','SEMR','SOLM'],
   VAL:['SBWT','SSRC','SPLY'],
   SRL:['SARL'], PRP:['SIRR','SHLD','SNGT'], ORN:['SWHV','SSRC','SPBR'], STL:['SNGT','SSRC','SPMI'],
-  ISF:['SAZL','SHBS','SPMC'], IAT:['SAZL','SHBS','SPMC'], SWC:['SPMC','SPMI','SOLM']
+  ISF:['SAZL','SHBS','SPMC'], IAT:['SAZL','SHBS','SPMC','FLSB'], SWC:['SPMC','SPMI','SOLM'],
+  FEL:['FLCH','FLSU','FLBP'], PCO:['FLBP','FLAZ','FLCH'], DUN:['FLSU','FLAZ','FLDN'], AZB:['FLAZ','FLCH','FLBP'], FLC:['FLCH','FLSU','FLAZ']
 };
 export function eligibleAirlinesFor(t, cargo = false) {
   const typeId = aircraftIdFor(t);
@@ -154,11 +155,15 @@ function fitsGate(g, ap, typeId) {
   const t = TYPES[typeId];
   if (!t) return false;
   const span = Number(t.span) || 0;
+  if (ap.allowedAircraftIds && !ap.allowedAircraftIds.includes(typeId)) return false;
+  if (ap.allowedAircraftCategories && !ap.allowedAircraftCategories.includes(t.cat)) return false;
+  if (Number.isFinite(ap.maxAircraftSpan) && span > ap.maxAircraftSpan + 0.01) return false;
+  if (Number.isFinite(ap.maxAircraftLength) && (Number(t.L) || 0) > ap.maxAircraftLength + 0.01) return false;
   if (isCargoType(typeId)) {
     return !!g.cargo && (!g.maxSpan || span + 4 <= g.maxSpan);
   }
   if (g.cargo) return false;
-  if (isHeavy(t) && ap.size !== 'hub' && !(typeId === 'A388' && g.superHeavy)) return false;
+  if (isHeavy(t) && ap.size !== 'hub' && !ap.allowWidebody && !(typeId === 'A388' && g.superHeavy)) return false;
   // The A380 is restricted to a bridged Code-F stand with extra wingtip clearance.
   const clearance = typeId === 'A388' ? 7 : isHeavy(t) ? 4 : 3;
   if (g.maxSpan && span + clearance > g.maxSpan) return false;
@@ -381,8 +386,19 @@ export class Traffic {
         && types.includes('A388') && R() < 0.38;
       if (!seedA380 && R() > frac) continue;
 
-      const typeId = seedA380 ? 'A388' : pickTrafficType(types, { gate: g, cargo });
+      let typeId = seedA380 ? 'A388' : pickTrafficType(types, { gate: g, cargo });
       const airline = airlineFor(TYPES[typeId], ap, cargo);
+      // At an airline hub, reinforce an existing type/operator pairing often
+      // enough for realistic banks of two, three or four matching aircraft.
+      if (!cargo && airline?.fleet?.length) {
+        const sameTypePool = this.flights.filter((prior) => prior.ap === ap
+          && prior.airline === airline.id && airline.fleet.includes(prior.typeId)
+          && types.includes(prior.typeId) && fitsGate(g, ap, prior.typeId)
+          && this.flights.filter((other) => other.ap === ap && other.airline === airline.id && other.typeId === prior.typeId).length < 4);
+        if (sameTypePool.length && R() < 0.34) {
+          typeId = sameTypePool[Math.floor(R() * sameTypePool.length)].typeId;
+        }
+      }
       const f = new AIFlight(this, { typeId, airline, ap, dest: this.pickDest(ap, typeId, airline) });
       this.flights.push(f);
       // staggered departures: the first couple leave soon so the airport comes alive immediately
@@ -401,7 +417,7 @@ export class Traffic {
     const f = this.newFlight(origin, ap, ap.gates.some((g) => g.cargo) && R() < 0.2);
     if (!f) return null;
     if (!this.freeGates(ap, f.typeId).length
-      || (isHeavy(f.t) && ap.size !== 'hub' && !this.freeGates(ap, f.typeId).some((gate) => gate.superHeavy))
+      || (isHeavy(f.t) && ap.size !== 'hub' && !ap.allowWidebody && !this.freeGates(ap, f.typeId).some((gate) => gate.superHeavy))
       || apDist(origin, ap) > maxRange(f.t)
       || (ap.size === 'small' && !SMALL_OK.includes(f.t.cat))) {
       this.remove(f); return null;
