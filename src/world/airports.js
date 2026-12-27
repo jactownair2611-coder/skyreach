@@ -1096,20 +1096,54 @@ export class Airports {
     const modules = [];
     const orderedSections = [...sections.entries()].sort((a, b) => a[0] - b[0]);
     for (const [sectionId, group] of orderedSections) {
-      group.sort((a, b) => a.u - b.u);
-      const minU = group[0].u, maxU = group[group.length - 1].u;
-      const centerU = (minU + maxU) / 2;
-      // Leave a deliberate gap between neighbouring concourses, including
-      // their roof overhangs. Arc modules are single-gate sections.
-      const maxStandSpan = Math.max(...group.map((gate) => gate.maxSpan || 36));
-      const width = Math.max(
-        78,
-        maxU - minU + Math.max(shape === 'arc' ? 78 : 70, maxStandSpan + 24)
-      );
-      const frontV = group.reduce((sum, gate) => sum + gate.faceOff, 0) / group.length;
-      const module = addBlock(centerU, frontV, depth, width, h, `terminal-${ap.id}-concourse-${sectionId + 1}`, {
-        overhang: shape === 'arc' ? 2 : 10,
-      });
+      group.sort((a, b) => (a.v ?? 0) - (b.v ?? 0));
+      const centerU = group[0].pierCenterU ?? ((Math.min(...group.map((gate) => gate.u)) + Math.max(...group.map((gate) => gate.u))) / 2);
+      const frontV = group[0].pierFrontV ?? group.reduce((sum, gate) => sum + gate.faceOff, 0) / group.length;
+      const isFingerPier = group[0].pierWidth != null && group[0].pierLength != null;
+      let module;
+      if (isFingerPier) {
+        const pierWidth = group[0].pierWidth;
+        const pierLength = group[0].pierLength;
+        const pier = new THREE.Mesh(
+          new THREE.BoxGeometry(pierLength, h, pierWidth),
+          wallMats
+        );
+        pier.position.set(frontV + pierLength / 2, h / 2, -centerU);
+        pier.name = `terminal-${ap.id}-concourse-${sectionId + 1}`;
+        pier.castShadow = true; pier.receiveShadow = true;
+        root.add(pier);
+        const roof = new THREE.Mesh(
+          new THREE.BoxGeometry(pierLength + 12, 1.4, pierWidth + 12),
+          this.mats.roof
+        );
+        roof.position.set(frontV + pierLength / 2, h + 0.7, -centerU);
+        root.add(roof);
+        const sideFacade = this.mats.facade.clone();
+        sideFacade.map = this.mats.facade.map.clone();
+        sideFacade.map.needsUpdate = true;
+        sideFacade.map.repeat.set(Math.max(1, pierLength / 44), Math.max(1, h / 18));
+        sideFacade.emissiveMap = this.mats.facade.emissiveMap.clone();
+        sideFacade.emissiveMap.needsUpdate = true;
+        sideFacade.emissiveMap.repeat.set(Math.max(1, pierLength / 44), Math.max(1, h / 18));
+        this.facades = this.facades || [];
+        this.facades.push(sideFacade);
+        for (const side of [-1, 1]) {
+          const windows = new THREE.Mesh(
+            new THREE.PlaneGeometry(pierLength - 12, h * 0.68),
+            sideFacade
+          );
+          windows.position.set(frontV + pierLength / 2, h * 0.48, -centerU + side * (pierWidth / 2 + 0.04));
+          if (side < 0) windows.rotation.y = Math.PI;
+          root.add(windows);
+        }
+        module = { backV: frontV + pierLength, centerU, width: pierLength, depth: pierWidth };
+      } else {
+        const minU = group[0].u, maxU = group[group.length - 1].u;
+        const width = Math.max(78, maxU - minU + 70);
+        module = addBlock(centerU, frontV, depth, width, h, `terminal-${ap.id}-concourse-${sectionId + 1}`, {
+          overhang: shape === 'arc' ? 2 : 10,
+        });
+      }
       modules.push({ ...module, frontV, sectionId });
 
       if (shape !== 'midway') {
