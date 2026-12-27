@@ -34,11 +34,11 @@ function rotateAroundAxis(vector, axis, angle) {
  */
 
 // Published A321-family dimensional anchors. Airbus gives 35.80 m span with
-// Sharklets and 34.10 m without; the Sharklet vertical envelope is 2.43 m.
+// Sharklets and 34.10 m without; the published Sharklet height is 2.44 m.
 export const A321NEO_SHARKLET_DIMENSIONS = Object.freeze({
   spanWithSharklet: 35.80,
   bareWingSpan: 34.10,
-  height: 2.43,
+  height: 2.44,
   outboardPerSide: (35.80 - 34.10) / 2
 });
 
@@ -48,8 +48,8 @@ export const A321NEO_SHARKLET_DIMENSIONS = Object.freeze({
 export function buildA321neoSharkletPath(count = 48) {
   const p0 = [0, 0, 0];
   const p1 = [-0.04, 0.05, 0.28];
-  const p2 = [-1.05, 2.42, 0.70];
-  const p3 = [-0.98, A321NEO_SHARKLET_DIMENSIONS.height, A321NEO_SHARKLET_DIMENSIONS.outboardPerSide];
+  const p2 = [-1.05, 2.92, 0.70];
+  const p3 = [-0.98, A321NEO_SHARKLET_DIMENSIONS.height - 0.07, A321NEO_SHARKLET_DIMENSIONS.outboardPerSide];
   const chordTable = [
     [0.00, 1.00],
     [0.10, 0.96],
