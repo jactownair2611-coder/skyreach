@@ -43,6 +43,7 @@ assert.equal(sarlo.standSpacing, undefined, 'Sarlo uses the original regional st
 assert.equal(TYPES.B764.span, 51.92);
 assert.equal(TYPES.B764.L, 61.37);
 assert.ok(airport('SARL').gates.some((gate) => gate.maxSpan >= TYPES.B764.span + 4), 'Sarlo has a gate with proper 767-400ER clearance');
+assert.equal(airport('SARL').gates.filter((gate) => gate.maxSpan >= TYPES.B764.span + 4).length, 1, 'only one original regional gate is upgraded for 767-400ER clearance');
 assert.ok(TYPES.B77W.span > sarlo.maxAircraftSpan, '777-300ER is too large for Sarlo');
 assert.ok(TYPES.A333.span > sarlo.maxAircraftSpan, 'A330-300 is too large for Sarlo');
 
