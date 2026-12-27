@@ -61,8 +61,8 @@ for (const id of ['FCA', 'OAS']) {
 }
 assert.ok(fleetForAirline('FCA').includes('E195E2'));
 assert.ok(fleetForAirline('OAS').includes('DHC6'));
-assert.match(trafficSource, /FCA:['FLBP','FLCH','FLAZ']/);
-assert.match(trafficSource, /OAS:['FLSU','FLDN','FLWS','FLSB']/);
+assert.ok(trafficSource.includes("FCA:['FLBP','FLCH','FLAZ']"));
+assert.ok(trafficSource.includes("OAS:['FLSU','FLDN','FLWS','FLSB']"));
 for (const id of ['RJ70', 'RJ85', 'RJ100']) {
   assert.equal(TYPES[id].wingtip, 'none', `${id} has no winglet`);
 }
