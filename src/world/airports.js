@@ -818,6 +818,33 @@ export class Airports {
     const zones = ap.apronZones || [{ kind: 'terminal', gates: ap.gates, laneOff: ap.laneOff, noseOff: ap.noseOff, faceOff: ap.faceOff }];
     for (const zone of zones) {
       if (!zone.gates.length) continue;
+      if (zone.fingerPier) {
+        const centerU = zone.pierCenterU;
+        const halfWidth = zone.pierWidth / 2;
+        const maxSideOffset = Math.max(...zone.gates.map((gt) => Math.abs(gt.u - centerU))) + 72;
+        const v0 = Number.isFinite(zone.v0) ? zone.v0 : ap.twyOff + 14;
+        const v1 = zone.pierBackV + 72;
+        const p = W(centerU, (v0 + v1) / 2);
+        conc.quad(p.x, p.z, E + 0.09, ap.H, halfWidth * 2 + maxSideOffset * 2, v1 - v0, 20);
+        // Longitudinal lead-in and service markings run parallel to both pier sides.
+        for (const side of [-1, 1]) {
+          const laneU = centerU + side * (halfWidth + (hub ? 58 + 44 + 72 : 48 + 32 + 58));
+          const q = W(laneU, (v0 + v1) / 2);
+          white.quad(q.x, q.z, E + 0.15, ap.H, 0.28, v1 - v0);
+          const edge = W(centerU + side * (halfWidth + 8), (v0 + v1) / 2);
+          white.quad(edge.x, edge.z, E + 0.15, ap.H, 0.22, v1 - v0);
+          for (const gate of zone.gates.filter((gt) => gt.concourseSide === side)) {
+            const stand = W(gate.u, gate.v);
+            white.quad(stand.x, stand.z, E + 0.16, ap.H + 90, 0.35, 22);
+          }
+        }
+        for (let v = v0 + 35; v <= v1 - 35; v += 90) {
+          const pm = W(centerU, v);
+          pools.add(pm.x, E + 0.2, pm.z, 62, SODIUM, 0.3, 1.0, ap.H);
+        }
+        await yieldAirportFrame();
+        continue;
+      }
       const uValues = zone.gates.map((gt) => gt.u);
       const umin = Math.min(...uValues) - (zone.kind === 'cargo' ? 70 : 55);
       const umax = Math.max(...uValues) + (zone.kind === 'cargo' ? 70 : 55);
@@ -825,7 +852,6 @@ export class Airports {
       const v1 = zone.faceOff + 2;
       const p = W((umin + umax) / 2, (v0 + v1) / 2);
       conc.quad(p.x, p.z, E + 0.09, ap.H, umax - umin, v1 - v0, 20);
-      // Service-road markings sit behind each stand row, not across the whole airport.
       for (let k = -1; k <= 1; k += 2) {
         const q = W((umin + umax) / 2, zone.faceOff - 6 + k * 4);
         white.quad(q.x, q.z, E + 0.15, ap.H, umax - umin, 0.25);
