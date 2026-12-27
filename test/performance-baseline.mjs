@@ -60,7 +60,7 @@ for (const id of ['RJ70','RJ85','RJ100']) {
   assert.equal(TYPES[id].maker, 'Avro', id + ' manufacturer');
   assert.equal(TYPES[id].engines.n, 4, id + ' four-engine configuration');
   assert.equal(TYPES[id].engines.type, 'turbofan', id + ' turbofan configuration');
-  assert.equal(TYPES[id].wingtip, 'canted', id + ' original canted wingtip');
+  assert.equal(TYPES[id].wingtip, 'none', id + ' should have clean, unwingleted tips');
   assert.equal(TYPES[id].htail.ttail, true, id + ' T-tail');
 }
 assert.equal(TYPES.M11F.engines.type, 'trijet', 'MD-11F should use a dedicated three-engine layout');
