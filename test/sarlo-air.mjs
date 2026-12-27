@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { AIRLINES, TYPES, fleetForAirline, eligibleAirlinesFor } from '../src/aircraft/types.js';
+import { AIRLINES, TYPES, fleetForAirline, liveriesFor } from '../src/aircraft/types.js';
 
 const sarlo = AIRLINES.find((airline) => airline.id === 'SRL');
 assert.ok(sarlo, 'Sarlo Air is registered');
@@ -14,7 +14,7 @@ const expectedFleet = ['DH8D', 'B737', 'B738', 'E195E2'];
 assert.deepEqual(fleetForAirline('SRL'), expectedFleet);
 for (const typeId of expectedFleet) {
   assert.ok(TYPES[typeId], `aircraft type ${typeId} exists`);
-  assert.ok(eligibleAirlinesFor(TYPES[typeId]).some((airline) => airline.id === 'SRL'),
+  assert.ok(liveriesFor(TYPES[typeId]).some((airline) => airline.id === 'SRL'),
     `Sarlo Air is eligible to operate ${typeId}`);
 }
 
