@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TYPES, AIRLINES } from './types.js';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=a321neo-sharklet-rebuild-04';
-import { buildA321neoSharkletFrames, buildA321neoSharkletPath, A321NEO_SHARKLET_DIMENSIONS } from './sharkletFrames.js?v=a321neo-sharklet-rebuild-04';
+import { buildA321neoSharkletFrames, buildA321neoSharkletPath, A321NEO_SHARKLET_DIMENSIONS } from './sharkletFrames.js?v=a321neo-sharklet-smooth-05';
 import { makeGlowPointsMaterial } from '../world/cities.js';
 import { createGroundPoolMesh } from '../world/lightPools.js';
 import { heightAt } from '../world/geography.js';
@@ -280,40 +280,37 @@ const WINGTIP_DESIGNS = {
 // narrow rounded tip. This is deliberately independent of the generic wingtip
 // profile table so it cannot inherit another aircraft's rectangular fin shape.
 function a321neoSharkletStations(tip, side) {
-  // New A321neo-specific loft built from the calibrated reference path.
-  // Maximum envelope is fixed at 2.44 m high and 0.85 m outboard per side.
-  const path = buildA321neoSharkletPath(48);
-  const rootFrame = stationFrame(tip);
-  const points = path.map((p) => [
-    tip.le.x + p.x,
-    tip.le.y + p.y,
-    tip.le.z + side * p.z
-  ]);
-  const twists = path.map((p) => lerp(tip.twist || 0, -0.12 * DEG, p.u));
-  const frames = buildA321neoSharkletFrames(
-    points,
-    side,
-    {
-      cd: [rootFrame.cd.x, rootFrame.cd.y, rootFrame.cd.z],
-      up: [rootFrame.up.x, rootFrame.up.y, rootFrame.up.z]
-    },
-    twists
-  );
+  // A321neo-only smooth loft. The path starts tangent to the actual wing
+  // section, and each airfoil frame is parallel-transported along the full
+  // 3D leading-edge curve instead of being independently re-aimed per station.
+  const rootFrame=stationFrame(tip);
+  const rootSpan=[
+    rootFrame.up.y*rootFrame.cd.z-rootFrame.up.z*rootFrame.cd.y,
+    rootFrame.up.z*rootFrame.cd.x-rootFrame.up.x*rootFrame.cd.z,
+    rootFrame.up.x*rootFrame.cd.y-rootFrame.up.y*rootFrame.cd.x
+  ];
+  const canonicalRootSpan=[rootSpan[0],rootSpan[1],rootSpan[2]*side];
+  const path=buildA321neoSharkletPath(64,canonicalRootSpan);
+  const points=path.map(p=>[p.x,p.y,side*p.z]);
+  const twists=path.map(p=>lerp(tip.twist||0,-0.12*DEG,p.u));
+  const frames=buildA321neoSharkletFrames(points,side,{
+    cd:[rootFrame.cd.x,rootFrame.cd.y,rootFrame.cd.z],
+    up:[rootFrame.up.x,rootFrame.up.y,rootFrame.up.z]
+  },twists);
 
-  const out = [];
-  for (let i = 1; i < path.length; i++) {
-    const p = path[i], frame = frames[i];
-    const le = tip.le.clone().add(V(p.x, p.y, side * p.z));
+  const out=[];
+  for(let i=1;i<path.length;i++) {
+    const p=path[i],frame=frames[i];
     out.push({
-      le,
-      chord: tip.chord * p.chordRatio,
-      tc: lerp(tip.tc, 0.052, p.u),
-      twist: twists[i],
-      frame: {
-        cd: V(frame.cd[0], frame.cd[1], frame.cd[2]),
-        up: V(frame.up[0], frame.up[1], frame.up[2])
+      le:tip.le.clone().add(V(p.x,p.y,side*p.z)),
+      chord:tip.chord*p.chordRatio,
+      tc:lerp(tip.tc,0.052,p.u),
+      twist:twists[i],
+      frame:{
+        cd:V(frame.cd[0],frame.cd[1],frame.cd[2]),
+        up:V(frame.up[0],frame.up[1],frame.up[2])
       },
-      v: p.u
+      v:p.u
     });
   }
   return out;
