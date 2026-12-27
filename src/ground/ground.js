@@ -283,7 +283,7 @@ class Bridge {
     const lat = idx === 0 ? 7 : 20;
     const along = toFace - 4.5;
     this.pos = { x: gate.nose.x + f.x * along + l.x * lat, z: gate.nose.z + f.z * along + l.z * lat };
-    this.gy = ap.elev + 0.09;
+    this.gy = surfaceAt(this.pos.x, this.pos.z).h + 0.09;
     this.P = makeJetbridge({ floorH: hub ? 4.7 : 4.3, link: 3.0, label: idx === 0 ? gate.id : gate.id + 'B', parkYaw: 10 * DEG });
     this.P.root.position.set(this.pos.x, this.gy, this.pos.z);
     this.P.root.rotation.y = headingToRotY(gate.hdg + 180);
@@ -367,7 +367,8 @@ class Client {
   constructor(ops, spec) {
     Object.assign(this, spec);
     this.ops = ops;
-    this.gy = this.ap.elev + 0.09;
+    const parkedPose = typeof this.pose === 'function' ? this.pose() : { x: this.ap.x, z: this.ap.z };
+    this.gy = surfaceAt(parkedPose.x, parkedPose.z).h + 0.09;
     this.svc = {}; this.crew = []; this.props = []; this.veh = [];
     this.msgs = [];
     this.push = null;
