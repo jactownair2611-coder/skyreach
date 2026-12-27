@@ -427,7 +427,7 @@ export function buildLayout(spec) {
           heavy: hub, apron: 'terminal', gateClass, maxSpan,
           maxAircraftSpan: spec.maxAircraftSpan ?? null,
           maxAircraftLength: spec.maxAircraftLength ?? null,
-          laneOff: laneU, noseOff: 0, faceOff: 0,
+          laneOff: laneU, noseOff: pierFrontV - Math.abs(noseU - wallU), faceOff: pierFrontV,
           bridgeDistance: Math.abs(noseU - wallU),
           terminalSection: concourseIndex, concourseIndex,
           concourseName: String.fromCharCode(65 + concourseIndex),
@@ -782,17 +782,15 @@ export function buildLayout(spec) {
   // Unlike the terminal's broad bounding box, these footprints preserve the
   // open apron corridors between parallel concourses.
   const terminalConcourseFootprints = terminalConcourseGates.map((rowGates) => {
-    const uValues = rowGates.map((gate) => gate.u);
-    const minU = Math.min(...uValues), maxU = Math.max(...uValues);
-    const maxSpan = Math.max(...rowGates.map((gate) => gate.maxSpan || 36));
-    const width = Math.max(78, maxU - minU + Math.max(terminalShape === 'arc' ? 78 : 70, maxSpan + 24));
-    const frontV = rowGates.reduce((sum, gate) => sum + gate.faceOff, 0) / rowGates.length;
-    const centerU = (minU + maxU) / 2;
+    const centerU = rowGates[0]?.pierCenterU ?? terminalCenterU;
+    const halfWidth = (rowGates[0]?.pierWidth ?? terminalPierWidth) / 2 + 10;
+    const frontV = rowGates[0]?.pierFrontV ?? faceOff;
+    const length = rowGates[0]?.pierLength ?? terminalConcourseDepth;
     return {
-      minU: centerU - width / 2 - 10,
-      maxU: centerU + width / 2 + 10,
+      minU: centerU - halfWidth,
+      maxU: centerU + halfWidth,
       minV: frontV - 10,
-      maxV: frontV + terminalConcourseDepth + 10,
+      maxV: frontV + length + 10,
     };
   }).filter(Boolean);
   const terminalConcourseLaneClearanceOK = edges
