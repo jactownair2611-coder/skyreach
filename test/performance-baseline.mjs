@@ -319,22 +319,25 @@ assert.ok(trafficSource.includes('runwayEntryPath(f.ap, r.rw, r.endIdx, f.holdNo
 assert.ok(trafficSource.includes('f.path = entryPath'), 'AI lineup should use the validated runway-entry path');
 assert.ok(trafficSource.includes("['A319', 'A320'].includes(typeId)"));
 assert.ok(trafficSource.includes("wingtip: wingtipProfile"));
-assert.ok(modelSource.includes("if (typeId === 'A21N' && variant === 'sharklet') return 2.43;"),
-  'only the A321neo Sharklet should be enabled in this pass');
+const sharkletSource = readFileSync(new URL('../src/aircraft/sharkletFrames.js', import.meta.url), 'utf8');
 assert.ok(modelSource.includes("const isA321Sharklet = t.icao === 'A21N' && type === 'sharklet';"),
   'A321neo Sharklet geometry must be isolated from other aircraft');
-assert.ok(modelSource.includes("twist: lerp(tip.twist, -0.3 * DEG, smoothstep(0, 1, u))"),
-  'A321neo Sharklet bend must transition smoothly from the parent wing twist');
-assert.ok(modelSource.includes("twist: -0.3 * DEG - smoothstep(0, 1, u) * 0.15 * DEG"),
-  'A321neo Sharklet fin must continue the bend twist without a discontinuity');
 assert.ok(modelSource.includes('function a321neoSharkletStations(tip, side)'),
   'A321neo Sharklet must use its own dedicated geometry generator');
-assert.ok(modelSource.includes('const rootRadius = 0.82;')
-  && modelSource.includes('const finRise = Math.max(0.1, (2.43 - bendRise) / Math.cos(cantFromVertical));'),
-  'A321neo Sharklet must use a curved root blend and 2.43 m overall rise');
-assert.ok(modelSource.includes('Math.tan(27 * DEG)')
-  && modelSource.includes('const chordRatio = 0.10 + 0.84 * Math.pow(1 - u, 0.86);'),
-  'A321neo Sharklet must have a swept leading edge and a strongly tapered rounded tip');
+assert.ok(modelSource.includes('buildA321neoSharkletPath(64, canonicalRootSpan)'),
+  'A321neo Sharklet must use a 64-section path aligned to the actual wing-root tangent');
+assert.ok(modelSource.includes('buildA321neoSharkletFrames(points,side'),
+  'A321neo Sharklet must use its custom section-frame builder');
+assert.ok(sharkletSource.includes('spanWithSharklet:35.80')
+  && sharkletSource.includes('bareWingSpan:34.10')
+  && sharkletSource.includes('height:2.44'),
+  'A321neo Sharklet must use the published dimensional envelope');
+assert.ok(sharkletSource.includes('transportVector(previousChord,previousSpan,span)'),
+  'A321neo Sharklet sections must use continuous parallel transport');
+assert.ok(sharkletSource.includes('subtract(after,before)'),
+  'A321neo Sharklet frames must follow the full three-dimensional path tangent');
+assert.ok(sharkletSource.includes('chordRatio:1-0.925*smooth(u)'),
+  'A321neo Sharklet chord taper must be smooth without piecewise station kinks');
 assert.ok(modelSource.includes('if (isA321Sharklet) return a321neoSharkletStations(tip, side);'),
   'A321neo must route only its Sharklet through the dedicated profile');
 assert.equal(TYPES.A21N.wingtip, 'sharklet', 'A321neo should inherit the A320neo Sharklet design');
@@ -351,8 +354,8 @@ assert.ok(wingtipGenerator.includes("const isA321Sharklet = t.icao === 'A21N' &&
   'only the A321neo Sharklet should be generated');
 assert.match(modelSource, /function wingtipLowerStations\(\) \{\s*\/\/ No lower winglet \/ split-scimitar geometry is generated\.\s*return \[\];/s,
   'lower winglet and split-scimitar geometry must be disabled');
-assert.ok(modelSource.includes('const tipExt = 0;'),
-  'wing planforms must not reserve extra span for removed winglets');
+assert.ok(modelSource.includes('const tipExt = isA321NeoSharklet ? A321NEO_SHARKLET_DIMENSIONS.outboardPerSide : 0;'),
+  'only the A321neo planform must reserve the published 0.85 m Sharklet extension');
 assert.ok(modelSource.includes("type === 'downturned'"),
   'Avro RJ may retain its subtle non-winglet downturned tip');
 assert.ok(modelSource.includes("type === 'raked' || type === 'raked787'"),
