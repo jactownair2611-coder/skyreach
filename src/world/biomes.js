@@ -7,10 +7,16 @@ export function moisture(x, z) {
   const base = N.fbm(x / 30000 + 11, z / 30000 - 4, 3) * 0.5 + 0.5;
   const arid = smoothstep(-20000, -80000, x) * smoothstep(20000, 70000, z);
   const lush = x > 250000 ? 0.25 : 0; // Solaria rainforest
-  return Math.min(1, Math.max(0, base - arid * 0.7) + lush);
+  const felliaR = Math.hypot((x - 650000) / 80000, z / 96000);
+  const felliaCoast = smoothstep(0.62, 0.96, felliaR);
+  const felliaDesert = 1 - smoothstep(0.34, 0.68, felliaR);
+  return Math.min(1, Math.max(0, base - arid * 0.7 - felliaDesert * 0.52) + lush + felliaCoast * 0.48);
 }
 export function aridity(x, z) {
-  return smoothstep(-30000, -80000, x) * smoothstep(25000, 70000, z);
+  const mainland = smoothstep(-30000, -80000, x) * smoothstep(25000, 70000, z);
+  const felliaR = Math.hypot((x - 650000) / 80000, z / 96000);
+  const felliaDesert = 1 - smoothstep(0.34, 0.68, felliaR);
+  return Math.max(mainland, felliaDesert);
 }
 export function forestDensity(x, z, h, coast) {
   if (h < 3 || h > 2350) return 0;
