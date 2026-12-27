@@ -55,6 +55,7 @@ export const CITIES = [
   { name: 'Red Dune', x: 647000, z: -12000, tier: 1, r: 2500, fellia: true, desert: true },
   { name: 'Mirage Wells', x: 661000, z: 10500, tier: 1, r: 2300, fellia: true, desert: true },
   { name: 'Dusthaven', x: 633000, z: 15500, tier: 1, r: 2100, fellia: true, desert: true },
+  { name: 'Saba Point', x: 727500, z: 0, tier: 1, r: 1300, coastal: true, fellia: true },
   // Solaria
   { name: 'Solmara', x: 349000, z: 2000, tier: 3, r: 6500, coastal: true, solaria: true },
   { name: 'Puerto Brisa', x: 368000, z: 60000, tier: 2, r: 4000, coastal: true, solaria: true },
@@ -119,7 +120,7 @@ export const AIRPORT_SPECS = [
   // Two small desert airports and a cliff-top island-style strip with Twin Otter / GA limits.
   { id: 'FLDN', name: 'Red Dune Desert Field', city: 'Red Dune', x: 647000, z: -12000, hdg: 75, len: 1550, size: 'small', gates: 4, fellia: true, approachFeature: 'mesa', approachLength: 1600 },
   { id: 'FLWS', name: 'Mirage Wells Airport', city: 'Mirage Wells', x: 661000, z: 10500, hdg: 18, len: 1720, size: 'small', gates: 4, fellia: true, approachFeature: 'valley', approachLength: 1800 },
-  { id: 'FLSB', name: 'Saba-style Twin Otter Strip', city: 'Dusthaven', x: 633000, z: 15500, hdg: 102, len: 620, size: 'small', runwayWidth: 18, gates: 3, fellia: true, allowedAircraftIds: ['DHC6'], allowedAircraftCategories: ['ga'], approachFeature: 'cliff', approachLength: 1250 },
+  { id: 'FLSB', name: 'Saba Point Airport', city: 'Saba Point', x: 727500, z: 0, hdg: 90, len: 620, size: 'small', runwayWidth: 18, gates: 3, fellia: true, allowedAircraftIds: ['DHC6'], allowedAircraftCategories: ['ga'], approachFeature: 'cliff', approachLength: 1800, approachEnd: 1 },
 ];
 
 // City-airports: a few regional / international fields sit inside their city (San Diego / Chicago Midway
