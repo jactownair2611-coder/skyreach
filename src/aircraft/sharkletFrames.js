@@ -33,7 +33,7 @@ export const A321NEO_SHARKLET_DIMENSIONS=Object.freeze({
 // span axis, eliminating the kink previously introduced at the fin root.
 export function buildA321neoSharkletPath(count=64,rootSpan=[0,0,1]) {
   const rs=normalize(rootSpan,"root path tangent");
-  const p0=[0,0,0],p1=scale(rs,0.30),p2=[-1.05,2.925,0.70],p3=[-0.98,A321NEO_SHARKLET_DIMENSIONS.height-0.07,A321NEO_SHARKLET_DIMENSIONS.outboardPerSide];
+  const p0=[0,0,0],p1=scale(rs,0.30),p2=[-0.62,2.925,0.70],p3=[-0.46,A321NEO_SHARKLET_DIMENSIONS.height-0.07,A321NEO_SHARKLET_DIMENSIONS.outboardPerSide];
   const smooth=t=>t*t*(3-2*t);
   return Array.from({length:count+1},(_,i)=>{
     const u=i/count,v=1-u,b0=v*v*v,b1=3*v*v*u,b2=3*v*u*u,b3=u*u*u;
@@ -42,7 +42,7 @@ export function buildA321neoSharkletPath(count=64,rootSpan=[0,0,1]) {
       x:b0*p0[0]+b1*p1[0]+b2*p2[0]+b3*p3[0],
       y:b0*p0[1]+b1*p1[1]+b2*p2[1]+b3*p3[1],
       z:b0*p0[2]+b1*p1[2]+b2*p2[2]+b3*p3[2],
-      chordRatio:1-0.925*smooth(u)
+      chordRatio:1-0.72*smooth(u)
     };
   });
 }
