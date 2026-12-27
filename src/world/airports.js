@@ -1325,7 +1325,7 @@ export class Airports {
   }
   addBuilding(g, ap, u0, u1, v0, v1, h, kind) {
     if (kind === 'terminal' && ap.gates?.length
-      && (ap.size === 'hub' || (ap.terminal?.sectionCount || 0) > 1)) {
+      && (ap.size === 'hub' || ap.terminal?.fingerPiers || (ap.terminal?.sectionCount || 0) > 1)) {
       this.addHubTerminal(g, ap, { ...ap.terminal, height: h });
       return;
     }
