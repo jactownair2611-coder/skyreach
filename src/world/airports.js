@@ -1165,8 +1165,8 @@ export class Airports {
         module = { backV: frontV + pierLength, centerU, width: pierLength, depth: pierWidth };
       } else {
         const minU = group[0].u, maxU = group[group.length - 1].u;
-        const width = Math.max(78, maxU - minU + 70);
-        module = addBlock(centerU, frontV, depth, width, h, `terminal-${ap.id}-concourse-${sectionId + 1}`, {
+        const legacyWidth = Math.max(78, maxU - minU + 70);
+        module = addBlock(centerU, frontV, depth, legacyWidth, h, `terminal-${ap.id}-concourse-${sectionId + 1}`, {
           overhang: shape === 'arc' ? 2 : 10,
         });
       }
@@ -1186,7 +1186,7 @@ export class Airports {
         root.add(concourseSign);
       }
 
-      if (shape === 'midway') {
+      if (!isFingerPier && shape === 'midway') {
         // Midway's three passenger concourses read as separate gate piers,
         // with a raised glass clerestory and a clear A/B/C identity from above.
         const clerestory = new THREE.Mesh(
@@ -1212,15 +1212,15 @@ export class Airports {
         concourseSign.position.set(frontV - 0.28, h + 5.0, -centerU);
         concourseSign.rotation.y = -Math.PI / 2;
         root.add(concourseSign);
-      } else if (shape === 'satellite') {
+      } else if (!isFingerPier && shape === 'satellite') {
         const cap = new THREE.Mesh(new THREE.BoxGeometry(depth * 0.74, 1.2, 26), this.mats.dark);
         cap.position.set(frontV + depth * 0.52, h + 2.1, -centerU);
         root.add(cap);
-      } else if (shape === 'pier') {
+      } else if (!isFingerPier && shape === 'pier') {
         const finger = new THREE.Mesh(new THREE.BoxGeometry(depth + 34, 1.0, 14), this.mats.metal);
         finger.position.set(frontV + depth * 0.58, h + 2.0, -centerU);
         root.add(finger);
-      } else if (shape === 'arc') {
+      } else if (!isFingerPier && shape === 'arc') {
         const crown = new THREE.Mesh(new THREE.BoxGeometry(depth + 18, 1.2, width + 10), this.mats.roof);
         crown.position.set(frontV + depth * 0.55, h + 2.0, -centerU);
         root.add(crown);
