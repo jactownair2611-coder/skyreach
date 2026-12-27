@@ -23,6 +23,10 @@ jobs:
           node --check src/main.js
           node --check src/core/quality.js
           node --check src/ai/traffic.js
+          node --check src/world/geography.js
+          node --check src/world/airportLayout.js
+          node --check src/world/biomes.js
+          node --check src/aircraft/types.js
           node --check src/sim/flight.js
           node --check src/cockpit/cockpit.js
           node --check src/world/sky.js
