@@ -34,6 +34,7 @@ assert.match(trafficSource, /BEACH-FAF/, 'Beachport has a dedicated coastal fina
 const sarlo = spec('SARL');
 assert.equal(sarlo.maxAircraftSpan, 51.92);
 assert.equal(sarlo.maxAircraftLength, 61.37);
+assert.equal(sarlo.standSpacing, 68, 'Sarlo widebody-capable stands retain wingtip clearance');
 assert.equal(TYPES.B764.span, 51.92);
 assert.equal(TYPES.B764.L, 61.37);
 assert.ok(TYPES.B77W.span > sarlo.maxAircraftSpan, '777-300ER is too large for Sarlo');
