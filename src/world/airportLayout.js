@@ -708,6 +708,46 @@ export function buildLayout(spec) {
         && clip(-dy, ay - minY) && clip(dy, maxY - ay));
     });
 
+  // Check each concourse taxilane against every actual pier footprint.
+  // Unlike the terminal's broad bounding box, these footprints preserve the
+  // open apron corridors between parallel concourses.
+  const terminalConcourseFootprints = terminalConcourseGates.map((rowGates) => {
+    const uValues = rowGates.map((gate) => gate.u);
+    const minU = Math.min(...uValues), maxU = Math.max(...uValues);
+    const maxSpan = Math.max(...rowGates.map((gate) => gate.maxSpan || 36));
+    const width = Math.max(78, maxU - minU + Math.max(terminalShape === 'arc' ? 78 : 70, maxSpan + 24));
+    const frontV = rowGates.reduce((sum, gate) => sum + gate.faceOff, 0) / rowGates.length;
+    const centerU = (minU + maxU) / 2;
+    return {
+      minU: centerU - width / 2 - 10,
+      maxU: centerU + width / 2 + 10,
+      minV: frontV - 10,
+      maxV: frontV + terminalConcourseDepth + 10,
+    };
+  }).filter(Boolean);
+  const terminalConcourseLaneClearanceOK = edges
+    .filter((edge) => edge.kind === 'lane'
+      && nodes[edge.a]?.apron === 'terminal'
+      && nodes[edge.b]?.apron === 'terminal')
+    .every((edge) => {
+      const a = nodes[edge.a], b = nodes[edge.b];
+      return terminalConcourseFootprints.every((footprint) => {
+        const dx = b.u - a.u, dy = b.v - a.v;
+        let t0 = 0, t1 = 1;
+        const clip = (p, q) => {
+          if (Math.abs(p) < 1e-9) return q >= 0;
+          const r = q / p;
+          if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+          else { if (r < t0) return false; if (r < t1) t1 = r; }
+          return true;
+        };
+        return !(clip(-dx, a.u - footprint.minU)
+          && clip(dx, footprint.maxU - a.u)
+          && clip(-dy, a.v - footprint.minV)
+          && clip(dy, footprint.maxV - a.v));
+      });
+    });
+
   const gateSpawnClearanceOK = gates.every((gate) => runways.every((rw) => {
     const angle = (rw.hdg - H) * DEG;
     const du = gate.u - rw.u, dv = gate.noseOff - rw.v;
@@ -730,6 +770,9 @@ export function buildLayout(spec) {
     taxiwaySeparationOK,
     runwayTerminalClearanceOK,
     terminalTaxiwayClearanceOK,
+    terminalConcourseLaneClearanceOK,
+    concourseCount: terminalConcourseCount,
+    concourseGateCounts: terminalConcourseSizes,
     gateSpawnClearanceOK,
     gateNodesValid,
     runwayCount: runways.length,
