@@ -1,6 +1,6 @@
 // Pure-data airport layout generator: runways, taxiways, taxi graph, gates, buildings.
 // No Three.js dependency so the geography/height function can use the bounds.
-import { headingVec, wrap360 } from '../core/math.js';
+import { DEG, headingVec, wrap360 } from '../core/math.js';
 
 export function rwyNumber(hdg) {
   let n = Math.round(wrap360(hdg) / 10);
