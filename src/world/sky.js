@@ -2,19 +2,10 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { DEG, clamp, smoothstep, lerp } from '../core/math.js';
+import { cloudSunTransmission, cloudDiffuseTransmission } from './lighting.js?v=cloud-dependent-light-01';
 
 const LAT = 27.5 * DEG;
 
-// Atmospheric transmission of direct sunlight. Cloud cover attenuates the sun
-// non-linearly: scattered clouds still allow bright sun breaks, while a solid
-// overcast deck leaves only a small fraction of direct solar energy.
-export function cloudSunTransmission(cover = 0, precip = 0, inCloud = 0) {
-  const deck = smoothstep(0.08, 0.98, clamp(cover, 0, 1));
-  const cloudAttenuation = 1 - 0.87 * deck;
-  const rainAttenuation = 1 - 0.26 * clamp(precip, 0, 1);
-  const inCloudAttenuation = 1 - 0.72 * clamp(inCloud, 0, 1);
-  return clamp(cloudAttenuation * rainAttenuation * inCloudAttenuation, 0.035, 1);
-}
 
 export function sunPosition(hours, dayOfYear = 172) {
   const decl = -23.44 * DEG * Math.cos((2 * Math.PI / 365) * (dayOfYear + 10));
@@ -127,7 +118,7 @@ export class SkySystem {
     this.nightFactor = 1 - smoothstep(-12, -2, elev);
     const sunTransmission = cloudSunTransmission(cover, precip, inCloud);
     const cloudShadow = 1 - sunTransmission;
-    const overcastDiffuse = lerp(1, 0.66, smoothstep(0.08, 0.98, cover));
+    const overcastDiffuse = cloudDiffuseTransmission(cover);
     const u = this.sky.material.uniforms;
     u.sunPosition.value.copy(this.sunDir);
     // Aerosols and Mie scattering build a visible atmospheric veil near the horizon,
