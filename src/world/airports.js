@@ -1101,7 +1101,11 @@ export class Airports {
       const centerU = (minU + maxU) / 2;
       // Leave a deliberate gap between neighbouring concourses, including
       // their roof overhangs. Arc modules are single-gate sections.
-      const width = Math.max(78, maxU - minU + (shape === 'arc' ? 78 : 70));
+      const maxStandSpan = Math.max(...group.map((gate) => gate.maxSpan || 36));
+      const width = Math.max(
+        78,
+        maxU - minU + Math.max(shape === 'arc' ? 78 : 70, maxStandSpan + 24)
+      );
       const frontV = group.reduce((sum, gate) => sum + gate.faceOff, 0) / group.length;
       const module = addBlock(centerU, frontV, depth, width, h, `terminal-${ap.id}-concourse-${sectionId + 1}`, {
         overhang: shape === 'arc' ? 2 : 10,
