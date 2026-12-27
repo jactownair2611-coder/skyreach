@@ -1,5 +1,5 @@
 import { AIRLINES, TYPES, fleetForAirline, aircraftIdFor, liveriesFor } from '../src/aircraft/types.js';
-import { AIRPORTS, CITIES, WORLD } from '../src/world/geography.js';
+import { AIRPORTS, CITIES, WORLD, FELLIA, coastDist } from '../src/world/geography.js';
 import { headingVec } from '../src/core/math.js';
 import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed } from '../src/world/roadTraffic.js';
 import { taxiPath, holdNodeForEnd, runwayEntryPath } from '../src/world/airportLayout.js';
@@ -42,11 +42,11 @@ assert.ok(main.includes("import\\s*\\(\\s*"), 'loader rewrites dynamic imports b
 assert.ok(main.includes("\\.{1,2}\\/"), 'loader rewrites both ./ and ../ relative module paths');
 
 console.log('Pre-globe laptop performance baseline checks passed.');
-assert.equal(AIRLINES.length, 56, 'retain 50 regular airlines, five special liveries and Sarlo Air');
+assert.equal(AIRLINES.length, 61, 'include five Fellia-based passenger and cargo carriers');
 assert.equal(new Set(AIRLINES.map((a) => a.id)).size, AIRLINES.length, 'airline IDs must be unique');
-assert.equal(AIRPORTS.length, 41, 'retain the 40-airport network plus Sarlo International');
-assert.equal(CITIES.length, 35, 'retain the 34-city network plus Sarlo');
-assert.ok(WORLD.x1 < 500000, 'keep the existing Aerisia/Solaria world bounds');
+assert.equal(AIRPORTS.length, 48, 'include Sarlo and seven Fellia airports');
+assert.equal(CITIES.length, 42, 'include Sarlo and seven Fellia cities and towns');
+assert.ok(WORLD.x1 > 740000, 'extend the existing world bounds to include Fellia');
 for (const id of ['A318','A19N','A321','A338','A345','A35U','B778','B735','BCS1','E75E','E90E','E95E','AT46','CRJ5','RJ70','RJ85','RJ100','A30F','A31F','A21F','A332F','B738F','B752F','B744F','B762F','M11F','AT76F']) {
   assert.ok(TYPES[id], 'missing aircraft variant ' + id);
 }
@@ -97,6 +97,31 @@ assert.ok(liveriesFor(TYPES.A332F).every((a) => a.cargo));
 assert.ok(liveriesFor(TYPES.A21N).every((a) => !a.cargo && !a.private));
 assert.equal(aircraftIdFor(TYPES.B752F), 'B752F');
 
+
+const fellia = AIRPORTS.filter((airport) => airport.fellia);
+assert.equal(fellia.length, 7, 'Fellia contains four international and three smaller airports');
+assert.equal(CITIES.filter((city) => city.fellia).length, 7, 'Fellia includes four coastal cities and three desert towns');
+assert.ok(coastDist(FELLIA.x, FELLIA.z) > 0, 'Fellia central basin is land');
+for (const id of ['FLCH','FLSU','FLBP','FLAZ','FLDN','FLWS','FLSB']) {
+  const airport = AIRPORTS.find((item) => item.id === id);
+  assert.ok(airport && airport.validation?.connected, id + ' must have a connected taxiway network');
+}
+assert.equal(AIRPORTS.find((item) => item.id === 'FLCH').runways.length, 3);
+assert.equal(AIRPORTS.find((item) => item.id === 'FLSU').runways.length, 2);
+assert.equal(AIRPORTS.find((item) => item.id === 'FLBP').approachFeature, 'beach');
+assert.equal(AIRPORTS.find((item) => item.id === 'FLBP').approachEnd, 1);
+assert.equal(AIRPORTS.find((item) => item.id === 'FLAZ').runways.length, 4);
+const saba = AIRPORTS.find((item) => item.id === 'FLSB');
+assert.deepEqual(saba.allowedAircraftIds, ['DHC6']);
+assert.deepEqual(saba.allowedAircraftCategories, ['ga']);
+assert.equal(saba.runways[0].len, 620);
+assert.equal(AIRPORTS.find((item) => item.id === 'FLDN').size, 'small');
+assert.equal(AIRPORTS.find((item) => item.id === 'FLWS').size, 'small');
+assert.ok(AIRLINES.some((airline) => airline.id === 'FEL'));
+assert.ok(AIRLINES.some((airline) => airline.id === 'FLC' && airline.cargo));
+for (const id of ['FEL','PCO','DUN','AZB','FLC']) assert.ok(AIRLINES.find((airline) => airline.id === id)?.fleet?.length);
+assert.ok(trafficSource.includes("FEL:['FLCH','FLSU','FLBP']"));
+
 // Arrival coordinate transforms must preserve positive along and centreline cross-track.
 const testAxisHeading = 175 * Math.PI / 180;
 const testThr = { x: 1234, z: -5678 };
@@ -129,14 +154,14 @@ assert.notEqual(atr42.gear.wb, TYPES.AT76.gear.wb);
 
 const sarlo = AIRPORTS.find((airport) => airport.id === 'SARL');
 assert.ok(sarlo, 'Sarlo International must exist');
-assert.equal(sarlo.runways.length, 2, 'Sarlo must have two parallel side-by-side runways');
-assert.deepEqual(sarlo.runways.map((runway) => runway.len), [1964, 1680],
-  'Sarlo parallel runways should retain their distinct lengths');
-assert.ok(Math.abs(sarlo.runways[0].hdg - sarlo.runways[1].hdg) < 1e-6,
-  'Sarlo runways should be parallel rather than crossing');
-assert.ok(Math.abs(Math.abs(sarlo.runways[0].v - sarlo.runways[1].v) - 420) < 1e-6,
-  'Sarlo parallel runway centerlines should be 420 metres apart');
-assert.equal(sarlo.terminal.shape, 'cube', 'Sarlo terminal should use the cube design');
+assert.equal(sarlo.size, 'regional', 'Sarlo is a regional-size airport, not a super-heavy hub');
+assert.equal(sarlo.runways.length, 1, 'Sarlo should have one conventional runway');
+assert.equal(sarlo.runways[0].len, 2920, 'Sarlo runway should support up to the 767-400ER');
+assert.equal(sarlo.maxAircraftSpan, 51.92);
+assert.equal(sarlo.maxAircraftLength, 61.37);
+assert.ok(sarlo.gates.every((gate) => !gate.superHeavy), 'Sarlo has no A380 / Code-F stands');
+assert.ok(sarlo.validation?.connected, 'Sarlo taxi graph must be connected');
+assert.ok(!sarlo.gates.some((gate) => gate.maxSpan >= 60), 'Sarlo gates must not be oversized');
 assert.ok(sarlo.validation?.connected, 'Sarlo taxi graph must be connected');
 const brightwater = AIRPORTS.find((airport) => airport.id === 'SBWT');
 assert.ok(brightwater, 'Brightwater airport must exist');
