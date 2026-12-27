@@ -251,7 +251,9 @@ export function buildLayout(spec) {
       const ln = addNode(u, laneV, 'lane', { apron: kind });
       laneNodes.push(ln);
       const dedicatedSuperStand = kind === 'terminal' && spec.superHeavyCapable && i === (spec.superGateIndex ?? 0);
-      const airportSpanCap = Number.isFinite(spec.maxAircraftSpan) ? spec.maxAircraftSpan + 4 : null;
+      const airportSpanCap = Number.isFinite(spec.maxAircraftSpan)
+        && kind === 'terminal' && i === (spec.maxAircraftGateIndex ?? 0)
+        ? spec.maxAircraftSpan + 4 : null;
       const maxSpan = dedicatedSuperStand ? 88 : airportSpanCap ?? (kind === 'cargo'
         ? (hub ? 82 : regional ? 54 : 38)
         : kind === 'remote'
@@ -552,7 +554,8 @@ export function buildLayout(spec) {
   for (const group of standGroups) {
     const ordered = [...group].sort((a, b) => a.u - b.u);
     for (let i = 1; i < ordered.length; i++) {
-      const required = ((ordered[i - 1].maxSpan || 0) + (ordered[i].maxSpan || 0)) / 2 + 10;
+      const clearanceMargin = Number.isFinite(spec.maxAircraftSpan) ? 8 : 10;
+      const required = ((ordered[i - 1].maxSpan || 0) + (ordered[i].maxSpan || 0)) / 2 + clearanceMargin;
       if (ordered[i].u - ordered[i - 1].u < required) standClearanceOK = false;
     }
   }
