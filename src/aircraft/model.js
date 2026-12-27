@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TYPES, AIRLINES } from './types.js';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
-import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=a321neo-sharklet-rebuild-03';
-import { buildA321neoSharkletFrames } from './sharkletFrames.js?v=a321neo-sharklet-rebuild-03';
+import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=a321neo-sharklet-rebuild-04';
+import { buildA321neoSharkletFrames, buildA321neoSharkletPath, A321NEO_SHARKLET_DIMENSIONS } from './sharkletFrames.js?v=a321neo-sharklet-rebuild-04';
 import { makeGlowPointsMaterial } from '../world/cities.js';
 import { createGroundPoolMesh } from '../world/lightPools.js';
 import { heightAt } from '../world/geography.js';
@@ -203,7 +203,7 @@ function pivotFor(geom, mat, hinge) {
 function wingtipHeightFor(typeId, variant, baseType) {
   // Re-enable only the A321neo Sharklet for this focused first-aircraft pass.
   // All other vertical devices stay disabled until their own model is reviewed.
-  if (typeId === 'A21N' && variant === 'sharklet') return 2.43;
+  if (typeId === 'A21N' && variant === 'sharklet') return A321NEO_SHARKLET_DIMENSIONS.height;
   return 0;
   const heights = {
     B738: { blended: 2.44, scimitar: 2.44 },
@@ -238,8 +238,10 @@ function wingPlanform(t, side, xN) {
   const b = t.span / 2;
   const raked = t.wingtip === 'raked' || t.wingtip === 'raked787';
   const rake = raked ? rakedWingtipLength(t) : 0;
-  // No extra span is reserved for vertical winglet devices.
-  const tipExt = 0;
+  // A321neo's 35.80 m published span includes the Sharklet. The bare wing
+  // therefore ends at 34.10 m; reserve 0.85 m per side for the device itself.
+  const isA321NeoSharklet = t.icao === 'A21N' && t.wingtip === 'sharklet';
+  const tipExt = isA321NeoSharklet ? A321NEO_SHARKLET_DIMENSIONS.outboardPerSide : 0;
   const b0 = b - rake - tipExt;
   const R = t.D / 2, Hh = t.H / 2;
   const z0 = t.highWing ? 0.0 : R * 0.75;
@@ -278,92 +280,41 @@ const WINGTIP_DESIGNS = {
 // narrow rounded tip. This is deliberately independent of the generic wingtip
 // profile table so it cannot inherit another aircraft's rectangular fin shape.
 function a321neoSharkletStations(tip, side) {
-  // Fresh A321neo Sharklet loft: compact root blend, swept tapered fin,
-  // and a rounded crown that rolls over before easing slightly downward.
-  // This is intentionally independent of every legacy winglet profile.
-  const rootBlend = 0.42;
-  const finRise = 1.48;
-  const crownRadius = 0.32;
-  const crownAngle = 112 * DEG;
-  const rootSegments = 16, finSegments = 24, crownSegments = 16;
-  const out = [];
-
-  // 1) Smoothly turn the horizontal wingtip upward without a block-like foot.
-  for (let i = 1; i <= rootSegments; i++) {
-    const u = i / rootSegments;
-    const a = (Math.PI / 2) * u;
-    const le = tip.le.clone();
-    le.z += rootBlend * Math.sin(a) * side;
-    le.y += rootBlend * (1 - Math.cos(a));
-    le.x -= 0.07 * smoothstep(0, 1, u);
-    const q = smoothstep(0, 1, u);
-    out.push({
-      le,
-      chord: tip.chord * lerp(0.72, 0.58, q),
-      tc: lerp(tip.tc, 0.078, q),
-      twist: lerp(tip.twist || 0, -0.12 * DEG, q),
-      v: 1
-    });
-  }
-
-  // 2) Swept rising fin. Its leading edge sweeps aft continuously and its
-  // chord tapers strongly, so it reads as a slim aerodynamic surface.
-  const finRoot = out[out.length - 1];
-  for (let i = 1; i <= finSegments; i++) {
-    const u = i / finSegments;
-    const q = smoothstep(0, 1, u);
-    const le = finRoot.le.clone();
-    le.y += finRise * u;
-    le.z += 0.24 * q * side;
-    le.x -= 0.92 * (0.72 * u + 0.28 * q);
-    out.push({
-      le,
-      chord: tip.chord * lerp(0.58, 0.28, q),
-      tc: lerp(0.078, 0.052, q),
-      twist: lerp(-0.12 * DEG, -0.08 * DEG, q),
-      v: 1
-    });
-  }
-
-  // 3) Rounded over-the-top return. The tangent eases down at the end,
-  // producing the hooked Sharklet crown without a square cap.
-  const crownRoot = out[out.length - 1];
-  for (let i = 1; i <= crownSegments; i++) {
-    const u = i / crownSegments;
-    const a = crownAngle * u;
-    const q = smoothstep(0, 1, u);
-    const le = crownRoot.le.clone();
-    le.y += crownRadius * Math.sin(a);
-    le.z += crownRadius * (1 - Math.cos(a)) * side;
-    le.x -= 0.18 * q;
-    out.push({
-      le,
-      chord: tip.chord * lerp(0.28, 0.065, q),
-      tc: lerp(0.052, 0.032, q),
-      twist: lerp(-0.08 * DEG, -0.04 * DEG, q),
-      v: 1
-    });
-  }
-
-  // Independent mirrored orthogonal frames keep the chord longitudinal on
-  // both sides; only the local thickness axis follows the curved span path.
-  const sections = [tip, ...out];
+  // New A321neo-specific loft built from the calibrated reference path.
+  // Overall envelope is fixed at 2.43 m high and 0.85 m outboard per side.
+  const path = buildA321neoSharkletPath(48);
   const rootFrame = stationFrame(tip);
+  const points = path.map((p) => [
+    tip.le.x + p.x,
+    tip.le.y + p.y,
+    tip.le.z + side * p.z
+  ]);
+  const twists = path.map((p) => lerp(tip.twist || 0, -0.12 * DEG, p.u));
   const frames = buildA321neoSharkletFrames(
-    sections.map((st) => [st.le.x, st.le.y, st.le.z]),
+    points,
     side,
     {
       cd: [rootFrame.cd.x, rootFrame.cd.y, rootFrame.cd.z],
       up: [rootFrame.up.x, rootFrame.up.y, rootFrame.up.z]
     },
-    sections.map((st) => st.twist || 0)
+    twists
   );
-  for (let i = 1; i < sections.length; i++) {
-    const frame = frames[i];
-    sections[i].frame = {
-      cd: V(frame.cd[0], frame.cd[1], frame.cd[2]),
-      up: V(frame.up[0], frame.up[1], frame.up[2])
-    };
+
+  const out = [];
+  for (let i = 1; i < path.length; i++) {
+    const p = path[i], frame = frames[i];
+    const le = tip.le.clone().add(V(p.x, p.y, side * p.z));
+    out.push({
+      le,
+      chord: tip.chord * p.chordRatio,
+      tc: lerp(tip.tc, 0.052, p.u),
+      twist: twists[i],
+      frame: {
+        cd: V(frame.cd[0], frame.cd[1], frame.cd[2]),
+        up: V(frame.up[0], frame.up[1], frame.up[2])
+      },
+      v: p.u
+    });
   }
   return out;
 }
@@ -797,7 +748,7 @@ function buildWing(t, M, xN, side, hi) {
     g.add(wingtipMesh);
   }
   // nav light at main tip LE (slightly outboard), strobe there too
-  const navPos = (t.wingtip === 'raked' || t.wingtip === 'raked787' || t.wingtip === 'none') ? tipLE.clone() : tip.le.clone().add(V(-tip.chord * 0.05, 0, side * 0.15));
+  const navPos = (t.icao === 'A21N' && t.wingtip === 'sharklet') || t.wingtip === 'raked' || t.wingtip === 'raked787' || t.wingtip === 'none' ? tipLE.clone() : tip.le.clone().add(V(-tip.chord * 0.05, 0, side * 0.15));
   return { group: g, surfaces, pf, tipLE, tipChord, navPos, wingtipTop: tipLE };
 }
 
