@@ -1034,10 +1034,14 @@ export class Traffic {
         const travelDirection = u.x * runwayAxis.x + u.z * runwayAxis.z >= 0 ? 1 : -1;
         if (!f.exitN) {
           const need = Math.max(0, (f.v * f.v - 100) / 4) + 55;
-          const candidates = (rw.exitNodes || []).filter((exit) => exit.direction === travelDirection)
+          const available = (list) => (list || []).filter((exit) => exit.direction === travelDirection)
             .filter((exit) => alongOf(exit.runwayNode) > along + need)
             .sort((a, b) => alongOf(a.runwayNode) - alongOf(b.runwayNode));
-          f.exitN = candidates[0] || null;
+          // Use a high-speed exit at designated major hubs when one is safely
+          // reachable; otherwise vacate through a conventional 90-degree turnoff.
+          const rapidCandidates = available(rw.rapidExitNodes);
+          const conventionalCandidates = available((rw.exitNodes || []).filter((exit) => !exit.rapid));
+          f.exitN = rapidCandidates[0] || conventionalCandidates[0] || null;
         }
         let vt = 10;
         if (f.exitN) {
