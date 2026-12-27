@@ -244,7 +244,7 @@ export function buildLayout(spec) {
   // Each concourse is a narrow finger pier. Gate stands run along BOTH
   // long sides; pier length is along V and the piers are spaced across U.
   const termLen = terminalPierWidth;
-  const concoursePitch = terminalPierWidth + (hub ? 410 : 310);
+  const concoursePitch = terminalPierWidth + (hub ? 440 : 360);
   const terminalTotalWidth = terminalConcourseCount
     ? terminalConcourseCount * terminalPierWidth + (terminalConcourseCount - 1) * (concoursePitch - terminalPierWidth)
     : terminalPierWidth;
