@@ -1169,7 +1169,7 @@ export class Airports {
     const spineHeight = Math.max(12, h * 0.72);
     const terminalLength = bounds.u1 - bounds.u0;
     // Narrow landside spine joins independent concourses; no full-depth bar.
-    addBlock(terminalCenterU, spineFront, spineDepth, terminalLength + 78, spineHeight, `terminal-${ap.id}-landside-spine`, { overhang: 6 });
+    addBlock(terminalCenterU, spineFront, spineDepth, terminalLength, spineHeight, `terminal-${ap.id}-landside-spine`, { overhang: 6 });
     // Route every concourse through a shared side corridor outside all
     // pier footprints. Direct centerline links would pass through the next pier.
     const corridorU = terminalCenterU + Math.max(...modules.map((module) => module.width)) / 2 + 22;
