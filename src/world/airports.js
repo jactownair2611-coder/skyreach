@@ -821,7 +821,7 @@ export class Airports {
       const uValues = zone.gates.map((gt) => gt.u);
       const umin = Math.min(...uValues) - (zone.kind === 'cargo' ? 70 : 55);
       const umax = Math.max(...uValues) + (zone.kind === 'cargo' ? 70 : 55);
-      const v0 = ap.twyOff + 14;
+      const v0 = Number.isFinite(zone.v0) ? zone.v0 : ap.twyOff + 14;
       const v1 = zone.faceOff + 2;
       const p = W((umin + umax) / 2, (v0 + v1) / 2);
       conc.quad(p.x, p.z, E + 0.09, ap.H, umax - umin, v1 - v0, 20);
