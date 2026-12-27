@@ -159,25 +159,30 @@ export function buildLayout(spec) {
     });
     for (let i = 0; i < rw.nodes.length - 1; i++) link(rw.nodes[i], rw.nodes[i + 1], rw.id, 'runway');
     rw.twyNodes = twyNodes; rw.twyName = rd.twy;
-    // Add bidirectional high-speed runway exits at the three middle stations.
-    // Each branch sweeps forward off the runway before joining its parallel taxi lane.
+    // High-speed exits are reserved for explicitly designated major parallel-runway hubs.
+    // Smaller fields, single-runway regionals and intersecting-runway airports use
+    // conventional 90-degree exits so their taxi network remains compact and legible.
     rw.exitNodes = [];
-    for (const rn of rw.nodes.slice(1, -1)) {
-      for (const direction of [-1, 1]) {
-        const lateral = sideSign * (rd.w / 2 + 48);
-        const exitU = rn.u + direction * 145;
-        const exitNode = addNodeAt(exitU, lateral, point(exitU, lateral), 'exit', {
-          rwy: rw.id, station: rn.station, direction,
-        });
-        const taxiU = rn.u + direction * 265;
-        const taxiV = sideSign * (rd.w / 2 + 165);
-        const taxiNode = addNodeAt(taxiU, taxiV, point(taxiU, taxiV), 'twy', {
-          rwy: rw.id, rapidExit: true, station: rn.station,
-        });
-        link(rn, exitNode, `${rd.twy}X${rn.station}`, 'exit');
-        link(exitNode, taxiNode, `${rd.twy}X${rn.station}`, 'conn');
-        rw.exitNodes.push({ runwayNode: rn, exitNode, taxiNode, direction });
-        twyNodes.push(taxiNode);
+    const rapidExitEligible = spec.quickExits === true && hub
+      && !['intersecting', 'four-intersecting', 'midway'].includes(spec.runwayLayout);
+    if (rapidExitEligible) {
+      for (const rn of rw.nodes.slice(1, -1)) {
+        for (const direction of [-1, 1]) {
+          const lateral = sideSign * (rd.w / 2 + 48);
+          const exitU = rn.u + direction * 145;
+          const exitNode = addNodeAt(exitU, lateral, point(exitU, lateral), 'exit', {
+            rwy: rw.id, station: rn.station, direction,
+          });
+          const taxiU = rn.u + direction * 265;
+          const taxiV = sideSign * (rd.w / 2 + 165);
+          const taxiNode = addNodeAt(taxiU, taxiV, point(taxiU, taxiV), 'twy', {
+            rwy: rw.id, rapidExit: true, station: rn.station,
+          });
+          link(rn, exitNode, rd.twy + 'X' + rn.station, 'exit');
+          link(exitNode, taxiNode, rd.twy + 'X' + rn.station, 'conn');
+          rw.exitNodes.push({ runwayNode: rn, exitNode, taxiNode, direction });
+          twyNodes.push(taxiNode);
+        }
       }
     }
     runways.push(rw);
