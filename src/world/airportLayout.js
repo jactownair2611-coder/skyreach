@@ -671,7 +671,7 @@ export function buildLayout(spec) {
   bounds.vmin = Math.min(bounds.vmin, spottingV - spottingArea.depth / 2 - 12);
   const hasConcourseTerminal = hub || terminalConcourseCount > 1;
   const terminalSpineExtra = hasConcourseTerminal ? 78 : 0;
-  const terminalBackExtent = hasConcourseTerminal ? 360 : 45;
+  const terminalBackExtent = hasConcourseTerminal ? 520 : 45;
   const terminal = {
     u0: terminalCenterU - (terminalTotalWidth + terminalSpineExtra) / 2,
     u1: terminalCenterU + (terminalTotalWidth + terminalSpineExtra) / 2,
