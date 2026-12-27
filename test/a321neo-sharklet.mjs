@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildA321neoSharkletFrames } from '../src/aircraft/sharkletFrames.js';
+import {
+  A321NEO_SHARKLET_DIMENSIONS,
+  buildA321neoSharkletFrames,
+  buildA321neoSharkletPath
+} from '../src/aircraft/sharkletFrames.js';
 
 const DEG = Math.PI / 180;
-const smoothstep = (a, b, x) => {
-  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 const lerp = (a, b, t) => a + (b - a) * t;
 
 function sampleSide(side) {
-  const dihedral = 5.4 * DEG;
+  const dihedral = 5.1 * DEG;
   const rootTwist = 3 * DEG;
   const roll = side * dihedral;
   const unrolledUp = [0, Math.cos(roll), -Math.sin(roll)];
@@ -26,47 +26,34 @@ function sampleSide(side) {
       unrolledUp[2] * Math.cos(rootTwist)
     ]
   };
-
-  const rootBlend = 0.42, finRise = 1.48, crownRadius = 0.32;
-  const crownAngle = 112 * DEG;
-  const points = [[0, 0, 0]];
-  const twists = [rootTwist];
-
-  for (let i = 1; i <= 16; i++) {
-    const u = i / 16, a = Math.PI * 0.5 * u;
-    points.push([ -0.07 * smoothstep(0, 1, u),
-      rootBlend * (1 - Math.cos(a)), side * rootBlend * Math.sin(a) ]);
-    twists.push(lerp(rootTwist, -0.12 * DEG, smoothstep(0, 1, u)));
-  }
-
-  const finRoot = points[points.length - 1];
-  for (let i = 1; i <= 24; i++) {
-    const u = i / 24, q = smoothstep(0, 1, u);
-    points.push([
-      finRoot[0] - 0.92 * (0.72 * u + 0.28 * q),
-      finRoot[1] + 1.48 * u,
-      finRoot[2] + side * 0.24 * q
-    ]);
-    twists.push(lerp(-0.12 * DEG, -0.08 * DEG, q));
-  }
-
-  const crownRoot = points[points.length - 1];
-  for (let i = 1; i <= 16; i++) {
-    const u = i / 16, a = crownAngle * u, q = smoothstep(0, 1, u);
-    points.push([
-      crownRoot[0] - 0.18 * q,
-      crownRoot[1] + crownRadius * Math.sin(a),
-      crownRoot[2] + side * crownRadius * (1 - Math.cos(a))
-    ]);
-    twists.push(lerp(-0.08 * DEG, -0.04 * DEG, q));
-  }
-  return { points, twists, frames: buildA321neoSharkletFrames(points, side, baseFrame, twists) };
+  const path = buildA321neoSharkletPath(48);
+  const points = path.map((p) => [p.x, p.y, side * p.z]);
+  const twists = path.map((p) => lerp(rootTwist, -0.12 * DEG, p.u));
+  return { path, points, frames: buildA321neoSharkletFrames(points, side, baseFrame, twists) };
 }
 
 const right = sampleSide(1);
 const left = sampleSide(-1);
-assert.equal(right.frames.length, 57, 'right Sharklet must have one frame per section');
-assert.equal(left.frames.length, 57, 'left Sharklet must have one frame per section');
+assert.equal(right.path.length, 49);
+assert.equal(right.frames.length, 49);
+assert.equal(left.frames.length, 49);
+
+// Airbus-published envelope: 35.80 m overall span vs 34.10 m bare wing,
+// yielding exactly 0.85 m of outboard reach per side.
+assert.equal(A321NEO_SHARKLET_DIMENSIONS.outboardPerSide, 0.85);
+assert.equal(A321NEO_SHARKLET_DIMENSIONS.height, 2.43);
+assert.ok(Math.abs((A321NEO_SHARKLET_DIMENSIONS.spanWithSharklet -
+  2 * A321NEO_SHARKLET_DIMENSIONS.outboardPerSide) -
+  A321NEO_SHARKLET_DIMENSIONS.bareWingSpan) < 1e-12);
+assert.ok(Math.abs(right.path[0].y) < 1e-12 && Math.abs(right.path[0].z) < 1e-12);
+assert.ok(Math.abs(right.path.at(-1).y - 2.43) < 1e-12);
+assert.ok(Math.abs(right.path.at(-1).z - 0.85) < 1e-12);
+assert.ok(right.path.every((p, i, arr) => i === 0 || p.y >= arr[i - 1].y - 1e-12),
+  'profile height must never fold downward into a warped fin');
+assert.ok(right.path.every((p, i, arr) => i === 0 || p.z >= arr[i - 1].z - 1e-12),
+  'profile must remain outboard without a reversed span station');
+assert.ok(right.path.every((p, i, arr) => i === 0 || p.chordRatio <= arr[i - 1].chordRatio + 1e-12),
+  'chord must taper monotonically to the rounded tip');
 
 const dot = (a, b) => a.reduce((sum, value, i) => sum + value * b[i], 0);
 const norm = (a) => Math.hypot(...a);
@@ -97,12 +84,12 @@ for (let i = 0; i < right.frames.length; i++) {
 const model = readFileSync(new URL('../src/aircraft/model.js', import.meta.url), 'utf8');
 const loader = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-assert.ok(model.includes('./geom.js?v=a321neo-sharklet-rebuild-03'), 'changed geometry helpers must use a fresh module URL');
-assert.ok(model.includes('./sharkletFrames.js?v=a321neo-sharklet-rebuild-03'), 'Sharklet frame helper must have a versioned module URL');
-assert.ok(loader.includes('a321neo-sharklet-rebuild-03'), 'runtime loader must rewrite the generated model import to the fresh URL');
-assert.ok(index.includes('src/main.js?v=a321neo-sharklet-rebuild-03'), 'HTML must request the updated runtime loader');
+assert.ok(model.includes('./geom.js?v=a321neo-sharklet-rebuild-04'), 'changed geometry helpers must use a fresh module URL');
+assert.ok(model.includes('./sharkletFrames.js?v=a321neo-sharklet-rebuild-04'), 'Sharklet frame helper must have a versioned module URL');
+assert.ok(loader.includes('a321neo-sharklet-rebuild-04'), 'runtime loader must rewrite the generated model import to the fresh URL');
+assert.ok(index.includes('src/main.js?v=a321neo-sharklet-rebuild-04'), 'HTML must request the updated runtime loader');
 assert.match(model, /t\.icao === 'A21N' && type === 'sharklet'/);
 assert.match(model, /return a321neoSharkletStations\(tip, side\)/);
 assert.match(model, /function wingtipLowerStations\(\)\s*\{[^}]*return \[\]/s);
 
-console.log('A321neo Sharklet frame tests passed: orthogonality, chord alignment, mirroring, and scope.');
+console.log('A321neo Sharklet tests passed: published envelope, monotonic photo-traced path, orthogonality, chord alignment, mirroring, and scope.');
