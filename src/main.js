@@ -41,6 +41,7 @@ async function start() {
     code = code.replace(/(\.\/sim\/flight\.js)(?:\?v=[^'"]*)?/g, '$1?v=flight-controls-01');
     code = code.replace(/(\.\/world\/sky\.js)(?:\?v=[^'"]*)?/g, '$1?v=cloud-lighting-01');
     code = code.replace(/(\.\/world\/weather\.js)(?:\?v=[^'"]*)?/g, '$1?v=cloud-lighting-01');
+    code = code.replace(/(\\.\\/core\\/quality\\.js)(?:\\?v=[^'\"]*)?/g, '$1?v=road-traffic-density-01');
     const base = new URL('./', import.meta.url).href;
     // Blob modules have no directory of their own. Resolve every relative static and dynamic
     // import against the real application URL before importing the generated module.
