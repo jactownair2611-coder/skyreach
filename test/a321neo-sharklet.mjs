@@ -85,14 +85,15 @@ for (let i = 0; i < right.frames.length; i++) {
 const model = readFileSync(new URL('../src/aircraft/model.js', import.meta.url), 'utf8');
 const loader = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-assert.ok(model.includes('./geom.js?v=a321neo-sharklet-smooth-05'), 'changed geometry helpers must use a fresh module URL');
-assert.ok(model.includes('./sharkletFrames.js?v=a321neo-sharklet-smooth-05'), 'Sharklet frame helper must have a versioned module URL');
-assert.ok(loader.includes('a321neo-sharklet-smooth-05'), 'runtime loader must rewrite the generated model import to the fresh URL');
-assert.ok(index.includes('src/main.js?v=a321neo-sharklet-smooth-05'), 'HTML must request the updated runtime loader');
+assert.ok(model.includes('./geom.js?v=a321neo-sharklet-smooth-06'), 'changed geometry helpers must use a fresh module URL');
+assert.ok(model.includes('./sharkletFrames.js?v=a321neo-sharklet-smooth-06'), 'Sharklet frame helper must have a versioned module URL');
+assert.ok(loader.includes('a321neo-sharklet-smooth-06'), 'runtime loader must rewrite the generated model import to the fresh URL');
+assert.ok(index.includes('src/main.js?v=a321neo-sharklet-smooth-06'), 'HTML must request the updated runtime loader');
 assert.match(model, /t\.icao === 'A21N' && type === 'sharklet'/);
 assert.match(model, /return a321neoSharkletStations\(tip, side\)/);
 assert.match(model, /function wingtipLowerStations\(\)\s*\{[^}]*return \[\]/s);
 
+assert.ok(right.path.at(-1).chordRatio > 0.27 && right.path.at(-1).chordRatio < 0.29, 'Sharklet tip must retain a rounded aerodynamic chord instead of collapsing to a needle');
 console.log('A321neo Sharklet tests passed: published envelope, reference-informed crown path, orthogonality, chord alignment, mirroring, and scope.');
 
 // Regression guard: all section frames remain orthonormal and the chord
