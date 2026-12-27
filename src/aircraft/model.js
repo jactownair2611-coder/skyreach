@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TYPES, AIRLINES } from './types.js';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
-import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=a321neo-sharklet-orthogonal-02';
-import { buildA321neoSharkletFrames } from './sharkletFrames.js?v=a321neo-sharklet-orthogonal-02';
+import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=a321neo-sharklet-rebuild-03';
+import { buildA321neoSharkletFrames } from './sharkletFrames.js?v=a321neo-sharklet-rebuild-03';
 import { makeGlowPointsMaterial } from '../world/cities.js';
 import { createGroundPoolMesh } from '../world/lightPools.js';
 import { heightAt } from '../world/geography.js';
@@ -278,71 +278,75 @@ const WINGTIP_DESIGNS = {
 // narrow rounded tip. This is deliberately independent of the generic wingtip
 // profile table so it cannot inherit another aircraft's rectangular fin shape.
 function a321neoSharkletStations(tip, side) {
-  // Narrow, swept Sharklet with a curved lower blend and a rounded crown
-  // that rolls over and eases slightly downward at its aft/outboard tip.
-  const rootRadius = 0.58;
-  const cantFromVertical = 8 * DEG;
-  const bendAngle = Math.PI / 2 - cantFromVertical;
-  const bendSegments = 16, finSegments = 22, hookSegments = 14;
-  const hookRadius = 0.38, hookAngle = 105 * DEG, totalHeight = 2.43;
+  // Fresh A321neo Sharklet loft: compact root blend, swept tapered fin,
+  // and a rounded crown that rolls over before easing slightly downward.
+  // This is intentionally independent of every legacy winglet profile.
+  const rootBlend = 0.42;
+  const finRise = 1.48;
+  const crownRadius = 0.32;
+  const crownAngle = 112 * DEG;
+  const rootSegments = 16, finSegments = 24, crownSegments = 16;
   const out = [];
 
-  // Circular transition from the wing into the upright fin.
-  for (let i = 1; i <= bendSegments; i++) {
-    const u = i / bendSegments, a = bendAngle * u;
+  // 1) Smoothly turn the horizontal wingtip upward without a block-like foot.
+  for (let i = 1; i <= rootSegments; i++) {
+    const u = i / rootSegments;
+    const a = (Math.PI / 2) * u;
     const le = tip.le.clone();
-    le.z += rootRadius * Math.sin(a) * side;
-    le.y += rootRadius * (1 - Math.cos(a));
-    le.x -= 0.10 * smoothstep(0, 1, u);
+    le.z += rootBlend * Math.sin(a) * side;
+    le.y += rootBlend * (1 - Math.cos(a));
+    le.x -= 0.07 * smoothstep(0, 1, u);
+    const q = smoothstep(0, 1, u);
     out.push({
       le,
-      chord: tip.chord * lerp(0.82, 0.70, smoothstep(0, 1, u)),
-      tc: lerp(tip.tc, 0.095, u),
-      twist: lerp(tip.twist || 0, -0.2 * DEG, smoothstep(0, 1, u)),
+      chord: tip.chord * lerp(0.72, 0.58, q),
+      tc: lerp(tip.tc, 0.078, q),
+      twist: lerp(tip.twist || 0, -0.12 * DEG, q),
       v: 1
     });
   }
 
-  const bendEnd = out[out.length - 1];
-  const bendRise = bendEnd.le.y - tip.le.y;
-  const hookRise = hookRadius * Math.sin(hookAngle);
-  const finRise = Math.max(0.1, (totalHeight - bendRise - hookRise) / Math.cos(cantFromVertical));
-
-  // The upright section tapers steadily, avoiding the broad rectangular fin.
+  // 2) Swept rising fin. Its leading edge sweeps aft continuously and its
+  // chord tapers strongly, so it reads as a slim aerodynamic surface.
+  const finRoot = out[out.length - 1];
   for (let i = 1; i <= finSegments; i++) {
-    const u = i / finSegments, taper = smoothstep(0, 1, u);
-    const le = bendEnd.le.clone();
-    le.y += finRise * Math.cos(cantFromVertical) * u;
-    le.z += finRise * Math.sin(cantFromVertical) * u * side;
-    le.x -= finRise * Math.tan(25 * DEG) * (0.82 * u + 0.18 * u * u);
+    const u = i / finSegments;
+    const q = smoothstep(0, 1, u);
+    const le = finRoot.le.clone();
+    le.y += finRise * u;
+    le.z += 0.24 * q * side;
+    le.x -= 0.92 * (0.72 * u + 0.28 * q);
     out.push({
       le,
-      chord: tip.chord * lerp(0.70, 0.34, Math.pow(taper, 0.9)),
-      tc: lerp(0.095, 0.060, taper),
-      twist: lerp(-0.2 * DEG, -0.12 * DEG, taper),
+      chord: tip.chord * lerp(0.58, 0.28, q),
+      tc: lerp(0.078, 0.052, q),
+      twist: lerp(-0.12 * DEG, -0.08 * DEG, q),
       v: 1
     });
   }
 
-  // Crown rolls over the top; its final tangent points gently downward.
-  const crownStart = out[out.length - 1];
-  for (let i = 1; i <= hookSegments; i++) {
-    const u = i / hookSegments, a = hookAngle * u, taper = smoothstep(0, 1, u);
-    const le = crownStart.le.clone();
-    le.y += hookRadius * Math.sin(a);
-    le.z += hookRadius * (1 - Math.cos(a)) * side;
-    le.x -= 0.16 * taper;
+  // 3) Rounded over-the-top return. The tangent eases down at the end,
+  // producing the hooked Sharklet crown without a square cap.
+  const crownRoot = out[out.length - 1];
+  for (let i = 1; i <= crownSegments; i++) {
+    const u = i / crownSegments;
+    const a = crownAngle * u;
+    const q = smoothstep(0, 1, u);
+    const le = crownRoot.le.clone();
+    le.y += crownRadius * Math.sin(a);
+    le.z += crownRadius * (1 - Math.cos(a)) * side;
+    le.x -= 0.18 * q;
     out.push({
       le,
-      chord: tip.chord * lerp(0.34, 0.12, taper),
-      tc: lerp(0.060, 0.035, taper),
-      twist: lerp(-0.12 * DEG, -0.08 * DEG, taper),
+      chord: tip.chord * lerp(0.28, 0.065, q),
+      tc: lerp(0.052, 0.032, q),
+      twist: lerp(-0.08 * DEG, -0.04 * DEG, q),
       v: 1
     });
   }
 
   // Independent mirrored orthogonal frames keep the chord longitudinal on
-  // both sides while the section thickness axis follows the curved span path.
+  // both sides; only the local thickness axis follows the curved span path.
   const sections = [tip, ...out];
   const rootFrame = stationFrame(tip);
   const frames = buildA321neoSharkletFrames(
