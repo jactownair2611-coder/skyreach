@@ -211,11 +211,16 @@ export function buildLayout(spec) {
   // retain aircraft-appropriate stand spacing.
   const spacing = spec.standSpacing || (hub ? 100 : regional ? 58 : 48);
   const terminalCenterU = Number.isFinite(spec.terminalOffsetU) ? spec.terminalOffsetU : 0;
-  const midwayTerminal = hub && terminalShape === 'midway';
-  const midwaySectionCount = midwayTerminal ? 3 : 1;
-  const midwaySectionSize = midwayTerminal ? Math.ceil(nG / midwaySectionCount) : nG;
-  const midwayGap = midwayTerminal ? (Number(spec.midwayConcourseGap) || 130) : 0;
-  const termLen = nG * spacing + 40 + midwayGap * Math.max(0, midwaySectionCount - 1);
+  // Larger airports receive multiple parallel concourse rows rather than one
+  // continuous line of stands. Each row has its own apron taxilane and gate set.
+  const terminalConcourseCount = nG > 0 ? Math.min(4, Math.max(1, Math.ceil(nG / 4))) : 0;
+  const terminalConcourseSizes = Array.from({ length: terminalConcourseCount }, (_, i) =>
+    Math.floor(nG / terminalConcourseCount) + (i < nG % terminalConcourseCount ? 1 : 0)
+  );
+  const maxConcourseGateCount = terminalConcourseSizes.length ? Math.max(...terminalConcourseSizes) : 0;
+  const terminalRowSpacing = Number(spec.concourseRowSpacing)
+    || (hub ? 205 : regional ? 205 : 170);
+  const termLen = maxConcourseGateCount * spacing + 40;
   const gates = [];
   const cargoN = spec.cargo || 0;
   const cargoStart = terminalCenterU + termLen / 2 + 140;
@@ -228,67 +233,58 @@ export function buildLayout(spec) {
   const remoteNoseOff = remoteLaneOff + (largeAircraft ? 165 : regional ? 125 : 105);
   const remoteFaceOff = remoteNoseOff + 22;
   const jbCount = hub ? nG - 2 : regional ? Math.ceil(nG / 2) : 0;
-  const hubSectionCount = !hub ? 1
-    : terminalShape === 'arc' ? nG
-      : terminalShape === 'pier' || terminalShape === 'midway' ? 3 : 4;
-  const hubSectionSize = terminalShape === 'arc' ? 1 : Math.ceil(nG / hubSectionCount);
-  const midwayGateU = (index, centerU, standSpacing) => {
-    const section = Math.min(midwaySectionCount - 1, Math.floor(index / midwaySectionSize));
-    const first = section * midwaySectionSize;
-    const inSection = Math.min(midwaySectionSize, nG - first);
-    const inSectionIndex = index - first;
-    const sectionPitch = midwaySectionSize * standSpacing + midwayGap;
-    const sectionCenter = (section - (midwaySectionCount - 1) / 2) * sectionPitch;
-    return centerU + sectionCenter + (inSectionIndex - (inSection - 1) / 2) * standSpacing;
-  };
-  const hubGateFace = (index, u) => {
+  const hubSectionCount = Math.max(1, terminalConcourseCount);
+  const hubSectionSize = Math.max(1, maxConcourseGateCount);
+  const hubGateFace = (section, u) => {
     if (!hub) return faceOff;
-    const section = Math.min(hubSectionCount - 1, Math.floor(index / hubSectionSize));
     if (terminalShape === 'arc') {
       const along = u / Math.max(1, termLen * 0.5);
       return faceOff + Math.round(82 * Math.max(0, 1 - along * along));
     }
     if (terminalShape === 'satellite') return faceOff + (section % 2 ? 72 : 0);
-    if (terminalShape === 'pier') return faceOff + ([62, 0, 62][section] || 0);
+    if (terminalShape === 'pier') return faceOff + ([62, 0, 62, 0][section] || 0);
     if (terminalShape === 'cross') return faceOff + (section % 2 ? 54 : 0);
     return faceOff;
   };
 
-  // Each apron is an independent taxi-lane group with its own connectors to taxiway A.
-  // That keeps remote stands and freight parking out of the passenger concourse flow.
-  const addStandGroup = ({ kind, count, centerU, spacing: standSpacing, laneV, noseV, faceV, jetbridges = 0 }) => {
+  // Each concourse owns a separate apron taxilane. Its two end connectors
+  // leave the stand envelope before joining taxiway A, avoiding cross-apron
+  // shortcuts through parked aircraft and neighbouring concourses.
+  const addStandGroup = ({
+    kind, count, centerU, spacing: standSpacing, laneV, noseV, faceV,
+    jetbridges = 0, concourseIndex = -1, gateIndexStart = 0,
+  }) => {
     if (!count) return [];
     const groupGates = [];
     const laneNodes = [];
     for (let i = 0; i < count; i++) {
-      const u = kind === 'terminal' && midwayTerminal
-        ? midwayGateU(i, centerU, standSpacing)
-        : centerU - count * standSpacing / 2 + standSpacing * (i + 0.5);
-      const ln = addNode(u, laneV, 'lane', { apron: kind });
+      const globalIndex = gateIndexStart + i;
+      const u = centerU - (count - 1) * standSpacing / 2 + i * standSpacing;
+      const ln = addNode(u, laneV, 'lane', { apron: kind, concourseIndex });
       laneNodes.push(ln);
-      const dedicatedSuperStand = kind === 'terminal' && spec.superHeavyCapable && i === (spec.superGateIndex ?? 0);
+      const dedicatedSuperStand = kind === 'terminal' && spec.superHeavyCapable
+        && globalIndex === (spec.superGateIndex ?? 0);
       const airportSpanCap = Number.isFinite(spec.maxAircraftSpan)
-        && kind === 'terminal' && i === (spec.maxAircraftGateIndex ?? 0)
+        && kind === 'terminal' && globalIndex === (spec.maxAircraftGateIndex ?? 0)
         ? spec.maxAircraftSpan + 4 : null;
       const maxSpan = dedicatedSuperStand ? 88 : airportSpanCap ?? (kind === 'cargo'
         ? (hub ? 82 : regional ? 54 : 38)
         : kind === 'remote'
           ? (hub ? 76 : regional ? 44 : 36)
-          : hub ? (i % 4 === 0 ? 88 : i % 2 === 0 ? 76 : 48)
+          : hub ? (globalIndex % 4 === 0 ? 88 : globalIndex % 2 === 0 ? 76 : 48)
             : regional ? 44 : 36);
       const gateClass = kind === 'cargo' ? 'cargo' : maxSpan >= 88 ? 'super' : maxSpan >= 70 ? 'wide' : 'standard';
-      const jetbridge = kind === 'terminal' && (i < jetbridges || dedicatedSuperStand);
+      const jetbridge = kind === 'terminal' && (globalIndex < jetbridges || dedicatedSuperStand);
       const superHeavy = kind === 'terminal' && gateClass === 'super' && jetbridge
         && (hub || dedicatedSuperStand);
-      const id = kind === 'cargo' ? `C${i + 1}` : kind === 'remote' ? `R${i + 1}` : `G${i + 1}`;
-      const terminalSection = kind === 'terminal' && hub
-        ? Math.min(hubSectionCount - 1, Math.floor(i / hubSectionSize)) : -1;
-      const gateFaceOff = kind === 'terminal' && hub ? hubGateFace(i, u) : faceV;
-      // Match each parked aircraft to the concourse section that owns its bridge.
-      // Previously the bridge face moved outward but the aircraft kept the old nose line.
-      const gateNoseOff = kind === 'terminal' && hub ? gateFaceOff - 14 : noseV;
+      const id = kind === 'cargo' ? `C${i + 1}` : kind === 'remote' ? `R${i + 1}` : `G${globalIndex + 1}`;
+      const terminalSection = kind === 'terminal' ? concourseIndex : -1;
+      const gateFaceOff = kind === 'terminal'
+        ? (hub ? hubGateFace(concourseIndex, u) : faceV)
+        : faceV;
+      const gateNoseOff = kind === 'terminal' ? gateFaceOff - 14 : noseV;
       const nose = W(u, gateNoseOff);
-      const st = addNode(u, gateNoseOff - 8, 'stand', { apron: kind });
+      const st = addNode(u, gateNoseOff - 8, 'stand', { apron: kind, concourseIndex });
       const gate = {
         id, idx: gates.length, u, nose, hdg: wrap360(H + 90),
         laneNode: ln.id, standNode: st.id,
@@ -298,7 +294,9 @@ export function buildLayout(spec) {
         apron: kind, gateClass, maxSpan,
         maxAircraftSpan: spec.maxAircraftSpan ?? null,
         maxAircraftLength: spec.maxAircraftLength ?? null,
-        laneOff: laneV, noseOff: gateNoseOff, faceOff: gateFaceOff, terminalSection,
+        laneOff: laneV, noseOff: gateNoseOff, faceOff: gateFaceOff,
+        terminalSection, concourseIndex,
+        concourseName: kind === 'terminal' ? String.fromCharCode(65 + concourseIndex) : null,
         occupied: null,
       };
       st.gate = id;
@@ -307,35 +305,70 @@ export function buildLayout(spec) {
       groupGates.push(gate);
     }
     laneNodes.sort((a, b) => a.u - b.u);
-    const laneName = kind === 'terminal' ? 'P' : kind === 'remote' ? 'R' : 'F';
+    const laneName = kind === 'terminal' && concourseIndex >= 0
+      ? `P${String.fromCharCode(65 + concourseIndex)}`
+      : kind === 'terminal' ? 'P' : kind === 'remote' ? 'R' : 'F';
     for (let i = 0; i < laneNodes.length - 1; i++) link(laneNodes[i], laneNodes[i + 1], laneName, 'lane');
 
-    const uValues = laneNodes.map((n) => n.u);
-    const minU = Math.min(...uValues), maxU = Math.max(...uValues);
-    const connectU = laneNodes.length >= 3
-      ? [minU, (minU + maxU) / 2, maxU]
-      : laneNodes.length === 2 ? [minU, maxU] : [uValues[0]];
-    const prefix = kind === 'terminal' ? 'K' : kind === 'remote' ? 'R' : 'F';
-    connectU.forEach((u, ci) => {
-      const p = W(u, twyOff);
-      // Reuse a runway-parallel taxiway node when the connector lands exactly
-      // on it. This avoids duplicate coincident nodes and zero-length graph edges.
-      let taxiNode = twyA.find((existing) => Math.hypot(existing.x - p.x, existing.z - p.z) < 0.5);
-      if (!taxiNode) {
-        taxiNode = addNodeAt(u, twyOff, p, 'twy', { apron: kind });
-        twyA.push(taxiNode);
+    if (kind === 'terminal' && concourseIndex >= 0) {
+      const minU = laneNodes[0].u, maxU = laneNodes[laneNodes.length - 1].u;
+      const endMargin = Math.max(90, (Math.max(...groupGates.map((gate) => gate.maxSpan)) / 2) + 40);
+      for (const end of [
+        { u: minU - endMargin, node: laneNodes[0], side: 'W' },
+        { u: maxU + endMargin, node: laneNodes[laneNodes.length - 1], side: 'E' },
+      ]) {
+        const laneEnd = addNode(end.u, laneV, 'lane', {
+          apron: kind, concourseIndex, concourseEnd: true,
+        });
+        link(laneEnd, end.node, laneName, 'lane');
+        const p = W(end.u, twyOff);
+        let taxiNode = twyA.find((existing) => Math.hypot(existing.x - p.x, existing.z - p.z) < 0.5);
+        if (!taxiNode) {
+          taxiNode = addNodeAt(end.u, twyOff, p, 'twy', { apron: kind, concourseIndex });
+          twyA.push(taxiNode);
+        }
+        link(taxiNode, laneEnd, `K${String.fromCharCode(65 + concourseIndex)}${end.side}`, 'conn');
       }
-      let nearest = laneNodes[0];
-      for (const node of laneNodes) if (Math.abs(node.u - u) < Math.abs(nearest.u - u)) nearest = node;
-      link(taxiNode, nearest, `${prefix}${ci + 1}`, 'conn');
-    });
+    } else {
+      const uValues = laneNodes.map((n) => n.u);
+      const minU = Math.min(...uValues), maxU = Math.max(...uValues);
+      const connectU = laneNodes.length >= 3
+        ? [minU, (minU + maxU) / 2, maxU]
+        : laneNodes.length === 2 ? [minU, maxU] : [uValues[0]];
+      const prefix = kind === 'remote' ? 'R' : 'F';
+      connectU.forEach((u, ci) => {
+        const p = W(u, twyOff);
+        let taxiNode = twyA.find((existing) => Math.hypot(existing.x - p.x, existing.z - p.z) < 0.5);
+        if (!taxiNode) {
+          taxiNode = addNodeAt(u, twyOff, p, 'twy', { apron: kind });
+          twyA.push(taxiNode);
+        }
+        let nearest = laneNodes[0];
+        for (const node of laneNodes) if (Math.abs(node.u - u) < Math.abs(nearest.u - u)) nearest = node;
+        link(taxiNode, nearest, `${prefix}${ci + 1}`, 'conn');
+      });
+    }
     return groupGates;
   };
 
-  const terminalGates = addStandGroup({
-    kind: 'terminal', count: nG, centerU: terminalCenterU, spacing,
-    laneV: laneOff, noseV: noseOff, faceV: faceOff, jetbridges: jbCount,
-  });
+  const terminalConcourseGates = [];
+  let gateIndexStart = 0;
+  for (let concourseIndex = 0; concourseIndex < terminalConcourseCount; concourseIndex++) {
+    const count = terminalConcourseSizes[concourseIndex];
+    const rowOffset = concourseIndex * terminalRowSpacing;
+    const rowGates = addStandGroup({
+      kind: 'terminal', count, centerU: terminalCenterU, spacing,
+      laneV: laneOff + rowOffset,
+      noseV: noseOff + rowOffset,
+      faceV: faceOff + rowOffset,
+      jetbridges: jbCount,
+      concourseIndex,
+      gateIndexStart,
+    });
+    terminalConcourseGates.push(rowGates);
+    gateIndexStart += count;
+  }
+  const terminalGates = terminalConcourseGates.flat();
   const remoteGates = addStandGroup({
     kind: 'remote', count: remoteN, centerU: remoteCenterU, spacing: remoteSpacing,
     laneV: remoteLaneOff, noseV: remoteNoseOff, faceV: remoteFaceOff,
@@ -352,8 +385,16 @@ export function buildLayout(spec) {
     ? Math.max(faceOff, ...terminalGates.map((gate) => gate.faceOff)) : faceOff;
   const terminalMinFace = terminalGates.length ? Math.min(...terminalGates.map((gate) => gate.faceOff)) : faceOff;
   const terminalMaxFace = terminalGates.length ? Math.max(...terminalGates.map((gate) => gate.faceOff)) : faceOff;
+  const terminalApronZones = terminalConcourseGates.map((rowGates, concourseIndex) => ({
+    kind: 'terminal',
+    concourseIndex,
+    gates: rowGates,
+    laneOff: laneOff + concourseIndex * terminalRowSpacing,
+    noseOff: noseOff + concourseIndex * terminalRowSpacing,
+    faceOff: rowGates.length ? Math.max(...rowGates.map((gate) => gate.faceOff)) : faceOff,
+  }));
   const apronZones = [
-    { kind: 'terminal', gates: terminalGates, laneOff, noseOff, faceOff: terminalApronFaceOff },
+    ...terminalApronZones,
     { kind: 'remote', gates: remoteGates, laneOff: remoteLaneOff, noseOff: remoteNoseOff, faceOff: remoteFaceOff },
     { kind: 'cargo', gates: cargoGates, laneOff: cargoLaneOff, noseOff: cargoNoseOff, faceOff: cargoFaceOff },
   ].filter((zone) => zone.gates.length);
@@ -537,10 +578,11 @@ export function buildLayout(spec) {
   bounds.vmin = Math.min(bounds.vmin, spottingV - spottingArea.depth / 2 - 12);
   const terminal = {
     u0: terminalCenterU - termLen / 2, u1: terminalCenterU + termLen / 2, v0: terminalMinFace,
-    v1: terminalMaxFace + (hub ? 360 : 45),
+    v1: terminalMaxFace + 360,
     centerU: terminalCenterU,
     height: hub ? (terminalShape === 'cube' ? 34 : 24) : regional ? 14 : 10, style: terminalStyle, shape: terminalShape,
-    sectionCount: hubSectionCount,
+    sectionCount: terminalConcourseCount,
+    rowSpacing: terminalRowSpacing,
   };
   bounds.umin = Math.min(bounds.umin, terminal.u0 - 20);
   bounds.umax = Math.max(bounds.umax, terminal.u1 + 20);
