@@ -27,43 +27,46 @@ function sampleSide(side) {
     ]
   };
 
-  const rootRadius = 0.82;
-  const cant = 10 * DEG;
-  const bendAngle = Math.PI / 2 - cant;
+  const rootBlend = 0.42, finRise = 1.48, crownRadius = 0.32;
+  const crownAngle = 112 * DEG;
   const points = [[0, 0, 0]];
   const twists = [rootTwist];
 
-  for (let i = 1; i <= 14; i++) {
-    const u = i / 14;
-    const a = bendAngle * u;
-    points.push([
-      -0.18 * Math.pow(smoothstep(0, 1, u), 1.35),
-      rootRadius * (1 - Math.cos(a)),
-      side * rootRadius * Math.sin(a)
-    ]);
-    twists.push(lerp(rootTwist, -0.35 * DEG, smoothstep(0, 1, u)));
+  for (let i = 1; i <= 16; i++) {
+    const u = i / 16, a = Math.PI * 0.5 * u;
+    points.push([ -0.07 * smoothstep(0, 1, u),
+      rootBlend * (1 - Math.cos(a)), side * rootBlend * Math.sin(a) ]);
+    twists.push(lerp(rootTwist, -0.12 * DEG, smoothstep(0, 1, u)));
   }
 
-  const bend = points[points.length - 1];
-  const bendRise = rootRadius * (1 - Math.cos(bendAngle));
-  const finRise = (2.43 - bendRise) / Math.cos(cant);
-  for (let i = 1; i <= 20; i++) {
-    const u = i / 20;
-    const sweep = finRise * Math.tan(27 * DEG) * (0.85 * u + 0.15 * u * u);
+  const finRoot = points[points.length - 1];
+  for (let i = 1; i <= 24; i++) {
+    const u = i / 24, q = smoothstep(0, 1, u);
     points.push([
-      bend[0] - sweep,
-      bend[1] + finRise * Math.cos(cant) * u,
-      bend[2] + side * finRise * Math.sin(cant) * u
+      finRoot[0] - 0.92 * (0.72 * u + 0.28 * q),
+      finRoot[1] + 1.48 * u,
+      finRoot[2] + side * 0.24 * q
     ]);
-    twists.push(lerp(-0.35 * DEG, -0.15 * DEG, smoothstep(0, 1, u)));
+    twists.push(lerp(-0.12 * DEG, -0.08 * DEG, q));
+  }
+
+  const crownRoot = points[points.length - 1];
+  for (let i = 1; i <= 16; i++) {
+    const u = i / 16, a = crownAngle * u, q = smoothstep(0, 1, u);
+    points.push([
+      crownRoot[0] - 0.18 * q,
+      crownRoot[1] + crownRadius * Math.sin(a),
+      crownRoot[2] + side * crownRadius * (1 - Math.cos(a))
+    ]);
+    twists.push(lerp(-0.08 * DEG, -0.04 * DEG, q));
   }
   return { points, twists, frames: buildA321neoSharkletFrames(points, side, baseFrame, twists) };
 }
 
 const right = sampleSide(1);
 const left = sampleSide(-1);
-assert.equal(right.frames.length, 35, 'right Sharklet must have one frame per section');
-assert.equal(left.frames.length, 35, 'left Sharklet must have one frame per section');
+assert.equal(right.frames.length, 57, 'right Sharklet must have one frame per section');
+assert.equal(left.frames.length, 57, 'left Sharklet must have one frame per section');
 
 const dot = (a, b) => a.reduce((sum, value, i) => sum + value * b[i], 0);
 const norm = (a) => Math.hypot(...a);
