@@ -862,15 +862,47 @@ export class Airports {
       }
       await yieldAirportFrame();
     }
-    // Terminal frontage glow follows the actual stepped/curved gate-facing edges.
+    // Terminal frontage glow follows the actual pier wall, not the old row-gate frame.
     for (const gt of ap.gates.filter((gate) => gate.apron === 'terminal')) {
-      const p = W(gt.u, (gt.faceOff ?? ap.faceOff) - 10);
+      const p = gt.concourseSide != null
+        ? W(gt.pierCenterU + gt.concourseSide * gt.pierWidth / 2, gt.v)
+        : W(gt.u, (gt.faceOff ?? ap.faceOff) - 10);
       pools.add(p.x, E + 0.2, p.z, 34, [1, 0.88, 0.66], 0.4, 1.0, ap.H);
     }
     // stand markings
     let gateBuildCount = 0;
     for (const gt of ap.gates) {
       const ln = ap.nodes[gt.laneNode];
+      if (gt.concourseSide != null) {
+        // Finger-pier gates use U for the aircraft's nose-in axis and V for
+        // the gate's position along the pier. Draw the lead-in on that frame.
+        const laneU = gt.laneOff;
+        const stopU = gt.u;
+        const side = gt.concourseSide;
+        const lead = W((laneU + stopU) / 2, gt.v);
+        yellow.quad(lead.x, lead.z, E + 0.16, gt.hdg, Math.abs(stopU - laneU), 0.35);
+        const stop = W(stopU, gt.v);
+        yellow.quad(stop.x, stop.z, E + 0.16, gt.hdg, 0.4, 5.5);
+        const half = (gt.maxSpan || 44) / 2;
+        for (const s of [-1, 1]) {
+          const edge = W(stopU - side * 5, gt.v + s * half);
+          white.quad(edge.x, edge.z, E + 0.15, gt.hdg, 12, 0.25);
+        }
+        const mast = W(stopU - side * 8, gt.v + half + 4);
+        this.addMast(g, mast.x, E, mast.z, lights);
+        const pc = W((laneU + stopU) / 2, gt.v);
+        pools.add(pc.x, E + 0.2, pc.z, half * 1.25, LED, 0.42, 1.0, gt.hdg);
+        const pl = W(laneU, gt.v);
+        pools.add(pl.x, E + 0.2, pl.z, half * 1.1, SODIUM, 0.26, 1.0, gt.hdg);
+        const wallU = gt.pierCenterU + side * gt.pierWidth / 2;
+        const signPos = W(wallU, gt.v);
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(4, 2), new THREE.MeshBasicMaterial({ map: numberTexSign(gt.id), toneMapped: false }));
+        sign.position.set(signPos.x, E + 9, signPos.z);
+        sign.rotation.y = -gt.hdg * DEG;
+        g.add(sign);
+        if (++gateBuildCount % 14 === 0) await yieldAirportFrame();
+        continue;
+      }
       const laneV = gt.laneOff ?? ap.laneOff;
       const stopV = gt.noseOff ?? ap.noseOff;
       const faceV = gt.faceOff ?? ap.faceOff;
