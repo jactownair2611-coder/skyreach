@@ -37,7 +37,7 @@ export function buildLayout(spec) {
             : ['compact', 'field'][terminalHash % 2]
   );
   const L = spec.len;
-  const rwW = largeAircraft ? 60 : regional ? 45 : 30;
+  const rwW = spec.runwayWidth || (largeAircraft ? 60 : regional ? 45 : 30);
   // Keep every runway's connector endpoints on the same taxiway spine.
   // Previously this varied by airport size while runway connectors used
   // runwayWidth / 2 + 165, creating long diagonal links and zig-zag taxi lanes.
@@ -233,12 +233,13 @@ export function buildLayout(spec) {
       const ln = addNode(u, laneV, 'lane', { apron: kind });
       laneNodes.push(ln);
       const dedicatedSuperStand = kind === 'terminal' && spec.superHeavyCapable && i === (spec.superGateIndex ?? 0);
-      const maxSpan = dedicatedSuperStand ? 88 : kind === 'cargo'
+      const airportSpanCap = Number.isFinite(spec.maxAircraftSpan) ? spec.maxAircraftSpan + 3 : null;
+      const maxSpan = dedicatedSuperStand ? 88 : airportSpanCap ?? (kind === 'cargo'
         ? (hub ? 82 : regional ? 54 : 38)
         : kind === 'remote'
           ? (hub ? 76 : regional ? 44 : 36)
           : hub ? (i % 4 === 0 ? 88 : i % 2 === 0 ? 76 : 48)
-            : regional ? 44 : 36;
+            : regional ? 44 : 36);
       const gateClass = kind === 'cargo' ? 'cargo' : maxSpan >= 88 ? 'super' : maxSpan >= 70 ? 'wide' : 'standard';
       const jetbridge = kind === 'terminal' && (i < jetbridges || dedicatedSuperStand);
       const superHeavy = kind === 'terminal' && gateClass === 'super' && jetbridge
@@ -259,6 +260,8 @@ export function buildLayout(spec) {
         cargo: kind === 'cargo', remote: kind === 'remote',
         heavy: hub || kind === 'cargo',
         apron: kind, gateClass, maxSpan,
+        maxAircraftSpan: spec.maxAircraftSpan ?? null,
+        maxAircraftLength: spec.maxAircraftLength ?? null,
         laneOff: laneV, noseOff: gateNoseOff, faceOff: gateFaceOff, terminalSection,
         occupied: null,
       };
