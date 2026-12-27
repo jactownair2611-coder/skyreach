@@ -454,10 +454,16 @@ export class Weather {
   }
   updateClouds(camPos, sky, dt, aircraftPos = null) {
     const U = this.cloudU;
-    U.sunDir.value.copy(sky.sunDir);
     const day = sky.dayFactor;
-    U.sunColor.value.copy(sky.sun.color).multiplyScalar(lerp(0.06, 1.0, day));
-    U.ambient.value.setRGB(0.58, 0.64, 0.72).multiplyScalar(lerp(0.05, 1.0, day));
+    const localWeather = this.sample(camPos.x, camPos.z);
+    const directSun = clamp((sky.sun?.intensity || 0) / 3.4, 0, 1);
+    const diffuseSky = clamp((sky.hemi?.intensity || 0) / 1.18, 0, 1);
+    U.sunDir.value.copy(sky.sunDir);
+    // Cloud tops receive the same cloud-attenuated direct light as the terrain;
+    // diffuse sky fill remains soft so overcast decks are shaded, not black.
+    U.sunColor.value.copy(sky.sun.color).multiplyScalar(Math.max(0.025, directSun));
+    U.ambient.value.setRGB(0.58, 0.64, 0.72)
+      .multiplyScalar(lerp(0.035, 0.78, day) * lerp(1, 0.84, localWeather.cover) * lerp(0.72, 1, diffuseSky));
     if (sky.state.golden > 0) U.sunColor.value.lerp(new THREE.Color(1.0, 0.55, 0.3), sky.state.golden * 0.6);
     U.fogColor.value.copy(this.scene.fog.color);
     U.fogDensity.value = this.scene.fog.density * 0.55;
@@ -465,7 +471,6 @@ export class Weather {
     this.updateFlyThroughClouds(aircraftPos || camPos, camPos, sky, dt);
     // Advect the regional cloud field with the wind at cloud-base altitude.
     const terrainY = heightAt(camPos.x, camPos.z);
-    const localWeather = this.sample(camPos.x, camPos.z);
     const cloudLevel = terrainY + Math.max(1400, localWeather.base + 850);
     this.windAt(camPos.x, cloudLevel, camPos.z, this.cloudWind);
     this.cloudDrift.x += this.cloudWind.x * dt * 0.55;
