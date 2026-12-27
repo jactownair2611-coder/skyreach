@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { QUALITY, detectTier } from '../src/core/quality.js';
 
+const trafficSource = readFileSync(new URL('../src/ai/traffic.js', import.meta.url), 'utf8');
+
 
 assert.equal(QUALITY.length, 4, 'all four graphics presets should be present');
 assert.equal(QUALITY[0].name, 'Performance');
@@ -297,7 +299,6 @@ const citiesSource = readFileSync(new URL('../src/world/cities.js', import.meta.
 const modelSource = readFileSync(new URL('../src/aircraft/model.js', import.meta.url), 'utf8');
 const typesSource = readFileSync(new URL('../src/aircraft/types.js', import.meta.url), 'utf8');
 const visualSource = readFileSync(new URL('../src/sim/visualSync.js', import.meta.url), 'utf8');
-const trafficSource = readFileSync(new URL('../src/ai/traffic.js', import.meta.url), 'utf8');
 const qualitySource = readFileSync(new URL('../src/core/quality.js', import.meta.url), 'utf8');
 const weatherSource = readFileSync(new URL('../src/world/weather.js', import.meta.url), 'utf8');
 const skySource = readFileSync(new URL('../src/world/sky.js', import.meta.url), 'utf8');
