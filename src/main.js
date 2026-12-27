@@ -32,6 +32,8 @@ async function start() {
     let code = await new Response(stream).text();
     // Force the updated A321neo geometry module to bypass any cached pre-fix copy.
     code = code.replace(/(\.\/aircraft\/model\.js\?v=)[^'"]+/, (match, prefix) => prefix + 'wingtips-original-01');
+    // Refresh the airline registry so the picker sees newly added carriers.
+    code = code.replace(/(\.\/aircraft\/types\.js)(?:\?v=[^'\"]*)?/, '$1?v=sarlo-air-01');
     const base = new URL('./', import.meta.url).href;
     // Blob modules have no directory of their own. Resolve every relative static and dynamic
     // import against the real application URL before importing the generated module.
