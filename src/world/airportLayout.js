@@ -218,8 +218,15 @@ export function buildLayout(spec) {
     Math.floor(nG / terminalConcourseCount) + (i < nG % terminalConcourseCount ? 1 : 0)
   );
   const maxConcourseGateCount = terminalConcourseSizes.length ? Math.max(...terminalConcourseSizes) : 0;
+  const terminalConcourseDepth = terminalShape === 'cube' ? 190
+    : terminalShape === 'midway' ? 148
+      : terminalShape === 'pier' ? 152
+        : terminalShape === 'cross' ? 132
+          : terminalShape === 'satellite' ? 124 : 112;
+  // Keep the next aircraft row beyond both the previous concourse and the
+  // tail envelope of the longest aircraft assigned to that airport.
   const terminalRowSpacing = Number(spec.concourseRowSpacing)
-    || (hub ? 205 : regional ? 205 : 170);
+    || (hub ? 270 : regional ? 260 : 190);
   const termLen = maxConcourseGateCount * spacing + 40;
   const gates = [];
   const cargoN = spec.cargo || 0;
@@ -280,7 +287,7 @@ export function buildLayout(spec) {
       const id = kind === 'cargo' ? `C${i + 1}` : kind === 'remote' ? `R${i + 1}` : `G${globalIndex + 1}`;
       const terminalSection = kind === 'terminal' ? concourseIndex : -1;
       const gateFaceOff = kind === 'terminal'
-        ? (hub ? hubGateFace(concourseIndex, u) : faceV)
+        ? faceV + (hub ? hubGateFace(concourseIndex, u) - faceOff : 0)
         : faceV;
       const gateNoseOff = kind === 'terminal' ? gateFaceOff - 14 : noseV;
       const nose = W(u, gateNoseOff);
@@ -391,6 +398,10 @@ export function buildLayout(spec) {
     gates: rowGates,
     laneOff: laneOff + concourseIndex * terminalRowSpacing,
     noseOff: noseOff + concourseIndex * terminalRowSpacing,
+    v0: concourseIndex === 0
+      ? twyOff + 14
+      : (terminalConcourseGates[concourseIndex - 1][0]?.faceOff ?? faceOff)
+        + terminalConcourseDepth + 12,
     faceOff: rowGates.length ? Math.max(...rowGates.map((gate) => gate.faceOff)) : faceOff,
   }));
   const apronZones = [
