@@ -4,7 +4,7 @@ import { AIRPORTS, AIRPORT_SPECS, CITIES } from '../src/world/geography.js';
 import { TYPES, AIRLINES, fleetForAirline } from '../src/aircraft/types.js';
 import { moisture, aridity, speciesAt } from '../src/world/biomes.js';
 
-const cityNames = ['Coralhaven', 'Palmereef', 'Beachport', 'Azure Range'];
+const cityNames = ['Coralhaven', 'Palmereef', 'Beachport', 'Azure Range', 'Saba Point'];
 for (const name of cityNames) {
   assert.ok(CITIES.some((city) => city.name === name && city.fellia), `Fellia coastal city ${name} exists`);
 }
@@ -22,6 +22,9 @@ assert.equal(spec('FLBP').approachFeature, 'beach');
 assert.equal(spec('FLBP').approachEnd, 1);
 assert.ok(spec('FLBP').len < spec('FLCH').len, 'Beachport is smaller than the primary hub');
 assert.equal(spec('FLSB').len, 620, 'Saba-style strip remains short');
+assert.equal(spec('FLSB').city, 'Saba Point');
+assert.equal(spec('FLSB').approachFeature, 'cliff');
+assert.equal(spec('FLSB').approachEnd, 1);
 assert.deepEqual(spec('FLSB').allowedAircraftIds, ['DHC6']);
 assert.deepEqual(spec('FLSB').allowedAircraftCategories, ['ga']);
 assert.equal(TYPES.DHC6.cat, 'turboprop');
