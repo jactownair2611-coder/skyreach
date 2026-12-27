@@ -27,5 +27,5 @@ assert.equal(TYPES.A35K.wingtip, 'raked');
 assert.equal(TYPES.B789.wingtip, 'raked787');
 assert.equal(TYPES.MD82.wingtip, 'none');
 assert.ok(loader.includes('wingtips-original-01'));
-assert.ok(index.includes('fellia-airports-03'));
+assert.ok(index.includes('fellia-airports-04'));
 console.log('Wingtip restore tests passed: legacy vertical profiles restored, raked tips preserved.');
