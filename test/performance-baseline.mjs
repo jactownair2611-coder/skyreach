@@ -290,10 +290,10 @@ assert.ok(citiesSource.includes('protectedCrossing'), 'airport access roads must
 assert.ok(citiesSource.includes('allowAirportAccess'), 'only validated terminal-frontage roads may enter airport bounds');
 assert.ok(citiesSource.includes('this.emergencyLights'), 'emergency vehicles should have visible roof flashers');
 assert.ok(citiesSource.includes('cityTrafficDemand(this.nearLen, this.limit)'), 'city traffic should use a bounded road-density target');
-assert.match(qualitySource, /cars: 100,/);
-assert.match(qualitySource, /cars: 200,/);
-assert.match(qualitySource, /cars: 540,/);
-assert.match(qualitySource, /cars: 900,/);
+assert.match(qualitySource, /cars: 150,/);
+assert.match(qualitySource, /cars: 300,/);
+assert.match(qualitySource, /cars: 750,/);
+assert.match(qualitySource, /cars: 1200,/);
 assert.match(modelSource, /wing-cloud-flythrough/);
 assert.match(visualSource, /cloudFlowSpeed/);
 assert.match(trafficSource, /eligibleAirlinesFor/);
