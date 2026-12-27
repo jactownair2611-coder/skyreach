@@ -44,7 +44,7 @@ export const A321NEO_SHARKLET_DIMENSIONS = Object.freeze({
 
 // Photo-traced normalized leading-edge path constrained to the published
 // envelope above. The public airport-planning data does not publish OEM CAD
-// airfoil stations, so the envelope is exact and the contour is photo-derived.
+// airfoil stations, so the envelope is exact and intermediate contour stations are a visual fit.
 export function buildA321neoSharkletPath(count = 48) {
   const p0 = [0, 0, 0];
   const p1 = [-0.04, 0.05, 0.28];
