@@ -213,7 +213,9 @@ export function buildLayout(spec) {
   const terminalCenterU = Number.isFinite(spec.terminalOffsetU) ? spec.terminalOffsetU : 0;
   // Larger airports receive multiple parallel concourse rows rather than one
   // continuous line of stands. Each row has its own apron taxilane and gate set.
-  const terminalConcourseCount = nG > 0 ? Math.min(4, Math.max(1, Math.ceil(nG / 4))) : 0;
+  const terminalConcourseCount = nG > 0
+    ? (nG >= 4 ? Math.min(4, Math.max(2, Math.ceil(nG / 4))) : 1)
+    : 0;
   const terminalConcourseSizes = Array.from({ length: terminalConcourseCount }, (_, i) =>
     Math.floor(nG / terminalConcourseCount) + (i < nG % terminalConcourseCount ? 1 : 0)
   );
@@ -226,7 +228,8 @@ export function buildLayout(spec) {
   // Keep the next aircraft row beyond both the previous concourse and the
   // tail envelope of the longest aircraft assigned to that airport.
   const terminalRowSpacing = Number(spec.concourseRowSpacing)
-    || (hub ? 270 : regional ? 260 : 190);
+    || (hub ? 320 : regional ? 300 : 240);
+  const concourseLaneFaceGap = hub ? 130 : regional ? 105 : 85;
   const termLen = maxConcourseGateCount * spacing + 40;
   const gates = [];
   const cargoN = spec.cargo || 0;
@@ -319,7 +322,7 @@ export function buildLayout(spec) {
 
     if (kind === 'terminal' && concourseIndex >= 0) {
       const minU = laneNodes[0].u, maxU = laneNodes[laneNodes.length - 1].u;
-      const endMargin = Math.max(90, (Math.max(...groupGates.map((gate) => gate.maxSpan)) / 2) + 40);
+      const endMargin = Math.max(170, spacing / 2 + 104, (Math.max(...groupGates.map((gate) => gate.maxSpan)) / 2) + 80);
       for (const end of [
         { u: minU - endMargin, node: laneNodes[0], side: 'W' },
         { u: maxU + endMargin, node: laneNodes[laneNodes.length - 1], side: 'E' },
@@ -365,7 +368,9 @@ export function buildLayout(spec) {
     const rowOffset = concourseIndex * terminalRowSpacing;
     const rowGates = addStandGroup({
       kind: 'terminal', count, centerU: terminalCenterU, spacing,
-      laneV: laneOff + rowOffset,
+      laneV: concourseIndex === 0
+        ? laneOff
+        : faceOff + rowOffset - concourseLaneFaceGap,
       noseV: noseOff + rowOffset,
       faceV: faceOff + rowOffset,
       jetbridges: jbCount,
@@ -400,7 +405,7 @@ export function buildLayout(spec) {
     noseOff: noseOff + concourseIndex * terminalRowSpacing,
     v0: concourseIndex === 0
       ? twyOff + 14
-      : (terminalConcourseGates[concourseIndex - 1][0]?.faceOff ?? faceOff)
+      : Math.max(...terminalConcourseGates[concourseIndex - 1].map((gate) => gate.faceOff))
         + terminalConcourseDepth + 12,
     faceOff: rowGates.length ? Math.max(...rowGates.map((gate) => gate.faceOff)) : faceOff,
   }));
@@ -587,13 +592,17 @@ export function buildLayout(spec) {
   bounds.umin = Math.min(bounds.umin, spottingU - spottingArea.length / 2 - 12);
   bounds.umax = Math.max(bounds.umax, spottingU + spottingArea.length / 2 + 12);
   bounds.vmin = Math.min(bounds.vmin, spottingV - spottingArea.depth / 2 - 12);
+  const terminalSpineExtra = (hub || terminalConcourseCount > 1) ? 78 : 0;
   const terminal = {
-    u0: terminalCenterU - termLen / 2, u1: terminalCenterU + termLen / 2, v0: terminalMinFace,
+    u0: terminalCenterU - (termLen + terminalSpineExtra) / 2,
+    u1: terminalCenterU + (termLen + terminalSpineExtra) / 2,
+    v0: terminalMinFace,
     v1: terminalMaxFace + 360,
     centerU: terminalCenterU,
     height: hub ? (terminalShape === 'cube' ? 34 : 24) : regional ? 14 : 10, style: terminalStyle, shape: terminalShape,
     sectionCount: terminalConcourseCount,
     rowSpacing: terminalRowSpacing,
+    concourseDepth: terminalConcourseDepth,
   };
   bounds.umin = Math.min(bounds.umin, terminal.u0 - 20);
   bounds.umax = Math.max(bounds.umax, terminal.u1 + 20);
