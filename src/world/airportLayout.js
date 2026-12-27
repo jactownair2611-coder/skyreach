@@ -220,11 +220,18 @@ export function buildLayout(spec) {
     Math.floor(nG / terminalConcourseCount) + (i < nG % terminalConcourseCount ? 1 : 0)
   );
   const maxConcourseGateCount = terminalConcourseSizes.length ? Math.max(...terminalConcourseSizes) : 0;
-  const terminalConcourseDepth = terminalShape === 'cube' ? 190
+  const terminalPierWidth = hub ? 48 : regional ? 38 : 30;
+  const terminalConcourseDepthBase = terminalShape === 'cube' ? 190
     : terminalShape === 'midway' ? 148
       : terminalShape === 'pier' ? 152
         : terminalShape === 'cross' ? 132
           : terminalShape === 'satellite' ? 124 : 112;
+  const maxGatesPerSide = terminalConcourseSizes.length
+    ? Math.ceil(Math.max(...terminalConcourseSizes) / 2) : 0;
+  const terminalConcourseDepth = Math.max(
+    terminalConcourseDepthBase,
+    90 + Math.max(0, maxGatesPerSide - 1) * spacing
+  );
   // Keep the next row beyond the previous pier, its service lane and the
   // tail envelope of the largest aircraft expected at this airport.
   const concourseLaneFaceGap = hub ? 130 : regional ? 105 : 85;
@@ -234,13 +241,13 @@ export function buildLayout(spec) {
     : 0;
   const terminalRowSpacing = Number(spec.concourseRowSpacing)
     || (terminalConcourseDepth + concourseLaneFaceGap + concourseRowVariation + 40);
-  const termLen = maxConcourseGateCount * spacing + 40;
-  // Concourses are side-by-side piers extending from a shared terminal spine,
-  // not successive rows stacked behind one another.
-  const concoursePitch = termLen + 120;
+  // Each concourse is a narrow finger pier. Gate stands run along BOTH
+  // long sides; pier length is along V and the piers are spaced across U.
+  const termLen = terminalPierWidth;
+  const concoursePitch = terminalPierWidth + (hub ? 190 : 150);
   const terminalTotalWidth = terminalConcourseCount
-    ? terminalConcourseCount * termLen + (terminalConcourseCount - 1) * 120
-    : termLen;
+    ? terminalConcourseCount * terminalPierWidth + (terminalConcourseCount - 1) * (concoursePitch - terminalPierWidth)
+    : terminalPierWidth;
   const terminalLeftU = terminalCenterU - terminalTotalWidth / 2;
   const gates = [];
   const cargoN = spec.cargo || 0;
@@ -372,15 +379,79 @@ export function buildLayout(spec) {
   let gateIndexStart = 0;
   for (let concourseIndex = 0; concourseIndex < terminalConcourseCount; concourseIndex++) {
     const count = terminalConcourseSizes[concourseIndex];
-    const pierCenterU = terminalLeftU + termLen / 2 + concourseIndex * concoursePitch;
-    const rowGates = addStandGroup({
-      kind: 'terminal', count, centerU: pierCenterU, spacing,
-      laneV: laneOff,
-      noseV,
-      faceV: faceOff,
-      concourseIndex,
-      gateIndexStart,
-    });
+    const pierCenterU = terminalLeftU + terminalPierWidth / 2 + concourseIndex * concoursePitch;
+    const leftCount = Math.ceil(count / 2);
+    const rightCount = count - leftCount;
+    const pierFrontV = faceOff;
+    const pierGateV = pierFrontV + 48;
+    const makeSide = (side, sideCount, firstIndex) => {
+      if (!sideCount) return [];
+      const wallU = pierCenterU + side * terminalPierWidth / 2;
+      const noseU = wallU + side * (hub ? 58 : 48);
+      const laneU = wallU + side * (hub ? 58 + 44 + 72 : 48 + 32 + 58);
+      const laneNodesForSide = [];
+      const sideGates = [];
+      const taxiEntry = addNode(laneU, twyOff, 'lane', {
+        apron: 'terminal', concourseIndex, concourseSide: side,
+      });
+      laneNodesForSide.push(taxiEntry);
+      for (let i = 0; i < sideCount; i++) {
+        const globalIndex = firstIndex + i;
+        const v = pierGateV + i * spacing;
+        const lane = addNode(laneU, v, 'lane', {
+          apron: 'terminal', concourseIndex, concourseSide: side,
+        });
+        const nose = W(noseU, v);
+        const stand = addNode(noseU, v, 'stand', {
+          apron: 'terminal', concourseIndex, concourseSide: side,
+        });
+        link(lane, stand, 'G' + (globalIndex + 1), 'stand');
+        laneNodesForSide.push(lane);
+        const dedicatedSuperStand = spec.superHeavyCapable
+          && globalIndex === (spec.superGateIndex ?? 0);
+        const airportSpanCap = Number.isFinite(spec.maxAircraftSpan)
+          && globalIndex === (spec.maxAircraftGateIndex ?? 0)
+          ? spec.maxAircraftSpan + 4 : null;
+        const maxSpan = dedicatedSuperStand ? 88 : airportSpanCap
+          ?? (hub ? (globalIndex % 4 === 0 ? 88 : globalIndex % 2 === 0 ? 76 : 48)
+            : regional ? 44 : 36);
+        const gateClass = maxSpan >= 88 ? 'super' : maxSpan >= 70 ? 'wide' : 'standard';
+        const jetbridge = dedicatedSuperStand
+          || (hub ? !noBridgeGateIndices.has(globalIndex) : regional && globalIndex % 2 === 0);
+        const superHeavy = gateClass === 'super' && jetbridge && (hub || dedicatedSuperStand);
+        const gate = {
+          id: 'G' + (globalIndex + 1), idx: gates.length, u: noseU, v,
+          nose, hdg: wrap360(H + (side < 0 ? 0 : 180)),
+          laneNode: lane.id, standNode: stand.id,
+          jetbridge, superHeavy, cargo: false, remote: false,
+          heavy: hub, apron: 'terminal', gateClass, maxSpan,
+          maxAircraftSpan: spec.maxAircraftSpan ?? null,
+          maxAircraftLength: spec.maxAircraftLength ?? null,
+          laneOff: laneU, noseOff: 0, faceOff: 0,
+          bridgeDistance: Math.abs(noseU - wallU),
+          terminalSection: concourseIndex, concourseIndex,
+          concourseName: String.fromCharCode(65 + concourseIndex),
+          concourseSide: side,
+          pierCenterU, pierWidth: terminalPierWidth,
+          pierFrontV, pierLength: terminalConcourseDepth,
+          occupied: null,
+        };
+        stand.gate = gate.id;
+        gates.push(gate);
+        sideGates.push(gate);
+      }
+      laneNodesForSide.sort((a, b) => a.v - b.v);
+      for (let i = 0; i < laneNodesForSide.length - 1; i++) {
+        link(laneNodesForSide[i], laneNodesForSide[i + 1],
+          'P' + String.fromCharCode(65 + concourseIndex) + (side < 0 ? 'L' : 'R'), 'lane');
+      }
+      twyA.push(taxiEntry);
+      return sideGates;
+    };
+    const rowGates = [
+      ...makeSide(-1, leftCount, gateIndexStart),
+      ...makeSide(1, rightCount, gateIndexStart + leftCount),
+    ];
     terminalConcourseGates.push(rowGates);
     gateIndexStart += count;
   }
@@ -405,10 +476,15 @@ export function buildLayout(spec) {
     kind: 'terminal',
     concourseIndex,
     gates: rowGates,
-    laneOff: rowGates[0]?.laneOff ?? laneOff,
-    noseOff: rowGates[0]?.noseOff ?? noseOff,
+    laneOff,
+    noseOff,
     v0: twyOff + 14,
-    faceOff: rowGates.length ? Math.max(...rowGates.map((gate) => gate.faceOff)) : faceOff,
+    faceOff,
+    fingerPier: true,
+    pierCenterU: rowGates[0]?.pierCenterU ?? terminalCenterU,
+    pierWidth: terminalPierWidth,
+    pierFrontV: faceOff,
+    pierBackV: faceOff + terminalConcourseDepth,
   }));
   const apronZones = [
     ...terminalApronZones,
