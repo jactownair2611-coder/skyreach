@@ -21,9 +21,9 @@ const pickAirline = (pool) => {
 };
 const CARGO_TYPES = ['B77F', 'B748F', 'B763F', 'A30F', 'A31F', 'A21F', 'A332F', 'B738F', 'B752F', 'B744F', 'B762F', 'M11F', 'AT76F'];
 const PAX_BY_SIZE = {
-  hub: ['A20N', 'A21N', 'A318', 'A19N', 'A321', 'A319', 'A332', 'A333', 'A338', 'A343', 'A345', 'A359', 'A35U', 'A35K', 'A388', 'B736', 'B735', 'B737', 'B738', 'B739', 'B38M', 'B39M', 'B752', 'B744', 'B77W', 'B772', 'B778', 'B788', 'B789', 'B78X', 'E175', 'E190', 'E195', 'E75E', 'E90E', 'E95E', 'E290', 'RJ70', 'RJ85', 'RJ100', 'CRJ7', 'CRJ9', 'CRJX', 'BCS3', 'BCS1', 'DH8D', 'AT76', 'GLF6', 'GL7T', 'A320', 'B753', 'B712', 'MD88', 'MD90', 'B763', 'B764', 'A339', 'A346', 'B748', 'E145', 'PC12'],
+  hub: ['A20N', 'A21N', 'A318', 'A19N', 'A321', 'A319', 'A332', 'A333', 'A338', 'A343', 'A345', 'A359', 'A35U', 'A35K', 'A388', 'B736', 'B735', 'B737', 'B738', 'B739', 'B38M', 'B39M', 'B752', 'B744', 'B77W', 'B772', 'B778', 'B788', 'B789', 'B78X', 'E175', 'E190', 'E195', 'E75E', 'E90E', 'E95E', 'E290', 'E195E2', 'RJ70', 'RJ85', 'RJ100', 'CRJ7', 'CRJ9', 'CRJX', 'BCS3', 'BCS1', 'DH8D', 'AT76', 'GLF6', 'GL7T', 'A320', 'B753', 'B712', 'MD88', 'MD90', 'B763', 'B764', 'A339', 'A346', 'B748', 'E145', 'PC12'],
   regional: ['A318', 'A19N', 'A20N', 'A21N', 'A321', 'A319', 'B735', 'B737', 'B738', 'B38M', 'B739', 'B39M', 'B752', 'E175', 'E190', 'E195', 'E75E', 'E90E', 'E95E', 'E290', 'RJ70', 'RJ85', 'RJ100', 'CRJ2', 'CRJ5', 'CRJ7', 'CRJ9', 'CRJX', 'BCS3', 'BCS1', 'DH8D', 'AT76', 'AT46', 'C68A', 'GLF6', 'LJ75', 'A320', 'B712', 'MD82', 'MD88', 'B753', 'E145', 'C208', 'PC12', 'BE58', 'SR22'],
-  small: ['E175', 'CRJ2', 'CRJ5', 'CRJ7', 'CRJ9', 'DH8D', 'AT76', 'AT46', 'E290', 'C68A', 'LJ75', 'E55P', 'E145', 'C172', 'SR22', 'PA28', 'BE58', 'C208', 'PC12'],
+  small: ['E175', 'CRJ2', 'CRJ5', 'CRJ7', 'CRJ9', 'DH8D', 'AT76', 'AT46', 'E290', 'E195E2', 'C68A', 'LJ75', 'E55P', 'E145', 'C172', 'SR22', 'PA28', 'BE58', 'C208', 'PC12'],
 };
 // island strips are short-hop country: turboprops, small regionals and business jets
 const ISLAND_FLEET = {
