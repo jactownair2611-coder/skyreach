@@ -281,7 +281,7 @@ const WINGTIP_DESIGNS = {
 // profile table so it cannot inherit another aircraft's rectangular fin shape.
 function a321neoSharkletStations(tip, side) {
   // New A321neo-specific loft built from the calibrated reference path.
-  // Overall envelope is fixed at 2.43 m high and 0.85 m outboard per side.
+  // Maximum envelope is fixed at 2.44 m high and 0.85 m outboard per side.
   const path = buildA321neoSharkletPath(48);
   const rootFrame = stationFrame(tip);
   const points = path.map((p) => [
