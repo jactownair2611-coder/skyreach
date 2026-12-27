@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITIES, AIRPORTS, heightAt, inAirportBounds, surfaceAt } from './geography.js';
 import { rng, clamp, smoothstep } from '../core/math.js';
-import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed } from './roadTraffic.js';
+import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed, buildRoadTurnConnector } from './roadTraffic.js';
 import { createGroundPoolMesh } from './lightPools.js';
 
 const yieldCityFrame = () => new Promise((resolve) => {
@@ -1022,8 +1022,8 @@ export class CityCars {
     this.R = R;
     this.paths = [];
     this.addPaths(paths);
-    this.max = 1100;
-    this.limit = 420;
+    this.max = 1400;
+    this.limit = 650;
     this.clock = 0;
 
     // Each vehicle family is one InstancedMesh: lots of traffic without
@@ -1170,7 +1170,7 @@ export class CityCars {
     }
     for (const bucket of endpoints.values()) if (bucket.length > 1) {
       for (const item of bucket) for (const other of bucket) {
-        if (other.path !== item.path) item.path.links[item.end].push(other);
+        if (other.path !== item.path) item.path.links[item.end].push({ ...other, turnPath: buildRoadTurnConnector(item.path, item.end, other.path, other.end, 0.25, 12) });
       }
     }
     this.nearT = 99;
@@ -1189,7 +1189,7 @@ export class CityCars {
         const bucket = endpoints.get(key) || []; bucket.push({ path, end }); endpoints.set(key, bucket);
       }
     }
-    for (const bucket of endpoints.values()) if (bucket.length > 1) for (const item of bucket) for (const other of bucket) if (other.path !== item.path) item.path.links[item.end].push(other);
+    for (const bucket of endpoints.values()) if (bucket.length > 1) for (const item of bucket) for (const other of bucket) if (other.path !== item.path) item.path.links[item.end].push({ ...other, turnPath: buildRoadTurnConnector(item.path, item.end, other.path, other.end, 0.25, 12) });
     this.near = [];
     this.nearSet.clear();
     this.nearCum = new Float64Array(0);
@@ -1259,7 +1259,7 @@ export class CityCars {
         return;
       }
       for (const car of this.cars) {
-        if (!this.nearSet.has(car.p) && !this.spawn(car)) {
+        if (!car.p?.isConnector && !this.nearSet.has(car.p) && !this.spawn(car)) {
           this.cars.length = 0;
           this.clearMeshes();
           return;
@@ -1274,7 +1274,7 @@ export class CityCars {
 
     // Populate roads at a higher but capped density. Vehicle type weights are
     // biased toward buses in town and articulated freight on highways.
-    const wanted = cityTrafficDemand(this.nearLen, this.limit);
+    const wanted = cityTrafficDemand(this.nearLen, this.limit, 56);
     while (this.cars.length < wanted) {
       const car = {};
       if (!this.spawn(car)) break;
@@ -1311,17 +1311,42 @@ export class CityCars {
       let path = car.p;
       car.v += clamp(car.targetV - car.v, -5 * dt, 2.2 * dt);
       car.s += car.dir * car.v * dt;
-      if (car.s >= path.len || car.s <= 0) {
+      if (path.isConnector && car.turnNext && car.s >= path.len) {
+        // Finish the cubic junction arc, then merge onto the next road's lane.
+        const overrun = Math.max(0, car.s - path.len);
+        const turn = car.turnNext;
+        car.p = turn.path;
+        car.dir = turn.end === 0 ? 1 : -1;
+        car.s = turn.end === 0
+          ? Math.min(car.p.len - 0.02, 0.02 + overrun)
+          : Math.max(0.02, car.p.len - 0.02 - overrun);
+        car.i = turn.end === 0 ? 0 : car.p.cum.length - 2;
+        car.turnNext = null;
+      } else if (car.s >= path.len || car.s <= 0) {
         const end = car.s >= path.len ? 1 : 0;
+        const overrun = end ? Math.max(0, car.s - path.len) : Math.max(0, -car.s);
         const links = path.links?.[end] || [];
         const choices = links.filter((link) => link.path !== car.lastPath || links.length === 1);
         if (choices.length) {
           const next = choices[Math.floor(this.R() * choices.length)];
           car.lastPath = path;
-          car.p = next.path;
-          car.dir = next.end === 0 ? 1 : -1;
-          car.s = next.end === 0 ? 0.02 : car.p.len - 0.02;
-          car.i = next.end === 0 ? 0 : car.p.cum.length - 2;
+          if (next.turnPath && next.turnPath.len > 0.5) {
+            // Enter a precomputed cubic connector. Its points are already lane
+            // offset, so w=0 prevents a second offset while it is being traversed.
+            car.p = next.turnPath;
+            car.dir = 1;
+            car.s = Math.min(car.p.len - 0.02, overrun);
+            car.i = 0;
+            car.turnNext = { path: next.path, end: next.end };
+            car.targetV = car.p.speed * car.type.speed;
+            car.v = Math.min(car.v, car.targetV);
+          } else {
+            car.p = next.path;
+            car.dir = next.end === 0 ? 1 : -1;
+            car.s = next.end === 0 ? 0.02 : car.p.len - 0.02;
+            car.i = next.end === 0 ? 0 : car.p.cum.length - 2;
+            car.turnNext = null;
+          }
         } else {
           car.s = end ? path.len - 0.01 : 0.01;
           car.dir *= -1;
