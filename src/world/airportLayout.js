@@ -251,8 +251,6 @@ export function buildLayout(spec) {
   const noBridgeGateIndices = new Set(Array.from({ length: noBridgeCount }, (_, i) =>
     Math.min(nG - 1, Math.round(((i + 1) * nG) / (noBridgeCount + 1)) - 1)
   ));
-  const hubSectionCount = Math.max(1, terminalConcourseCount);
-  const hubSectionSize = Math.max(1, maxConcourseGateCount);
   const hubGateFace = (section, u) => {
     if (!hub) return faceOff;
     if (terminalShape === 'arc') {
@@ -270,7 +268,7 @@ export function buildLayout(spec) {
   // shortcuts through parked aircraft and neighbouring concourses.
   const addStandGroup = ({
     kind, count, centerU, spacing: standSpacing, laneV, noseV, faceV,
-    jetbridges = 0, concourseIndex = -1, gateIndexStart = 0,
+    concourseIndex = -1, gateIndexStart = 0,
   }) => {
     if (!count) return [];
     const groupGates = [];
@@ -389,7 +387,6 @@ export function buildLayout(spec) {
           - concourseLaneFaceGap,
       noseV: noseOff + rowOffset,
       faceV: faceOff + rowOffset,
-      jetbridges: jbCount,
       concourseIndex,
       gateIndexStart,
     });
