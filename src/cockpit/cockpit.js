@@ -148,7 +148,10 @@ export class Cockpit {
     const pW = this.shellPoint(Math.min(...ws.map((p) => p[0])) + 0.04, 18 * DEG);
     this.wsBottom = pW;
     const dx = pW.x - this.E.x;
-    this.gsY = clamp((pW.y - this.E.y) * (0.6 / Math.max(dx, 0.7)) - 0.015, -0.32, -0.12); // relative glareshield top
+    // Keep the glareshield and autopilot panel below the forward windshield sightline.
+    // The previous tight clamp let the FCU lip intrude into the runway view on many types.
+    const sightlineDrop = t.cat === 'ga' ? 0.12 : 0.22;
+    this.gsY = clamp((pW.y - this.E.y) * (0.6 / Math.max(dx, 0.7)) - 0.015 - sightlineDrop, -0.56, -0.30); // relative glareshield top
     this.floorY = -1.18;
   }
   // point on the inner shell at s, angle a (rad from top, + = right side)
