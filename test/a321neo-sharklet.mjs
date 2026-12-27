@@ -14,6 +14,8 @@ assert.ok(model.includes("if (type === 'raked' || type === 'raked787')"));
 assert.ok(model.includes("const extra = Number.isFinite(t.rakedSweepDeg)"));
 assert.ok(!model.includes("a321neoSharkletStations"));
 assert.ok(!model.includes("A321NEO_SHARKLET_DIMENSIONS"));
+assert.ok(model.includes("const a321TipEdgeBlend = t.icao === 'A21N' ? smoothstep(0.5, 1, u) : 0;"));
+assert.ok(model.includes("const trailingEdgeSweep = lerp(0.3, 1.0, a321TipEdgeBlend);"));
 assert.equal(TYPES.A20N.wingtip, 'sharklet');
 assert.equal(TYPES.A21N.wingtip, 'sharklet');
 assert.equal(TYPES.B738.wingtip, 'blended');
