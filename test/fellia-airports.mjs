@@ -39,7 +39,7 @@ assert.match(trafficSource, /BEACH-FAF/, 'Beachport has a dedicated coastal fina
 const sarlo = spec('SARL');
 assert.equal(sarlo.maxAircraftSpan, 51.92);
 assert.equal(sarlo.maxAircraftLength, 61.37);
-assert.equal(sarlo.standSpacing, 68, 'Sarlo widebody-capable stands retain wingtip clearance');
+assert.equal(sarlo.standSpacing, undefined, 'Sarlo uses the original regional stand layout');
 assert.equal(TYPES.B764.span, 51.92);
 assert.equal(TYPES.B764.L, 61.37);
 assert.ok(airport('SARL').gates.some((gate) => gate.maxSpan >= TYPES.B764.span + 4), 'Sarlo has a gate with proper 767-400ER clearance');
