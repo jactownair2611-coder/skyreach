@@ -235,13 +235,20 @@ export function buildLayout(spec) {
   const terminalRowSpacing = Number(spec.concourseRowSpacing)
     || (terminalConcourseDepth + concourseLaneFaceGap + concourseRowVariation + 40);
   const termLen = maxConcourseGateCount * spacing + 40;
+  // Concourses are side-by-side piers extending from a shared terminal spine,
+  // not successive rows stacked behind one another.
+  const concoursePitch = termLen + 120;
+  const terminalTotalWidth = terminalConcourseCount
+    ? terminalConcourseCount * termLen + (terminalConcourseCount - 1) * 120
+    : termLen;
+  const terminalLeftU = terminalCenterU - terminalTotalWidth / 2;
   const gates = [];
   const cargoN = spec.cargo || 0;
-  const cargoStart = terminalCenterU + termLen / 2 + 140;
+  const cargoStart = terminalCenterU + terminalTotalWidth / 2 + 140;
   const cargoSpacing = 108;
   const remoteN = spec.remote ?? (hub ? 3 : regional ? 2 : 0);
   const remoteSpacing = largeAircraft ? 100 : 68;
-  const remoteCenterU = terminalCenterU - termLen / 2 - 200 - (remoteN - 1) * remoteSpacing / 2;
+  const remoteCenterU = terminalCenterU - terminalTotalWidth / 2 - 200 - (remoteN - 1) * remoteSpacing / 2;
   // Remote parking sits on its own outer apron, away from the terminal frontage.
   const remoteLaneOff = laneOff + (largeAircraft ? 155 : 125);
   const remoteNoseOff = remoteLaneOff + (largeAircraft ? 165 : regional ? 125 : 105);
@@ -279,9 +286,7 @@ export function buildLayout(spec) {
       const gateFaceOff = kind === 'terminal'
         ? faceV + (hub ? hubGateFace(concourseIndex, u) - faceOff : 0)
         : faceV;
-      const gateLaneV = kind === 'terminal' && concourseIndex > 0
-        ? gateFaceOff - concourseLaneFaceGap
-        : laneV;
+      const gateLaneV = laneV;
       const ln = addNode(u, gateLaneV, 'lane', { apron: kind, concourseIndex });
       laneNodes.push(ln);
       const dedicatedSuperStand = kind === 'terminal' && spec.superHeavyCapable
@@ -377,16 +382,12 @@ export function buildLayout(spec) {
   let gateIndexStart = 0;
   for (let concourseIndex = 0; concourseIndex < terminalConcourseCount; concourseIndex++) {
     const count = terminalConcourseSizes[concourseIndex];
-    const rowOffset = concourseIndex * terminalRowSpacing;
+    const pierCenterU = terminalLeftU + termLen / 2 + concourseIndex * concoursePitch;
     const rowGates = addStandGroup({
-      kind: 'terminal', count, centerU: terminalCenterU, spacing,
-      laneV: concourseIndex === 0
-        ? laneOff
-        : faceOff + rowOffset
-          + (hub ? hubGateFace(concourseIndex, terminalCenterU) - faceOff : 0)
-          - concourseLaneFaceGap,
-      noseV: noseOff + rowOffset,
-      faceV: faceOff + rowOffset,
+      kind: 'terminal', count, centerU: pierCenterU, spacing,
+      laneV: laneOff,
+      noseV,
+      faceV: faceOff,
       concourseIndex,
       gateIndexStart,
     });
@@ -416,10 +417,7 @@ export function buildLayout(spec) {
     gates: rowGates,
     laneOff: rowGates[0]?.laneOff ?? laneOff,
     noseOff: rowGates[0]?.noseOff ?? noseOff,
-    v0: concourseIndex === 0
-      ? twyOff + 14
-      : Math.max(...terminalConcourseGates[concourseIndex - 1].map((gate) => gate.faceOff))
-        + terminalConcourseDepth + 12,
+    v0: twyOff + 14,
     faceOff: rowGates.length ? Math.max(...rowGates.map((gate) => gate.faceOff)) : faceOff,
   }));
   const apronZones = [
@@ -593,7 +591,7 @@ export function buildLayout(spec) {
     bounds.vmax = Math.max(bounds.vmax, v + 28);
   }
 
-  const tower = W(terminalCenterU - termLen / 2 - 70, faceOff + 90);
+  const tower = W(terminalCenterU - terminalTotalWidth / 2 - 70, faceOff + 90);
   // Visitor deck on the side opposite the terminal/apron.
   const spottingU = -Math.min(360, L * 0.12);
   const spottingV = -(rwW / 2 + 170);
@@ -609,8 +607,8 @@ export function buildLayout(spec) {
   const terminalSpineExtra = hasConcourseTerminal ? 78 : 0;
   const terminalBackExtent = hasConcourseTerminal ? 360 : 45;
   const terminal = {
-    u0: terminalCenterU - (termLen + terminalSpineExtra) / 2,
-    u1: terminalCenterU + (termLen + terminalSpineExtra) / 2,
+    u0: terminalCenterU - (terminalTotalWidth + terminalSpineExtra) / 2,
+    u1: terminalCenterU + (terminalTotalWidth + terminalSpineExtra) / 2,
     v0: terminalMinFace,
     v1: terminalMaxFace + terminalBackExtent,
     centerU: terminalCenterU,
