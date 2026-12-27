@@ -4,8 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TYPES, AIRLINES } from './types.js';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
-import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=a321neo-sharklet-smooth-06';
-import { buildA321neoSharkletFrames, buildA321neoSharkletPath, A321NEO_SHARKLET_DIMENSIONS } from './sharkletFrames.js?v=a321neo-sharklet-smooth-06';
+import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=wingtips-original-01';
 import { makeGlowPointsMaterial } from '../world/cities.js';
 import { createGroundPoolMesh } from '../world/lightPools.js';
 import { heightAt } from '../world/geography.js';
@@ -201,16 +200,13 @@ function pivotFor(geom, mat, hinge) {
 
 // ---------------------------------------------------------------- wing
 function wingtipHeightFor(typeId, variant, baseType) {
-  // Re-enable only the A321neo Sharklet for this focused first-aircraft pass.
-  // All other vertical devices stay disabled until their own model is reviewed.
-  if (typeId === 'A21N' && variant === 'sharklet') return A321NEO_SHARKLET_DIMENSIONS.height;
-  return 0;
   const heights = {
     B738: { blended: 2.44, scimitar: 2.44 },
     B38M: { scimitar: 2.45, maxAT: 2.45 },
     A20N: { sharklet: 2.43, a320fence: 1.82 },
     A21N: { sharklet: 2.43, a320fence: 1.82 },
-    A319: { sharklet: 2.43, a320fence: 1.82 }, A320: { sharklet: 2.43, a320fence: 1.82 },
+    A319: { sharklet: 2.43, a320fence: 1.82 },
+    A320: { sharklet: 2.43, a320fence: 1.82 },
     A333: { a330: 2.74 }, A332: { a330: 2.74 }, A343: { a330: 2.74 }, A346: { a330: 2.74 },
     A388: { a330: 1.8 }, A339: { sharklet: 3.7 },
     A359: { a350: 4.4 }, A35K: { a350: 4.4 },
@@ -230,18 +226,14 @@ function rakedWingtipLength(t) {
   const referenceSpan = t.referenceGeometry?.rakedSpan;
   if (Number.isFinite(referenceSpan) && referenceSpan > 0.1) return referenceSpan;
   if (Number.isFinite(t.rakedSpan) && t.rakedSpan > 0.1) return t.rakedSpan;
-  // The raked segment is a shaped portion of the existing span, not extra
-  // span. Keep it compact so the leading edge does not sweep excessively aft.
   return t.cat === 'regional' ? 0.86 : 1.55;
 }
 function wingPlanform(t, side, xN) {
   const b = t.span / 2;
   const raked = t.wingtip === 'raked' || t.wingtip === 'raked787';
   const rake = raked ? rakedWingtipLength(t) : 0;
-  // A321neo's 35.80 m published span includes the Sharklet. The bare wing
-  // therefore ends at 34.10 m; reserve 0.85 m per side for the device itself.
-  const isA321NeoSharklet = t.icao === 'A21N' && t.wingtip === 'sharklet';
-  const tipExt = isA321NeoSharklet ? A321NEO_SHARKLET_DIMENSIONS.outboardPerSide : 0;
+  // Restore the original wingtip allowance; raked tips remain part of the wing.
+  const tipExt = (t.wingtip === 'none' || raked) ? 0 : 0.3;
   const b0 = b - rake - tipExt;
   const R = t.D / 2, Hh = t.H / 2;
   const z0 = t.highWing ? 0.0 : R * 0.75;
@@ -258,86 +250,13 @@ function wingPlanform(t, side, xN) {
   };
   return { st, b0, z0, rake, xLE0, sweepLE, yRoot, G, chordAt, side };
 }
-// Aircraft-specific wingtip devices. Each profile describes a different real
-// device family; all surfaces are airfoil sections, not twisted rectangular plates.
-const WINGTIP_DESIGNS = {
-  a320fence:  { root: 0.12, height: 1.82, cant: 4, sweep: 20, tip: 0.20, bend: 0.05, lower: 'fence' },
-  a330fence:  { root: 0.16, height: 1.92, cant: 5, sweep: 18, tip: 0.24, bend: 0.06, lower: 'fence' },
-  a380fence:  { root: 0.22, height: 1.72, cant: 12, sweep: 16, tip: 0.38, bend: 0.08, lower: 'shortFence' },
-  blended737: { root: 1.05, height: 2.44, cant: 14, sweep: 31, tip: 0.18, bend: 0.38, lower: null },
-  maxSplit:   { root: 0.78, height: 2.48, cant: 20, sweep: 34, tip: 0.18, bend: 0.34, lower: 'maxScimitar' },
-  scimitar:   { root: 0.78, height: 2.44, cant: 18, sweep: 34, tip: 0.15, bend: 0.32, lower: 'scimitar' },
-  a220:       { root: 0.48, height: 1.72, cant: 16, sweep: 24, tip: 0.22, bend: 0.18, lower: null },
-  crj:        { root: 0.38, height: 1.38, cant: 18, sweep: 30, tip: 0.20, bend: 0.20, lower: null },
-  embraer:    { root: 0.36, height: 1.35, cant: 22, sweep: 25, tip: 0.24, bend: 0.16, lower: null },
-  bizjet:     { root: 0.34, height: 1.12, cant: 25, sweep: 32, tip: 0.12, bend: 0.22, lower: null },
-  boeing757:  { root: 0.92, height: 3.25, cant: 12, sweep: 32, tip: 0.17, bend: 0.34, lower: null },
-  boeing767:  { root: 0.92, height: 3.35, cant: 12, sweep: 32, tip: 0.17, bend: 0.34, lower: null },
-  boeing747:  { root: 0.72, height: 1.78, cant: 18, sweep: 27, tip: 0.22, bend: 0.26, lower: null },
-};
 
-// Dedicated A321neo Sharklet: a swept, continuously curved upper fin with a
-// narrow rounded tip. This is deliberately independent of the generic wingtip
-// profile table so it cannot inherit another aircraft's rectangular fin shape.
-function a321neoSharkletStations(tip, side) {
-  // A321neo-only smooth loft. The path starts tangent to the actual wing
-  // section, and each airfoil frame is parallel-transported along the full
-  // 3D leading-edge curve instead of being independently re-aimed per station.
-  const rootFrame=stationFrame(tip);
-  const rootSpan=[
-    rootFrame.up.y*rootFrame.cd.z-rootFrame.up.z*rootFrame.cd.y,
-    rootFrame.up.z*rootFrame.cd.x-rootFrame.up.x*rootFrame.cd.z,
-    rootFrame.up.x*rootFrame.cd.y-rootFrame.up.y*rootFrame.cd.x
-  ];
-  // Convert the physical left/right root tangent into one canonical +Z frame.
-  // Mirror every component, including the dihedral Y component, not only Z.
-  const canonicalRootSpan=rootSpan.map(component=>component*side);
-  const path=buildA321neoSharkletPath(64,canonicalRootSpan);
-  const points=path.map(p=>[p.x,p.y,side*p.z]);
-  const twists=path.map(p=>lerp(tip.twist||0,-0.12*DEG,smoothstep(0,1,p.u)));
-  const frames=buildA321neoSharkletFrames(points,side,{
-    cd:[rootFrame.cd.x,rootFrame.cd.y,rootFrame.cd.z],
-    up:[rootFrame.up.x,rootFrame.up.y,rootFrame.up.z]
-  },twists);
-
-  const out=[];
-  for(let i=1;i<path.length;i++) {
-    const p=path[i],frame=frames[i];
-    out.push({
-      le:tip.le.clone().add(V(p.x,p.y,side*p.z)),
-      chord:tip.chord*p.chordRatio,
-      tc:lerp(tip.tc,0.052,smoothstep(0,1,p.u)),
-      twist:twists[i],
-      frame:{
-        cd:V(frame.cd[0],frame.cd[1],frame.cd[2]),
-        up:V(frame.up[0],frame.up[1],frame.up[2])
-      },
-      v:p.u
-    });
-  }
-  return out;
-}
-
+// Restore the original family profiles from the pre-experiment aircraft model.
+// Raked tips keep their current, separately validated geometry.
 function wingtipStations(t, tip, side, planform) {
   const out = [];
-  const type = t.wingtip === 'maxAT' ? 'maxSplit' : t.wingtip;
+  const type = t.wingtip === 'maxAT' ? 'scimitar' : t.wingtip;
   const c0 = tip.chord;
-  // Keep other fleet wingtip devices disabled. The A321neo Sharklet is the
-  // only vertical device enabled in this pass; other models remain untouched.
-  const isA321Sharklet = t.icao === 'A21N' && type === 'sharklet';
-  if (isA321Sharklet) return a321neoSharkletStations(tip, side);
-  if (!['downturned', 'raked', 'raked787'].includes(type)) return out;
-  if (type === 'downturned') {
-    const span = 0.72, droop = 3.2 * DEG;
-    for (let i = 1; i <= 8; i++) {
-      const u = i / 8, dz = span * u, le = tip.le.clone();
-      le.z += dz * side; le.y -= dz * Math.tan(droop);
-      le.x -= dz * Math.tan((t.sweep + 1.5) * DEG);
-      const chord = c0 * lerp(1, 0.72, smoothstep(0, 1, u));
-      out.push({ le, chord, tc: lerp(tip.tc, tip.tc * 0.82, u), roll: tip.roll, twist: tip.twist, v: 1 });
-    }
-    return out;
-  }
   if (type === 'raked' || type === 'raked787') {
     const rake = rakedWingtipLength(t), n = 12;
     const localSweep = planform?.sweepLE ?? t.sweep * DEG;
@@ -352,43 +271,70 @@ function wingtipStations(t, tip, side, planform) {
     }
     return out;
   }
-  if (type === 'none') return out;
-  const P = WINGTIP_DESIGNS[type] || WINGTIP_DESIGNS.bizjet;
-  const maxCant = (90 - P.cant) * DEG;
-  const nBend = 12, nFin = 8, root = P.root;
-  let last = tip.le.clone(), lastAngle = 0, chordAtBend = c0;
-  for (let i = 1; i <= nBend; i++) {
-    const u = i / nBend, a = maxCant * u;
-    // Correct quarter-circle: tangent begins along the wing and finishes upright.
-    const le = tip.le.clone();
-    le.z += root * Math.sin(a) * side;
-    le.y += root * (1 - Math.cos(a));
-    const chord = c0 * lerp(1, 0.94, smoothstep(0, 1, u));
-    le.x -= root * (1 - Math.cos(a)) * Math.tan(P.sweep * DEG) * 0.38;
-    out.push({ le, chord, tc: lerp(tip.tc, 0.105, u), roll: side * (tip.roll * side + a), twist: lerp(tip.twist, -0.3 * DEG, smoothstep(0, 1, u)), v: 1 });
-    last = le; lastAngle = a; chordAtBend = chord;
+  if (type === 'downturned') {
+    const span = 0.72, droop = 3.2 * DEG;
+    for (let i = 1; i <= 8; i++) {
+      const u = i / 8, dz = span * u, le = tip.le.clone();
+      le.z += dz * side; le.y -= dz * Math.tan(droop);
+      le.x -= dz * Math.tan((t.sweep + 1.5) * DEG);
+      const chord = c0 * lerp(1, 0.72, smoothstep(0, 1, u));
+      out.push({ le, chord, tc: lerp(tip.tc, tip.tc * 0.82, u), roll: tip.roll, twist: tip.twist, v: 1 });
+    }
+    return out;
   }
-  const rise = Math.max(0.2, P.height - root * (1 - Math.cos(maxCant)));
-  for (let i = 1; i <= nFin; i++) {
-    const u = i / nFin, dist = rise * u / Math.sin(maxCant);
-    const le = last.clone();
-    le.z += dist * Math.cos(maxCant) * side;
-    le.y += dist * Math.sin(maxCant);
-    le.x -= dist * Math.tan(P.sweep * DEG) * (0.82 + P.bend * u);
-    // Curved trailing-edge taper and a rounded, finite tip avoid a square slab.
-    const taper = Math.pow(smoothstep(0, 1, u), 0.82);
-    const chord = c0 * lerp(0.94, P.tip, taper);
-    le.x -= (chordAtBend - chord) * 0.22;
-    out.push({ le, chord, tc: lerp(0.105, 0.052, u), roll: side * (tip.roll * side + lastAngle), twist: -0.3 * DEG - smoothstep(0, 1, u) * 0.15 * DEG, v: 1 });
+  if (type === 'none') return out;
+  const P = {
+    sharklet: { r: 0.55, cant: 8, h: t.wingtipH, sw: 38, ct: 0.42 },
+    blended: { r: 1.0, cant: 18, h: t.wingtipH, sw: 42, ct: 0.3 },
+    scimitar: { r: 0.22, cant: 14, h: t.wingtipH, sw: 50, ct: 0.2 },
+    a350: { r: 2.4, cant: 22, h: t.wingtipH, sw: 45, ct: 0.3 },
+    a330: { r: 0.45, cant: 10, h: t.wingtipH, sw: 40, ct: 0.4 },
+    canted: { r: 0.6, cant: 28, h: t.wingtipH, sw: 40, ct: 0.4 },
+    crj: { r: 0.55, cant: 15, h: t.wingtipH, sw: 40, ct: 0.42 },
+  }[type] || { r: 0.5, cant: 15, h: t.wingtipH || 1.5, sw: 40, ct: 0.4 };
+  const psiMax = (90 - P.cant) * DEG;
+  const nArc = 8;
+  const base = tip.le.clone();
+  const r = P.r;
+  let lastLE = null, lastPsi = 0;
+  for (let i = 1; i <= nArc; i++) {
+    const psi = psiMax * (i / nArc);
+    const lat = r * Math.sin(psi), up = r * (1 - Math.cos(psi));
+    const le = base.clone(); le.z += lat * side; le.y += up;
+    const chord = lerp(c0, c0 * 0.85, i / nArc);
+    le.x -= (c0 - chord) * 0.7 + (r * psi) * Math.tan(P.sw * DEG) * 0.5;
+    out.push({ le, chord, tc: 0.1, roll: side * (tip.roll * side + psi), twist: 0, v: 1 });
+    lastLE = le; lastPsi = psi;
+  }
+  const hStraight = Math.max(0.1, P.h - r * (1 - Math.cos(psiMax)));
+  const nS = 4;
+  const cA = c0 * 0.85, cB = c0 * P.ct;
+  for (let i = 1; i <= nS; i++) {
+    const u = i / nS, dist = hStraight / Math.sin(psiMax) * u;
+    const le = lastLE.clone();
+    le.z += dist * Math.cos(psiMax) * side; le.y += dist * Math.sin(psiMax);
+    le.x -= dist * Math.tan(P.sw * DEG);
+    const chord = lerp(cA, cB, u);
+    le.x -= (cA - chord) * 0.3;
+    out.push({ le, chord, tc: 0.09, roll: side * lastPsi, twist: 0, v: 1 });
   }
   return out;
 }
-
-function wingtipLowerStations() {
-  // No lower winglet / split-scimitar geometry is generated.
-  return [];
+function wingtipLowerStations(t, tip, side) {
+  if (t.wingtip !== 'scimitar' && t.wingtip !== 'maxAT') return [];
+  const out = [];
+  const L = 1.37, dn = Math.sin(60 * DEG), outw = Math.cos(60 * DEG);
+  const c0 = tip.chord * 0.62;
+  for (let i = 1; i <= 5; i++) {
+    const u = i / 5;
+    const le = tip.le.clone();
+    le.x -= tip.chord * 0.12 + u * L * Math.tan(48 * DEG) * 0.75;
+    le.y -= u * L * dn; le.z += u * L * outw * side;
+    const chord = lerp(c0, c0 * 0.28, Math.pow(u, 0.9));
+    out.push({ le, chord, tc: 0.09, roll: side * (-60 * DEG), twist: 0, v: 1 });
+  }
+  return out;
 }
-
 // Build one wing side. Returns { group, surfaces, tipLE, lightPts, enginePoint(eta) }
 function wingSurfaceProfile(t) {
   const id = t.id;
