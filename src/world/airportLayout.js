@@ -214,7 +214,7 @@ export function buildLayout(spec) {
   // Larger airports receive multiple parallel concourse rows rather than one
   // continuous line of stands. Each row has its own apron taxilane and gate set.
   const terminalConcourseCount = nG > 0
-    ? (nG >= 4 ? Math.min(4, Math.max(2, Math.ceil(nG / 4))) : 1)
+    ? (nG >= 3 ? Math.min(4, Math.max(2, Math.ceil(nG / 4))) : 1)
     : 0;
   const terminalConcourseSizes = Array.from({ length: terminalConcourseCount }, (_, i) =>
     Math.floor(nG / terminalConcourseCount) + (i < nG % terminalConcourseCount ? 1 : 0)
@@ -278,7 +278,13 @@ export function buildLayout(spec) {
     for (let i = 0; i < count; i++) {
       const globalIndex = gateIndexStart + i;
       const u = centerU - (count - 1) * standSpacing / 2 + i * standSpacing;
-      const ln = addNode(u, laneV, 'lane', { apron: kind, concourseIndex });
+      const gateFaceOff = kind === 'terminal'
+        ? faceV + (hub ? hubGateFace(concourseIndex, u) - faceOff : 0)
+        : faceV;
+      const gateLaneV = kind === 'terminal' && concourseIndex > 0
+        ? gateFaceOff - concourseLaneFaceGap
+        : laneV;
+      const ln = addNode(u, gateLaneV, 'lane', { apron: kind, concourseIndex });
       laneNodes.push(ln);
       const dedicatedSuperStand = kind === 'terminal' && spec.superHeavyCapable
         && globalIndex === (spec.superGateIndex ?? 0);
@@ -300,9 +306,6 @@ export function buildLayout(spec) {
         && (hub || dedicatedSuperStand);
       const id = kind === 'cargo' ? `C${i + 1}` : kind === 'remote' ? `R${i + 1}` : `G${globalIndex + 1}`;
       const terminalSection = kind === 'terminal' ? concourseIndex : -1;
-      const gateFaceOff = kind === 'terminal'
-        ? faceV + (hub ? hubGateFace(concourseIndex, u) - faceOff : 0)
-        : faceV;
       const gateNoseOff = kind === 'terminal' ? gateFaceOff - 14 : noseV;
       const nose = W(u, gateNoseOff);
       const st = addNode(u, gateNoseOff - 8, 'stand', { apron: kind, concourseIndex });
@@ -315,7 +318,7 @@ export function buildLayout(spec) {
         apron: kind, gateClass, maxSpan,
         maxAircraftSpan: spec.maxAircraftSpan ?? null,
         maxAircraftLength: spec.maxAircraftLength ?? null,
-        laneOff: laneV, noseOff: gateNoseOff, faceOff: gateFaceOff,
+        laneOff: gateLaneV, noseOff: gateNoseOff, faceOff: gateFaceOff,
         terminalSection, concourseIndex,
         concourseName: kind === 'terminal' ? String.fromCharCode(65 + concourseIndex) : null,
         occupied: null,
@@ -335,10 +338,10 @@ export function buildLayout(spec) {
       const minU = laneNodes[0].u, maxU = laneNodes[laneNodes.length - 1].u;
       const endMargin = Math.max(170, spacing / 2 + 104, (Math.max(...groupGates.map((gate) => gate.maxSpan)) / 2) + 80);
       for (const end of [
-        { u: minU - endMargin, node: laneNodes[0], side: 'W' },
-        { u: maxU + endMargin, node: laneNodes[laneNodes.length - 1], side: 'E' },
+        { u: minU - endMargin, v: laneNodes[0].v, node: laneNodes[0], side: 'W' },
+        { u: maxU + endMargin, v: laneNodes[laneNodes.length - 1].v, node: laneNodes[laneNodes.length - 1], side: 'E' },
       ]) {
-        const laneEnd = addNode(end.u, laneV, 'lane', {
+        const laneEnd = addNode(end.u, end.v, 'lane', {
           apron: kind, concourseIndex, concourseEnd: true,
         });
         link(laneEnd, end.node, laneName, 'lane');
