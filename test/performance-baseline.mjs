@@ -47,7 +47,7 @@ console.log('Pre-globe laptop performance baseline checks passed.');
 assert.equal(AIRLINES.length, 63, 'include five Fellia-based passenger and cargo carriers');
 assert.equal(new Set(AIRLINES.map((a) => a.id)).size, AIRLINES.length, 'airline IDs must be unique');
 assert.equal(AIRPORTS.length, 48, 'include Sarlo and seven Fellia airports');
-assert.equal(CITIES.length, 42, 'include Sarlo and seven Fellia cities and towns');
+assert.equal(CITIES.length, 43, 'include Sarlo and seven Fellia cities and towns');
 assert.ok(WORLD.x1 > 740000, 'extend the existing world bounds to include Fellia');
 for (const id of ['A318','A19N','A321','A338','A345','A35U','B778','B735','BCS1','E75E','E90E','E95E','AT46','CRJ5','RJ70','RJ85','RJ100','A30F','A31F','A21F','A332F','B738F','B752F','B744F','B762F','M11F','AT76F']) {
   assert.ok(TYPES[id], 'missing aircraft variant ' + id);
@@ -102,7 +102,7 @@ assert.equal(aircraftIdFor(TYPES.B752F), 'B752F');
 
 const fellia = AIRPORTS.filter((airport) => airport.fellia);
 assert.equal(fellia.length, 7, 'Fellia contains four international and three smaller airports');
-assert.equal(CITIES.filter((city) => city.fellia).length, 7, 'Fellia includes four coastal cities and three desert towns');
+assert.equal(CITIES.filter((city) => city.fellia).length, 8, 'Fellia includes four coastal cities, three desert towns and Saba Point');
 assert.ok(coastDist(FELLIA.x, FELLIA.z) > 0, 'Fellia central basin is land');
 for (const id of ['FLCH','FLSU','FLBP','FLAZ','FLDN','FLWS','FLSB']) {
   const airport = AIRPORTS.find((item) => item.id === id);
