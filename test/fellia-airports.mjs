@@ -41,7 +41,7 @@ assert.ok(TYPES.A333.span > sarlo.maxAircraftSpan, 'A330-300 is too large for Sa
 
 const quickExitAirports = ['SPMI', 'SHBY', 'SNGT', 'SOLM', 'FLCH'];
 for (const id of quickExitAirports) {
-  assert.ok(airport(id).runways.some((rw) => rw.exitNodes.length > 0), `${id} retains major-hub rapid exits`);
+  assert.ok(airport(id).runways.some((rw) => rw.rapidExitNodes.length > 0), `${id} retains major-hub rapid exits`);
 }
 for (const id of ['SCDF', 'SLKS', 'SBWT', 'FLSU', 'FLAZ', 'FLBP', 'FLDN', 'FLWS', 'FLSB']) {
   assert.ok(airport(id).runways.every((rw) => rw.rapidExitNodes.length === 0), `${id} has no rapid exits`);
