@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TYPES, AIRLINES } from './types.js';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
-import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=a321neo-sharklet-smooth-05';
-import { buildA321neoSharkletFrames, buildA321neoSharkletPath, A321NEO_SHARKLET_DIMENSIONS } from './sharkletFrames.js?v=a321neo-sharklet-smooth-05';
+import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=a321neo-sharklet-smooth-06';
+import { buildA321neoSharkletFrames, buildA321neoSharkletPath, A321NEO_SHARKLET_DIMENSIONS } from './sharkletFrames.js?v=a321neo-sharklet-smooth-06';
 import { makeGlowPointsMaterial } from '../world/cities.js';
 import { createGroundPoolMesh } from '../world/lightPools.js';
 import { heightAt } from '../world/geography.js';
@@ -289,7 +289,9 @@ function a321neoSharkletStations(tip, side) {
     rootFrame.up.z*rootFrame.cd.x-rootFrame.up.x*rootFrame.cd.z,
     rootFrame.up.x*rootFrame.cd.y-rootFrame.up.y*rootFrame.cd.x
   ];
-  const canonicalRootSpan=[rootSpan[0],rootSpan[1],rootSpan[2]*side];
+  // Convert the physical left/right root tangent into one canonical +Z frame.
+  // Mirror every component, including the dihedral Y component, not only Z.
+  const canonicalRootSpan=rootSpan.map(component=>component*side);
   const path=buildA321neoSharkletPath(64,canonicalRootSpan);
   const points=path.map(p=>[p.x,p.y,side*p.z]);
   const twists=path.map(p=>lerp(tip.twist||0,-0.12*DEG,smoothstep(0,1,p.u)));
