@@ -109,7 +109,7 @@ function airlineFor(t, ap, cargo) {
     return hub && apDist(hub, ap) < (tropical(ap) ? 175000 : 115000);
   }));
   const tropicalPool = eligible.filter((a) => TROPIC_IDS.includes(a.id));
-  return pickAirline(local.length && R() < 0.78 ? local : regional.length ? regional
+  return pickAirline(local.length && R() < 0.9 ? local : regional.length ? regional
     : tropical(ap) && tropicalPool.length ? tropicalPool : eligible);
 }
 const isCargoType = (id) => CARGO_TYPES.includes(id);
@@ -155,8 +155,12 @@ function fitsGate(g, ap, typeId) {
   const t = TYPES[typeId];
   if (!t) return false;
   const span = Number(t.span) || 0;
-  if (ap.allowedAircraftIds && !ap.allowedAircraftIds.includes(typeId)) return false;
-  if (ap.allowedAircraftCategories && !ap.allowedAircraftCategories.includes(t.cat)) return false;
+  // Explicit field restrictions are an allow-list union: e.g. DHC6 plus all GA types.
+  if (ap.allowedAircraftIds || ap.allowedAircraftCategories) {
+    const idAllowed = ap.allowedAircraftIds?.includes(typeId) || false;
+    const categoryAllowed = ap.allowedAircraftCategories?.includes(t.cat) || false;
+    if (!idAllowed && !categoryAllowed) return false;
+  }
   if (Number.isFinite(ap.maxAircraftSpan) && span > ap.maxAircraftSpan + 0.01) return false;
   if (Number.isFinite(ap.maxAircraftLength) && (Number(t.L) || 0) > ap.maxAircraftLength + 0.01) return false;
   if (isCargoType(typeId)) {
@@ -370,7 +374,7 @@ export class Traffic {
   populate(ap, initial = false) {
     if (this.populated.has(ap.id)) return;
     this.populated.add(ap.id);
-    const frac = [0, 0.35, 0.55, 0.75][this.level] || 0.5;
+    const frac = [0, 0.42, 0.68, 0.86][this.level] || 0.58;
     const gates = ap.gates.filter((g) => !g.occupied);
     let n = 0;
     for (const g of gates) {
@@ -395,7 +399,7 @@ export class Traffic {
           && prior.airline === airline.id && airline.fleet.includes(prior.typeId)
           && types.includes(prior.typeId) && fitsGate(g, ap, prior.typeId)
           && this.flights.filter((other) => other.ap === ap && other.airline === airline.id && other.typeId === prior.typeId).length < 4);
-        if (sameTypePool.length && R() < 0.34) {
+        if (sameTypePool.length && R() < 0.52) {
           typeId = sameTypePool[Math.floor(R() * sameTypePool.length)].typeId;
         }
       }
