@@ -821,7 +821,7 @@ export class Airports {
       if (zone.fingerPier) {
         const centerU = zone.pierCenterU;
         const halfWidth = zone.pierWidth / 2;
-        const maxSideOffset = Math.max(...zone.gates.map((gt) => Math.abs(gt.u - centerU))) + 72;
+        const maxSideOffset = Math.max(...zone.gates.map((gt) => Math.abs((gt.laneOff ?? gt.u) - centerU))) + 32;
         const v0 = Number.isFinite(zone.v0) ? zone.v0 : ap.twyOff + 14;
         const v1 = zone.pierBackV + 72;
         const p = W(centerU, (v0 + v1) / 2);
@@ -1172,7 +1172,7 @@ export class Airports {
       }
       modules.push({ ...module, frontV, sectionId });
 
-      if (shape !== 'midway') {
+      if (shape !== 'midway' || isFingerPier) {
         const concourseSign = new THREE.Mesh(
           new THREE.PlaneGeometry(32, 5),
           new THREE.MeshBasicMaterial({
@@ -1596,7 +1596,6 @@ export class Airports {
         for (let i = 0; i < this.floodSpots.length; i++) {
           const spot = this.floodSpots[i], gate = selected[i];
           if (!gate) { spot.intensity = 0; continue; }
-          const half = (gate.maxSpan || 44) * 0.5;
           const source = gate.nose || nearestAp.W(gate.u, gate.v ?? gate.faceOff);
           const target = nearestAp.W(gate.laneOff ?? nearestAp.laneOff, gate.v ?? gate.faceOff);
           spot.position.set(source.x, nearestAp.elev + 22, source.z);
