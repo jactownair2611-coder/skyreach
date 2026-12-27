@@ -61,7 +61,10 @@ export function buildA321neoSharkletFrames(points,side,baseFrame,twists) {
     if(i===0) span=rootSpan;
     else {
       const before=points[Math.max(0,i-1)],after=points[Math.min(points.length-1,i+1)];
-      span=normalize(subtract(after,before),"full 3D path tangent");
+      // Sweep is carried by the leading-edge position, not by rotating the airfoil
+      // chord. Build the section span axis in the vertical Y/Z plane so the
+      // chord remains longitudinal while the thickness axis follows the fin arc.
+      span=normalize([0,after[1]-before[1],after[2]-before[2]],"vertical section tangent");
       if(dot(span,previousSpan)<0) span=scale(span,-1);
     }
     let cd;
