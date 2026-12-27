@@ -4,7 +4,7 @@
 // runway exit -> taxi in -> gate (and again). Motion is kinematic but follows real procedures, uses
 // runway occupancy locks and taxi spacing, and always points the nose along the direction of travel.
 import * as THREE from 'three';
-import { AircraftVisual } from '../aircraft/model.js?stable-flex-response-01';
+import { AircraftVisual } from '../aircraft/model.js?a321neo-sharklet-rebuild-03';
 import { TYPES, AIRLINES, liveriesFor, aircraftIdFor } from '../aircraft/types.js';
 import { AIRPORTS, surfaceAt, cityInfluence } from '../world/geography.js';
 import { taxiPath, holdNodeForEnd, runwayEntryPath } from '../world/airportLayout.js';
@@ -1033,9 +1033,12 @@ export class Traffic {
         if (f.exitN && exitRemaining < 92) {
           const selected = f.exitN; f.exitN = null;
           const exitNode = selected.exitNode, taxiNode = selected.taxiNode;
+          // Track the runway centreline until the aircraft reaches the exit junction.
+          // Starting directly at exitNode caused the follower to cut across the shoulder.
           f.path = [
-            { x: exitNode.x, z: exitNode.z, slow: 16 },
-            { x: taxiNode.x, z: taxiNode.z, slow: 11 },
+            { x: selected.runwayNode.x, z: selected.runwayNode.z, slow: 18 },
+            { x: exitNode.x, z: exitNode.z, slow: 14 },
+            { x: taxiNode.x, z: taxiNode.z, slow: 10 },
           ];
           f.pi = 0; f._filleted = null; f.state = 'exit'; f.rev = 0;
           f.exitHold = taxiNode; f.noStop = true;
