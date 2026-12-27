@@ -25,6 +25,8 @@ jobs:
           node --check src/ai/traffic.js
           node --check src/world/geography.js
           node --check src/world/airportLayout.js
+          node --check src/world/airports.js
+          node --check src/ground/ground.js
           node --check src/world/biomes.js
           node --check src/aircraft/types.js
           node --check src/sim/flight.js
