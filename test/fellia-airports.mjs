@@ -30,7 +30,9 @@ assert.deepEqual(spec('FLSB').allowedAircraftCategories, ['ga']);
 assert.equal(TYPES.DHC6.cat, 'turboprop');
 assert.equal(TYPES.C172.cat, 'ga');
 const trafficSource = readFileSync(new URL('../src/ai/traffic.js', import.meta.url), 'utf8');
-assert.match(trafficSource, /idAllowed[sS]*categoryAllowed[sS]*if (!idAllowed && !categoryAllowed)/,
+assert.ok(trafficSource.includes('const idAllowed = ap.allowedAircraftIds?.includes(typeId) || false;')
+  && trafficSource.includes('const categoryAllowed = ap.allowedAircraftCategories?.includes(t.cat) || false;')
+  && trafficSource.includes('if (!idAllowed && !categoryAllowed) return false;'),
   'Saba strip accepts the Twin Otter or GA aircraft rather than requiring both restrictions at once');
 assert.match(trafficSource, /BEACH-FAF/, 'Beachport has a dedicated coastal final approach');
 
