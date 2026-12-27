@@ -279,7 +279,7 @@ class Bridge {
     this.ops = ops; this.ap = ap; this.gate = gate; this.idx = idx;
     const hub = ap.size === 'hub';
     const f = headingVec(gate.hdg), l = headingVec(gate.hdg - 90);
-    const toFace = (gate.faceOff ?? ap.faceOff) - (gate.noseOff ?? ap.noseOff); // this stand's nose → terminal face
+    const toFace = gate.bridgeDistance ?? ((gate.faceOff ?? ap.faceOff) - (gate.noseOff ?? ap.noseOff)); // stand nose → its pier-side wall
     const lat = idx === 0 ? 7 : 20;
     const along = toFace - 4.5;
     this.pos = { x: gate.nose.x + f.x * along + l.x * lat, z: gate.nose.z + f.z * along + l.z * lat };
@@ -387,7 +387,7 @@ class Client {
 }
 
 // service road spawn points (aircraft-local)
-function roadPt(c, side) { const toFace = c.gate ? ((c.gate.faceOff ?? c.ap.faceOff) - (c.gate.noseOff ?? c.ap.noseOff)) : 20; return { lx: c.xN + 1.2 + toFace - 6, lz: side * 48 }; }
+function roadPt(c, side) { const toFace = c.gate ? (c.gate.bridgeDistance ?? ((c.gate.faceOff ?? c.ap.faceOff) - (c.gate.noseOff ?? c.ap.noseOff))) : 20; return { lx: c.xN + 1.2 + toFace - 6, lz: side * 48 }; }
 
 function makePassengerBus() {
   const group = new THREE.Group(); group.name = 'remote-stand-passenger-shuttle';
