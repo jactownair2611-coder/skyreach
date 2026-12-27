@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITIES, AIRPORTS, heightAt, inAirportBounds, surfaceAt } from './geography.js';
 import { rng, clamp, smoothstep } from '../core/math.js';
-import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed, buildRoadTurnConnector } from './roadTraffic.js';
+import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed, buildRoadTurnConnector } from './roadTraffic.js?v=city-turns-01';
 import { createGroundPoolMesh } from './lightPools.js';
 
 const yieldCityFrame = () => new Promise((resolve) => {
