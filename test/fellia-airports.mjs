@@ -44,7 +44,8 @@ for (const id of quickExitAirports) {
   assert.ok(airport(id).runways.some((rw) => rw.exitNodes.length > 0), `${id} retains major-hub rapid exits`);
 }
 for (const id of ['SCDF', 'SLKS', 'SBWT', 'FLSU', 'FLAZ', 'FLBP', 'FLDN', 'FLWS', 'FLSB']) {
-  assert.ok(airport(id).runways.every((rw) => rw.exitNodes.length === 0), `${id} has no rapid exits`);
+  assert.ok(airport(id).runways.every((rw) => rw.rapidExitNodes.length === 0), `${id} has no rapid exits`);
+  assert.ok(airport(id).runways.every((rw) => rw.exitNodes.some((exit) => !exit.rapid)), `${id} retains conventional turnoffs`);
 }
 
 for (const id of ['FCA', 'OAS']) {
