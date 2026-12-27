@@ -600,6 +600,28 @@ export function buildLayout(spec) {
     }
     return bestGap >= 35;
   });
+  // Keep the complete terminal footprint clear of runway taxiways and their connectors.
+  // Expand the terminal rectangle by a safety margin and test every taxi graph segment.
+  const terminalTaxiwayClearanceOK = edges
+    .filter((edge) => edge.kind === 'twy' || edge.kind === 'conn')
+    .every((edge) => {
+      const a = nodes[edge.a], b = nodes[edge.b];
+      if (!a || !b) return false;
+      const ax = a.u, ay = a.v, dx = b.u - ax, dy = b.v - ay;
+      const minX = terminal.u0 - 35, maxX = terminal.u1 + 35;
+      const minY = terminal.v0 - 35, maxY = terminal.v1 + 35;
+      let t0 = 0, t1 = 1;
+      const clip = (p, q) => {
+        if (Math.abs(p) < 1e-9) return q >= 0;
+        const r = q / p;
+        if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+        else { if (r < t0) return false; if (r < t1) t1 = r; }
+        return true;
+      };
+      return !(clip(-dx, ax - minX) && clip(dx, maxX - ax)
+        && clip(-dy, ay - minY) && clip(dy, maxY - ay));
+    });
+
   const gateSpawnClearanceOK = gates.every((gate) => runways.every((rw) => {
     const angle = (rw.hdg - H) * DEG;
     const du = gate.u - rw.u, dv = gate.noseOff - rw.v;
@@ -621,6 +643,7 @@ export function buildLayout(spec) {
     standClearanceOK,
     taxiwaySeparationOK,
     runwayTerminalClearanceOK,
+    terminalTaxiwayClearanceOK,
     gateSpawnClearanceOK,
     gateNodesValid,
     runwayCount: runways.length,
