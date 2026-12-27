@@ -292,7 +292,7 @@ function a321neoSharkletStations(tip, side) {
   const canonicalRootSpan=[rootSpan[0],rootSpan[1],rootSpan[2]*side];
   const path=buildA321neoSharkletPath(64,canonicalRootSpan);
   const points=path.map(p=>[p.x,p.y,side*p.z]);
-  const twists=path.map(p=>lerp(tip.twist||0,-0.12*DEG,p.u));
+  const twists=path.map(p=>lerp(tip.twist||0,-0.12*DEG,smoothstep(0,1,p.u)));
   const frames=buildA321neoSharkletFrames(points,side,{
     cd:[rootFrame.cd.x,rootFrame.cd.y,rootFrame.cd.z],
     up:[rootFrame.up.x,rootFrame.up.y,rootFrame.up.z]
@@ -304,7 +304,7 @@ function a321neoSharkletStations(tip, side) {
     out.push({
       le:tip.le.clone().add(V(p.x,p.y,side*p.z)),
       chord:tip.chord*p.chordRatio,
-      tc:lerp(tip.tc,0.052,p.u),
+      tc:lerp(tip.tc,0.052,smoothstep(0,1,p.u)),
       twist:twists[i],
       frame:{
         cd:V(frame.cd[0],frame.cd[1],frame.cd[2]),
