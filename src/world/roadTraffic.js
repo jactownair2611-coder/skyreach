@@ -122,3 +122,76 @@ export function cityTrafficSpeed(vehicle, roadSpeed, gap = Infinity) {
   const factor = Math.max(0.12, Math.min(1, (gap - 5) / (safe * 1.8)));
   return base * factor;
 }
+
+
+// Build a lane-to-lane cubic connector between two road-segment endpoints.
+// The incoming and outgoing tangents come from the actual road geometry, so
+// vehicles follow a curved path through junctions instead of snapping headings.
+export function buildRoadTurnConnector(fromPath, fromEnd, toPath, toEnd, laneFraction = 0.25, segments = 12) {
+  if (!fromPath?.pts || !toPath?.pts || fromEnd === toEnd && fromPath === toPath) return null;
+  const read = (path, index) => [
+    Number(path.pts[index * 3]) || 0,
+    Number(path.pts[index * 3 + 1]) || 0,
+    Number(path.pts[index * 3 + 2]) || 0,
+  ];
+  const fromCount = fromPath.pts.length / 3;
+  const toCount = toPath.pts.length / 3;
+  if (fromCount < 2 || toCount < 2) return null;
+
+  const fromIndex = fromEnd ? fromCount - 1 : 0;
+  const fromInside = fromEnd ? fromCount - 2 : 1;
+  const toIndex = toEnd ? toCount - 1 : 0;
+  const toInside = toEnd ? toCount - 2 : 1;
+  const a = read(fromPath, fromIndex), aIn = read(fromPath, fromInside);
+  const b = read(toPath, toIndex), bOut = read(toPath, toInside);
+  const normalizeXZ = (x, z) => {
+    const n = Math.hypot(x, z);
+    return n > 1e-5 ? [x / n, z / n] : null;
+  };
+  // Direction of travel into the junction and away from it.
+  const inDir = normalizeXZ(a[0] - aIn[0], a[2] - aIn[2]);
+  const outDir = normalizeXZ(bOut[0] - b[0], bOut[2] - b[2]);
+  if (!inDir || !outDir) return null;
+  const offsetIn = Math.max(0, Number(fromPath.w) || 12) * laneFraction;
+  const offsetOut = Math.max(0, Number(toPath.w) || 12) * laneFraction;
+  const p0 = [
+    a[0] - inDir[1] * offsetIn,
+    a[1],
+    a[2] + inDir[0] * offsetIn,
+  ];
+  const p3 = [
+    b[0] - outDir[1] * offsetOut,
+    b[1],
+    b[2] + outDir[0] * offsetOut,
+  ];
+  const dx = p3[0] - p0[0], dz = p3[2] - p0[2];
+  const distance = Math.hypot(dx, dz);
+  const alignment = inDir[0] * outDir[0] + inDir[1] * outDir[1];
+  // A near-collinear continuation with coincident lane endpoints needs no
+  // artificial detour; ordinary path-following is cleaner in that case.
+  if (distance < 0.65 && alignment > 0.985) return null;
+
+  const handle = Math.max(3.5, Math.min(18, Math.min(Number(fromPath.w) || 12, Number(toPath.w) || 12) * 1.05 + distance * 0.16));
+  const p1 = [p0[0] + inDir[0] * handle, p0[1] + (p3[1] - p0[1]) / 3, p0[2] + inDir[1] * handle];
+  const p2 = [p3[0] - outDir[0] * handle, p3[1] - (p3[1] - p0[1]) / 3, p3[2] - outDir[1] * handle];
+  const count = Math.max(8, Math.min(20, Math.floor(segments) || 12));
+  const points = new Float32Array((count + 1) * 3);
+  const cumulative = new Float32Array(count + 1);
+  let length = 0;
+  for (let i = 0; i <= count; i++) {
+    const t = i / count, u = 1 - t;
+    const x = u*u*u*p0[0] + 3*u*u*t*p1[0] + 3*u*t*t*p2[0] + t*t*t*p3[0];
+    const y = u*u*u*p0[1] + 3*u*u*t*p1[1] + 3*u*t*t*p2[1] + t*t*t*p3[1];
+    const z = u*u*u*p0[2] + 3*u*u*t*p1[2] + 3*u*t*t*p2[2] + t*t*t*p3[2];
+    points[i * 3] = x; points[i * 3 + 1] = y; points[i * 3 + 2] = z;
+    if (i) length += Math.hypot(x - points[(i - 1) * 3], z - points[(i - 1) * 3 + 2]);
+    cumulative[i] = length;
+  }
+  if (!(length > 0.5)) return null;
+  return {
+    pts: points, cum: cumulative, len: length,
+    cx: (p0[0] + p3[0]) * 0.5, cz: (p0[2] + p3[2]) * 0.5,
+    rad: length * 0.5, speed: Math.min(fromPath.speed || 14, toPath.speed || 14) * 0.7,
+    w: 0, hw: false, isConnector: true, cityId: fromPath.cityId ?? toPath.cityId,
+  };
+}
