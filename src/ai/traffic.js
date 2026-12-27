@@ -1132,9 +1132,16 @@ export class Traffic {
     const o = gateOriginFor(g, f.vis); const fg = headingVec(g.hdg);
     const toO = (o.x - lane.x) * fg.x + (o.z - lane.z) * fg.z;
     const Rr = clamp(toO * 0.55, 12, 32);
-    const H = headingVec(ap.H);
-    const sgn = ref ? (((lane.x - ref.x) * H.x + (lane.z - ref.z) * H.z) >= 0 ? 1 : -1) : 1;
-    const ld = { x: H.x * sgn, z: H.z * sgn };
+    // Finger-pier taxilanes run parallel to the pier (airport V axis).
+    // Legacy nose-in rows use the runway-parallel U axis.
+    const laneAxis = g.concourseSide != null
+      ? headingVec(ap.H + 90)
+      : headingVec(ap.H);
+    const approachDot = ref
+      ? (lane.x - ref.x) * laneAxis.x + (lane.z - ref.z) * laneAxis.z
+      : 1;
+    const sgn = Math.abs(approachDot) < 0.5 ? 1 : approachDot >= 0 ? 1 : -1;
+    const ld = { x: laneAxis.x * sgn, z: laneAxis.z * sgn };
     const A = { x: lane.x - ld.x * Rr, z: lane.z - ld.z * Rr };
     const s = [{ x: A.x - ld.x * 25, z: A.z - ld.z * 25, slow: 5 }, { x: A.x, z: A.z, slow: 4 }];
     const C = { x: A.x + fg.x * Rr, z: A.z + fg.z * Rr };
