@@ -315,11 +315,8 @@ function wingtipStations(t, tip, side, planform) {
     le.z += dist * Math.cos(psiMax) * side; le.y += dist * Math.sin(psiMax);
     le.x -= dist * Math.tan(P.sw * DEG);
     const chord = lerp(cA, cB, u);
-    // A321neo: progressively align the final trailing-edge section so the
-    // small terminal lip closes into one clean straight edge instead of kicking out.
-    const a321TipEdgeBlend = t.icao === 'A21N' ? smoothstep(0.5, 1, u) : 0;
-    const trailingEdgeSweep = lerp(0.3, 1.0, a321TipEdgeBlend);
-    le.x -= (cA - chord) * trailingEdgeSweep;
+    // Match the original sharklet trailing-edge taper used by the aircraft family.
+    le.x -= (cA - chord) * 0.3;
     out.push({ le, chord, tc: 0.09, roll: side * lastPsi, twist: 0, v: 1 });
   }
   return out;
