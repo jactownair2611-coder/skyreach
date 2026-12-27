@@ -7,8 +7,9 @@ import { buildLayout } from './airportLayout.js';
 
 export const MAP_HALF = 100000; // Aerisia spans -100km..100km
 // Whole world: Aerisia in the west, open ocean with island chains, and the tropical continent of Solaria in the east
-export const WORLD = { x0: -108000, x1: 492000, z0: -108000, z1: 108000 };
+export const WORLD = { x0: -108000, x1: 760000, z0: -108000, z1: 108000 };
 export const SOLARIA = { name: 'Solaria', x: 404000, z: 0, ax: 62000, az: 88000 };
+export const FELLIA = { name: 'Fellia', x: 650000, z: 0, ax: 80000, az: 96000 };
 const N = makeNoise(7331);
 const N2 = makeNoise(9127);
 
@@ -46,6 +47,14 @@ export const CITIES = [
   { name: 'Laguna Azul', x: 301500, z: -42500, tier: 1, r: 1500, coastal: true },
   { name: 'Pina Islet', x: 326000, z: 77800, tier: 1, r: 1100, coastal: true },
   { name: 'Kailani', x: 471500, z: 97500, tier: 1, r: 1300, coastal: true },
+  // Fellia: humid tropical cities ring the coast while the continent's central basin is arid.
+  { name: 'Coralhaven', x: 600000, z: -52000, tier: 3, r: 7200, coastal: true, fellia: true },
+  { name: 'Palmereef', x: 704000, z: -50000, tier: 3, r: 6800, coastal: true, fellia: true },
+  { name: 'Beachport', x: 702000, z: 61000, tier: 3, r: 6600, coastal: true, fellia: true },
+  { name: 'Azure Range', x: 600000, z: 54000, tier: 3, r: 7000, coastal: true, fellia: true },
+  { name: 'Red Dune', x: 647000, z: -12000, tier: 1, r: 2500, fellia: true, desert: true },
+  { name: 'Mirage Wells', x: 661000, z: 10500, tier: 1, r: 2300, fellia: true, desert: true },
+  { name: 'Dusthaven', x: 633000, z: 15500, tier: 1, r: 2100, fellia: true, desert: true },
   // Solaria
   { name: 'Solmara', x: 349000, z: 2000, tier: 3, r: 6500, coastal: true, solaria: true },
   { name: 'Puerto Brisa', x: 368000, z: 60000, tier: 2, r: 4000, coastal: true, solaria: true },
@@ -58,7 +67,7 @@ export const CITIES = [
 // ---------------- Airports ----------------
 // hdg = runway heading (true), len = main runway length (m)
 export const AIRPORT_SPECS = [
-  { id: 'SARL', name: 'Sarlo International', city: 'Sarlo', x: -82000, z: -70000, hdg: 44, len: 1964, size: 'hub', superHeavyCapable: true, superGateIndex: 0, gates: 14, cargo: 3, runwayLayout: 'parallel', parallelOffset: -420, parallelLengths: [1680], terminalShape: 'cube', terminalStyle: 'hub', approachFeature: 'urban', approachLength: 1900 },
+  { id: 'SARL', name: 'Sarlo International', city: 'Sarlo', x: -82000, z: -70000, hdg: 44, len: 2920, size: 'regional', allowWidebody: true, maxAircraftSpan: 51.92, maxAircraftLength: 61.37, gates: 8, cargo: 1, terminalShape: 'linear', terminalStyle: 'regional', approachFeature: 'urban', approachLength: 1900 },
   { id: 'SPMI', name: 'Port Meridian Intl', city: 'Port Meridian', x: 44000, z: 40500, hdg: 85, len: 3700, size: 'hub', superHeavyCapable: true, superGateIndex: 0, gates: 16, cargo: 5, runwayLayout: 'triple-parallel', parallelOffsets: [-1500, -3000], approachFeature: 'urban', approachLength: 1400 },
   { id: 'SHBY', name: 'Halcyon Bay Intl', city: 'Halcyon Bay', x: 6500, z: 55000, hdg: 100, len: 3600, size: 'hub', superHeavyCapable: true, superGateIndex: 0, gates: 14, cargo: 3, runwayLayout: 'parallel', parallelOffset: -1650, approachFeature: 'bay', approachLength: 2100 },
   { id: 'SNGT', name: 'Northgate Intl', city: 'Northgate', x: 10500, z: -62000, hdg: 140, len: 3500, size: 'hub', superHeavyCapable: true, superGateIndex: 0, gates: 12, cargo: 3, runwayLayout: 'parallel', parallelOffset: -1500, approachFeature: 'urban', approachLength: 1400 },
@@ -101,6 +110,16 @@ export const AIRPORT_SPECS = [
   { id: 'SPLY', name: 'Playa Dorada Intl', city: 'Playa Dorada', x: 446000, z: 30000, hdg: 165, len: 3100, size: 'regional', gates: 10, cargo: 1, solaria: true, runwayLayout: 'parallel', parallelOffset: -1500, approachFeature: 'beach', approachLength: 3000 },
   { id: 'SCAS', name: 'Cascada Field', city: 'Cascada', x: 386000, z: -71000, hdg: 10, len: 2000, size: 'small', gates: 4, solaria: true, approachFeature: 'jungle', approachLength: 1550 },
   { id: 'SSVA', name: 'Selva Verde Airstrip', city: 'Selva Verde', x: 397000, z: 32000, hdg: 70, len: 1900, size: 'small', gates: 3, solaria: true, approachFeature: 'forest', approachLength: 1550 },
+  // Four Fellia international gateways: triple parallel, intersecting, beach-front
+  // narrowbody, and four-runway fields have distinct runway/taxiway geometries.
+  { id: 'FLCH', name: 'Coralhaven International', city: 'Coralhaven', x: 600000, z: -52000, hdg: 112, len: 3400, size: 'hub', superHeavyCapable: true, superGateIndex: 0, gates: 14, cargo: 3, fellia: true, runwayLayout: 'triple-parallel', parallelOffsets: [-1450, -2900], approachFeature: 'bay', approachLength: 3600, approachEnd: 0 },
+  { id: 'FLSU', name: 'Palmereef Sunspire International', city: 'Palmereef', x: 704000, z: -50000, hdg: 42, len: 3250, size: 'hub', superHeavyCapable: true, superGateIndex: 0, gates: 12, cargo: 2, fellia: true, runwayLayout: 'intersecting', crossAngle: 78, crossOffsetU: 160, crossOffsetV: -260, approachFeature: 'coastal', approachLength: 3300, approachEnd: 1 },
+  { id: 'FLBP', name: 'Beachport International', city: 'Beachport', x: 702000, z: 61000, hdg: 0, len: 2380, size: 'regional', fellia: true, maxAircraftSpan: 39, maxAircraftLength: 46, runwayWidth: 45, gates: 8, cargo: 1, approachFeature: 'beach', approachLength: 5200, approachEnd: 1, terminalStyle: 'island' },
+  { id: 'FLAZ', name: 'Azure Range International', city: 'Azure Range', x: 600000, z: 54000, hdg: 150, len: 3180, size: 'hub', superHeavyCapable: true, superGateIndex: 0, gates: 12, cargo: 2, fellia: true, runwayLayout: 'four-intersecting', intersectingRunways: [{ angle: 47, u: 160, v: -180 }, { angle: 92, u: -120, v: 90 }, { angle: 137, u: 90, v: 180 }], approachFeature: 'cliff', approachLength: 2850, approachEnd: 0 },
+  // Two small desert airports and a cliff-top island-style strip with Twin Otter / GA limits.
+  { id: 'FLDN', name: 'Red Dune Desert Field', city: 'Red Dune', x: 647000, z: -12000, hdg: 75, len: 1550, size: 'small', gates: 4, fellia: true, approachFeature: 'mesa', approachLength: 1600 },
+  { id: 'FLWS', name: 'Mirage Wells Airport', city: 'Mirage Wells', x: 661000, z: 10500, hdg: 18, len: 1720, size: 'small', gates: 4, fellia: true, approachFeature: 'valley', approachLength: 1800 },
+  { id: 'FLSB', name: 'Saba-style Twin Otter Strip', city: 'Dusthaven', x: 633000, z: 15500, hdg: 102, len: 620, size: 'small', runwayWidth: 18, gates: 3, fellia: true, allowedAircraftIds: ['DHC6'], allowedAircraftCategories: ['ga'], approachFeature: 'cliff', approachLength: 1250 },
 ];
 
 // City-airports: a few regional / international fields sit inside their city (San Diego / Chicago Midway
@@ -112,6 +131,10 @@ const CITY_AIRPORTS = [
   { city: 'Eastmoor', ap: 'SEMR', side: 1, r: 6000 },
   { city: 'Westhaven', ap: 'SWHV', side: -1, r: 6500 },
   { city: 'Sarlo', ap: 'SARL', side: 1, r: 7800 },
+  { city: 'Coralhaven', ap: 'FLCH', side: -1, r: 7600 },
+  { city: 'Palmereef', ap: 'FLSU', side: 1, r: 7200 },
+  { city: 'Beachport', ap: 'FLBP', side: -1, r: 7000 },
+  { city: 'Azure Range', ap: 'FLAZ', side: 1, r: 7400 },
 ];
 for (const ca of CITY_AIRPORTS) {
   const c = CITIES.find((k) => k.name === ca.city), s = AIRPORT_SPECS.find((k) => k.id === ca.ap);
@@ -187,6 +210,16 @@ export function coastDist(x, z) {
     const wob = N.fbm(x / 30000 + 3.3, z / 30000 - 1.1, 4) * 9000 + N.noise2(x / 5000, z / 5000) * 1400;
     d = Math.max(d, (1 - er) * Math.min(S.ax, S.az) * 1.15 + wob);
   }
+  // Fellia's large, irregular elliptical landmass. Keep its own coastal shelf
+  // independent of the Aerisia, island-chain and Solaria coastline equations.
+  if (x > 530000 && x < 770000) {
+    const S = FELLIA;
+    const ex = (x - S.x) / S.ax, ez = (z - S.z) / S.az;
+    const er = Math.hypot(ex, ez);
+    const wob = N.fbm(x / 26000 + 5.8, z / 28000 - 2.4, 4) * 6500
+      + N.noise2(x / 5200, z / 5200) * 950;
+    d = Math.max(d, (1 - er) * Math.min(S.ax, S.az) * 1.16 + wob);
+  }
   // islands (Coral Key and the tropical chain)
   for (const I of ISLANDS) {
     const dd = Math.hypot(x - I.x, z - I.z);
@@ -235,6 +268,19 @@ function rawHeight(x, z) {
     if (!I.peak) continue;
     const pk = I.peak; const d = Math.hypot(x - pk.x, z - pk.z);
     if (d < pk.r) h += pk.h * Math.pow(smoothstep(pk.r, 0, d), 1.6) * (0.85 + 0.3 * N.noise2(x / 900, z / 900));
+  }
+  // Fellia's broad central desert is lower, drier and dune-shaped; its outer
+  // coastal belt remains warmer and wetter for tropical forests and settlements.
+  if (x > 530000 && x < 770000 && cd > 0) {
+    const S = FELLIA;
+    const er = Math.hypot((x - S.x) / S.ax, (z - S.z) / S.az);
+    const desert = 1 - smoothstep(0.38, 0.73, er);
+    if (desert > 0.001) {
+      const dune = N.fbm((x - S.x) / 10500, (z - S.z) / 7800, 5) * 0.5 + 0.5;
+      const ridge = Math.sin((x - z * 0.42) / 2600 + N.noise2(x / 9000, z / 9000) * 2.2);
+      const sandHeight = 18 + dune * 34 + Math.max(0, ridge) * 12;
+      h = lerp(h, sandHeight, desert * 0.88);
+    }
   }
   // coastal ramp (beaches)
   const ramp = smoothstep(-200, 4500, cd);
