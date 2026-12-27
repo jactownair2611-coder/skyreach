@@ -999,9 +999,15 @@ export const AIRLINES = [
   { id: 'HRZ', name: 'Horizon Pacific', call: 'HORIZON', style: 'tropic', top: '#ffffff', belly: '#ffffff', cheat: '#3d348b', cheat2: '#f18701', tail: '#3d348b', tail2: '#f18701', tail3: '#f7b801', tailStyle: 'sunset', engine: '#3d348b', logo: 'sun', font: 'sans' },
   // Sarlo Air: modern, value-focused purple-and-white livery with a clean rear-fuselage sweep.
   { id: 'SRL', name: 'Sarlo Air', call: 'SARLO', style: 'swoosh', top: '#ffffff', belly: '#f7f5fb', cheat: '#4b1fa8', cheat2: '#a855f7', tail: '#351078', tail2: '#8b35df', tailStyle: 'split', engine: '#4b1fa8', logo: 'chevron', font: 'sans', titleColor: '#351078' },
+  // Fellia's coastal and desert-based carriers.
+  { id: 'FEL', name: 'Fellia Airways', call: 'FELLIA', style: 'tropic', top: '#ffffff', belly: '#eff8f2', cheat: '#087f8c', cheat2: '#f4a261', tail: '#075b62', tail2: '#2a9d8f', tail3: '#f4a261', tailStyle: 'sunset', engine: '#087f8c', logo: 'palm', font: 'sans' },
+  { id: 'PCO', name: 'Palm Coast Airlines', call: 'PALM COAST', style: 'swoosh', top: '#ffffff', belly: '#f7fbf5', cheat: '#2a9d8f', cheat2: '#b7d96b', tail: '#1c6e5a', tail2: '#edc46b', tailStyle: 'split', engine: '#2a9d8f', logo: 'leaf', font: 'sans' },
+  { id: 'DUN', name: 'DuneSun Airways', call: 'DUNESUN', style: 'classic', top: '#fffaf0', belly: '#e9d9b8', cheat: '#b56b2a', cheat2: '#274c5e', tail: '#a95124', tail2: '#e7b85c', engine: '#a95124', logo: 'sun', font: 'serif' },
+  { id: 'AZB', name: 'Azure Blue Aviation', call: 'AZURE BLUE', style: 'euro', top: '#ffffff', belly: '#eaf5f8', cheat: '#0077b6', cheat2: '#48cae4', tail: '#023e8a', tail2: '#00b4d8', tailStyle: 'split', engine: '#0077b6', logo: 'wave', font: 'sans' },
   // ---- cargo
   { id: 'ISF', name: 'Island Freight', call: 'ISLAND FREIGHT', style: 'stripe', top: '#ffffff', belly: '#ffffff', cheat: '#2b9348', cheat2: '#f9c74f', tail: '#2b9348', tail2: '#f9c74f', tailStyle: 'split', engine: '#ffffff', logo: 'box', font: 'sans', cargo: true },
   { id: 'SWC', name: 'SwiftCargo', call: 'SWIFT', style: 'euro', top: '#ffffff', belly: '#ffffff', cheat: '#3f37c9', cheat2: '#f72585', tail: '#3f37c9', tail2: '#f72585', tailStyle: 'split', engine: '#3f37c9', logo: 'chevron', font: 'sans', cargo: true },
+  { id: 'FLC', name: 'Fellia Logistics', call: 'FELLIA CARGO', style: 'stripe', top: '#ffffff', belly: '#e8e6dc', cheat: '#b56b2a', cheat2: '#274c5e', tail: '#a95124', tail2: '#e7b85c', tailStyle: 'split', engine: '#a95124', logo: 'box', font: 'sans', cargo: true },
   // ---- private / charter (business jets)
   { id: 'PVA', name: 'Private', title: false, private: true, call: 'NOVEMBER', style: 'private', top: '#ffffff', belly: '#d9dde1', cheat: '#1d3557', cheat2: '#b08d57', tail: '#ffffff', tail2: '#1d3557', tailStyle: 'white', engine: '#ffffff', logo: 'feather', logoColor: '#1d3557', logoColor2: '#b08d57', font: 'sans' },
   { id: 'PVB', name: 'Private', title: false, private: true, call: 'NOVEMBER', style: 'private', top: '#ffffff', belly: '#ffffff', cheat: '#111111', cheat2: '#c1121f', tail: '#111111', tail2: '#c1121f', engine: '#111111', logo: 'diamond', font: 'sans' },
@@ -1063,6 +1069,11 @@ const AIRLINE_FLEETS = {
   HRZ: ['A319','A20N','A333','B788','B789'],
   SRL: ['DH8D','B737','B738','E195E2'],
   SWC: ['B763F','B77F','B748F','B744F','A30F','A31F','A332F','B738F','B752F','M11F'],
+  FEL: ['A20N','A21N','A333','B738','B789','E175','E195E2'],
+  PCO: ['A319','A20N','A321','BCS3','B738','B788','AT76'],
+  DUN: ['B738','B752','A20N','B789','E175','AT46'],
+  AZB: ['A20N','A21N','A333','A359','B788','E175'],
+  FLC: ['B763F','B752F','A332F','B738F'],
   ISF: ['B763F','B77F','B748F','A30F','A31F','B744F','B752F','A332F'],
   PVA: ['GLF6','GL7T','LJ75','E55P'],
   PVB: ['GLF6','LJ75','E55P'],
