@@ -245,6 +245,7 @@ export class CityDrive {
     this.car.rotation.set(0, headingToRotY(this.heading), 0);
     this.car.visible = true;
     this.active = true;
+    if (typeof window !== 'undefined') window.__skyreachCityDriving = true;
     this.arrivalReady = false;
     this.keys.clear();
     this.updateUI('Driving from ' + (spawn.cityName || 'your home') + (this.destination ? ' to ' + this.destination.name : '') + '.');
@@ -254,6 +255,7 @@ export class CityDrive {
   }
   stop() {
     this.active = false; this.speed = 0; this.keys.clear();
+    if (typeof window !== 'undefined') window.__skyreachCityDriving = false;
     if (this.car) this.car.visible = false;
     this.updateUI('Parked. Flight simulation controls are available again.');
     const arrive = this.panel?.querySelector('[data-drive-arrive]');
