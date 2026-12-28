@@ -33,10 +33,12 @@ assert.match(cities, /Math\.atan2\(-item\.fz, item\.fx\)/,
 assert.match(cities, /this\.drive\?\.update/,
   'city drive updates with the streamed city world');
 
-assert.match(drive, /this\.scene\.add\(this\.cameraRig\)/,
-  'driving has a camera rig independent of the aircraft hierarchy');
-assert.match(drive, /this\.cameraRig\.add\(camera\)/,
-  'the active render camera is detached onto the driving camera rig');
+assert.match(drive, /const active = typeof window !== 'undefined' \? window\.__skyreachCamera : null/,
+  'driving prefers the actual renderer camera over arbitrary scene cameras');
+assert.match(drive, /parent\.worldToLocal\(worldPosition\)/,
+  'driving camera transforms are converted into the existing camera parent space');
+assert.doesNotMatch(drive, /cameraRig\.add\(camera\)/,
+  'driving never reparents the active renderer camera');
 assert.match(drive, /vehicleRideHeight/,
   'the player car is placed against sampled road and terrain surface height');
 assert.match(drive, /camera\.lookAt/,
