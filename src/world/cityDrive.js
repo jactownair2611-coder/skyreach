@@ -189,7 +189,7 @@ export class CityDrive {
     this._onKeyDown = (event) => {
       if (!this.active || !DRIVE_KEYS.has(event.code)) return;
       if (!event.target || !/INPUT|TEXTAREA|SELECT/.test(event.target.tagName || '')) event.preventDefault();
-        if (event.code === 'KeyE') {
+      if (event.code === 'KeyE') {
         this.requestAircraftTransfer();
         return;
       }
@@ -481,6 +481,7 @@ export class CityDrive {
     this.keys.clear();
     this.car.visible = false;
     runtime.__skyreachCityDriving = false;
+    runtime.__skyreachCityCameraActive = false;
     const arrive = this.panel?.querySelector('[data-drive-arrive]');
     const start = this.panel?.querySelector('[data-drive-start]');
     const exit = this.panel?.querySelector('[data-drive-exit]');
@@ -580,6 +581,8 @@ export class CityDrive {
     }
     this.panel?.remove();
     this.group.removeFromParent();
+    this.cameraRig?.removeFromParent();
+    this.driveCamera = null;
     this.car = null;
   }
 }
