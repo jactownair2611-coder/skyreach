@@ -887,6 +887,58 @@ export class Cities {
         prev = cur;
       }
     }
+    // Pick a small set of real residential curbside spawn points. Each is
+    // projected to the closest local street so the player never starts inside
+    // a house or on a building footprint.
+    const cityAirports = AIRPORTS.filter((airport) => airport.city === c.name);
+    const destinationAirport = cityAirports[0] || AIRPORTS.reduce((best, airport) =>
+      !best || Math.hypot(airport.x - c.x, airport.z - c.z) < Math.hypot(best.x - c.x, best.z - c.z)
+        ? airport : best, null);
+    const homeSpawns = [];
+    const candidateStep = Math.max(1, Math.floor(homeCandidates.length / 60));
+    for (let hi = 0; hi < homeCandidates.length && homeSpawns.length < 60; hi += candidateStep) {
+      const home = homeCandidates[hi];
+      let nearest = null, nearestD = Infinity;
+      for (const path of newPaths) {
+        if (path.cityId !== ci || path.w > 16.1 || !path.pts || path.pts.length < 6) continue;
+        for (let i = 0; i < path.pts.length - 3; i += 3) {
+          const ax = path.pts[i], az = path.pts[i + 2];
+          const bx = path.pts[i + 3], bz = path.pts[i + 5];
+          const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+          const t = l2 > 0.01 ? clamp(((home.x - ax) * dx + (home.z - az) * dz) / l2, 0, 1) : 0;
+          const px = ax + dx * t, pz = az + dz * t;
+          const d = Math.hypot(home.x - px, home.z - pz);
+          if (d < nearestD) {
+            const length = Math.sqrt(l2) || 1;
+            nearestD = d;
+            nearest = {
+              path, x: px, z: pz,
+              y: path.pts[i + 1] + (path.pts[i + 4] - path.pts[i + 1]) * t,
+              dx, dz, length,
+            };
+          }
+        }
+      }
+      if (!nearest || nearestD > 38) continue;
+      const nx = -nearest.dz / nearest.length, nz = nearest.dx / nearest.length;
+      const side = (home.x - nearest.x) * nx + (home.z - nearest.z) * nz >= 0 ? 1 : -1;
+      const curb = nearest.path.w / 2 + 2.35;
+      const sx = nearest.x + nx * side * curb;
+      const sz = nearest.z + nz * side * curb;
+      if (collisionBoxes.some((box) => {
+        const dx = sx - box.x, dz = sz - box.z;
+        const ca = Math.cos(box.rot || 0), sa = Math.sin(box.rot || 0);
+        return Math.abs(dx * ca + dz * sa) < box.w / 2 + 2
+          && Math.abs(-dx * sa + dz * ca) < box.d / 2 + 2;
+      })) continue;
+      homeSpawns.push({
+        cityId: ci, cityName: c.name, x: sx, z: sz,
+        y: nearest.y - 0.35,
+        hdg: Math.atan2(nearest.dx, -nearest.dz) * 180 / Math.PI,
+        airportId: destinationAirport?.id || null,
+      });
+    }
+
     const rg = new THREE.BufferGeometry();
     rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     rg.setIndex(idx);
@@ -902,6 +954,28 @@ export class Cities {
     roadMesh.userData.earthGeographicGeometry = true;
     roadMesh.receiveShadow = true;
     cityGroup.add(roadMesh);
+
+    if (sidewalkPos.length >= 12 && sidewalkIdx.length >= 6) {
+      const sg = new THREE.BufferGeometry();
+      sg.setAttribute('position', new THREE.Float32BufferAttribute(sidewalkPos, 3));
+      sg.setIndex(sidewalkIdx);
+      sg.computeVertexNormals();
+      const sidewalkMat = new THREE.MeshStandardMaterial({
+        color: 0x888b88, roughness: 0.96,
+        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+        side: THREE.DoubleSide,
+      });
+      addSeasonalRoadSnow(sidewalkMat, this.winterU);
+      const sidewalkMesh = new THREE.Mesh(sg, sidewalkMat);
+      sidewalkMesh.name = 'city-sidewalks';
+      sidewalkMesh.userData.earthGeographicGeometry = true;
+      sidewalkMesh.receiveShadow = true;
+      cityGroup.add(sidewalkMesh);
+    }
+    const pedestrianSystem = new CityPedestrians(
+      sidewalkPaths, ci, c.tier === 3 ? 28 : c.tier === 2 ? 18 : 10
+    );
+    cityGroup.add(pedestrianSystem.group);
 
     // Civic facilities are modeled as separate campus complexes so the city
     // does not consist only of generic residential and downtown buildings.
