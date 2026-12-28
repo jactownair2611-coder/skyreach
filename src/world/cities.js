@@ -386,6 +386,7 @@ export class Cities {
     this.lightMeshes = [];
     this.streetLightMaterials = [];
     this.cityObstacles = new Map();
+    this.cityObstacleGrid = new Map();
     this.homeSpawns = new Map();
     this.pedestrianSystems = new Map();
     this.cityGroups = new Map();
@@ -396,7 +397,7 @@ export class Cities {
     this._lodTick = -1;
     this.counts = { towers: 0, houses: 0 };
     this.cars = new CityCars(this.group, []);
-    this.cars.obstaclesByCity = this.cityObstacles;
+    this.cars.obstaclesByCity = this.cityObstacleGrid;
     this.drive = new CityDrive(this);
   }
   setSeason(winter) { this.winterU.value = clamp(winter, 0, 1); }
@@ -1057,6 +1058,24 @@ export class Cities {
       await yieldCityFrame();
     }
 
+    // Spatially index building and civic footprints so player and AI cars
+    // only test nearby collision volumes instead of scanning every city block.
+    const obstacleCellSize = 160;
+    const obstacleGrid = new Map();
+    for (const box of collisionBoxes) {
+      const radius = Math.hypot(box.w, box.d) * 0.5 + 12;
+      const minX = Math.floor((box.x - radius) / obstacleCellSize);
+      const maxX = Math.floor((box.x + radius) / obstacleCellSize);
+      const minZ = Math.floor((box.z - radius) / obstacleCellSize);
+      const maxZ = Math.floor((box.z + radius) / obstacleCellSize);
+      for (let gx = minX; gx <= maxX; gx++) for (let gz = minZ; gz <= maxZ; gz++) {
+        const key = gx + ':' + gz;
+        let cell = obstacleGrid.get(key);
+        if (!cell) obstacleGrid.set(key, cell = []);
+        cell.push(box);
+      }
+    }
+
     // night lights (points with warm glow)
     const lp = new Float32Array(lightPts.length * 3), lc = new Float32Array(lightPts.length * 3);
     for (let i = 0; i < lightPts.length; i++) {
@@ -1078,6 +1097,7 @@ export class Cities {
     this.group.add(cityGroup);
     this.cityGroups.set(ci, cityGroup);
     this.cityObstacles.set(ci, collisionBoxes);
+    this.cityObstacleGrid.set(ci, obstacleGrid);
     this.homeSpawns.set(ci, homeSpawns);
     this.pedestrianSystems.set(ci, pedestrianSystem);
     this.builtCities.add(ci);
@@ -1107,6 +1127,7 @@ export class Cities {
     this.cityGroups.delete(cityId);
     this.builtCities.delete(cityId);
     this.cityObstacles.delete(cityId);
+    this.cityObstacleGrid.delete(cityId);
     this.homeSpawns.delete(cityId);
     this.pedestrianSystems.delete(cityId);
     this.towerSets = this.towerSets.filter((item) => item.cityId !== cityId);
@@ -1589,7 +1610,9 @@ export class CityCars {
       const z = z0 + (z1 - z0) * t + fx * offset;
 
       // Keep AI vehicles outside generated building and campus collision volumes.
-      const obstacles = this.obstaclesByCity?.get(path.cityId) || [];
+      const grid = this.obstaclesByCity?.get(path.cityId);
+      const cellKey = Math.floor(x / 160) + ':' + Math.floor(z / 160);
+      const obstacles = grid?.get(cellKey) || [];
       const bodyReach = Math.max(car.type.length, car.type.width) * 0.48 + 0.75;
       const blockedByBuilding = obstacles.some((box) => {
         const dx = x - box.x, dz = z - box.z;
