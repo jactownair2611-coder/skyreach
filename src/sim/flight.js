@@ -108,6 +108,7 @@ export class FlightModel {
     this.time = 0;
     this.out = {};
     this.lastTouch = null;
+    if (typeof window !== 'undefined') window.__skyreachFlightModel = this;
   }
   get mass() { return this.t.mass.empty + this.fuel + this.payload; }
   setContacts(contacts, gearH) {
