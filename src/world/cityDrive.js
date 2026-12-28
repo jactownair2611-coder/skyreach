@@ -289,20 +289,66 @@ export class CityDrive {
   }
   chooseSpawn() {
     const cam = this.lastCam;
+    const cx = Number.isFinite(cam?.x) ? cam.x : Number(cam?.position?.x);
+    const cz = Number.isFinite(cam?.z) ? cam.z : Number(cam?.position?.z);
     const all = [...(this.cities.homeSpawns?.values?.() || [])].flat();
     if (!all.length) return null;
     all.sort((a, b) => {
-      const da = cam ? Math.hypot(a.x - cam.x, a.z - cam.z) : 0;
-      const db = cam ? Math.hypot(b.x - cam.x, b.z - cam.z) : 0;
+      const da = Number.isFinite(cx) && Number.isFinite(cz) ? Math.hypot(a.x - cx, a.z - cz) : 0;
+      const db = Number.isFinite(cx) && Number.isFinite(cz) ? Math.hypot(b.x - cx, b.z - cz) : 0;
       const apA = a.airportId ? 0 : 2500, apB = b.airportId ? 0 : 2500;
       return da + apA - (db + apB);
     });
     return all[0];
   }
-  start() {
+  findNearbyRoadSpawn() {
+    const cam = this.lastCam;
+    const x = Number.isFinite(cam?.x) ? cam.x : Number(cam?.position?.x);
+    const z = Number.isFinite(cam?.z) ? cam.z : Number(cam?.position?.z);
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+    const localPaths = this.cities.cars?.paths?.filter((path) =>
+      Number.isInteger(path?.cityId) && Number(path.w) <= 16.1
+      && !path.hw && path.pts?.length >= 6 && path.cum?.length >= 2
+    ) || [];
+    const cityIds = [...new Set(localPaths.map((path) => path.cityId))];
+    let best = null;
+    for (const cityId of cityIds) {
+      const road = nearestRoad(localPaths, x, z, cityId);
+      if (!road || road.distance > 2400) continue;
+      if (!best || road.distance < best.road.distance) best = { cityId, road };
+    }
+    if (!best) return null;
+    const { cityId, road } = best;
+    const forward = headingVec(road.hdg);
+    const nx = -forward.z, nz = forward.x;
+    const side = (x - road.x) * nx + (z - road.z) * nz >= 0 ? 1 : -1;
+    const curb = (Number(road.path.w) || 12) * 0.5 + 3.0;
+    const obstacleGrid = this.cities.cityObstacleGrid?.get(cityId);
+    const boxes = obstacleGrid?.get(Math.floor((road.x + nx * side * curb) / 160) + ':'
+      + Math.floor((road.z + nz * side * curb) / 160)) || [];
+    const blocked = (sx, sz) => boxes.some((box) => insideBox(sx, sz, box, 2.2));
+    let sx = road.x + nx * side * curb, sz = road.z + nz * side * curb;
+    if (blocked(sx, sz) || surfaceAt(sx, sz)?.water) {
+      sx = road.x - nx * side * curb;
+      sz = road.z - nz * side * curb;
+      if (blocked(sx, sz) || surfaceAt(sx, sz)?.water) return null;
+    }
+    return {
+      cityId, cityName: 'nearby street', x: sx, z: sz, hdg: road.hdg,
+      airportId: road.path.airportId || null,
+    };
+  }
+  start(spawnOverride = null) {
+    if (!this.car) this.buildCar();
     if (!this.car) { this.updateUI('The city car model is not ready yet.'); return false; }
-    const spawn = this.chooseSpawn();
-    if (!spawn) { this.updateUI('A city tile has not finished loading yet. Move closer to a city and try again.'); return false; }
+    const spawn = spawnOverride || this.chooseSpawn() || this.findNearbyRoadSpawn();
+    if (!spawn) {
+      this.pendingStart = true;
+      this.pendingStartDeadline = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 25000;
+      this.updateUI('Waiting for a nearby city street and home spawn to finish loading…');
+      return false;
+    }
+    this.pendingStart = false;
     this.cityId = spawn.cityId;
     this.destination = AIRPORTS.find((airport) => airport.id === spawn.airportId) || null;
     this.x = spawn.x; this.z = spawn.z; this.heading = spawn.hdg;
@@ -471,6 +517,21 @@ export class CityDrive {
   }
   update(dt, night, cam) {
     if (cam) this.lastCam = cam;
+    if (this.pendingStart) {
+      if (!this.car) this.buildCar();
+      const spawn = this.chooseSpawn() || this.findNearbyRoadSpawn();
+      if (spawn && this.car) {
+        this.pendingStart = false;
+        this.start(spawn);
+        return;
+      }
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (now >= this.pendingStartDeadline) {
+        this.pendingStart = false;
+        this.updateUI('No nearby home or local street spawn is ready. Move closer to a streamed city and try again.');
+      }
+      return;
+    }
     if (!this.active || !this.car) return;
     dt = clamp(dt || 0, 0, 0.08);
     this.clock += dt;
