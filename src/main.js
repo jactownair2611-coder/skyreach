@@ -57,15 +57,18 @@ async function start() {
       "if (!__SkyreachRenderThree.WebGLRenderer.prototype.__skyreachDriveCameraPatch) {\n" +
       "  const __skyreachOriginalRender = __SkyreachRenderThree.WebGLRenderer.prototype.render;\n" +
       "  __SkyreachRenderThree.WebGLRenderer.prototype.render = function(scene, camera) {\n" +
-      "    const driveCamera = typeof window !== 'undefined' && window.__skyreachCityDrivingCamera;\n" +
-      "    return __skyreachOriginalRender.call(this, scene, driveCamera && driveCamera.isCamera ? driveCamera : camera);\n" +
+      "    const driveState = typeof window !== 'undefined' ? window.__skyreachCityDrive : null;\n" +
+      "    const driveCamera = driveState && driveState.active ? driveState.driveCamera : (typeof window !== 'undefined' ? window.__skyreachCityDrivingCamera : null);\n" +
+      "    const selectedCamera = driveCamera && driveCamera.isCamera ? driveCamera : camera;\n" +
+      "    if (typeof window !== 'undefined' && driveState && driveState.active) window.__skyreachRenderedCamera = selectedCamera;\n" +
+      "    return __skyreachOriginalRender.call(this, scene, selectedCamera);\n" +
       "  };\n" +
       "  __SkyreachRenderThree.WebGLRenderer.prototype.__skyreachDriveCameraPatch = true;\n" +
       "}\n" + code;
-    code = code.replaceAll("./world/cities.js?v=city-ground-camera-03", "./world/cities.js?v=city-drive-spawn-retry-01");
+    code = code.replaceAll("./world/cities.js?v=city-ground-camera-03", "./world/cities.js?v=city-drive-spawn-hardening-02");
     // Refresh the city driving module independently so older cached code cannot
     // keep the previous no-spawn / no-camera implementation alive.
-    code = code.replace(/(\.\/world\/cityDrive\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-drive-spawn-retry-01');
+    code = code.replace(/(\.\/world\/cityDrive\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-drive-spawn-hardening-02');
     // Blob modules have no directory of their own. Resolve every relative static and dynamic
     // import against the real application URL before importing the generated module.
     code = code.replace(/(from\s*|import\s*\(\s*|import\s+)(['"])(\.{1,2}\/[^'"]+)\2/g,
