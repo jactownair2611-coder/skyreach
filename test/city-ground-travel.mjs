@@ -36,6 +36,6 @@ assert.match(drive, /window\.__skyreachCityDriving = true/,
   'ground driving marks the active input mode');
 assert.match(input, /globalThis\.__skyreachCityDriving/,
   'flight keyboard controls are isolated while driving');
-assert.match(loader, /core\\/input\\.js/,
+assert.ok(loader.includes('input.js?v=city-ground-input-01'),
   'runtime loader refreshes the input module');
 console.log('City ground travel, sidewalks, pedestrian, collision and arrival handoff checks passed.');
