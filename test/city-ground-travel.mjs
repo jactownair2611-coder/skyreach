@@ -39,8 +39,12 @@ assert.match(drive, /window\.__skyreachCityDrivingCamera = this\.driveCamera/,
   'the independent driving camera is selected while driving');
 assert.match(drive, /camera\.lookAt\(target\)/,
   'the independent car camera follows and looks toward the vehicle');
-assert.doesNotMatch(drive, /playerVisual\.root\.visible = false/,
-  'starting city driving never hides the player aircraft');
+assert.match(drive, /playerVisual\.root\.visible = false/,
+  'the aircraft is hidden only after the car has a valid spawn');
+assert.match(drive, /start\.onclick = \(\) => this\.start\(\)/,
+  'the shared drive panel is rebound to the current CityDrive instance');
+assert.match(drive, /this\.savedAircraftVisible !== null/,
+  'exiting restores the exact previous aircraft visibility state');
 assert.match(drive, /if \(visual\?\.root\) visual\.root\.visible = true/,
   'exiting city driving guarantees the player aircraft is visible');
 assert.match(drive, /vehicleRideHeight/,
@@ -56,10 +60,10 @@ assert.match(drive, /window\.__skyreachFlightModel\?\.pos/,
   'spawn selection uses the active aircraft world position rather than the offset follow camera');
 assert.match(drive, /road\.distance > 30000/,
   'road fallback searches the full loaded city radius');
-assert.match(drive, /this\.pendingStart = true/,
-  'an early Start at home request waits for city streaming instead of silently failing');
-assert.match(drive, /this\.start\(spawn\)/,
-  'the pending request automatically starts once a valid spawn exists');
+assert.match(drive, /Cannot find a drivable spawn yet/,
+  'failed spawn requests show explicit home and road counts instead of leaving the aircraft view silently');
+assert.match(drive, /window\.__skyreachCityDriveStartCount/,
+  'a successful car spawn is exposed for runtime diagnostics');
 assert.match(drive, /function nearestRoad/,
   'player vehicle is constrained to the existing road graph');
 assert.match(drive, /this\.collisions\(nx, nz\)/,
