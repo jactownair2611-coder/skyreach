@@ -916,7 +916,7 @@ export class Cities {
       ? matchingAirport : null;
     const homeSpawns = [];
     const candidateStep = Math.max(1, Math.floor(homeCandidates.length / 60));
-    for (let hi = 0; hi < homeCandidates.length && homeSpawns.length < 60; hi += candidateStep) {
+    for (let hi = 0; destinationAirport && hi < homeCandidates.length && homeSpawns.length < 60; hi += candidateStep) {
       const home = homeCandidates[hi];
       let nearest = null, nearestD = Infinity;
       for (const path of newPaths) {
@@ -1022,9 +1022,9 @@ export class Cities {
     const pedestrianSystem = new CityPedestrians(
       sidewalkPaths, ci, c.tier === 3 ? 28 : c.tier === 2 ? 18 : 10
     );
-    pedestrianSystem.group.traverse((object) => {
-      if (object.isMesh) object.userData.earthGeographicGeometry = true;
-    });
+    for (const walker of pedestrianSystem.walkers) {
+      walker.group.userData.earthGeographicGeometry = true;
+    }
     cityGroup.add(pedestrianSystem.group);
 
     // Civic facilities are modeled as separate campus complexes so the city
