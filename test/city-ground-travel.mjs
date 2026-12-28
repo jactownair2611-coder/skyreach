@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const cities = read('../src/world/cities.js');
@@ -63,8 +62,12 @@ assert.match(drive, /road\.distance > 30000/,
   'road fallback searches the full loaded city radius');
 assert.match(drive, /Cannot find a drivable spawn yet/,
   'failed spawn requests show explicit home and road counts instead of leaving the aircraft view silently');
-assert.match(drive, /window\.__skyreachCityDriveStartCount/,
-  'a successful car spawn is exposed for runtime diagnostics');
+assert.match(drive, /this\.cities\.build\(\[cityIndex\]\)/,
+  'the start button builds the closest city if roads are not loaded');
+assert.match(drive, /if \(this\.pendingStart\)/,
+  'the city update loop retries a pending car spawn');
+assert.ok(loader.includes('renderer.render(scene, (typeof window'),
+  'the real renderer call selects the independent city driving camera');
 assert.match(drive, /function nearestRoad/,
   'player vehicle is constrained to the existing road graph');
 assert.match(drive, /this\.collisions\(nx, nz\)/,
@@ -98,30 +101,4 @@ assert.match(input, /globalThis\.__skyreachCityDriving/,
 assert.ok(loader.includes('city-ground-input-02'),
   'runtime loader refreshes the input module');
 
-const __SKYREACH_RUNTIME_DIAG__ = (() => {
-  const chunks = [];
-  for (let i = 0; i <= 13; i++) {
-    const source = readFileSync(new URL('../src/main.data.' + i + '.js', import.meta.url), 'utf8');
-    const first = source.indexOf('`');
-    const last = source.lastIndexOf('`');
-    assert.ok(first >= 0 && last > first, 'runtime bundle chunk ' + i + ' is present');
-    chunks.push(source.slice(first + 1, last));
-  }
-  const code = gunzipSync(Buffer.from(chunks.join(''), 'base64')).toString('utf8');
-  const lines = code.split(String.fromCharCode(10));
-  const needles = ['renderer.render', 'new THREE.WebGLRenderer', 'new WebGLRenderer',
-    'new Cities', 'requestAnimationFrame', 'cities.update', 'camera.position',
-    '__skyreachCityDriving', 'function animate', 'function render'];
-  const hits = [];
-  for (let i = 0; i < lines.length; i++) {
-    if (needles.some((needle) => lines[i].includes(needle))) {
-      hits.push('L' + (i + 1) + ': ' + lines.slice(Math.max(0, i - 2), Math.min(lines.length, i + 4)).join(String.fromCharCode(10)));
-      if (hits.length >= 45) break;
-    }
-  }
-  console.log('SKYREACH_RUNTIME_DIAGNOSTIC' + String.fromCharCode(10)
-    + hits.join(String.fromCharCode(10) + '---' + String.fromCharCode(10))
-    + String.fromCharCode(10) + 'END_SKYREACH_RUNTIME_DIAGNOSTIC');
-  return true;
-})();
 console.log('City ground travel, sidewalks, pedestrian, collision and arrival handoff checks passed.');
