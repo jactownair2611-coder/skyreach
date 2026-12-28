@@ -62,7 +62,7 @@ async function start() {
       "  };\n" +
       "  __SkyreachRenderThree.WebGLRenderer.prototype.__skyreachDriveCameraPatch = true;\n" +
       "}\n" + code;
-    code = code.replace(/(\\.\\/world\\/cities\\.js\\?v=)[^'"]+/, '$1city-drive-independent-camera-01');
+    code = code.replaceAll("./world/cities.js?v=city-ground-camera-03", "./world/cities.js?v=city-drive-independent-camera-01");
     // Blob modules have no directory of their own. Resolve every relative static and dynamic
     // import against the real application URL before importing the generated module.
     code = code.replace(/(from\s*|import\s*\(\s*|import\s+)(['"])(\.{1,2}\/[^'"]+)\2/g,
