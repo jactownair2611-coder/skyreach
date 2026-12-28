@@ -396,6 +396,7 @@ export class Cities {
     this._lodTick = -1;
     this.counts = { towers: 0, houses: 0 };
     this.cars = new CityCars(this.group, []);
+    this.cars.obstaclesByCity = this.cityObstacles;
     this.drive = new CityDrive(this);
   }
   setSeason(winter) { this.winterU.value = clamp(winter, 0, 1); }
@@ -908,9 +909,11 @@ export class Cities {
     // projected to the closest local street so the player never starts inside
     // a house or on a building footprint.
     const cityAirports = AIRPORTS.filter((airport) => airport.city === c.name);
-    // Only advertise a destination when the city tile has a generated
-    // airport-access road for that airport.
-    const destinationAirport = cityAirports[0] || null;
+    const matchingAirport = cityAirports[0] || null;
+    const destinationAirport = matchingAirport
+      && newPaths.some((path) => path.airportId === matchingAirport.id
+        && path.name === 'airport-access-road')
+      ? matchingAirport : null;
     const homeSpawns = [];
     const candidateStep = Math.max(1, Math.floor(homeCandidates.length / 60));
     for (let hi = 0; hi < homeCandidates.length && homeSpawns.length < 60; hi += candidateStep) {
@@ -1516,6 +1519,9 @@ export class CityCars {
     const poolDummy = this.poolDummy, poolColor = this.poolColor;
     let emergencyCount = 0, trafficIndex = 0, groundPoolCount = 0, emergencyPoolCount = 0;
     for (const car of this.cars) {
+      const previousState = {
+        p: car.p, s: car.s, dir: car.dir, i: car.i, turnNext: car.turnNext,
+      };
       let path = car.p;
       car.v += clamp(car.targetV - car.v, -5 * dt, 2.2 * dt);
       car.s += car.dir * car.v * dt;
@@ -1583,6 +1589,24 @@ export class CityCars {
       const y = y0 + (y1 - y0) * t;
       const z = z0 + (z1 - z0) * t + fx * offset;
 
+      // Keep AI vehicles outside generated building and campus collision volumes.
+      const obstacles = this.obstaclesByCity?.get(path.cityId) || [];
+      const bodyReach = Math.max(car.type.length, car.type.width) * 0.48 + 0.75;
+      const blockedByBuilding = obstacles.some((box) => {
+        const dx = x - box.x, dz = z - box.z;
+        const ca = Math.cos(box.rot || 0), sa = Math.sin(box.rot || 0);
+        const lx = dx * ca + dz * sa;
+        const lz = -dx * sa + dz * ca;
+        return Math.abs(lx) < box.w / 2 + bodyReach
+          && Math.abs(lz) < box.d / 2 + bodyReach;
+      });
+      if (blockedByBuilding) {
+        car.p = previousState.p; car.s = previousState.s;
+        car.dir = previousState.dir; car.i = previousState.i;
+        car.turnNext = previousState.turnNext;
+        car.v = 0; car.targetV = 0;
+        continue;
+      }
       car.world = { x, y, z, fx, fz, pitch };
       grouped.get(car.type.id).push({ car, x, y, z, fx, fz, pitch });
 
