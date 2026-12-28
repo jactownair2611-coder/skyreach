@@ -51,8 +51,24 @@ export class CityPedestrians {
     this.group.name = 'city-pedestrians-' + cityId;
     this.walkers = [];
     this.clock = 0;
-    const valid = (paths || []).filter((p) => p?.pts?.length >= 12 && p.len > 20);
-    if (!valid.length) return;
+    const valid = (paths || []).filter((p) => p?.pts?.length >= 12);
+    for (const path of valid) {
+      const n = path.pts.length / 3;
+      if (!path.cum || path.cum.length !== n) {
+        path.cum = new Float32Array(n);
+        let length = 0;
+        for (let i = 1; i < n; i++) {
+          length += Math.hypot(
+            path.pts[i * 3] - path.pts[i * 3 - 3],
+            path.pts[i * 3 + 2] - path.pts[i * 3 - 1]
+          );
+          path.cum[i] = length;
+        }
+        path.len = length;
+      }
+    }
+    const walkable = valid.filter((p) => p.len > 20);
+    if (!walkable.length) return;
     const rand = (seed) => {
       let x = (seed + 1) >>> 0;
       return () => {
@@ -71,7 +87,7 @@ export class CityPedestrians {
     const bodyGeo = new THREE.CapsuleGeometry(0.16, 0.48, 3, 6);
     const limbGeo = new THREE.CapsuleGeometry(0.055, 0.34, 2, 5);
     for (let i = 0; i < Math.min(count, valid.length * 2); i++) {
-      const path = valid[Math.floor(R() * valid.length)];
+      const path = walkable[Math.floor(R() * walkable.length)];
       const walker = new THREE.Group();
       walker.name = 'sidewalk-pedestrian';
       const body = new THREE.Mesh(bodyGeo, clothing[Math.floor(R() * clothing.length)]);
