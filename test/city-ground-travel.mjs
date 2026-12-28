@@ -33,12 +33,12 @@ assert.match(cities, /Math\.atan2\(-item\.fz, item\.fx\)/,
 assert.match(cities, /this\.drive\?\.update/,
   'city drive updates with the streamed city world');
 
-assert.match(drive, /const active = typeof window !== 'undefined' \? window\.__skyreachCamera : null/,
-  'driving prefers the actual renderer camera over arbitrary scene cameras');
-assert.match(drive, /parent\.worldToLocal\(worldPosition\)/,
-  'driving camera transforms are converted into the existing camera parent space');
-assert.doesNotMatch(drive, /cameraRig\.add\(camera\)/,
-  'driving never reparents the active renderer camera');
+assert.doesNotMatch(drive, /attachDriveCamera|updateDriveCamera|captureCameraState|camera\.lookAt/,
+  'city driving does not override or mutate the aircraft camera');
+assert.doesNotMatch(drive, /playerVisual\.root\.visible = false/,
+  'starting city driving never hides the player aircraft');
+assert.match(drive, /if \(visual\?\.root\) visual\.root\.visible = true/,
+  'exiting city driving guarantees the player aircraft is visible');
 assert.match(drive, /vehicleRideHeight/,
   'the player car is placed against sampled road and terrain surface height');
 assert.match(drive, /camera\.lookAt/,
@@ -74,8 +74,6 @@ assert.match(drive, /visual\.root\.add\(camera\)/,
   'arrival moves the live camera into the cockpit');
 assert.match(drive, /event\.code === 'KeyE'/,
   'E triggers the airport arrival request when driving');
-assert.match(drive, /runtime\.__skyreachCityCameraActive = false/,
-  'airport handoff releases the standalone driving camera mode');
 assert.match(drive, /window\.__skyreachCityDriving = true/,
   'ground driving marks the active input mode');
 assert.match(input, /globalThis\.__skyreachCityDriving/,
