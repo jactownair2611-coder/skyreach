@@ -6,6 +6,9 @@ const cities = read('../src/world/cities.js');
 const drive = read('../src/world/cityDrive.js');
 const input = read('../src/core/input.js');
 const loader = read('../src/main.js');
+const flight = read('../src/sim/flight.js');
+const visual = read('../src/aircraft/model.js');
+const cockpit = read('../src/cockpit/cockpit.js');
 
 assert.match(cities, /import \{ CityDrive, CityPedestrians \}/,
   'streamed city manager imports the ground-travel and pedestrian systems');
@@ -36,10 +39,26 @@ assert.match(drive, /skyreach:airport-arrival/,
   'airport forecourt exposes a documented arrival handoff event');
 assert.match(drive, /event\.code === 'KeyE'/,
   'E triggers the airport arrival request when driving');
+assert.match(cities, /cityObstacleGrid\.set\(ci, obstacleGrid\)/,
+  'each city builds a local spatial index for solid building footprints');
+assert.match(cities, /this\.cars\.obstaclesByCity = this\.cityObstacleGrid/,
+  'AI vehicles use the local collision grid for building checks');
+assert.match(drive, /cityObstacleGrid\?\.get\(this\.cityId\)/,
+  'player vehicle uses local building collision cells');
+assert.match(drive, /gravityAlongRoad = -9\.81 \* gradeAlongDrive/,
+  'player vehicle accelerates and decelerates with road grade');
+assert.match(drive, /Math\.abs\(slope\) > 0\.44/,
+  'player vehicle tolerates normal mountain-road gradients');
+assert.match(flight, /window\.__skyreachFlightModel = this/,
+  'active flight model is exposed for arrival handoff');
+assert.match(visual, /window\.__skyreachAircraftVisual = this/,
+  'active player visual is exposed for arrival handoff');
+assert.match(cockpit, /window\.__skyreachCockpit = this/,
+  'active player cockpit is exposed for arrival handoff');
 assert.match(drive, /window\.__skyreachCityDriving = true/,
   'ground driving marks the active input mode');
 assert.match(input, /globalThis\.__skyreachCityDriving/,
   'flight keyboard controls are isolated while driving');
-assert.ok(loader.includes('city-ground-input-01'),
+assert.ok(loader.includes('city-ground-input-02'),
   'runtime loader refreshes the input module');
 console.log('City ground travel, sidewalks, pedestrian, collision and arrival handoff checks passed.');
