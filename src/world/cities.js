@@ -908,9 +908,9 @@ export class Cities {
     // projected to the closest local street so the player never starts inside
     // a house or on a building footprint.
     const cityAirports = AIRPORTS.filter((airport) => airport.city === c.name);
-    const destinationAirport = cityAirports[0] || AIRPORTS.reduce((best, airport) =>
-      !best || Math.hypot(airport.x - c.x, airport.z - c.z) < Math.hypot(best.x - c.x, best.z - c.z)
-        ? airport : best, null);
+    // Only advertise a destination when the city tile has a generated
+    // airport-access road for that airport.
+    const destinationAirport = cityAirports[0] || null;
     const homeSpawns = [];
     const candidateStep = Math.max(1, Math.floor(homeCandidates.length / 60));
     for (let hi = 0; hi < homeCandidates.length && homeSpawns.length < 60; hi += candidateStep) {
