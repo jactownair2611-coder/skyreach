@@ -1489,6 +1489,7 @@ export class AircraftVisual {
     this.type = TYPES[typeId]; this.typeId = typeId; this.airlineId = airlineId;
     this.player = player; this.lodDist = lodDist;
     this.root = new THREE.Group(); this.root.name = 'aircraft-' + typeId;
+    if (player && typeof window !== 'undefined') window.__skyreachAircraftVisual = this;
     this.wingtip = wingtip;
     this.hiT = getTemplate(typeId, airlineId, true, wingtip);
     const info = this.hiT.info;
