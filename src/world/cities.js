@@ -1676,7 +1676,9 @@ export class CityCars {
         const item = vehicles[i];
         poolDummy.position.set(item.x, item.y, item.z);
         poolDummy.rotation.order = 'YXZ';
-        poolDummy.rotation.set(0, Math.atan2(item.fx, -item.fz), item.pitch);
+        // The car meshes are authored nose-along-+X. Convert the road
+        // tangent to that local-forward convention before applying pitch.
+        poolDummy.rotation.set(0, Math.atan2(-item.fz, item.fx), item.pitch);
         poolDummy.scale.set(1, 1, 1);
         poolDummy.updateMatrix();
         mesh.setMatrixAt(i, poolDummy.matrix);
