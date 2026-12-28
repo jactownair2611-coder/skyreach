@@ -384,6 +384,7 @@ export class Cities {
     this.houseCells = [];
     this.paths = [];
     this.lightMeshes = [];
+    this.streetLightMaterials = [];
     this.cityObstacles = new Map();
     this.homeSpawns = new Map();
     this.pedestrianSystems = new Map();
@@ -429,7 +430,7 @@ export class Cities {
     const cityGroup = new THREE.Group();
     cityGroup.name = 'city-tile-' + ci;
     const towers = [], houses = [], roads = [], newPaths = [], lightPts = [], civicSites = [];
-    const collisionBoxes = [], sidewalkPaths = [], homeCandidates = [];
+    const collisionBoxes = [], sidewalkPaths = [], homeCandidates = [], streetLampPoints = [];
     const activeCityId = ci;
     {
       const r = rng(1000 + ci);
@@ -667,6 +668,22 @@ export class Cities {
         if (started) idx.push(vi - 2, vi, vi - 1, vi - 1, vi, vi + 1);
         started = true;
 
+        if (recordPath && w >= 15 && w <= 16.1 && i === Math.floor(n / 2)) {
+          for (const side of [-1, 1]) {
+            const nx = -tz * side, nz = tx * side;
+            const lx = x + nx * (w / 2 + 7.0);
+            const lz = z + nz * (w / 2 + 7.0);
+            const lampGround = surfaceAt(lx, lz);
+            if (!lampGround.water) {
+              const inwardX = -nx, inwardZ = -nz;
+              streetLampPoints.push({
+                x: lx, y: lampGround.h, z: lz,
+                yaw: Math.atan2(-inwardZ, inwardX),
+              });
+              lightPts.push([lx - inwardX * 1.8, lampGround.h + 7.2, lz - inwardZ * 1.8, 2]);
+            }
+          }
+        }
         if (hasSidewalk) {
           for (let si = 0; si < 2; si++) {
             const side = si === 0 ? -1 : 1;
@@ -972,6 +989,33 @@ export class Cities {
       sidewalkMesh.receiveShadow = true;
       cityGroup.add(sidewalkMesh);
     }
+    if (streetLampPoints.length) {
+      const pole = new THREE.CylinderGeometry(0.075, 0.12, 7.5, 7).translate(0, 3.75, 0);
+      const arm = new THREE.BoxGeometry(1.85, 0.085, 0.085).translate(0.92, 7.12, 0);
+      const head = new THREE.BoxGeometry(0.58, 0.16, 0.38).translate(1.93, 7.02, 0);
+      const lampGeometry = mergeGeometries([pole, arm, head], false);
+      pole.dispose(); arm.dispose(); head.dispose();
+      const lampMaterial = new THREE.MeshStandardMaterial({
+        color: 0x41474b, roughness: 0.54, metalness: 0.62,
+        emissive: 0xffd69a, emissiveIntensity: 0,
+      });
+      const lamps = new THREE.InstancedMesh(lampGeometry, lampMaterial, streetLampPoints.length);
+      const lampDummy = new THREE.Object3D();
+      streetLampPoints.forEach((point, index) => {
+        lampDummy.position.set(point.x, point.y, point.z);
+        lampDummy.rotation.set(0, point.yaw, 0);
+        lampDummy.scale.set(1, 1, 1);
+        lampDummy.updateMatrix();
+        lamps.setMatrixAt(index, lampDummy.matrix);
+      });
+      lamps.instanceMatrix.needsUpdate = true;
+      lamps.computeBoundingSphere();
+      lamps.name = 'city-streetlight-poles';
+      lamps.castShadow = false; lamps.receiveShadow = true;
+      lamps.userData.earthGeographicGeometry = true;
+      cityGroup.add(lamps);
+      this.streetLightMaterials.push(lampMaterial);
+    }
     const pedestrianSystem = new CityPedestrians(
       sidewalkPaths, ci, c.tier === 3 ? 28 : c.tier === 2 ? 18 : 10
     );
@@ -1066,6 +1110,9 @@ export class Cities {
     this.towerSets = this.towerSets.filter((item) => item.cityId !== cityId);
     this.houseCells = this.houseCells.filter((item) => item.cityId !== cityId);
     this.lightMeshes = this.lightMeshes.filter((item) => item.mesh.parent !== cityGroup);
+    this.streetLightMaterials = this.streetLightMaterials.filter((material) =>
+      ![...cityGroup.children].some((object) => object.isInstancedMesh && object.material === material)
+    );
     this.paths = this.paths.filter((path) => path.cityId !== cityId);
     this.cars.removePathsForCity(cityId);
     for (const [key, owner] of this.highwayLinksBuilt) {
@@ -1138,6 +1185,7 @@ export class Cities {
       }
     }
     for (const item of this.lightMeshes) item.mesh.material.uniforms.uOpacity.value = night;
+    for (const material of this.streetLightMaterials) material.emissiveIntensity = night * 1.65;
   }
 }
 
