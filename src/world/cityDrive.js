@@ -219,6 +219,7 @@ export class CityDrive {
     const candidate = this.scene?.getObjectByProperty?.('isCamera', true);
     if (candidate?.isCamera) this.camera = candidate;
     else if (typeof window !== 'undefined' && window.__skyreachCamera?.isCamera) this.camera = window.__skyreachCamera;
+    if (this.camera && typeof window !== 'undefined') window.__skyreachCamera = this.camera;
     return this.camera;
   }
   chooseSpawn() {
@@ -291,21 +292,96 @@ export class CityDrive {
     return best;
   }
   requestAircraftTransfer() {
-    if (!this.arrivalReady || !this.destination) return false;
+    if (!this.active || !this.arrivalReady || !this.destination) return false;
+    const runtime = typeof window !== 'undefined' ? window : null;
+    const fm = runtime?.__skyreachFlightModel;
+    const visual = runtime?.__skyreachAircraftVisual;
+    const cockpit = runtime?.__skyreachCockpit;
+    const camera = this.findCamera();
+    if (!fm?.placeOnGround || !visual?.root || !cockpit?.eye || !camera) {
+      this.updateUI('The player aircraft or cockpit camera is not ready yet. Flight mode has not been changed.');
+      return false;
+    }
+
+    const aircraftLength = Number(fm.t?.L) || 0;
+    const aircraftSpan = Number(fm.t?.span) || 0;
+    const airportGates = (this.destination.gates || []).filter((gate) =>
+      !gate.cargo && !gate.remote && gate.nose
+    );
+    const compatible = airportGates.filter((gate) =>
+      (!gate.maxSpan || gate.maxSpan >= aircraftSpan + 1.5)
+      && (!gate.maxAircraftSpan || gate.maxAircraftSpan >= aircraftSpan)
+      && (!gate.maxAircraftLength || gate.maxAircraftLength >= aircraftLength)
+    );
+    const available = compatible.filter((gate) => !gate.occupied);
+    const candidates = available.length ? available : compatible;
+    const gate = candidates.find((item) => item.jetbridge) || candidates[0];
+    if (!gate) {
+      this.updateUI('No compatible passenger stand is available for this aircraft at ' + this.destination.name + '.');
+      return false;
+    }
+
+    const standGround = surfaceAt(gate.nose.x, gate.nose.z);
+    if (standGround.water) {
+      this.updateUI('The selected stand is not on a valid ground surface. Try another airport gate.');
+      return false;
+    }
+    fm.placeOnGround(gate.nose.x, standGround.h, gate.nose.z, gate.hdg);
+    fm.ctl.park = true;
+    fm.ctl.gearDown = true;
+    fm.ctl.brakeL = 1;
+    fm.ctl.brakeR = 1;
+    fm.ctl.thr.fill(0);
+    fm.ctl.rev.fill(false);
+    fm.ctl.speedbrake = 0;
+    fm.env.onGround = true;
+
+    // The actual renderer camera is re-parented to the player's aircraft root.
+    // It then follows the aircraft quaternion and the selected captain eye point.
+    visual.root.position.copy(fm.pos);
+    visual.root.quaternion.copy(fm.q);
+    visual.root.updateMatrixWorld(true);
+    cockpit.group.visible = true;
+    visual.root.add(camera);
+    camera.position.copy(cockpit.eye(0));
+    camera.rotation.order = 'YXZ';
+    camera.rotation.set(0, -Math.PI / 2, 0);
+    camera.up.set(0, 1, 0);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld(true);
+    runtime.__skyreachCamera = camera;
+    runtime.__skyreachCockpitViewActive = true;
+
     const detail = {
       airportId: this.destination.id,
       airportName: this.destination.name,
+      gateId: gate.id,
+      concourse: gate.concourseName || null,
       vehiclePosition: { x: this.x, y: this.y, z: this.z },
+      aircraftPosition: { x: fm.pos.x, y: fm.pos.y, z: fm.pos.z },
       source: 'city-drive',
     };
-    if (typeof window !== 'undefined') {
-      window.__skyreachAirportArrival = detail;
-      window.dispatchEvent(new CustomEvent('skyreach:airport-arrival', { detail }));
-      if (typeof window.__skyreachAirportHandoff === 'function') {
-        window.__skyreachAirportHandoff(detail);
-      }
+    runtime.__skyreachAirportArrival = detail;
+    runtime.dispatchEvent(new CustomEvent('skyreach:airport-arrival', { detail }));
+    if (typeof runtime.__skyreachAirportHandoff === 'function') {
+      runtime.__skyreachAirportHandoff(detail);
     }
-    this.updateUI('Airport arrival request sent. A flight-runtime handoff handler is required to move into the cockpit.');
+
+    this.active = false;
+    this.inCockpit = true;
+    this.speed = 0;
+    this.keys.clear();
+    this.car.visible = false;
+    runtime.__skyreachCityDriving = false;
+    const arrive = this.panel?.querySelector('[data-drive-arrive]');
+    const start = this.panel?.querySelector('[data-drive-start]');
+    const exit = this.panel?.querySelector('[data-drive-exit]');
+    if (arrive) arrive.style.display = 'none';
+    if (start) start.style.display = 'none';
+    if (exit) exit.style.display = 'none';
+    this.updateUI('Arrived at ' + this.destination.name + ' · Gate ' + gate.id
+      + (gate.concourseName ? ' · Concourse ' + gate.concourseName : '')
+      + ' · Cockpit view active.');
     return true;
   }
   update(dt, night, cam) {
