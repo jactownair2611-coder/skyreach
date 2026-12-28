@@ -36,7 +36,7 @@ async function start() {
     code = code.replace(/(\.\/aircraft\/types\.js)(?:\?v=[^'\"]*)?/g, '$1?v=fellia-airlines-02');
 
     // Refresh changed simulation modules as one coherent runtime set.
-    code = code.replace(/(\.\/world\/cities\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-turns-01');
+    code = code.replace(/(\.\/world\/cities\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-ground-travel-01');
     code = code.replace(/(\.\/world\/geography\.js)(?:\?v=[^'"]*)?/g, '$1?v=fellia-geography-05');
     code = code.replace(/(\.\/world\/airportLayout\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-finger-pier-rows-04');
     code = code.replace(/(\.\/world\/airports\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-finger-pier-terminal-03');
