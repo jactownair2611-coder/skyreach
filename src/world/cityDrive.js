@@ -217,17 +217,27 @@ export class CityDrive {
     this.group.add(this.car);
   }
   createUI() {
-    if (typeof document === 'undefined' || document.getElementById('skyreach-city-drive-ui')) return;
-    const panel = document.createElement('div');
-    panel.id = 'skyreach-city-drive-ui';
-    panel.style.cssText = 'position:fixed;left:18px;bottom:18px;z-index:10020;display:flex;flex-direction:column;gap:8px;max-width:300px;padding:12px 14px;border:1px solid #8a9aaa66;border-radius:12px;background:#101b27eF;color:#edf3f7;font:13px/1.4 system-ui,sans-serif;box-shadow:0 8px 30px #0008;pointer-events:auto;';
-    panel.innerHTML = '<div style="font-weight:700;letter-spacing:.04em">CITY GROUND TRAVEL</div><div data-drive-status>Nearby home spawn will appear when a city finishes loading.</div><div style="opacity:.78">W / S accelerate and brake · A / D steer · Space handbrake · E request arrival</div><div style="display:flex;gap:7px;flex-wrap:wrap"><button data-drive-start style="padding:7px 10px;border-radius:7px;border:0;background:#4c789d;color:white;font-weight:700;cursor:pointer">Start at home</button><button data-drive-exit style="padding:7px 10px;border-radius:7px;border:1px solid #66798c;background:#263747;color:white;cursor:pointer">Exit car</button><button data-drive-arrive style="padding:7px 10px;border-radius:7px;border:0;background:#3b896d;color:white;font-weight:700;cursor:pointer;display:none">Request cockpit transfer</button></div>';
-    document.body.appendChild(panel);
+    if (typeof document === 'undefined') return;
+    // Reuse an existing panel but always bind it to this live CityDrive instance.
+    // The city manager can be rebuilt during a session; an old listener must not
+    // keep calling a disposed controller while the renderer follows the new one.
+    let panel = document.getElementById('skyreach-city-drive-ui');
+    if (!panel) {
+      panel = document.createElement('div');
+      panel.id = 'skyreach-city-drive-ui';
+      panel.style.cssText = 'position:fixed;left:18px;bottom:18px;z-index:10020;display:flex;flex-direction:column;gap:8px;max-width:300px;padding:12px 14px;border:1px solid #8a9aaa66;border-radius:12px;background:#101b27eF;color:#edf3f7;font:13px/1.4 system-ui,sans-serif;box-shadow:0 8px 30px #0008;pointer-events:auto;';
+      panel.innerHTML = '<div style="font-weight:700;letter-spacing:.04em">CITY GROUND TRAVEL</div><div data-drive-status>Nearby home spawn will appear when a city finishes loading.</div><div style="opacity:.78">W / S accelerate and brake · A / D steer · Space handbrake · E request arrival</div><div style="display:flex;gap:7px;flex-wrap:wrap"><button data-drive-start style="padding:7px 10px;border-radius:7px;border:0;background:#4c789d;color:white;font-weight:700;cursor:pointer">Start at home</button><button data-drive-exit style="padding:7px 10px;border-radius:7px;border:1px solid #66798c;background:#263747;color:white;cursor:pointer">Exit car</button><button data-drive-arrive style="padding:7px 10px;border-radius:7px;border:0;background:#3b896d;color:white;font-weight:700;cursor:pointer;display:none">Request cockpit transfer</button></div>';
+      document.body.appendChild(panel);
+    }
     this.panel = panel;
     this.status = panel.querySelector('[data-drive-status]');
-    panel.querySelector('[data-drive-start]').addEventListener('click', () => this.start());
-    panel.querySelector('[data-drive-exit]').addEventListener('click', () => this.stop());
-    panel.querySelector('[data-drive-arrive]').addEventListener('click', () => this.requestAircraftTransfer());
+    const start = panel.querySelector('[data-drive-start]');
+    const exit = panel.querySelector('[data-drive-exit]');
+    const arrive = panel.querySelector('[data-drive-arrive]');
+    if (start) start.onclick = () => this.start();
+    if (exit) exit.onclick = () => this.stop();
+    if (arrive) arrive.onclick = () => this.requestAircraftTransfer();
+    panel.dataset.controller = 'active';
     this.updateUI('Load a city near an airport, then start from one of its homes.');
   }
   updateUI(message) {
@@ -363,6 +373,9 @@ export class CityDrive {
     this.destination = AIRPORTS.find((airport) => airport.id === spawn.airportId) || null;
     this.x = spawn.x; this.z = spawn.z; this.heading = spawn.hdg;
     this.speed = 0;
+    const playerVisual = typeof window !== 'undefined' ? window.__skyreachAircraftVisual : null;
+    this.savedAircraftVisible = playerVisual?.root ? playerVisual.root.visible : null;
+    if (playerVisual?.root) playerVisual.root.visible = false;
     const road = nearestRoad(this.cities.cars.paths, this.x, this.z, this.cityId);
     const ground = surfaceAt(this.x, this.z);
     this.y = vehicleRideHeight(this.x, this.z, road, ground);
@@ -396,8 +409,9 @@ export class CityDrive {
     if (this.car) this.car.visible = false;
     if (!this.inCockpit && typeof window !== 'undefined') {
       const visual = window.__skyreachAircraftVisual;
-      // Never leave the player's aircraft hidden after exiting city driving.
-      if (visual?.root) visual.root.visible = true;
+      if (visual?.root && this.savedAircraftVisible !== null) {
+        visual.root.visible = this.savedAircraftVisible;
+      }
       this.savedAircraftVisible = null;
     }
     this.updateUI('Parked. Flight simulation controls are available again.');
@@ -479,6 +493,7 @@ export class CityDrive {
     // The actual renderer camera is re-parented to the player's aircraft root.
     // It then follows the aircraft quaternion and the selected captain eye point.
     visual.root.visible = true;
+    this.savedAircraftVisible = null;
     visual.root.position.copy(fm.pos);
     visual.root.quaternion.copy(fm.q);
     visual.root.updateMatrixWorld(true);
