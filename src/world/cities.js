@@ -6,6 +6,7 @@ import { CITIES, AIRPORTS, heightAt, inAirportBounds, surfaceAt } from './geogra
 import { rng, clamp, smoothstep } from '../core/math.js';
 import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed, buildRoadTurnConnector } from './roadTraffic.js?v=city-turns-01';
 import { createGroundPoolMesh } from './lightPools.js';
+import { CityDrive, CityPedestrians } from './cityDrive.js?v=city-ground-travel-01';
 
 const yieldCityFrame = () => new Promise((resolve) => {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve());
@@ -383,6 +384,9 @@ export class Cities {
     this.houseCells = [];
     this.paths = [];
     this.lightMeshes = [];
+    this.cityObstacles = new Map();
+    this.homeSpawns = new Map();
+    this.pedestrianSystems = new Map();
     this.cityGroups = new Map();
     this.builtCities = new Set();
     this.buildingCities = new Set();
@@ -391,6 +395,7 @@ export class Cities {
     this._lodTick = -1;
     this.counts = { towers: 0, houses: 0 };
     this.cars = new CityCars(this.group, []);
+    this.drive = new CityDrive(this);
   }
   setSeason(winter) { this.winterU.value = clamp(winter, 0, 1); }
   setQuality(q) {
@@ -424,6 +429,7 @@ export class Cities {
     const cityGroup = new THREE.Group();
     cityGroup.name = 'city-tile-' + ci;
     const towers = [], houses = [], roads = [], newPaths = [], lightPts = [], civicSites = [];
+    const collisionBoxes = [], sidewalkPaths = [], homeCandidates = [];
     const activeCityId = ci;
     {
       const r = rng(1000 + ci);
