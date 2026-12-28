@@ -65,10 +65,10 @@ async function start() {
       "  };\n" +
       "  __SkyreachRenderThree.WebGLRenderer.prototype.__skyreachDriveCameraPatch = true;\n" +
       "}\n" + code;
-    code = code.replaceAll("./world/cities.js?v=city-ground-camera-03", "./world/cities.js?v=city-drive-spawn-hardening-02");
+    code = code.replaceAll("./world/cities.js?v=city-ground-camera-03", "./world/cities.js?v=city-drive-panel-rebind-03");
     // Refresh the city driving module independently so older cached code cannot
     // keep the previous no-spawn / no-camera implementation alive.
-    code = code.replace(/(\.\/world\/cityDrive\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-drive-spawn-hardening-02');
+    code = code.replace(/(\.\/world\/cityDrive\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-drive-panel-rebind-03');
     // Blob modules have no directory of their own. Resolve every relative static and dynamic
     // import against the real application URL before importing the generated module.
     code = code.replace(/(from\s*|import\s*\(\s*|import\s+)(['"])(\.{1,2}\/[^'"]+)\2/g,
