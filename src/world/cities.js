@@ -982,6 +982,24 @@ export class Cities {
     for (const site of civicSites) {
       const campus = makeCivicComplex(site);
       cityGroup.add(campus);
+      const addCampusObstacle = (ox, oz, w, d) => {
+        const ca = Math.cos(site.rot), sa = Math.sin(site.rot);
+        collisionBoxes.push({
+          x: site.x + ox * ca - oz * sa,
+          z: site.z + ox * sa + oz * ca,
+          w, d, rot: site.rot,
+        });
+      };
+      if (site.type === 'hospital') {
+        addCampusObstacle(0, 0, 58, 38);
+        addCampusObstacle(39, 7, 27, 24);
+        addCampusObstacle(-36, 7, 22, 22);
+      } else {
+        addCampusObstacle(0, 0, 54, 28);
+        addCampusObstacle(-35, 8, 29, 24);
+        addCampusObstacle(33, 7, 23, 19);
+        addCampusObstacle(-27, -28, 30, 24);
+      }
       // Campus windows share the city point-light buffer, so they switch on
       // with the normal night cycle without introducing dynamic light objects.
       for (const point of campus.userData.nightWindowPoints || []) {
