@@ -34,6 +34,8 @@ assert.match(drive, /surfaceAt\(nx, nz\)/,
   'player vehicle samples world terrain height');
 assert.match(drive, /skyreach:airport-arrival/,
   'airport forecourt exposes a documented arrival handoff event');
+assert.match(drive, /event\.code === 'KeyE'/,
+  'E triggers the airport arrival request when driving');
 assert.match(drive, /window\.__skyreachCityDriving = true/,
   'ground driving marks the active input mode');
 assert.match(input, /globalThis\.__skyreachCityDriving/,
