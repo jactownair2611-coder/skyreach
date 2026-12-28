@@ -50,6 +50,12 @@ assert.match(drive, /window\.__skyreachCityCameraActive = true/,
 assert.match(drive, /this\.deactivateDrivingCamera\(\)/,
   'exiting or handing off restores the aircraft camera');
 
+assert.match(drive, /findNearbyRoadSpawn\(\)/,
+  'driving can use a nearby valid street when a generated home spawn is not ready');
+assert.match(drive, /this\.pendingStart = true/,
+  'an early Start at home request waits for city streaming instead of silently failing');
+assert.match(drive, /this\.start\(spawn\)/,
+  'the pending request automatically starts once a valid spawn exists');
 assert.match(drive, /function nearestRoad/,
   'player vehicle is constrained to the existing road graph');
 assert.match(drive, /this\.collisions\(nx, nz\)/,
