@@ -185,6 +185,7 @@ export class CityDrive {
     if (!template) return;
     this.car = new THREE.Mesh(template.geometry, template.material);
     this.car.name = 'player-city-sedan';
+    this.car.rotation.order = 'YXZ';
     this.car.visible = false;
     this.car.castShadow = true;
     this.group.add(this.car);
@@ -296,7 +297,7 @@ export class CityDrive {
         window.__skyreachAirportHandoff(detail);
       }
     }
-    this.updateUI('Airport arrival reached. The cockpit-transfer request was sent to the flight runtime.');
+    this.updateUI('Airport arrival recorded. The flight runtime can receive this handoff through the skyreach:airport-arrival event.');
     return true;
   }
   update(dt, night, cam) {
