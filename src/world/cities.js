@@ -467,6 +467,7 @@ export class Cities {
             const q = toW(cu + ou, cv + ov);
             const lim = obstacleCap(q.x, q.z); if (lim < 8) continue;
             towers.push({ x: q.x, z: q.z, y: heightAt(q.x, q.z) - 1, w, d: dpt, h: Math.min(hgt, lim), rot, style: r() * 0.4 + 0.6, tone: r(), ci });
+            collisionBoxes.push({ x: q.x, z: q.z, w, d: dpt, rot });
           }
         } else if (d < c.r * 0.45) {
           // mid-rise commercial / apartment blocks
@@ -478,6 +479,7 @@ export class Cities {
             const q = toW(cu + ou, cv + ov);
             const lim = obstacleCap(q.x, q.z); if (lim < 8) continue;
             towers.push({ x: q.x, z: q.z, y: heightAt(q.x, q.z) - 1, w, d: dpt, h: Math.min(hgt, lim), rot, style: r() * 0.6, tone: r(), ci });
+            collisionBoxes.push({ x: q.x, z: q.z, w, d: dpt, rot });
           }
         } else {
           // Suburban walk-up apartments sit between detached homes and the mid-rise ring.
@@ -485,10 +487,13 @@ export class Cities {
             const aw = 18 + r() * 12, ad = 14 + r() * 10;
             const aq = toW(cu + (r() - 0.5) * (block - aw - 18), cv + (r() - 0.5) * (block - ad - 18));
             const aLimit = obstacleCap(aq.x, aq.z);
-            if (aLimit >= 12) towers.push({
-              x: aq.x, z: aq.z, y: heightAt(aq.x, aq.z) - 1, w: aw, d: ad,
-              h: Math.min(12 + r() * 14, aLimit), rot, style: 0.12 + r() * 0.28, tone: r(), ci,
-            });
+            if (aLimit >= 12) {
+              towers.push({
+                x: aq.x, z: aq.z, y: heightAt(aq.x, aq.z) - 1, w: aw, d: ad,
+                h: Math.min(12 + r() * 14, aLimit), rot, style: 0.12 + r() * 0.28, tone: r(), ci,
+              });
+              collisionBoxes.push({ x: aq.x, z: aq.z, w: aw, d: ad, rot });
+            }
           }
           // Detached and semi-detached houses with one to three visible storeys.
           const per = 4;
@@ -501,7 +506,10 @@ export class Cities {
             if (obstacleCap(q.x, q.z) < 4) continue;
             const pl = toW(hu, hv + side * (sd / 2 + 1.5)); // porch light on the street side
             const floors = r() < 0.14 ? 3 : r() < 0.78 ? 2 : 1;
-            houses.push({ lx: pl.x, lz: pl.z, x: q.x, z: q.z, y: heightAt(q.x, q.z) - 0.3, w: sw, d: sd, h: floors * (2.9 + r() * 0.25), rot: rot + (side > 0 ? Math.PI : 0), tone: r() });
+            const house = { lx: pl.x, lz: pl.z, x: q.x, z: q.z, y: heightAt(q.x, q.z) - 0.3, w: sw, d: sd, h: floors * (2.9 + r() * 0.25), rot: rot + (side > 0 ? Math.PI : 0), tone: r() };
+            houses.push(house);
+            collisionBoxes.push({ x: house.x, z: house.z, w: house.w, d: house.d, rot: house.rot });
+            homeCandidates.push(house);
           }
         }
         }
