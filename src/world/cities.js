@@ -1010,6 +1010,9 @@ export class Cities {
     this.lightMeshes.push({ mesh: lightMesh, count: lp.length / 3 });
     this.group.add(cityGroup);
     this.cityGroups.set(ci, cityGroup);
+    this.cityObstacles.set(ci, collisionBoxes);
+    this.homeSpawns.set(ci, homeSpawns);
+    this.pedestrianSystems.set(ci, pedestrianSystem);
     this.builtCities.add(ci);
     this.paths.push(...newPaths);
     this.cars.addPaths(newPaths);
@@ -1018,6 +1021,7 @@ export class Cities {
     return true;
   }
   removeCity(cityId) {
+    if (this.drive?.active && this.drive.cityId === cityId) return false;
     const cityGroup = this.cityGroups.get(cityId);
     if (!cityGroup) return false;
     cityGroup.removeFromParent();
@@ -1035,6 +1039,9 @@ export class Cities {
     for (const material of materials) material.dispose();
     this.cityGroups.delete(cityId);
     this.builtCities.delete(cityId);
+    this.cityObstacles.delete(cityId);
+    this.homeSpawns.delete(cityId);
+    this.pedestrianSystems.delete(cityId);
     this.towerSets = this.towerSets.filter((item) => item.cityId !== cityId);
     this.houseCells = this.houseCells.filter((item) => item.cityId !== cityId);
     this.lightMeshes = this.lightMeshes.filter((item) => item.mesh.parent !== cityGroup);
@@ -1088,6 +1095,12 @@ export class Cities {
         }
       }
       this.cars.update(cam, dt, night);
+      for (const [cityId, pedestrians] of this.pedestrianSystems) {
+        const city = CITIES[cityId];
+        const distance = Math.hypot(city.x - cam.x, city.z - cam.z);
+        pedestrians.update(Math.min(0.08, Math.max(0, dt || 0)), distance < (this.q.houseLo || 17000) + 1200);
+      }
+      this.drive?.update(dt, night, cam);
     }
     const lodTick = Math.floor(performance.now() / 220);
     if (cam && this.houseCells && lodTick !== this._lodTick) {
