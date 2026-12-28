@@ -173,7 +173,14 @@ export class CityDrive {
     this.cityId = null;
     this.destination = null;
     this.arrivalReady = false;
-    this.camera = null;
+    this.camera = null; // Aircraft camera, retained only for cockpit handoff.
+    this.driveCamera = new THREE.PerspectiveCamera(65,
+      typeof window !== 'undefined' ? window.innerWidth / Math.max(1, window.innerHeight) : 1,
+      0.1, 30000);
+    this.driveCamera.name = 'skyreach-independent-city-driving-camera';
+    this.driveCamera.up.set(0, 1, 0);
+    this.driveCamera.userData.cityDriveCamera = true;
+    this.scene.add(this.driveCamera);
     this.car = null;
     this.lastCam = null;
     this.clock = 0;
@@ -238,6 +245,48 @@ export class CityDrive {
     if (this.camera && typeof window !== 'undefined') window.__skyreachCamera = this.camera;
     return this.camera;
   }
+  activateDrivingCamera() {
+    if (!this.driveCamera) return;
+    if (typeof window !== 'undefined') {
+      window.__skyreachCityDrivingCamera = this.driveCamera;
+      window.__skyreachCityCameraActive = true;
+    }
+    this.updateDrivingCamera(0, true);
+  }
+  deactivateDrivingCamera() {
+    if (typeof window !== 'undefined') {
+      if (window.__skyreachCityDrivingCamera === this.driveCamera) {
+        window.__skyreachCityDrivingCamera = null;
+      }
+      window.__skyreachCityCameraActive = false;
+    }
+  }
+  updateDrivingCamera(dt = 0, snap = false) {
+    const camera = this.driveCamera;
+    if (!camera || !this.car) return;
+    const aspect = typeof window !== 'undefined'
+      ? window.innerWidth / Math.max(1, window.innerHeight) : camera.aspect;
+    if (Number.isFinite(aspect) && aspect > 0 && Math.abs(camera.aspect - aspect) > 0.001) {
+      camera.aspect = aspect;
+      camera.updateProjectionMatrix();
+    }
+    const forward = headingVec(this.heading);
+    const target = new THREE.Vector3(this.x + forward.x * 3.2, this.y + 1.45, this.z + forward.z * 3.2);
+    const desired = new THREE.Vector3(
+      this.x - forward.x * 13.5,
+      this.y + 6.2,
+      this.z - forward.z * 13.5
+    );
+    if (snap || !this._driveCameraReady) {
+      camera.position.copy(desired);
+      this._driveCameraReady = true;
+    } else {
+      camera.position.lerp(desired, 1 - Math.exp(-Math.max(0, dt) * 7.5));
+    }
+    camera.up.set(0, 1, 0);
+    camera.lookAt(target);
+    camera.updateMatrixWorld(true);
+  }
   chooseSpawn() {
     const cam = this.lastCam;
     const all = [...(this.cities.homeSpawns?.values?.() || [])].flat();
@@ -267,6 +316,7 @@ export class CityDrive {
     this.car.rotation.set(0, headingToRotY(this.heading), 0);
     this.car.visible = true;
     this.active = true;
+    this.activateDrivingCamera();
     if (typeof window !== 'undefined') {
       window.__skyreachCityDriving = true;
     }
@@ -279,6 +329,7 @@ export class CityDrive {
   }
   stop() {
     this.active = false; this.speed = 0; this.keys.clear();
+    this.deactivateDrivingCamera();
     if (typeof window !== 'undefined') {
       window.__skyreachCityDriving = false;
     }
@@ -406,7 +457,7 @@ export class CityDrive {
     this.keys.clear();
     this.car.visible = false;
     runtime.__skyreachCityDriving = false;
-    runtime.__skyreachCityCameraActive = false;
+    this.deactivateDrivingCamera();
     const arrive = this.panel?.querySelector('[data-drive-arrive]');
     const start = this.panel?.querySelector('[data-drive-start]');
     const exit = this.panel?.querySelector('[data-drive-exit]');
@@ -480,6 +531,7 @@ export class CityDrive {
       this.car.position.set(this.x, this.y, this.z);
     }
     this.car.updateMatrixWorld(true);
+    this.updateDrivingCamera(dt);
     const endpoint = this.airportAccessEnd();
     this.arrivalReady = !!endpoint && endpoint.d < 110;
     const arrive = this.panel?.querySelector('[data-drive-arrive]');
@@ -503,6 +555,7 @@ export class CityDrive {
     }
     this.panel?.remove();
     this.group.removeFromParent();
+    this.driveCamera?.removeFromParent();
     this.driveCamera = null;
     this.car = null;
   }
