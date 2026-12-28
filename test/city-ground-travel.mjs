@@ -56,11 +56,11 @@ assert.match(drive, /this\.deactivateDrivingCamera\(\)/,
 
 assert.match(drive, /findNearbyRoadSpawn\(\)/,
   'driving can use a nearby valid street when a generated home spawn is not ready');
-assert.match(drive, /window\.__skyreachFlightModel\?\.pos/,
+assert.match(drive, /runtime\?\.\_\_skyreachFlightModel\?\.pos/,
   'spawn selection uses the active aircraft world position rather than the offset follow camera');
 assert.match(drive, /road\.distance > 30000/,
   'road fallback searches the full loaded city radius');
-assert.match(drive, /Cannot find a drivable spawn yet/,
+assert.match(drive, /Preparing nearby streets/ ,
   'failed spawn requests show explicit home and road counts instead of leaving the aircraft view silently');
 assert.match(drive, /this\.cities\.build\(\[cityIndex\]\)/,
   'the start button builds the closest city if roads are not loaded');
@@ -68,6 +68,8 @@ assert.match(drive, /if \(this\.pendingStart\)/,
   'the city update loop retries a pending car spawn');
 assert.ok(loader.includes('renderer.render(scene, (typeof window'),
   'the real renderer call selects the independent city driving camera');
+assert.ok(loader.includes('window.__skyreachCityDrive?.active && window.__skyreachCityDrive.driveCamera?.position'),
+  'world and city streaming follow the car while driving');
 assert.match(drive, /function nearestRoad/,
   'player vehicle is constrained to the existing road graph');
 assert.match(drive, /this\.collisions\(nx, nz\)/,
