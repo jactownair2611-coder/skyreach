@@ -21,6 +21,8 @@ assert.match(cities, /path\.name === 'airport-access-road'/,
   'home spawns only advertise a destination with a generated airport approach');
 assert.match(cities, /blockedByBuilding/,
   'AI road traffic checks building and campus collision volumes');
+assert.match(cities, /Math\.atan2\(-item\.fz, item\.fx\)/,
+  'AI road vehicles use their local +X forward axis when following sloped roads');
 assert.match(cities, /this\.drive\?\.update/,
   'city drive updates with the streamed city world');
 
