@@ -50,25 +50,12 @@ async function start() {
     code = code.replace(/(\.\/world\/weather\.js)(?:\?v=[^'"]*)?/g, '$1?v=cloud-lighting-01');
     code = code.replace(/(\.\/core\/quality\.js)(?:\?v=[^'"]*)?/g, '$1?v=road-traffic-density-01');
     const base = new URL('./', import.meta.url).href;
-    // Give city driving a genuinely independent render camera. The aircraft
-    // camera controller continues updating its own camera; only the renderer's
-    // camera argument is switched while the driving mode flag is active.
-    code = "import * as __SkyreachRenderThree from './vendor/three.module.min.js';\n" +
-      "if (!__SkyreachRenderThree.WebGLRenderer.prototype.__skyreachDriveCameraPatch) {\n" +
-      "  const __skyreachOriginalRender = __SkyreachRenderThree.WebGLRenderer.prototype.render;\n" +
-      "  __SkyreachRenderThree.WebGLRenderer.prototype.render = function(scene, camera) {\n" +
-      "    const driveState = typeof window !== 'undefined' ? window.__skyreachCityDrive : null;\n" +
-      "    const driveCamera = driveState && driveState.active ? driveState.driveCamera : (typeof window !== 'undefined' ? window.__skyreachCityDrivingCamera : null);\n" +
-      "    const selectedCamera = driveCamera && driveCamera.isCamera ? driveCamera : camera;\n" +
-      "    if (typeof window !== 'undefined' && driveState && driveState.active) window.__skyreachRenderedCamera = selectedCamera;\n" +
-      "    return __skyreachOriginalRender.call(this, scene, selectedCamera);\n" +
-      "  };\n" +
-      "  __SkyreachRenderThree.WebGLRenderer.prototype.__skyreachDriveCameraPatch = true;\n" +
-      "}\n" + code;
-    code = code.replaceAll("./world/cities.js?v=city-ground-camera-03", "./world/cities.js?v=city-drive-panel-rebind-03");
-    // Refresh the city driving module independently so older cached code cannot
-    // keep the previous no-spawn / no-camera implementation alive.
-    code = code.replace(/(\.\/world\/cityDrive\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-drive-panel-rebind-03');
+    // Choose the driving camera at the actual render call. The normal aircraft
+    // camera remains untouched for flight logic, HUD and camera controls.
+    const __driveRenderCamera = "renderer.render(scene, (typeof window !== 'undefined' && window.__skyreachCityDrive?.active && window.__skyreachCityDrive.driveCamera?.isCamera) ? window.__skyreachCityDrive.driveCamera : camera)";
+    code = code.replaceAll("renderer.render(scene, camera)", __driveRenderCamera);
+    code = code.replaceAll("./world/cities.js?v=city-ground-camera-03", "./world/cities.js?v=city-drive-start-live-04");
+    code = code.replace(/(\.\/world\/cityDrive\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-drive-start-live-04');
     // Blob modules have no directory of their own. Resolve every relative static and dynamic
     // import against the real application URL before importing the generated module.
     code = code.replace(/(from\s*|import\s*\(\s*|import\s+)(['"])(\.{1,2}\/[^'"]+)\2/g,
