@@ -76,6 +76,7 @@ class Panel {
 export class Cockpit {
   constructor(visual, sim) {
     this.visual = visual; this.sim = sim;
+    if (visual.player && typeof window !== 'undefined') window.__skyreachCockpit = this;
     const t = this.t = visual.type;
     this.fam = ['airbus'].includes(t.cockpit) ? 'airbus' : 'boeing';
     this.sidestick = t.cockpit === 'airbus' || visual.typeId === 'E290';
