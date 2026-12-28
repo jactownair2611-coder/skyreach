@@ -287,51 +287,58 @@ export class CityDrive {
     camera.lookAt(target);
     camera.updateMatrixWorld(true);
   }
-  chooseSpawn() {
+  getDriveReference() {
+    const fmPosition = typeof window !== 'undefined' ? window.__skyreachFlightModel?.pos : null;
+    if (Number.isFinite(fmPosition?.x) && Number.isFinite(fmPosition?.z)) {
+      return { x: fmPosition.x, z: fmPosition.z };
+    }
     const cam = this.lastCam;
-    const cx = Number.isFinite(cam?.x) ? cam.x : Number(cam?.position?.x);
-    const cz = Number.isFinite(cam?.z) ? cam.z : Number(cam?.position?.z);
+    const x = Number.isFinite(cam?.x) ? cam.x : Number(cam?.position?.x);
+    const z = Number.isFinite(cam?.z) ? cam.z : Number(cam?.position?.z);
+    return Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null;
+  }
+  chooseSpawn() {
+    const reference = this.getDriveReference();
     const all = [...(this.cities.homeSpawns?.values?.() || [])].flat();
     if (!all.length) return null;
     all.sort((a, b) => {
-      const da = Number.isFinite(cx) && Number.isFinite(cz) ? Math.hypot(a.x - cx, a.z - cz) : 0;
-      const db = Number.isFinite(cx) && Number.isFinite(cz) ? Math.hypot(b.x - cx, b.z - cz) : 0;
+      const da = reference ? Math.hypot(a.x - reference.x, a.z - reference.z) : 0;
+      const db = reference ? Math.hypot(b.x - reference.x, b.z - reference.z) : 0;
       const apA = a.airportId ? 0 : 2500, apB = b.airportId ? 0 : 2500;
       return da + apA - (db + apB);
     });
     return all[0];
   }
   findNearbyRoadSpawn() {
-    const cam = this.lastCam;
-    const x = Number.isFinite(cam?.x) ? cam.x : Number(cam?.position?.x);
-    const z = Number.isFinite(cam?.z) ? cam.z : Number(cam?.position?.z);
-    if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+    const reference = this.getDriveReference();
+    if (!reference) return null;
     const localPaths = this.cities.cars?.paths?.filter((path) =>
       Number.isInteger(path?.cityId) && Number(path.w) <= 16.1
       && !path.hw && path.pts?.length >= 6 && path.cum?.length >= 2
     ) || [];
-    const cityIds = [...new Set(localPaths.map((path) => path.cityId))];
     let best = null;
-    for (const cityId of cityIds) {
-      const road = nearestRoad(localPaths, x, z, cityId);
-      if (!road || road.distance > 2400) continue;
-      if (!best || road.distance < best.road.distance) best = { cityId, road };
+    for (const path of localPaths) {
+      const road = nearestRoad([path], reference.x, reference.z, path.cityId);
+      if (!road || road.distance > 30000) continue;
+      if (!best || road.distance < best.road.distance) best = { cityId: path.cityId, road };
     }
     if (!best) return null;
     const { cityId, road } = best;
     const forward = headingVec(road.hdg);
     const nx = -forward.z, nz = forward.x;
-    const side = (x - road.x) * nx + (z - road.z) * nz >= 0 ? 1 : -1;
-    const curb = (Number(road.path.w) || 12) * 0.5 + 3.0;
-    const obstacleGrid = this.cities.cityObstacleGrid?.get(cityId);
-    const boxes = obstacleGrid?.get(Math.floor((road.x + nx * side * curb) / 160) + ':'
-      + Math.floor((road.z + nz * side * curb) / 160)) || [];
-    const blocked = (sx, sz) => boxes.some((box) => insideBox(sx, sz, box, 2.2));
-    let sx = road.x + nx * side * curb, sz = road.z + nz * side * curb;
-    if (blocked(sx, sz) || surfaceAt(sx, sz)?.water) {
-      sx = road.x - nx * side * curb;
-      sz = road.z - nz * side * curb;
-      if (blocked(sx, sz) || surfaceAt(sx, sz)?.water) return null;
+    // Spawn in the paved right-hand lane, not on the curb or beneath nearby
+    // terrain. The aircraft position determines which side of the road is nearer.
+    const side = (reference.x - road.x) * nx + (reference.z - road.z) * nz >= 0 ? 1 : -1;
+    const laneOffset = Math.min(2.6, Math.max(1.0, (Number(road.path.w) || 9) * 0.18));
+    let sx = road.x + nx * side * laneOffset;
+    let sz = road.z + nz * side * laneOffset;
+    const ground = surfaceAt(sx, sz);
+    if (ground?.water) {
+      sx = road.x - nx * side * laneOffset;
+      sz = road.z - nz * side * laneOffset;
+      if (surfaceAt(sx, sz)?.water) {
+        sx = road.x; sz = road.z;
+      }
     }
     return {
       cityId, cityName: 'nearby street', x: sx, z: sz, hdg: road.hdg,
@@ -340,12 +347,15 @@ export class CityDrive {
   }
   start(spawnOverride = null) {
     if (!this.car) this.buildCar();
-    if (!this.car) { this.updateUI('The city car model is not ready yet.'); return false; }
+    if (!this.car) {
+      this.updateUI('Car model unavailable: the city traffic sedan mesh has not been built.');
+      return false;
+    }
     const spawn = spawnOverride || this.chooseSpawn() || this.findNearbyRoadSpawn();
     if (!spawn) {
-      this.pendingStart = true;
-      this.pendingStartDeadline = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 25000;
-      this.updateUI('Waiting for a nearby city street and home spawn to finish loading…');
+      const pathCount = this.cities.cars?.paths?.length || 0;
+      const homeCount = [...(this.cities.homeSpawns?.values?.() || [])].reduce((n, group) => n + (group?.length || 0), 0);
+      this.updateUI('Cannot find a drivable spawn yet (' + homeCount + ' homes, ' + pathCount + ' road paths). Move closer to a city street and try again.');
       return false;
     }
     this.pendingStart = false;
@@ -353,22 +363,26 @@ export class CityDrive {
     this.destination = AIRPORTS.find((airport) => airport.id === spawn.airportId) || null;
     this.x = spawn.x; this.z = spawn.z; this.heading = spawn.hdg;
     this.speed = 0;
-    const playerVisual = typeof window !== 'undefined' ? window.__skyreachAircraftVisual : null;
-    if (playerVisual?.root) playerVisual.root.visible = true;
     const road = nearestRoad(this.cities.cars.paths, this.x, this.z, this.cityId);
     const ground = surfaceAt(this.x, this.z);
     this.y = vehicleRideHeight(this.x, this.z, road, ground);
     this.car.position.set(this.x, this.y, this.z);
     this.car.rotation.set(0, headingToRotY(this.heading), 0);
     this.car.visible = true;
+    this.car.updateMatrixWorld(true);
+    this.group.visible = true;
     this.active = true;
+    this.inCockpit = false;
     this.activateDrivingCamera();
     if (typeof window !== 'undefined') {
       window.__skyreachCityDriving = true;
+      window.__skyreachCityDriveSpawn = { x: this.x, y: this.y, z: this.z, cityId: this.cityId };
+      window.__skyreachCityDriveStartCount = (window.__skyreachCityDriveStartCount || 0) + 1;
     }
     this.arrivalReady = false;
     this.keys.clear();
-    this.updateUI('Driving mode active from ' + (spawn.cityName || 'your home') + (this.destination ? ' to ' + this.destination.name : '') + '.');
+    this.updateUI('Driving from ' + (spawn.cityName || 'nearby street')
+      + ' · Car spawned on the road. W/S accelerate · A/D steer.');
     const arrive = this.panel?.querySelector('[data-drive-arrive]');
     if (arrive) arrive.style.display = 'none';
     return true;
