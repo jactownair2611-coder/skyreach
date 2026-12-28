@@ -242,6 +242,20 @@ export class CityDrive {
     this.destination = AIRPORTS.find((airport) => airport.id === spawn.airportId) || null;
     this.x = spawn.x; this.z = spawn.z; this.heading = spawn.hdg;
     this.speed = 0;
+    const camera = this.findCamera();
+    if (camera && !this.savedCameraState) {
+      this.savedCameraState = {
+        camera, parent: camera.parent,
+        position: camera.position.clone(),
+        quaternion: camera.quaternion.clone(),
+        up: camera.up.clone(),
+      };
+    }
+    const playerVisual = typeof window !== 'undefined' ? window.__skyreachAircraftVisual : null;
+    if (playerVisual?.root) {
+      this.savedAircraftVisible = playerVisual.root.visible;
+      playerVisual.root.visible = false;
+    }
     const road = nearestRoad(this.cities.cars.paths, this.x, this.z, this.cityId);
     const ground = road || null;
     this.y = ground ? ground.y - 0.35 : surfaceAt(this.x, this.z).h;
@@ -261,6 +275,20 @@ export class CityDrive {
     this.active = false; this.speed = 0; this.keys.clear();
     if (typeof window !== 'undefined') window.__skyreachCityDriving = false;
     if (this.car) this.car.visible = false;
+    if (!this.inCockpit && typeof window !== 'undefined') {
+      const visual = window.__skyreachAircraftVisual;
+      if (visual?.root && this.savedAircraftVisible != null) visual.root.visible = this.savedAircraftVisible;
+      const saved = this.savedCameraState;
+      if (saved?.camera) {
+        if (saved.parent && saved.camera.parent !== saved.parent) saved.parent.add(saved.camera);
+        saved.camera.position.copy(saved.position);
+        saved.camera.quaternion.copy(saved.quaternion);
+        saved.camera.up.copy(saved.up);
+        saved.camera.updateMatrixWorld(true);
+      }
+      this.savedCameraState = null;
+      this.savedAircraftVisible = null;
+    }
     this.updateUI('Parked. Flight simulation controls are available again.');
     const arrive = this.panel?.querySelector('[data-drive-arrive]');
     if (arrive) arrive.style.display = 'none';
@@ -339,6 +367,7 @@ export class CityDrive {
 
     // The actual renderer camera is re-parented to the player's aircraft root.
     // It then follows the aircraft quaternion and the selected captain eye point.
+    visual.root.visible = true;
     visual.root.position.copy(fm.pos);
     visual.root.quaternion.copy(fm.q);
     visual.root.updateMatrixWorld(true);
@@ -352,6 +381,8 @@ export class CityDrive {
     camera.updateMatrixWorld(true);
     runtime.__skyreachCamera = camera;
     runtime.__skyreachCockpitViewActive = true;
+    this.savedCameraState = null;
+    this.savedAircraftVisible = null;
 
     const detail = {
       airportId: this.destination.id,
