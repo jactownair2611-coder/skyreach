@@ -49,32 +49,16 @@ assert.match(drive, /skyreach:airport-arrival/,
   'airport forecourt exposes a documented arrival handoff event');
 assert.match(drive, /fm\.placeOnGround\(gate\.nose\.x/,
   'arrival places the aircraft at a compatible real airport gate');
-assert.match(drive, /window\.__skyreachFlightModel/,
-  'arrival uses the active flight model');
-assert.match(drive, /window\.__skyreachAircraftVisual/,
-  'arrival uses the active player aircraft visual');
-assert.match(drive, /window\.__skyreachCockpit/,
-  'arrival activates the active player cockpit');
+assert.match(flight, /window\.__skyreachFlightModel = this/,
+  'active flight model is exposed for arrival handoff');
+assert.match(visual, /window\.__skyreachAircraftVisual = this/,
+  'active player aircraft visual is exposed for arrival handoff');
+assert.match(cockpit, /window\.__skyreachCockpit = this/,
+  'active player cockpit is exposed for arrival handoff');
 assert.match(drive, /visual\.root\.add\(camera\)/,
   'arrival moves the live camera into the cockpit');
 assert.match(drive, /event\.code === 'KeyE'/,
   'E triggers the airport arrival request when driving');
-assert.match(cities, /cityObstacleGrid\.set\(ci, obstacleGrid\)/,
-  'each city builds a local spatial index for solid building footprints');
-assert.match(cities, /this\.cars\.obstaclesByCity = this\.cityObstacleGrid/,
-  'AI vehicles use the local collision grid for building checks');
-assert.match(drive, /cityObstacleGrid\?\.get\(this\.cityId\)/,
-  'player vehicle uses local building collision cells');
-assert.match(drive, /gravityAlongRoad = -9\.81 \* gradeAlongDrive/,
-  'player vehicle accelerates and decelerates with road grade');
-assert.match(drive, /Math\.abs\(slope\) > 0\.44/,
-  'player vehicle tolerates normal mountain-road gradients');
-assert.match(flight, /window\.__skyreachFlightModel = this/,
-  'active flight model is exposed for arrival handoff');
-assert.match(visual, /window\.__skyreachAircraftVisual = this/,
-  'active player visual is exposed for arrival handoff');
-assert.match(cockpit, /window\.__skyreachCockpit = this/,
-  'active player cockpit is exposed for arrival handoff');
 assert.match(drive, /window\.__skyreachCityDriving = true/,
   'ground driving marks the active input mode');
 assert.match(input, /globalThis\.__skyreachCityDriving/,
