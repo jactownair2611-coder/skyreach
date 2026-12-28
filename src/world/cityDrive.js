@@ -1,0 +1,363 @@
+// Optional city-to-airport ground travel mode. Reuses the streamed city road graph,
+// current city traffic, terrain sampling and generated home spawn points.
+import * as THREE from 'three';
+import { AIRPORTS, surfaceAt } from './geography.js';
+import { clamp, headingToRotY, headingVec, vecHeading, wrap360 } from '../core/math.js';
+
+const _v3 = new THREE.Vector3();
+const DRIVE_KEYS = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space']);
+
+function nearestRoad(paths, x, z, cityId) {
+  let best = null;
+  let bestD = Infinity;
+  for (const path of paths || []) {
+    if (path.cityId !== cityId || !path.cum || path.cum.length < 2 || !Number.isFinite(path.len)) continue;
+    if (Math.hypot(path.cx - x, path.cz - z) > path.rad + 60) continue;
+    const pts = path.pts, cum = path.cum;
+    for (let i = 0; i < cum.length - 1; i++) {
+      const ax = pts[i * 3], az = pts[i * 3 + 2];
+      const bx = pts[i * 3 + 3], bz = pts[i * 3 + 5];
+      const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+      const t = l2 > 0.01 ? clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1) : 0;
+      const px = ax + dx * t, pz = az + dz * t;
+      const d = Math.hypot(x - px, z - pz);
+      if (d < bestD) {
+        const length = Math.sqrt(l2) || 1;
+        bestD = d;
+        best = {
+          path, x: px, z: pz,
+          y: pts[i * 3 + 1] + (pts[i * 3 + 4] - pts[i * 3 + 1]) * t,
+          hdg: vecHeading(dx, dz),
+          grade: (pts[i * 3 + 4] - pts[i * 3 + 1]) / length,
+          distance: d,
+        };
+      }
+    }
+  }
+  return best;
+}
+
+function insideBox(x, z, box, margin = 0) {
+  const dx = x - box.x, dz = z - box.z;
+  const a = box.rot || 0, ca = Math.cos(a), sa = Math.sin(a);
+  const lx = dx * ca + dz * sa;
+  const lz = -dx * sa + dz * ca;
+  return Math.abs(lx) < box.w / 2 + margin && Math.abs(lz) < box.d / 2 + margin;
+}
+
+export class CityPedestrians {
+  constructor(paths, cityId, count = 18) {
+    this.group = new THREE.Group();
+    this.group.name = 'city-pedestrians-' + cityId;
+    this.walkers = [];
+    this.clock = 0;
+    const valid = (paths || []).filter((p) => p?.pts?.length >= 12 && p.len > 20);
+    if (!valid.length) return;
+    const rand = (seed) => {
+      let x = (seed + 1) >>> 0;
+      return () => {
+        x = (Math.imul(x, 1664525) + 1013904223) >>> 0;
+        return x / 4294967296;
+      };
+    };
+    const R = rand(9173 + cityId * 101);
+    const skin = [0xb77752, 0x9b684d, 0xe0b58e, 0x704c3e, 0xc58e70].map((color) =>
+      new THREE.MeshStandardMaterial({ color, roughness: 0.92 })
+    );
+    const clothing = [0x334c70,0x69734c,0x8b3b35,0x51465e,0x9b875e,0x41484d,0xc4c7c3].map((color) =>
+      new THREE.MeshStandardMaterial({ color, roughness: 0.94 })
+    );
+    const headGeo = new THREE.SphereGeometry(0.13, 8, 6);
+    const bodyGeo = new THREE.CapsuleGeometry(0.16, 0.48, 3, 6);
+    const limbGeo = new THREE.CapsuleGeometry(0.055, 0.34, 2, 5);
+    for (let i = 0; i < Math.min(count, valid.length * 2); i++) {
+      const path = valid[Math.floor(R() * valid.length)];
+      const walker = new THREE.Group();
+      walker.name = 'sidewalk-pedestrian';
+      const body = new THREE.Mesh(bodyGeo, clothing[Math.floor(R() * clothing.length)]);
+      body.position.y = 0.82; walker.add(body);
+      const head = new THREE.Mesh(headGeo, skin[Math.floor(R() * skin.length)]);
+      head.position.set(0, 1.23, 0); walker.add(head);
+      const arms = [], legs = [];
+      for (const side of [-1, 1]) {
+        const arm = new THREE.Mesh(limbGeo, body.material);
+        arm.position.set(side * 0.22, 0.87, 0); walker.add(arm); arms.push(arm);
+        const leg = new THREE.Mesh(limbGeo, clothing[Math.floor(R() * clothing.length)]);
+        leg.position.set(side * 0.105, 0.36, 0); walker.add(leg); legs.push(leg);
+      }
+      const n = path.cum.length;
+      const distance = R() * Math.max(1, path.len - 8);
+      this.walkers.push({
+        group: walker, path, s: distance, dir: R() < 0.5 ? 1 : -1,
+        speed: 0.8 + R() * 0.65, phase: R() * Math.PI * 2, arms, legs,
+      });
+      walker.traverse((object) => {
+        if (object.isMesh) { object.castShadow = false; object.receiveShadow = false; }
+      });
+      this.group.add(walker);
+    }
+  }
+  update(dt, near = true) {
+    if (!near) { this.group.visible = false; return; }
+    this.group.visible = true;
+    this.clock += dt;
+    for (const walker of this.walkers) {
+      const p = walker.path;
+      walker.s += walker.dir * walker.speed * dt;
+      if (walker.s > p.len - 1) { walker.s = p.len - 1; walker.dir = -1; }
+      if (walker.s < 1) { walker.s = 1; walker.dir = 1; }
+      let i = 0;
+      while (i < p.cum.length - 2 && p.cum[i + 1] < walker.s) i++;
+      const span = Math.max(0.01, p.cum[i + 1] - p.cum[i]);
+      const t = clamp((walker.s - p.cum[i]) / span, 0, 1);
+      const pts = p.pts;
+      const x = pts[i * 3] + (pts[i * 3 + 3] - pts[i * 3]) * t;
+      const y = pts[i * 3 + 1] + (pts[i * 3 + 4] - pts[i * 3 + 1]) * t;
+      const z = pts[i * 3 + 2] + (pts[i * 3 + 5] - pts[i * 3 + 2]) * t;
+      const dx = (pts[i * 3 + 3] - pts[i * 3]) * walker.dir;
+      const dz = (pts[i * 3 + 5] - pts[i * 3 + 2]) * walker.dir;
+      walker.group.position.set(x, y + 0.05, z);
+      walker.group.rotation.y = headingToRotY(vecHeading(dx, dz));
+      walker.phase += dt * (2.8 + walker.speed);
+      const swing = Math.sin(walker.phase) * 0.38;
+      walker.legs[0].rotation.z = swing;
+      walker.legs[1].rotation.z = -swing;
+      walker.arms[0].rotation.z = -swing * 0.72;
+      walker.arms[1].rotation.z = swing * 0.72;
+    }
+  }
+}
+
+export class CityDrive {
+  constructor(cities) {
+    this.cities = cities;
+    this.scene = cities.scene;
+    this.group = new THREE.Group();
+    this.group.name = 'city-drive-player';
+    cities.group.add(this.group);
+    this.active = false;
+    this.keys = new Set();
+    this.speed = 0;
+    this.heading = 0;
+    this.x = 0; this.y = 0; this.z = 0;
+    this.cityId = null;
+    this.destination = null;
+    this.arrivalReady = false;
+    this.camera = null;
+    this.car = null;
+    this.lastCam = null;
+    this.clock = 0;
+    this._uiTimer = 0;
+    this._onKeyDown = (event) => {
+      if (!this.active || !DRIVE_KEYS.has(event.code)) return;
+      if (!event.target || !/INPUT|TEXTAREA|SELECT/.test(event.target.tagName || '')) event.preventDefault();
+      this.keys.add(event.code);
+    };
+    this._onKeyUp = (event) => this.keys.delete(event.code);
+    this._onBlur = () => this.keys.clear();
+    if (typeof window !== 'undefined') {
+      window.addEventListener('keydown', this._onKeyDown, { passive: false });
+      window.addEventListener('keyup', this._onKeyUp);
+      window.addEventListener('blur', this._onBlur);
+      window.__skyreachCityDrive = this;
+    }
+    this.buildCar();
+    this.createUI();
+  }
+  buildCar() {
+    const template = this.cities.cars?.meshes?.get('sedan');
+    if (!template) return;
+    this.car = new THREE.Mesh(template.geometry, template.material);
+    this.car.name = 'player-city-sedan';
+    this.car.visible = false;
+    this.car.castShadow = true;
+    this.group.add(this.car);
+  }
+  createUI() {
+    if (typeof document === 'undefined' || document.getElementById('skyreach-city-drive-ui')) return;
+    const panel = document.createElement('div');
+    panel.id = 'skyreach-city-drive-ui';
+    panel.style.cssText = 'position:fixed;left:18px;bottom:18px;z-index:10020;display:flex;flex-direction:column;gap:8px;max-width:300px;padding:12px 14px;border:1px solid #8a9aaa66;border-radius:12px;background:#101b27eF;color:#edf3f7;font:13px/1.4 system-ui,sans-serif;box-shadow:0 8px 30px #0008;pointer-events:auto;';
+    panel.innerHTML = '<div style="font-weight:700;letter-spacing:.04em">CITY GROUND TRAVEL</div><div data-drive-status>Nearby home spawn will appear when a city finishes loading.</div><div style="opacity:.78">W / S accelerate and brake · A / D steer · Space handbrake · E arrive</div><div style="display:flex;gap:7px;flex-wrap:wrap"><button data-drive-start style="padding:7px 10px;border-radius:7px;border:0;background:#4c789d;color:white;font-weight:700;cursor:pointer">Start at home</button><button data-drive-exit style="padding:7px 10px;border-radius:7px;border:1px solid #66798c;background:#263747;color:white;cursor:pointer">Exit car</button><button data-drive-arrive style="padding:7px 10px;border-radius:7px;border:0;background:#3b896d;color:white;font-weight:700;cursor:pointer;display:none">Enter aircraft</button></div>';
+    document.body.appendChild(panel);
+    this.panel = panel;
+    this.status = panel.querySelector('[data-drive-status]');
+    panel.querySelector('[data-drive-start]').addEventListener('click', () => this.start());
+    panel.querySelector('[data-drive-exit]').addEventListener('click', () => this.stop());
+    panel.querySelector('[data-drive-arrive]').addEventListener('click', () => this.requestAircraftTransfer());
+    this.updateUI('Load a city near an airport, then start from one of its homes.');
+  }
+  updateUI(message) {
+    if (!this.status) return;
+    this.status.textContent = message;
+  }
+  findCamera() {
+    if (this.camera) return this.camera;
+    const candidate = this.scene?.getObjectByProperty?.('isCamera', true);
+    if (candidate?.isCamera) this.camera = candidate;
+    else if (typeof window !== 'undefined' && window.__skyreachCamera?.isCamera) this.camera = window.__skyreachCamera;
+    return this.camera;
+  }
+  chooseSpawn() {
+    const cam = this.lastCam;
+    const all = [...(this.cities.homeSpawns?.values?.() || [])].flat();
+    if (!all.length) return null;
+    all.sort((a, b) => {
+      const da = cam ? Math.hypot(a.x - cam.x, a.z - cam.z) : 0;
+      const db = cam ? Math.hypot(b.x - cam.x, b.z - cam.z) : 0;
+      const apA = a.airportId ? 0 : 2500, apB = b.airportId ? 0 : 2500;
+      return da + apA - (db + apB);
+    });
+    return all[0];
+  }
+  start() {
+    if (!this.car) { this.updateUI('The city car model is not ready yet.'); return false; }
+    const spawn = this.chooseSpawn();
+    if (!spawn) { this.updateUI('A city tile has not finished loading yet. Move closer to a city and try again.'); return false; }
+    this.cityId = spawn.cityId;
+    this.destination = AIRPORTS.find((airport) => airport.id === spawn.airportId) || null;
+    this.x = spawn.x; this.z = spawn.z; this.heading = spawn.hdg;
+    this.speed = 0;
+    const road = nearestRoad(this.cities.cars.paths, this.x, this.z, this.cityId);
+    const ground = road || null;
+    this.y = ground ? ground.y - 0.35 : surfaceAt(this.x, this.z).h;
+    this.car.position.set(this.x, this.y, this.z);
+    this.car.rotation.set(0, headingToRotY(this.heading), 0);
+    this.car.visible = true;
+    this.active = true;
+    this.arrivalReady = false;
+    this.keys.clear();
+    this.updateUI('Driving from ' + (spawn.cityName || 'your home') + (this.destination ? ' to ' + this.destination.name : '') + '.');
+    const arrive = this.panel?.querySelector('[data-drive-arrive]');
+    if (arrive) arrive.style.display = 'none';
+    return true;
+  }
+  stop() {
+    this.active = false; this.speed = 0; this.keys.clear();
+    if (this.car) this.car.visible = false;
+    this.updateUI('Parked. Flight simulation controls are available again.');
+    const arrive = this.panel?.querySelector('[data-drive-arrive]');
+    if (arrive) arrive.style.display = 'none';
+  }
+  collisions(nx, nz) {
+    const boxes = this.cities.cityObstacles?.get(this.cityId) || [];
+    for (const box of boxes) if (insideBox(nx, nz, box, 1.55)) return true;
+    for (const other of this.cities.cars?.cars || []) {
+      const p = other.world;
+      if (p && Math.hypot(nx - p.x, nz - p.z) < 3.5 + (other.type?.length || 4.5) * 0.22) return true;
+    }
+    const walkers = this.cities.pedestrianSystems?.get(this.cityId)?.walkers || [];
+    for (const walker of walkers) {
+      const p = walker.group.position;
+      if (Math.hypot(nx - p.x, nz - p.z) < 2.2) return true;
+    }
+    return false;
+  }
+  airportAccessEnd() {
+    if (!this.destination) return null;
+    let best = null, bestD = Infinity;
+    for (const path of this.cities.cars.paths) {
+      if (path.airportId !== this.destination.id || !path.pts?.length) continue;
+      const i = path.pts.length - 3;
+      const x = path.pts[i], z = path.pts[i + 2];
+      const d = Math.hypot(this.x - x, this.z - z);
+      if (d < bestD) { bestD = d; best = { x, z, d }; }
+    }
+    return best;
+  }
+  requestAircraftTransfer() {
+    if (!this.arrivalReady || !this.destination) return false;
+    const detail = {
+      airportId: this.destination.id,
+      airportName: this.destination.name,
+      vehiclePosition: { x: this.x, y: this.y, z: this.z },
+      source: 'city-drive',
+    };
+    if (typeof window !== 'undefined') {
+      window.__skyreachAirportArrival = detail;
+      window.dispatchEvent(new CustomEvent('skyreach:airport-arrival', { detail }));
+      if (typeof window.__skyreachAirportHandoff === 'function') {
+        window.__skyreachAirportHandoff(detail);
+      }
+    }
+    this.updateUI('Airport arrival reached. The cockpit-transfer request was sent to the flight runtime.');
+    return true;
+  }
+  update(dt, night, cam) {
+    if (cam) this.lastCam = cam;
+    if (!this.active || !this.car) return;
+    dt = clamp(dt || 0, 0, 0.08);
+    this.clock += dt;
+    const throttle = this.keys.has('KeyW') || this.keys.has('ArrowUp');
+    const brake = this.keys.has('KeyS') || this.keys.has('ArrowDown');
+    const steer = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0)
+      - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
+    const handbrake = this.keys.has('Space');
+    if (throttle) this.speed += 5.2 * dt;
+    else if (brake) this.speed -= (this.speed > 0.5 ? 11.5 : 3.4) * dt;
+    else this.speed *= Math.exp(-0.42 * dt);
+    this.speed = clamp(this.speed, -4.5, 31);
+    if (handbrake) this.speed *= Math.exp(-3.2 * dt);
+    const steerFactor = clamp(Math.abs(this.speed) / 5, 0, 1);
+    const yawRate = steer * (0.16 + 0.66 * steerFactor) * Math.sign(this.speed || 1);
+    this.heading = wrap360(this.heading + yawRate * dt * 57.2958);
+    const f = headingVec(this.heading);
+    const nx = this.x + f.x * this.speed * dt;
+    const nz = this.z + f.z * this.speed * dt;
+    const road = nearestRoad(this.cities.cars.paths, nx, nz, this.cityId);
+    const roadLimit = road ? road.path.w / 2 + 7 : 0;
+    const offRoad = !road || road.distance > roadLimit;
+    const ground = surfaceAt(nx, nz);
+    const slope = road?.grade ?? 0;
+    if (ground.water || Math.abs(slope) > 0.22 || offRoad || this.collisions(nx, nz)) {
+      this.speed = 0;
+    } else {
+      this.x = nx; this.z = nz;
+      this.y = (road?.y ?? ground.h + 0.35) - 0.35;
+    }
+    if (road && road.distance < roadLimit + 3) {
+      const fwd = headingVec(road.hdg);
+      const roadPitch = Math.atan(road.grade);
+      this.car.rotation.set(0, headingToRotY(this.heading), roadPitch);
+      this.car.position.set(this.x, this.y, this.z);
+    } else {
+      this.car.rotation.set(0, headingToRotY(this.heading), 0);
+      this.car.position.set(this.x, this.y, this.z);
+    }
+    this.car.updateMatrixWorld(true);
+    const endpoint = this.airportAccessEnd();
+    this.arrivalReady = !!endpoint && endpoint.d < 110;
+    const arrive = this.panel?.querySelector('[data-drive-arrive]');
+    if (arrive) arrive.style.display = this.arrivalReady ? 'inline-block' : 'none';
+    this._uiTimer -= dt;
+    if (this._uiTimer <= 0) {
+      this._uiTimer = 0.35;
+      const mph = Math.round(Math.abs(this.speed) * 2.23694);
+      const destination = this.destination ? this.destination.name : 'nearby road network';
+      this.updateUI(mph + ' mph · ' + destination + (this.arrivalReady ? ' · Airport forecourt reached.' : ''));
+    }
+    const camera = this.findCamera();
+    const desired = new THREE.Vector3(this.x - f.x * 13, this.y + 7.2, this.z - f.z * 13);
+    if (camera) {
+      camera.position.lerp(desired, 1 - Math.exp(-4.2 * dt));
+      camera.lookAt(this.x + f.x * 5, this.y + 1.5, this.z + f.z * 5);
+    } else if (cam && typeof cam.set === 'function') {
+      cam.set(desired.x, desired.y, desired.z);
+    } else if (cam) {
+      cam.x = desired.x; cam.y = desired.y; cam.z = desired.z;
+    }
+  }
+  dispose() {
+    this.stop();
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('keydown', this._onKeyDown);
+      window.removeEventListener('keyup', this._onKeyUp);
+      window.removeEventListener('blur', this._onBlur);
+      if (window.__skyreachCityDrive === this) delete window.__skyreachCityDrive;
+      delete window.__skyreachAirportArrival;
+    }
+    this.panel?.remove();
+    this.group.removeFromParent();
+    this.car = null;
+  }
+}
