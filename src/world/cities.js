@@ -6,7 +6,7 @@ import { CITIES, AIRPORTS, heightAt, inAirportBounds, surfaceAt } from './geogra
 import { rng, clamp, smoothstep } from '../core/math.js';
 import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed, buildRoadTurnConnector } from './roadTraffic.js?v=city-turns-01';
 import { createGroundPoolMesh } from './lightPools.js';
-import { CityDrive, CityPedestrians } from './cityDrive.js?v=city-ground-travel-06';
+import { CityDrive, CityPedestrians } from './cityDrive.js?v=city-ground-camera-01';
 
 const yieldCityFrame = () => new Promise((resolve) => {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve());
