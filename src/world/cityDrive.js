@@ -1,4 +1,5 @@
-// Optional city-to-airport ground travel mode. Reuses the streamed city road graph,
+// Optional city-to-airport ground travel mode. Diagnostic rebuild marker 2026-12-27.
+// Reuses the streamed city road graph,
 // current city traffic, terrain sampling and generated home spawn points.
 import * as THREE from 'three';
 import { AIRPORTS, surfaceAt } from './geography.js';
