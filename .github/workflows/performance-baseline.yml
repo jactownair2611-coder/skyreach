@@ -44,6 +44,8 @@ jobs:
         run: node test/performance-baseline.mjs
       - name: Verify city traffic turns and density
         run: node test/road-traffic-turns.mjs
+      - name: Verify city ground travel, sidewalks and collision integration
+        run: node test/city-ground-travel.mjs
       - name: Verify weather, cockpit and ground handling
         run: node test/environment-and-flight-controls.mjs
       - name: Validate mirrored A321neo Sharklet frames
