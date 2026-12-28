@@ -5,7 +5,7 @@ import { AIRPORTS, surfaceAt } from './geography.js';
 import { clamp, headingToRotY, headingVec, vecHeading, wrap360 } from '../core/math.js';
 
 const _v3 = new THREE.Vector3();
-const DRIVE_KEYS = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space']);
+const DRIVE_KEYS = new Set(['KeyW','KeyA','KeyS','KeyD','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space']);
 
 function nearestRoad(paths, x, z, cityId) {
   let best = null;
@@ -168,6 +168,10 @@ export class CityDrive {
     this._onKeyDown = (event) => {
       if (!this.active || !DRIVE_KEYS.has(event.code)) return;
       if (!event.target || !/INPUT|TEXTAREA|SELECT/.test(event.target.tagName || '')) event.preventDefault();
+      if (event.code === 'KeyE') {
+        this.requestAircraftTransfer();
+        return;
+      }
       this.keys.add(event.code);
     };
     this._onKeyUp = (event) => this.keys.delete(event.code);
@@ -197,7 +201,7 @@ export class CityDrive {
     const panel = document.createElement('div');
     panel.id = 'skyreach-city-drive-ui';
     panel.style.cssText = 'position:fixed;left:18px;bottom:18px;z-index:10020;display:flex;flex-direction:column;gap:8px;max-width:300px;padding:12px 14px;border:1px solid #8a9aaa66;border-radius:12px;background:#101b27eF;color:#edf3f7;font:13px/1.4 system-ui,sans-serif;box-shadow:0 8px 30px #0008;pointer-events:auto;';
-    panel.innerHTML = '<div style="font-weight:700;letter-spacing:.04em">CITY GROUND TRAVEL</div><div data-drive-status>Nearby home spawn will appear when a city finishes loading.</div><div style="opacity:.78">W / S accelerate and brake · A / D steer · Space handbrake · E arrive</div><div style="display:flex;gap:7px;flex-wrap:wrap"><button data-drive-start style="padding:7px 10px;border-radius:7px;border:0;background:#4c789d;color:white;font-weight:700;cursor:pointer">Start at home</button><button data-drive-exit style="padding:7px 10px;border-radius:7px;border:1px solid #66798c;background:#263747;color:white;cursor:pointer">Exit car</button><button data-drive-arrive style="padding:7px 10px;border-radius:7px;border:0;background:#3b896d;color:white;font-weight:700;cursor:pointer;display:none">Enter aircraft</button></div>';
+    panel.innerHTML = '<div style="font-weight:700;letter-spacing:.04em">CITY GROUND TRAVEL</div><div data-drive-status>Nearby home spawn will appear when a city finishes loading.</div><div style="opacity:.78">W / S accelerate and brake · A / D steer · Space handbrake · E request arrival</div><div style="display:flex;gap:7px;flex-wrap:wrap"><button data-drive-start style="padding:7px 10px;border-radius:7px;border:0;background:#4c789d;color:white;font-weight:700;cursor:pointer">Start at home</button><button data-drive-exit style="padding:7px 10px;border-radius:7px;border:1px solid #66798c;background:#263747;color:white;cursor:pointer">Exit car</button><button data-drive-arrive style="padding:7px 10px;border-radius:7px;border:0;background:#3b896d;color:white;font-weight:700;cursor:pointer;display:none">Request cockpit transfer</button></div>';
     document.body.appendChild(panel);
     this.panel = panel;
     this.status = panel.querySelector('[data-drive-status]');
@@ -301,7 +305,7 @@ export class CityDrive {
         window.__skyreachAirportHandoff(detail);
       }
     }
-    this.updateUI('Airport arrival recorded. The flight runtime can receive this handoff through the skyreach:airport-arrival event.');
+    this.updateUI('Airport arrival request sent. A flight-runtime handoff handler is required to move into the cockpit.');
     return true;
   }
   update(dt, night, cam) {
