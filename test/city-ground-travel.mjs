@@ -33,20 +33,22 @@ assert.match(cities, /Math\.atan2\(-item\.fz, item\.fx\)/,
 assert.match(cities, /this\.drive\?\.update/,
   'city drive updates with the streamed city world');
 
-assert.doesNotMatch(drive, /attachDriveCamera|updateDriveCamera|captureCameraState|camera\.lookAt/,
-  'city driving does not override or mutate the aircraft camera');
+assert.match(drive, /new THREE\.PerspectiveCamera/,
+  'city driving owns a separate renderer camera');
+assert.match(drive, /window\.__skyreachCityDrivingCamera = this\.driveCamera/,
+  'the independent driving camera is selected while driving');
+assert.match(drive, /camera\.lookAt\(target\)/,
+  'the independent car camera follows and looks toward the vehicle');
 assert.doesNotMatch(drive, /playerVisual\.root\.visible = false/,
   'starting city driving never hides the player aircraft');
 assert.match(drive, /if \(visual\?\.root\) visual\.root\.visible = true/,
   'exiting city driving guarantees the player aircraft is visible');
 assert.match(drive, /vehicleRideHeight/,
   'the player car is placed against sampled road and terrain surface height');
-assert.match(drive, /camera\.lookAt/,
-  'the car camera has its own follow/look controller');
-assert.match(drive, /this\.cameraMode === 'chase' \? 'hood' : 'chase'/,
-  'the car can switch between independent chase and hood camera modes');
 assert.match(drive, /window\.__skyreachCityCameraActive = true/,
   'driving marks its independent camera mode as active');
+assert.match(drive, /this\.deactivateDrivingCamera\(\)/,
+  'exiting or handing off restores the aircraft camera');
 
 assert.match(drive, /function nearestRoad/,
   'player vehicle is constrained to the existing road graph');
