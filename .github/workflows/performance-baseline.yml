@@ -36,6 +36,7 @@ jobs:
           node --check src/world/lighting.js
           node --check src/aircraft/model.js
           node --check src/world/cities.js
+          node --check src/world/cityDrive.js
           node --check src/world/lightPools.js
           node --check src/world/roadTraffic.js
       - name: Verify laptop preset and no-globe menu
