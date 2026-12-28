@@ -266,7 +266,8 @@ export class CityDrive {
     if (arrive) arrive.style.display = 'none';
   }
   collisions(nx, nz) {
-    const boxes = this.cities.cityObstacles?.get(this.cityId) || [];
+    const grid = this.cities.cityObstacleGrid?.get(this.cityId);
+    const boxes = grid?.get(Math.floor(nx / 160) + ':' + Math.floor(nz / 160)) || [];
     for (const box of boxes) if (insideBox(nx, nz, box, 1.55)) return true;
     for (const other of this.cities.cars?.cars || []) {
       const p = other.world;
@@ -394,9 +395,25 @@ export class CityDrive {
     const steer = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0)
       - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
     const handbrake = this.keys.has('Space');
-    if (throttle) this.speed += 5.2 * dt;
-    else if (brake) this.speed -= (this.speed > 0.5 ? 11.5 : 3.4) * dt;
-    else this.speed *= Math.exp(-0.42 * dt);
+    const currentRoad = nearestRoad(this.cities.cars.paths, this.x, this.z, this.cityId);
+    const forward = headingVec(this.heading);
+    const pathForward = currentRoad ? headingVec(currentRoad.hdg) : forward;
+    const headingAlongRoad = Math.sign(
+      forward.x * pathForward.x + forward.z * pathForward.z
+    ) || 1;
+    const gradeAlongDrive = clamp(
+      (currentRoad?.grade || 0) * headingAlongRoad * Math.sign(this.speed || 1),
+      -0.42, 0.42
+    );
+    const gravityAlongRoad = -9.81 * gradeAlongDrive;
+    if (throttle) this.speed += (5.2 + gravityAlongRoad) * dt;
+    else if (brake) {
+      this.speed += gravityAlongRoad * dt;
+      this.speed -= (this.speed > 0.5 ? 11.5 : 3.4) * dt;
+    } else {
+      this.speed += gravityAlongRoad * dt;
+      this.speed *= Math.exp(-0.42 * dt);
+    }
     this.speed = clamp(this.speed, -4.5, 31);
     if (handbrake) this.speed *= Math.exp(-3.2 * dt);
     const steerFactor = clamp(Math.abs(this.speed) / 5, 0, 1);
@@ -410,18 +427,19 @@ export class CityDrive {
     const offRoad = !road || road.distance > roadLimit;
     const ground = surfaceAt(nx, nz);
     const slope = road?.grade ?? 0;
-    if (ground.water || Math.abs(slope) > 0.22 || offRoad || this.collisions(nx, nz)) {
+    // Allow realistic mountain-road gradients while rejecting cliff faces or
+    // broken terrain samples that are too steep to be a drivable road.
+    if (ground.water || Math.abs(slope) > 0.44 || offRoad || this.collisions(nx, nz)) {
       this.speed = 0;
     } else {
       this.x = nx; this.z = nz;
       this.y = (road?.y ?? ground.h + 0.35) - 0.35;
     }
     if (road && road.distance < roadLimit + 3) {
-      const fwd = headingVec(road.hdg);
       const roadForward = headingVec(road.hdg);
       const travelForward = headingVec(this.heading);
       const direction = Math.sign(roadForward.x * travelForward.x + roadForward.z * travelForward.z) || 1;
-      const roadPitch = Math.atan(road.grade * direction);
+      const roadPitch = Math.atan(clamp(road.grade * direction, -0.42, 0.42));
       this.car.rotation.set(0, headingToRotY(this.heading), roadPitch);
       this.car.position.set(this.x, this.y, this.z);
     } else {
