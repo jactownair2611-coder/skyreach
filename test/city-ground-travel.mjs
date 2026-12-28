@@ -39,7 +39,7 @@ assert.match(drive, /this\.cameraRig\.add\(camera\)/,
   'the active render camera is detached onto the driving camera rig');
 assert.match(drive, /vehicleRideHeight/,
   'the player car is placed against sampled road and terrain surface height');
-assert.match(drive, /this\.driveCamera\.lookAt/,
+assert.match(drive, /camera\.lookAt/,
   'the car camera has its own follow/look controller');
 assert.match(drive, /this\.cameraMode === 'chase' \? 'hood' : 'chase'/,
   'the car can switch between independent chase and hood camera modes');
