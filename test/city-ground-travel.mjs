@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const cities = read('../src/world/cities.js');
@@ -96,4 +97,27 @@ assert.match(input, /globalThis\.__skyreachCityDriving/,
   'flight keyboard controls are isolated while driving');
 assert.ok(loader.includes('city-ground-input-02'),
   'runtime loader refreshes the input module');
+
+const __SKYREACH_RUNTIME_DIAG__ = (() => {
+  const chunks = [];
+  for (let i = 0; i <= 13; i++) {
+    const source = readFileSync(new URL('../src/main.data.' + i + '.js', import.meta.url), 'utf8');
+    const match = source.match(/export const P\\d+ = `([^\`]*)`;/);
+    assert.ok(match, 'runtime bundle chunk ' + i + ' is present');
+    chunks.push(match[1]);
+  }
+  const code = gunzipSync(Buffer.from(chunks.join(''), 'base64')).toString('utf8');
+  const lines = code.split('\\n');
+  const hits = [];
+  const patterns = [/renderer\\.render/, /new THREE\\.WebGLRenderer/, /new WebGLRenderer/, /camera\\s*=.*PerspectiveCamera/, /camera\\.position/, /cities\\.update/, /citySystem\\.update/, /new Cities/, /requestAnimationFrame/];
+  for (let i = 0; i < lines.length; i++) {
+    if (patterns.some((pattern) => pattern.test(lines[i]))) {
+      hits.push('L' + (i + 1) + ': ' + lines.slice(Math.max(0, i - 2), Math.min(lines.length, i + 4)).join('\\n'));
+      if (hits.length >= 35) break;
+    }
+  }
+  console.log('SKYREACH_RUNTIME_DIAGNOSTIC\\n' + hits.join('\\n---\\n') + '\\nEND_SKYREACH_RUNTIME_DIAGNOSTIC');
+  return true;
+})();
+
 console.log('City ground travel, sidewalks, pedestrian, collision and arrival handoff checks passed.');
