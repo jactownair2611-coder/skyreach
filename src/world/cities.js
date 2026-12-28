@@ -975,6 +975,9 @@ export class Cities {
     const pedestrianSystem = new CityPedestrians(
       sidewalkPaths, ci, c.tier === 3 ? 28 : c.tier === 2 ? 18 : 10
     );
+    pedestrianSystem.group.traverse((object) => {
+      if (object.isMesh) object.userData.earthGeographicGeometry = true;
+    });
     cityGroup.add(pedestrianSystem.group);
 
     // Civic facilities are modeled as separate campus complexes so the city
