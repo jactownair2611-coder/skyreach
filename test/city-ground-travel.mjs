@@ -72,6 +72,8 @@ assert.match(drive, /visual\.root\.add\(camera\)/,
   'arrival moves the live camera into the cockpit');
 assert.match(drive, /event\.code === 'KeyE'/,
   'E triggers the airport arrival request when driving');
+assert.match(drive, /runtime\.__skyreachCityCameraActive = false/,
+  'airport handoff releases the standalone driving camera mode');
 assert.match(drive, /window\.__skyreachCityDriving = true/,
   'ground driving marks the active input mode');
 assert.match(input, /globalThis\.__skyreachCityDriving/,
