@@ -26,6 +26,6 @@ assert.equal(TYPES.A359.wingtip, 'raked');
 assert.equal(TYPES.A35K.wingtip, 'raked');
 assert.equal(TYPES.B789.wingtip, 'raked787');
 assert.equal(TYPES.MD82.wingtip, 'none');
-assert.ok(loader.includes('wingtips-original-01'));
-assert.ok(index.includes('city-ground-travel-04'));
+assert.ok(loader.includes('model-ground-transfer-01'));
+assert.ok(index.includes('city-ground-travel-06'));
 console.log('Wingtip restore tests passed: legacy vertical profiles restored, raked tips preserved.');
