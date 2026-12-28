@@ -258,6 +258,8 @@ export class CityDrive {
     this.destination = AIRPORTS.find((airport) => airport.id === spawn.airportId) || null;
     this.x = spawn.x; this.z = spawn.z; this.heading = spawn.hdg;
     this.speed = 0;
+    const playerVisual = typeof window !== 'undefined' ? window.__skyreachAircraftVisual : null;
+    if (playerVisual?.root) playerVisual.root.visible = true;
     const road = nearestRoad(this.cities.cars.paths, this.x, this.z, this.cityId);
     const ground = surfaceAt(this.x, this.z);
     this.y = vehicleRideHeight(this.x, this.z, road, ground);
