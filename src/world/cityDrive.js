@@ -5,7 +5,7 @@ import { AIRPORTS, surfaceAt } from './geography.js';
 import { clamp, headingToRotY, headingVec, vecHeading, wrap360 } from '../core/math.js';
 
 const _v3 = new THREE.Vector3();
-const DRIVE_KEYS = new Set(['KeyW','KeyA','KeyS','KeyD','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space']);
+const DRIVE_KEYS = new Set(['KeyW','KeyA','KeyS','KeyD','KeyE','KeyC','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space']);
 
 function nearestRoad(paths, x, z, cityId) {
   let best = null;
@@ -35,6 +35,19 @@ function nearestRoad(paths, x, z, cityId) {
     }
   }
   return best;
+}
+
+function vehicleRideHeight(x, z, road, ground = surfaceAt(x, z)) {
+  const terrainY = Number.isFinite(ground?.h) ? ground.h : 0;
+  if (ground?.water) return terrainY + 0.08;
+  // Road ribbons are lifted slightly above the terrain. Use their actual
+  // surface only while the car footprint is on the paved road; curbside
+  // home spawns sit on the terrain/drive apron instead.
+  if (road && Number.isFinite(road.y)
+    && road.distance <= (Number(road.path?.w) || 12) * 0.5 + 0.85) {
+    return Math.max(terrainY, road.y) + 0.06;
+  }
+  return terrainY + 0.08;
 }
 
 function insideBox(x, z, box, margin = 0) {
@@ -152,6 +165,12 @@ export class CityDrive {
     this.group = new THREE.Group();
     this.group.name = 'city-drive-player';
     cities.group.add(this.group);
+    // The driving camera gets its own world-rooted mount. The live renderer
+    // camera is temporarily detached from the aircraft/cockpit hierarchy so
+    // flight-camera transforms cannot pull it back toward the aircraft.
+    this.cameraRig = new THREE.Group();
+    this.cameraRig.name = 'city-drive-camera-rig';
+    this.scene.add(this.cameraRig);
     this.active = false;
     this.keys = new Set();
     this.speed = 0;
@@ -161,6 +180,8 @@ export class CityDrive {
     this.destination = null;
     this.arrivalReady = false;
     this.camera = null;
+    this.driveCamera = null;
+    this.cameraMode = 'chase';
     this.car = null;
     this.lastCam = null;
     this.clock = 0;
@@ -168,8 +189,12 @@ export class CityDrive {
     this._onKeyDown = (event) => {
       if (!this.active || !DRIVE_KEYS.has(event.code)) return;
       if (!event.target || !/INPUT|TEXTAREA|SELECT/.test(event.target.tagName || '')) event.preventDefault();
-      if (event.code === 'KeyE') {
+        if (event.code === 'KeyE') {
         this.requestAircraftTransfer();
+        return;
+      }
+      if (event.code === 'KeyC') {
+        this.cycleCamera();
         return;
       }
       this.keys.add(event.code);
@@ -201,7 +226,7 @@ export class CityDrive {
     const panel = document.createElement('div');
     panel.id = 'skyreach-city-drive-ui';
     panel.style.cssText = 'position:fixed;left:18px;bottom:18px;z-index:10020;display:flex;flex-direction:column;gap:8px;max-width:300px;padding:12px 14px;border:1px solid #8a9aaa66;border-radius:12px;background:#101b27eF;color:#edf3f7;font:13px/1.4 system-ui,sans-serif;box-shadow:0 8px 30px #0008;pointer-events:auto;';
-    panel.innerHTML = '<div style="font-weight:700;letter-spacing:.04em">CITY GROUND TRAVEL</div><div data-drive-status>Nearby home spawn will appear when a city finishes loading.</div><div style="opacity:.78">W / S accelerate and brake · A / D steer · Space handbrake · E request arrival</div><div style="display:flex;gap:7px;flex-wrap:wrap"><button data-drive-start style="padding:7px 10px;border-radius:7px;border:0;background:#4c789d;color:white;font-weight:700;cursor:pointer">Start at home</button><button data-drive-exit style="padding:7px 10px;border-radius:7px;border:1px solid #66798c;background:#263747;color:white;cursor:pointer">Exit car</button><button data-drive-arrive style="padding:7px 10px;border-radius:7px;border:0;background:#3b896d;color:white;font-weight:700;cursor:pointer;display:none">Request cockpit transfer</button></div>';
+    panel.innerHTML = '<div style="font-weight:700;letter-spacing:.04em">CITY GROUND TRAVEL</div><div data-drive-status>Nearby home spawn will appear when a city finishes loading.</div><div style="opacity:.78">W / S accelerate and brake · A / D steer · Space handbrake · C change camera · E request arrival</div><div style="display:flex;gap:7px;flex-wrap:wrap"><button data-drive-start style="padding:7px 10px;border-radius:7px;border:0;background:#4c789d;color:white;font-weight:700;cursor:pointer">Start at home</button><button data-drive-exit style="padding:7px 10px;border-radius:7px;border:1px solid #66798c;background:#263747;color:white;cursor:pointer">Exit car</button><button data-drive-arrive style="padding:7px 10px;border-radius:7px;border:0;background:#3b896d;color:white;font-weight:700;cursor:pointer;display:none">Request cockpit transfer</button></div>';
     document.body.appendChild(panel);
     this.panel = panel;
     this.status = panel.querySelector('[data-drive-status]');
@@ -221,6 +246,49 @@ export class CityDrive {
     else if (typeof window !== 'undefined' && window.__skyreachCamera?.isCamera) this.camera = window.__skyreachCamera;
     if (this.camera && typeof window !== 'undefined') window.__skyreachCamera = this.camera;
     return this.camera;
+  }
+  captureCameraState(camera) {
+    if (!camera || this.savedCameraState) return;
+    this.savedCameraState = {
+      camera, parent: camera.parent,
+      position: camera.position.clone(),
+      quaternion: camera.quaternion.clone(),
+      up: camera.up.clone(),
+      rotationOrder: camera.rotation.order,
+      scale: camera.scale.clone(),
+    };
+  }
+  attachDriveCamera(camera) {
+    if (!camera) return;
+    this.captureCameraState(camera);
+    this.cameraRig.position.set(0, 0, 0);
+    this.cameraRig.quaternion.identity();
+    this.cameraRig.scale.set(1, 1, 1);
+    this.cameraRig.add(camera);
+    camera.rotation.order = 'YXZ';
+    camera.up.set(0, 1, 0);
+    camera.userData.cityDriveCamera = true;
+    this.driveCamera = camera;
+    this.updateDriveCamera(0, true);
+  }
+  cycleCamera() {
+    this.cameraMode = this.cameraMode === 'chase' ? 'hood' : 'chase';
+    this.updateDriveCamera(0, true);
+    this.updateUI('Driving camera: ' + (this.cameraMode === 'chase' ? 'Chase view' : 'Hood view') + '.');
+  }
+  updateDriveCamera(dt = 0, snap = false) {
+    const camera = this.driveCamera;
+    if (!camera || !this.car) return;
+    const f = headingVec(this.heading);
+    const chase = this.cameraMode === 'chase';
+    const back = chase ? 15.5 : 3.8;
+    const height = chase ? 7.1 : 2.6;
+    const lookAhead = chase ? 5.0 : 13.0;
+    const desired = new THREE.Vector3(this.x - f.x * back, this.y + height, this.z - f.z * back);
+    if (snap || dt <= 0) camera.position.copy(desired);
+    else camera.position.lerp(desired, 1 - Math.exp(-5.5 * clamp(dt, 0, 0.08)));
+    camera.lookAt(this.x + f.x * lookAhead, this.y + (chase ? 1.45 : 1.25), this.z + f.z * lookAhead);
+    camera.updateMatrixWorld(true);
   }
   chooseSpawn() {
     const cam = this.lastCam;
@@ -243,27 +311,24 @@ export class CityDrive {
     this.x = spawn.x; this.z = spawn.z; this.heading = spawn.hdg;
     this.speed = 0;
     const camera = this.findCamera();
-    if (camera && !this.savedCameraState) {
-      this.savedCameraState = {
-        camera, parent: camera.parent,
-        position: camera.position.clone(),
-        quaternion: camera.quaternion.clone(),
-        up: camera.up.clone(),
-      };
-    }
+    this.captureCameraState(camera);
     const playerVisual = typeof window !== 'undefined' ? window.__skyreachAircraftVisual : null;
     if (playerVisual?.root) {
       this.savedAircraftVisible = playerVisual.root.visible;
       playerVisual.root.visible = false;
     }
     const road = nearestRoad(this.cities.cars.paths, this.x, this.z, this.cityId);
-    const ground = road || null;
-    this.y = ground ? ground.y - 0.35 : surfaceAt(this.x, this.z).h;
+    const ground = surfaceAt(this.x, this.z);
+    this.y = vehicleRideHeight(this.x, this.z, road, ground);
     this.car.position.set(this.x, this.y, this.z);
     this.car.rotation.set(0, headingToRotY(this.heading), 0);
     this.car.visible = true;
+    this.attachDriveCamera(camera);
     this.active = true;
-    if (typeof window !== 'undefined') window.__skyreachCityDriving = true;
+    if (typeof window !== 'undefined') {
+      window.__skyreachCityDriving = true;
+      window.__skyreachCityCameraActive = true;
+    }
     this.arrivalReady = false;
     this.keys.clear();
     this.updateUI('Driving from ' + (spawn.cityName || 'your home') + (this.destination ? ' to ' + this.destination.name : '') + '.');
@@ -273,7 +338,10 @@ export class CityDrive {
   }
   stop() {
     this.active = false; this.speed = 0; this.keys.clear();
-    if (typeof window !== 'undefined') window.__skyreachCityDriving = false;
+    if (typeof window !== 'undefined') {
+      window.__skyreachCityDriving = false;
+      window.__skyreachCityCameraActive = false;
+    }
     if (this.car) this.car.visible = false;
     if (!this.inCockpit && typeof window !== 'undefined') {
       const visual = window.__skyreachAircraftVisual;
@@ -284,8 +352,14 @@ export class CityDrive {
         saved.camera.position.copy(saved.position);
         saved.camera.quaternion.copy(saved.quaternion);
         saved.camera.up.copy(saved.up);
+        saved.camera.rotation.order = saved.rotationOrder || 'XYZ';
+        if (saved.scale) saved.camera.scale.copy(saved.scale);
+        saved.camera.userData.cityDriveCamera = false;
         saved.camera.updateMatrixWorld(true);
+      } else if (saved?.camera && this.scene && saved.camera.parent !== this.scene) {
+        this.scene.add(saved.camera);
       }
+      this.driveCamera = null;
       this.savedCameraState = null;
       this.savedAircraftVisible = null;
     }
@@ -373,6 +447,8 @@ export class CityDrive {
     visual.root.updateMatrixWorld(true);
     cockpit.group.visible = true;
     visual.root.add(camera);
+    camera.userData.cityDriveCamera = false;
+    this.driveCamera = null;
     camera.position.copy(cockpit.eye(0));
     camera.rotation.order = 'YXZ';
     camera.rotation.set(0, -Math.PI / 2, 0);
@@ -464,7 +540,7 @@ export class CityDrive {
       this.speed = 0;
     } else {
       this.x = nx; this.z = nz;
-      this.y = (road?.y ?? ground.h + 0.35) - 0.35;
+      this.y = vehicleRideHeight(nx, nz, road, ground);
     }
     if (road && road.distance < roadLimit + 3) {
       const roadForward = headingVec(road.hdg);
@@ -489,16 +565,9 @@ export class CityDrive {
       const destination = this.destination ? this.destination.name : 'nearby road network';
       this.updateUI(mph + ' mph · ' + destination + (this.arrivalReady ? ' · Airport forecourt reached.' : ''));
     }
-    const camera = this.findCamera();
-    const desired = new THREE.Vector3(this.x - f.x * 13, this.y + 7.2, this.z - f.z * 13);
-    if (camera) {
-      camera.position.lerp(desired, 1 - Math.exp(-4.2 * dt));
-      camera.lookAt(this.x + f.x * 5, this.y + 1.5, this.z + f.z * 5);
-    } else if (cam && typeof cam.set === 'function') {
-      cam.set(desired.x, desired.y, desired.z);
-    } else if (cam) {
-      cam.x = desired.x; cam.y = desired.y; cam.z = desired.z;
-    }
+    // The camera stays on its dedicated world-rooted rig; no aircraft/cockpit
+    // camera parent transforms or camera-position fallback are used while driving.
+    this.updateDriveCamera(dt);
   }
   dispose() {
     this.stop();
