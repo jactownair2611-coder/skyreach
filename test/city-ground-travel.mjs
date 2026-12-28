@@ -102,22 +102,26 @@ const __SKYREACH_RUNTIME_DIAG__ = (() => {
   const chunks = [];
   for (let i = 0; i <= 13; i++) {
     const source = readFileSync(new URL('../src/main.data.' + i + '.js', import.meta.url), 'utf8');
-    const match = source.match(/export const P\\d+ = `([^\`]*)`;/);
-    assert.ok(match, 'runtime bundle chunk ' + i + ' is present');
-    chunks.push(match[1]);
+    const first = source.indexOf('`');
+    const last = source.lastIndexOf('`');
+    assert.ok(first >= 0 && last > first, 'runtime bundle chunk ' + i + ' is present');
+    chunks.push(source.slice(first + 1, last));
   }
   const code = gunzipSync(Buffer.from(chunks.join(''), 'base64')).toString('utf8');
-  const lines = code.split('\\n');
+  const lines = code.split(String.fromCharCode(10));
+  const needles = ['renderer.render', 'new THREE.WebGLRenderer', 'new WebGLRenderer',
+    'new Cities', 'requestAnimationFrame', 'cities.update', 'camera.position',
+    '__skyreachCityDriving', 'function animate', 'function render'];
   const hits = [];
-  const patterns = [/renderer\\.render/, /new THREE\\.WebGLRenderer/, /new WebGLRenderer/, /camera\\s*=.*PerspectiveCamera/, /camera\\.position/, /cities\\.update/, /citySystem\\.update/, /new Cities/, /requestAnimationFrame/];
   for (let i = 0; i < lines.length; i++) {
-    if (patterns.some((pattern) => pattern.test(lines[i]))) {
-      hits.push('L' + (i + 1) + ': ' + lines.slice(Math.max(0, i - 2), Math.min(lines.length, i + 4)).join('\\n'));
-      if (hits.length >= 35) break;
+    if (needles.some((needle) => lines[i].includes(needle))) {
+      hits.push('L' + (i + 1) + ': ' + lines.slice(Math.max(0, i - 2), Math.min(lines.length, i + 4)).join(String.fromCharCode(10)));
+      if (hits.length >= 45) break;
     }
   }
-  console.log('SKYREACH_RUNTIME_DIAGNOSTIC\\n' + hits.join('\\n---\\n') + '\\nEND_SKYREACH_RUNTIME_DIAGNOSTIC');
+  console.log('SKYREACH_RUNTIME_DIAGNOSTIC' + String.fromCharCode(10)
+    + hits.join(String.fromCharCode(10) + '---' + String.fromCharCode(10))
+    + String.fromCharCode(10) + 'END_SKYREACH_RUNTIME_DIAGNOSTIC');
   return true;
 })();
-
 console.log('City ground travel, sidewalks, pedestrian, collision and arrival handoff checks passed.');
