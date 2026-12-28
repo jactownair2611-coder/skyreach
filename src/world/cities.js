@@ -637,21 +637,28 @@ export class Cities {
     this.counts.towers += towers.length;
     this.counts.houses += houses.length;
 
-    // roads as ribbons sampled across terrain
-    const pos = [], idx = [];
+    // Roads and walkable sidewalk ribbons are sampled against the same terrain
+    // surface, keeping curb height consistent on slopes and uneven city blocks.
+    const pos = [], idx = [], sidewalkPos = [], sidewalkIdx = [];
     const addRibbon = (a, b, w, step = 60, lift = 0.35, cityId = activeCityId, recordPath = true, allowAirportAccess = false) => {
       let path = null;
+      let walkPaths = [null, null], previousWalk = [null, null];
       const L = Math.hypot(b.x - a.x, b.z - a.z);
+      if (L < 0.5) return;
       const n = Math.max(2, Math.ceil(L / step));
       const tx = (b.x - a.x) / L, tz = (b.z - a.z) / L;
-      let base = pos.length / 3;
       let started = false;
+      const hasSidewalk = recordPath && w <= 16.1;
       for (let i = 0; i <= n; i++) {
         const t = i / n;
         const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
         const sf = surfaceAt(x, z);
         const skip = sf.water || (!allowAirportAccess && inAirportBounds(x, z, 30));
-        if (skip) { started = false; path = null; continue; }
+        if (skip) {
+          started = false; path = null;
+          walkPaths = [null, null]; previousWalk = [null, null];
+          continue;
+        }
         const y = sf.h + lift;
         if (!path) { path = { pts: [], w, hw: w > 20, cityId }; if (recordPath) newPaths.push(path); }
         path.pts.push(x, y, z);
@@ -659,6 +666,37 @@ export class Cities {
         pos.push(x - tz * w / 2, y, z + tx * w / 2, x + tz * w / 2, y, z - tx * w / 2);
         if (started) idx.push(vi - 2, vi, vi - 1, vi - 1, vi, vi + 1);
         started = true;
+
+        if (hasSidewalk) {
+          for (let si = 0; si < 2; si++) {
+            const side = si === 0 ? -1 : 1;
+            const nx = -tz * side, nz = tx * side;
+            const innerOffset = w / 2 + 1.5;
+            const outerOffset = w / 2 + 4.7;
+            const inner = { x: x + nx * innerOffset, y: sf.h + lift + 0.12, z: z + nz * innerOffset };
+            const outer = { x: x + nx * outerOffset, y: sf.h + lift + 0.12, z: z + nz * outerOffset };
+            if (!walkPaths[si]) {
+              walkPaths[si] = { pts: [], cityId };
+              sidewalkPaths.push(walkPaths[si]);
+            }
+            const midOffset = (innerOffset + outerOffset) * 0.5;
+            walkPaths[si].pts.push(x + nx * midOffset, sf.h + lift + 0.16, z + nz * midOffset);
+            if (previousWalk[si]) {
+              const base = sidewalkPos.length / 3;
+              const prev = previousWalk[si];
+              sidewalkPos.push(
+                prev.inner.x, prev.inner.y, prev.inner.z,
+                prev.outer.x, prev.outer.y, prev.outer.z,
+                inner.x, inner.y, inner.z,
+                outer.x, outer.y, outer.z
+              );
+              sidewalkIdx.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+            }
+            previousWalk[si] = { inner, outer };
+          }
+        } else {
+          walkPaths = [null, null]; previousWalk = [null, null];
+        }
         if (i % 2 === 0 && w > 8 && Math.random() < 0.6) lightPts.push([x + tz * (w / 2 + 1), y + 8, z - tx * (w / 2 + 1), 2]);
       }
     };
