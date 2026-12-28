@@ -33,6 +33,19 @@ assert.match(cities, /Math\.atan2\(-item\.fz, item\.fx\)/,
 assert.match(cities, /this\.drive\?\.update/,
   'city drive updates with the streamed city world');
 
+assert.match(drive, /this\.scene\.add\(this\.cameraRig\)/,
+  'driving has a camera rig independent of the aircraft hierarchy');
+assert.match(drive, /this\.cameraRig\.add\(camera\)/,
+  'the active render camera is detached onto the driving camera rig');
+assert.match(drive, /vehicleRideHeight/,
+  'the player car is placed against sampled road and terrain surface height');
+assert.match(drive, /this\.driveCamera\.lookAt/,
+  'the car camera has its own follow/look controller');
+assert.match(drive, /this\.cameraMode === 'chase' \? 'hood' : 'chase'/,
+  'the car can switch between independent chase and hood camera modes');
+assert.match(drive, /window\.__skyreachCityCameraActive = true/,
+  'driving marks its independent camera mode as active');
+
 assert.match(drive, /function nearestRoad/,
   'player vehicle is constrained to the existing road graph');
 assert.match(drive, /this\.collisions\(nx, nz\)/,
