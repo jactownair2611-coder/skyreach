@@ -22,6 +22,7 @@ jobs:
         run: |
           node --check src/main.js
           node --check src/core/quality.js
+          node --check src/core/input.js
           node --check src/ai/traffic.js
           node --check src/world/geography.js
           node --check src/world/airportLayout.js
