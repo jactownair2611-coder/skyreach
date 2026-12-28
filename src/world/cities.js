@@ -6,7 +6,7 @@ import { CITIES, AIRPORTS, heightAt, inAirportBounds, surfaceAt } from './geogra
 import { rng, clamp, smoothstep } from '../core/math.js';
 import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed, buildRoadTurnConnector } from './roadTraffic.js?v=city-turns-01';
 import { createGroundPoolMesh } from './lightPools.js';
-import { CityDrive, CityPedestrians } from './cityDrive.js?v=city-ground-travel-05';
+import { CityDrive, CityPedestrians } from './cityDrive.js?v=city-ground-travel-06';
 
 const yieldCityFrame = () => new Promise((resolve) => {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve());
@@ -670,7 +670,7 @@ export class Cities {
         if (started) idx.push(vi - 2, vi, vi - 1, vi - 1, vi, vi + 1);
         started = true;
 
-        if (recordPath && w >= 15 && w <= 16.1 && i === Math.floor(n / 2)) {
+        if (recordPath && w >= 8.5 && w <= 16.1 && i === Math.floor(n / 2)) {
           for (const side of [-1, 1]) {
             const nx = -tz * side, nz = tx * side;
             const lx = x + nx * (w / 2 + 7.0);
