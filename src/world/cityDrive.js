@@ -165,12 +165,6 @@ export class CityDrive {
     this.group = new THREE.Group();
     this.group.name = 'city-drive-player';
     cities.group.add(this.group);
-    // The driving camera gets its own world-rooted mount. The live renderer
-    // camera is temporarily detached from the aircraft/cockpit hierarchy so
-    // flight-camera transforms cannot pull it back toward the aircraft.
-    this.cameraRig = new THREE.Group();
-    this.cameraRig.name = 'city-drive-camera-rig';
-    this.scene.add(this.cameraRig);
     this.active = false;
     this.keys = new Set();
     this.speed = 0;
