@@ -12,7 +12,8 @@ export class Input {
     this.blocked = false;
     this.mobile = null; // set by MobileControls
     addEventListener('keydown', (e) => {
-      if (this.blocked || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+      if (this.blocked || globalThis.__skyreachCityDriving
+        || e.target?.tagName === 'INPUT' || e.target?.tagName === 'SELECT' || e.target?.tagName === 'TEXTAREA') return;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Tab', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.key) || e.code.startsWith('Numpad')) e.preventDefault();
       if (!e.repeat) this.pressed.push({ code: e.code, key: e.key, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey });
       this.keys.add(e.code);
@@ -23,6 +24,13 @@ export class Input {
   down(...codes) { return codes.some((c) => this.keys.has(c)); }
   takePressed() { const p = this.pressed; this.pressed = []; return p; }
   update(dt) {
+    if (globalThis.__skyreachCityDriving) {
+      this.keys.clear();
+      this.pressed.length = 0;
+      this.axes.pitch = this.axes.roll = this.axes.yaw = 0;
+      this.kbd = { pitch: false, roll: false, yaw: false };
+      return this.axes;
+    }
     const k = this;
     // W/S pitch (W = nose down, S = nose up), A/D roll, Q/E or Left/Right arrows rudder + nose wheel.
     // Up/Down arrows are the thrust levers (handled in main.js). Numpad kept as an alternative.
