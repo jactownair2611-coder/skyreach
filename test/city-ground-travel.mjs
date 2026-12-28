@@ -45,8 +45,8 @@ assert.match(drive, /start\.onclick = \(\) => this\.start\(\)/,
   'the shared drive panel is rebound to the current CityDrive instance');
 assert.match(drive, /this\.savedAircraftVisible !== null/,
   'exiting restores the exact previous aircraft visibility state');
-assert.match(drive, /if \(visual\?\.root\) visual\.root\.visible = true/,
-  'exiting city driving guarantees the player aircraft is visible');
+assert.match(drive, /visual\?\.root && this\.savedAircraftVisible !== null/,
+  'exiting restores the prior aircraft visibility state');
 assert.match(drive, /vehicleRideHeight/,
   'the player car is placed against sampled road and terrain surface height');
 assert.match(drive, /window\.__skyreachCityCameraActive = true/,
