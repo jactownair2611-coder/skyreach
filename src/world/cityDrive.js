@@ -241,9 +241,12 @@ export class CityDrive {
   }
   findCamera() {
     if (this.camera) return this.camera;
-    const candidate = this.scene?.getObjectByProperty?.('isCamera', true);
-    if (candidate?.isCamera) this.camera = candidate;
-    else if (typeof window !== 'undefined' && window.__skyreachCamera?.isCamera) this.camera = window.__skyreachCamera;
+    const active = typeof window !== 'undefined' ? window.__skyreachCamera : null;
+    if (active?.isCamera) this.camera = active;
+    else {
+      const candidate = this.scene?.getObjectByProperty?.('isCamera', true);
+      if (candidate?.isCamera) this.camera = candidate;
+    }
     if (this.camera && typeof window !== 'undefined') window.__skyreachCamera = this.camera;
     return this.camera;
   }
@@ -261,10 +264,10 @@ export class CityDrive {
   attachDriveCamera(camera) {
     if (!camera) return;
     this.captureCameraState(camera);
-    this.cameraRig.position.set(0, 0, 0);
-    this.cameraRig.quaternion.identity();
-    this.cameraRig.scale.set(1, 1, 1);
-    this.cameraRig.add(camera);
+    // Keep the renderer's actual camera under its original owner. Moving it
+    // between scene/aircraft parents races the flight camera controller and
+    // corrupts every view. We only drive its local transform while this mode
+    // is active, converting desired world coordinates through its parent.
     camera.rotation.order = 'YXZ';
     camera.up.set(0, 1, 0);
     camera.userData.cityDriveCamera = true;
@@ -285,9 +288,17 @@ export class CityDrive {
     const height = chase ? 7.1 : 2.6;
     const lookAhead = chase ? 5.0 : 13.0;
     const desired = new THREE.Vector3(this.x - f.x * back, this.y + height, this.z - f.z * back);
-    if (snap || dt <= 0) camera.position.copy(desired);
-    else camera.position.lerp(desired, 1 - Math.exp(-5.5 * clamp(dt, 0, 0.08)));
-    camera.lookAt(this.x + f.x * lookAhead, this.y + (chase ? 1.45 : 1.25), this.z + f.z * lookAhead);
+    const target = new THREE.Vector3(
+      this.x + f.x * lookAhead,
+      this.y + (chase ? 1.45 : 1.25),
+      this.z + f.z * lookAhead
+    );
+    const parent = camera.parent;
+    const worldPosition = camera.getWorldPosition(new THREE.Vector3());
+    if (!snap && dt > 0) worldPosition.lerp(desired, 1 - Math.exp(-5.5 * clamp(dt, 0, 0.08)));
+    else worldPosition.copy(desired);
+    camera.position.copy(parent ? parent.worldToLocal(worldPosition) : worldPosition);
+    camera.lookAt(target);
     camera.updateMatrixWorld(true);
   }
   chooseSpawn() {
@@ -566,8 +577,8 @@ export class CityDrive {
       const destination = this.destination ? this.destination.name : 'nearby road network';
       this.updateUI(mph + ' mph · ' + destination + (this.arrivalReady ? ' · Airport forecourt reached.' : ''));
     }
-    // The camera stays on its dedicated world-rooted rig; no aircraft/cockpit
-    // camera parent transforms or camera-position fallback are used while driving.
+    // Apply the driving view after city/traffic updates without changing camera
+    // ownership; the regular aircraft camera lifecycle remains intact.
     this.updateDriveCamera(dt);
   }
   dispose() {
@@ -581,7 +592,6 @@ export class CityDrive {
     }
     this.panel?.remove();
     this.group.removeFromParent();
-    this.cameraRig?.removeFromParent();
     this.driveCamera = null;
     this.car = null;
   }
