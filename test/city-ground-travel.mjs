@@ -52,6 +52,10 @@ assert.match(drive, /this\.deactivateDrivingCamera\(\)/,
 
 assert.match(drive, /findNearbyRoadSpawn\(\)/,
   'driving can use a nearby valid street when a generated home spawn is not ready');
+assert.match(drive, /window\.__skyreachFlightModel\?\.pos/,
+  'spawn selection uses the active aircraft world position rather than the offset follow camera');
+assert.match(drive, /road\.distance > 30000/,
+  'road fallback searches the full loaded city radius');
 assert.match(drive, /this\.pendingStart = true/,
   'an early Start at home request waits for city streaming instead of silently failing');
 assert.match(drive, /this\.start\(spawn\)/,
