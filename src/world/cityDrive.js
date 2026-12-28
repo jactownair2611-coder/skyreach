@@ -49,6 +49,7 @@ export class CityPedestrians {
   constructor(paths, cityId, count = 18) {
     this.group = new THREE.Group();
     this.group.name = 'city-pedestrians-' + cityId;
+    this.group.userData.earthGeographicGeometry = true;
     this.walkers = [];
     this.clock = 0;
     const valid = (paths || []).filter((p) => p?.pts?.length >= 12);
@@ -150,6 +151,7 @@ export class CityDrive {
     this.scene = cities.scene;
     this.group = new THREE.Group();
     this.group.name = 'city-drive-player';
+    this.group.userData.earthGeographicGeometry = true;
     cities.group.add(this.group);
     this.active = false;
     this.keys = new Set();
@@ -186,6 +188,7 @@ export class CityDrive {
     this.car = new THREE.Mesh(template.geometry, template.material);
     this.car.name = 'player-city-sedan';
     this.car.rotation.order = 'YXZ';
+    this.car.userData.earthGeographicGeometry = true;
     this.car.visible = false;
     this.car.castShadow = true;
     this.group.add(this.car);
@@ -334,7 +337,10 @@ export class CityDrive {
     }
     if (road && road.distance < roadLimit + 3) {
       const fwd = headingVec(road.hdg);
-      const roadPitch = Math.atan(road.grade);
+      const roadForward = headingVec(road.hdg);
+      const travelForward = headingVec(this.heading);
+      const direction = Math.sign(roadForward.x * travelForward.x + roadForward.z * travelForward.z) || 1;
+      const roadPitch = Math.atan(road.grade * direction);
       this.car.rotation.set(0, headingToRotY(this.heading), roadPitch);
       this.car.position.set(this.x, this.y, this.z);
     } else {
