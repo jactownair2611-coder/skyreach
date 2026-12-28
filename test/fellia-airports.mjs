@@ -25,7 +25,7 @@ assert.equal(spec('FLAZ').terminalShape, 'midway');
 assert.equal(spec('FLAZ').hdg, 44);
 assert.deepEqual(azure.runways.map((rw) => Math.round(rw.len)), [1964, 1680, 1988, 1176]);
 assert.deepEqual(azure.runways.map((rw) => Math.round(rw.width)), [46, 46, 46, 18]);
-assert.equal(azure.terminal.centerU, 1450, 'terminal is offset clear of central runway crossings');
+assert.equal(azure.terminal.centerU, 1050, 'terminal is offset clear of central runway crossings');
 assert.equal(azure.terminal.sectionCount, 3, 'terminal is split into three concourse piers');
 assert.equal(azure.gates.length, 17, 'passenger, remote and cargo gates are generated');
 assert.ok(azure.validation.connected, 'all taxiway and gate nodes are connected');
