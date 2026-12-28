@@ -151,7 +151,6 @@ export class CityDrive {
     this.scene = cities.scene;
     this.group = new THREE.Group();
     this.group.name = 'city-drive-player';
-    this.group.userData.earthGeographicGeometry = true;
     cities.group.add(this.group);
     this.active = false;
     this.keys = new Set();
