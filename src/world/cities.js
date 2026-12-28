@@ -680,7 +680,7 @@ export class Cities {
                 x: lx, y: lampGround.h, z: lz,
                 yaw: Math.atan2(-inwardZ, inwardX),
               });
-              lightPts.push([lx - inwardX * 1.8, lampGround.h + 7.2, lz - inwardZ * 1.8, 2]);
+              lightPts.push([lx + inwardX * 1.8, lampGround.h + 7.2, lz + inwardZ * 1.8, 2]);
             }
           }
         }
