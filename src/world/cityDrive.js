@@ -2,7 +2,7 @@
 // Reuses the streamed city road graph,
 // current city traffic, terrain sampling and generated home spawn points.
 import * as THREE from 'three';
-import { AIRPORTS, surfaceAt } from './geography.js';
+import { CITIES, AIRPORTS, surfaceAt } from './geography.js';
 import { clamp, headingToRotY, headingVec, vecHeading, wrap360 } from '../core/math.js';
 
 const _v3 = new THREE.Vector3();
@@ -299,14 +299,30 @@ export class CityDrive {
     camera.updateMatrixWorld(true);
   }
   getDriveReference() {
-    const fmPosition = typeof window !== 'undefined' ? window.__skyreachFlightModel?.pos : null;
+    const runtime = typeof window !== 'undefined' ? window : null;
+    const fmPosition = runtime?.__skyreachFlightModel?.pos;
     if (Number.isFinite(fmPosition?.x) && Number.isFinite(fmPosition?.z)) {
       return { x: fmPosition.x, z: fmPosition.z };
+    }
+    const visualPosition = runtime?.__skyreachAircraftVisual?.root?.position;
+    if (Number.isFinite(visualPosition?.x) && Number.isFinite(visualPosition?.z)) {
+      return { x: visualPosition.x, z: visualPosition.z };
     }
     const cam = this.lastCam;
     const x = Number.isFinite(cam?.x) ? cam.x : Number(cam?.position?.x);
     const z = Number.isFinite(cam?.z) ? cam.z : Number(cam?.position?.z);
     return Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null;
+  }
+  nearestCityIndex() {
+    const reference = this.getDriveReference();
+    if (!reference) return null;
+    let bestIndex = null, bestDistance = Infinity;
+    for (let i = 0; i < CITIES.length; i++) {
+      const city = CITIES[i];
+      const distance = Math.hypot(city.x - reference.x, city.z - reference.z);
+      if (distance < bestDistance) { bestDistance = distance; bestIndex = i; }
+    }
+    return bestIndex;
   }
   chooseSpawn() {
     const reference = this.getDriveReference();
@@ -315,10 +331,10 @@ export class CityDrive {
     all.sort((a, b) => {
       const da = reference ? Math.hypot(a.x - reference.x, a.z - reference.z) : 0;
       const db = reference ? Math.hypot(b.x - reference.x, b.z - reference.z) : 0;
-      const apA = a.airportId ? 0 : 2500, apB = b.airportId ? 0 : 2500;
-      return da + apA - (db + apB);
+      return da - db;
     });
-    return all[0];
+    if (!reference) return all[0];
+    return all.find((spawn) => Math.hypot(spawn.x - reference.x, spawn.z - reference.z) <= 42000) || null;
   }
   findNearbyRoadSpawn() {
     const reference = this.getDriveReference();
@@ -337,24 +353,17 @@ export class CityDrive {
     const { cityId, road } = best;
     const forward = headingVec(road.hdg);
     const nx = -forward.z, nz = forward.x;
-    // Spawn in the paved right-hand lane, not on the curb or beneath nearby
-    // terrain. The aircraft position determines which side of the road is nearer.
     const side = (reference.x - road.x) * nx + (reference.z - road.z) * nz >= 0 ? 1 : -1;
     const laneOffset = Math.min(2.6, Math.max(1.0, (Number(road.path.w) || 9) * 0.18));
     let sx = road.x + nx * side * laneOffset;
     let sz = road.z + nz * side * laneOffset;
-    const ground = surfaceAt(sx, sz);
-    if (ground?.water) {
+    if (surfaceAt(sx, sz)?.water) {
       sx = road.x - nx * side * laneOffset;
       sz = road.z - nz * side * laneOffset;
-      if (surfaceAt(sx, sz)?.water) {
-        sx = road.x; sz = road.z;
-      }
+      if (surfaceAt(sx, sz)?.water) { sx = road.x; sz = road.z; }
     }
-    return {
-      cityId, cityName: 'nearby street', x: sx, z: sz, hdg: road.hdg,
-      airportId: road.path.airportId || null,
-    };
+    return { cityId, cityName: 'nearby street', x: sx, z: sz, hdg: road.hdg,
+      airportId: road.path.airportId || null };
   }
   start(spawnOverride = null) {
     if (!this.car) this.buildCar();
@@ -364,9 +373,20 @@ export class CityDrive {
     }
     const spawn = spawnOverride || this.chooseSpawn() || this.findNearbyRoadSpawn();
     if (!spawn) {
-      const pathCount = this.cities.cars?.paths?.length || 0;
-      const homeCount = [...(this.cities.homeSpawns?.values?.() || [])].reduce((n, group) => n + (group?.length || 0), 0);
-      this.updateUI('Cannot find a drivable spawn yet (' + homeCount + ' homes, ' + pathCount + ' road paths). Move closer to a city street and try again.');
+      this.pendingStart = true;
+      this.pendingStartDeadline = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 45000;
+      const cityIndex = this.nearestCityIndex();
+      if (cityIndex != null && this.pendingCityBuild !== cityIndex
+        && !this.cities.builtCities?.has(cityIndex) && !this.cities.buildingCities?.has(cityIndex)) {
+        this.pendingCityBuild = cityIndex;
+        this.updateUI('Preparing nearby streets… building the closest city road network.');
+        Promise.resolve(this.cities.build([cityIndex])).catch((error) => {
+          console.error('[Skyreach] Could not build nearby driving streets:', error);
+          this.updateUI('Could not prepare nearby roads: ' + (error?.message || 'city build failed') + '.');
+        }).finally(() => { this.pendingCityBuild = null; });
+      } else {
+        this.updateUI('Waiting for nearby city roads… (' + (this.cities.cars?.paths?.length || 0) + ' road paths loaded).');
+      }
       return false;
     }
     this.pendingStart = false;
@@ -556,9 +576,10 @@ export class CityDrive {
         return;
       }
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      if (now >= this.pendingStartDeadline) {
+      if (now >= (this.pendingStartDeadline || 0)) {
         this.pendingStart = false;
-        this.updateUI('No nearby home or local street spawn is ready. Move closer to a streamed city and try again.');
+        this.updateUI('No nearby road spawn became available. Loaded road paths: '
+          + (this.cities.cars?.paths?.length || 0) + '.');
       }
       return;
     }
