@@ -1503,7 +1503,10 @@ export class CityCars {
       const t = (car.s - cumulative[i]) / segment;
       const x0 = points[i * 3], y0 = points[i * 3 + 1], z0 = points[i * 3 + 2];
       const x1 = points[i * 3 + 3], y1 = points[i * 3 + 4], z1 = points[i * 3 + 5];
-      const fx = (x1 - x0) / segment * car.dir, fz = (z1 - z0) / segment * car.dir;
+      const fx = (x1 - x0) / segment * car.dir;
+      const fy = (y1 - y0) / segment * car.dir;
+      const fz = (z1 - z0) / segment * car.dir;
+      const pitch = Math.atan2(fy, Math.hypot(fx, fz));
       // Keep every vehicle in its own right-hand lane; larger vehicles stay inside
       // road edges with the same lane-centre offset as normal passenger cars.
       const offset = path.w * 0.25;
@@ -1511,7 +1514,8 @@ export class CityCars {
       const y = y0 + (y1 - y0) * t;
       const z = z0 + (z1 - z0) * t + fx * offset;
 
-      grouped.get(car.type.id).push({ car, x, y, z, fx, fz });
+      car.world = { x, y, z, fx, fz, pitch };
+      grouped.get(car.type.id).push({ car, x, y, z, fx, fz, pitch });
 
       if (lightOn) {
         const nose = car.type.length * 0.43;
@@ -1577,12 +1581,12 @@ export class CityCars {
       mesh.count = vehicles.length;
       for (let i = 0; i < vehicles.length; i++) {
         const item = vehicles[i];
-        const matrix = this.m.elements;
-        matrix[0] = item.fx; matrix[1] = 0; matrix[2] = item.fz; matrix[3] = 0;
-        matrix[4] = 0; matrix[5] = 1; matrix[6] = 0; matrix[7] = 0;
-        matrix[8] = -item.fz; matrix[9] = 0; matrix[10] = item.fx; matrix[11] = 0;
-        matrix[12] = item.x; matrix[13] = item.y; matrix[14] = item.z; matrix[15] = 1;
-        mesh.setMatrixAt(i, this.m);
+        poolDummy.position.set(item.x, item.y, item.z);
+        poolDummy.rotation.order = 'YXZ';
+        poolDummy.rotation.set(0, Math.atan2(item.fx, -item.fz), item.pitch);
+        poolDummy.scale.set(1, 1, 1);
+        poolDummy.updateMatrix();
+        mesh.setMatrixAt(i, poolDummy.matrix);
         mesh.setColorAt(i, item.car.color);
       }
       mesh.instanceMatrix.needsUpdate = true;
