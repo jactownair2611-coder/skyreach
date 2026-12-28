@@ -53,15 +53,15 @@ async function start() {
     // Give city driving a genuinely independent render camera. The aircraft
     // camera controller continues updating its own camera; only the renderer's
     // camera argument is switched while the driving mode flag is active.
-    code = "import * as __SkyreachRenderThree from './vendor/three.module.min.js';\\n" +
-      "if (!__SkyreachRenderThree.WebGLRenderer.prototype.__skyreachDriveCameraPatch) {\\n" +
-      "  const __skyreachOriginalRender = __SkyreachRenderThree.WebGLRenderer.prototype.render;\\n" +
-      "  __SkyreachRenderThree.WebGLRenderer.prototype.render = function(scene, camera) {\\n" +
-      "    const driveCamera = typeof window !== 'undefined' && window.__skyreachCityDrivingCamera;\\n" +
-      "    return __skyreachOriginalRender.call(this, scene, driveCamera && driveCamera.isCamera ? driveCamera : camera);\\n" +
-      "  };\\n" +
-      "  __SkyreachRenderThree.WebGLRenderer.prototype.__skyreachDriveCameraPatch = true;\\n" +
-      "}\\n" + code;
+    code = "import * as __SkyreachRenderThree from './vendor/three.module.min.js';\n" +
+      "if (!__SkyreachRenderThree.WebGLRenderer.prototype.__skyreachDriveCameraPatch) {\n" +
+      "  const __skyreachOriginalRender = __SkyreachRenderThree.WebGLRenderer.prototype.render;\n" +
+      "  __SkyreachRenderThree.WebGLRenderer.prototype.render = function(scene, camera) {\n" +
+      "    const driveCamera = typeof window !== 'undefined' && window.__skyreachCityDrivingCamera;\n" +
+      "    return __skyreachOriginalRender.call(this, scene, driveCamera && driveCamera.isCamera ? driveCamera : camera);\n" +
+      "  };\n" +
+      "  __SkyreachRenderThree.WebGLRenderer.prototype.__skyreachDriveCameraPatch = true;\n" +
+      "}\n" + code;
     code = code.replace(/(\\.\\/world\\/cities\\.js\\?v=)[^'"]+/, '$1city-drive-independent-camera-01');
     // Blob modules have no directory of their own. Resolve every relative static and dynamic
     // import against the real application URL before importing the generated module.
