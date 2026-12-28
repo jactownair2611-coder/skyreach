@@ -909,11 +909,10 @@ export class Cities {
     // projected to the closest local street so the player never starts inside
     // a house or on a building footprint.
     const cityAirports = AIRPORTS.filter((airport) => airport.city === c.name);
-    const matchingAirport = cityAirports[0] || null;
-    const destinationAirport = matchingAirport
-      && newPaths.some((path) => path.airportId === matchingAirport.id
+    const destinationAirport = cityAirports.find((airport) =>
+      newPaths.some((path) => path.airportId === airport.id
         && path.name === 'airport-access-road')
-      ? matchingAirport : null;
+    ) || null;
     const homeSpawns = [];
     const candidateStep = Math.max(1, Math.floor(homeCandidates.length / 60));
     for (let hi = 0; destinationAirport && hi < homeCandidates.length && homeSpawns.length < 60; hi += candidateStep) {
