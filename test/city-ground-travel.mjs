@@ -12,8 +12,8 @@ const cockpit = read('../src/cockpit/cockpit.js');
 
 assert.match(cities, /import \{ CityDrive, CityPedestrians \}/,
   'streamed city manager imports the ground-travel and pedestrian systems');
-assert.match(cities, /this\.cars\.obstaclesByCity = this\.cityObstacles/,
-  'AI road traffic receives the generated building collision map');
+assert.match(cities, /this\.cars\.obstaclesByCity = this\.cityObstacleGrid/,
+  'AI road traffic uses the generated building collision grid');
 assert.match(cities, /city-sidewalks/,
   'city streets generate walkable sidewalk geometry');
 assert.match(cities, /new CityPedestrians\(/,
@@ -24,6 +24,10 @@ assert.match(cities, /path\.name === 'airport-access-road'/,
   'home spawns only advertise a destination with a generated airport approach');
 assert.match(cities, /blockedByBuilding/,
   'AI road traffic checks building and campus collision volumes');
+assert.match(cities, /cityObstacleGrid\.set\(ci, obstacleGrid\)/,
+  'each streamed city creates a spatial index for building footprints');
+assert.match(cities, /obstacleGrid\.set\(key, cell = \[\]\)/,
+  'building collision footprints are grouped into nearby spatial cells');
 assert.match(cities, /Math\.atan2\(-item\.fz, item\.fx\)/,
   'AI road vehicles use their local +X forward axis when following sloped roads');
 assert.match(cities, /this\.drive\?\.update/,
@@ -35,8 +39,24 @@ assert.match(drive, /this\.collisions\(nx, nz\)/,
   'player vehicle checks building, traffic and pedestrian collisions');
 assert.match(drive, /surfaceAt\(nx, nz\)/,
   'player vehicle samples world terrain height');
+assert.match(drive, /cityObstacleGrid\?\.get\(this\.cityId\)/,
+  'player vehicle checks only its nearby city collision cells');
+assert.match(drive, /gravityAlongRoad = -9\.81 \* gradeAlongDrive/,
+  'player car responds to uphill and downhill road grades');
+assert.match(drive, /Math\.abs\(slope\) > 0\.44/,
+  'player car tolerates normal mountain-road gradients');
 assert.match(drive, /skyreach:airport-arrival/,
   'airport forecourt exposes a documented arrival handoff event');
+assert.match(drive, /fm\.placeOnGround\(gate\.nose\.x/,
+  'arrival places the aircraft at a compatible real airport gate');
+assert.match(drive, /window\.__skyreachFlightModel/,
+  'arrival uses the active flight model');
+assert.match(drive, /window\.__skyreachAircraftVisual/,
+  'arrival uses the active player aircraft visual');
+assert.match(drive, /window\.__skyreachCockpit/,
+  'arrival activates the active player cockpit');
+assert.match(drive, /visual\.root\.add\(camera\)/,
+  'arrival moves the live camera into the cockpit');
 assert.match(drive, /event\.code === 'KeyE'/,
   'E triggers the airport arrival request when driving');
 assert.match(cities, /cityObstacleGrid\.set\(ci, obstacleGrid\)/,
