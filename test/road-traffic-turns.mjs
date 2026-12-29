@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   buildRoadTurnConnector,
+  buildHighwayInterchangeRamp,
+  chooseRoadLink,
+  isHighwayMergeBlocked,
   cityTrafficDemand,
 } from '../src/world/roadTraffic.js';
 
@@ -42,6 +45,47 @@ assert.ok(
   cityTrafficDemand(24000, 650, 56) > cityTrafficDemand(24000, 420, 72),
   'new traffic cap and spacing create a denser road network'
 );
+
+const highwayPath = road([0, 5, 0, 400, 5, 0], 11.2, 28);
+const localStreet = road([-100, 2, 180, 0, 2, 180], 12, 12);
+const entryRamp = buildHighwayInterchangeRamp(highwayPath, 0, localStreet, 1, 28);
+assert.ok(entryRamp, 'an upstream highway connection creates an entry ramp');
+assert.equal(entryRamp.oneWay, true, 'entry ramps are directionally restricted');
+assert.equal(entryRamp.rampRole, 'entry');
+assert.equal(entryRamp.mergeTargetPath, highwayPath, 'entry ramp tracks its receiving carriageway');
+assert.ok(Math.abs(entryRamp.pts[0] - 0) < 0.01
+  && Math.abs(entryRamp.pts[2] - 180) < 0.01, 'entry ramp starts at the selected local street endpoint');
+assert.ok(Math.abs(entryRamp.pts.at(-3) - 0) < 0.01
+  && Math.abs(entryRamp.pts.at(-1) - 0) < 0.01, 'entry ramp ends at the highway upstream endpoint');
+const exitRamp = buildHighwayInterchangeRamp(highwayPath, 1, localStreet, 0, 28);
+assert.ok(exitRamp, 'a downstream highway connection creates an exit ramp');
+assert.equal(exitRamp.oneWay, true);
+assert.equal(exitRamp.rampRole, 'exit');
+assert.equal(exitRamp.mergeTargetPath, null);
+assert.ok(Math.abs(exitRamp.pts[0] - 400) < 0.01
+  && Math.abs(exitRamp.pts[2]) < 0.01, 'exit ramp starts at the highway downstream endpoint');
+assert.ok(Math.abs(exitRamp.pts.at(-3) + 100) < 0.01
+  && Math.abs(exitRamp.pts.at(-1) - 180) < 0.01, 'exit ramp terminates at the local street endpoint');
+
+const mergingCar = { p: entryRamp, dir: 1, s: entryRamp.len - 1, type: { length: 5 } };
+const blockingCar = { p: highwayPath, dir: 1, s: 10, type: { length: 17 } };
+assert.equal(isHighwayMergeBlocked(entryRamp, [mergingCar, blockingCar], mergingCar), true,
+  'entry ramp yields while a vehicle occupies the receiving lane');
+blockingCar.s = 140;
+assert.equal(isHighwayMergeBlocked(entryRamp, [mergingCar, blockingCar], mergingCar), false,
+  'entry ramp releases after the merge zone clears');
+
+const reverseExit = road([0, 3, 0, -100, 3, 0]);
+const straightExit = road([0, 3, 0, 100, 3, 0]);
+const rightExit = road([0, 3, 0, 0, 3, 100]);
+const selectedLink = chooseRoadLink(eastbound, 1, [
+  { path: reverseExit, end: 0 },
+  { path: straightExit, end: 0 },
+  { path: rightExit, end: 0 },
+], reverseExit, () => 0.4);
+assert.notEqual(selectedLink.path, reverseExit,
+  'traffic avoids an immediate reverse turn when a forward route is available');
+
 const citySource = readFileSync(new URL('../src/world/cities.js', import.meta.url), 'utf8');
 assert.ok(citySource.includes('divided-highway-eastbound') && citySource.includes('divided-highway-westbound'),
   'highways build separate direction-specific carriageway paths');
@@ -54,7 +98,9 @@ assert.match(citySource, /if \(path\.oneWay\) \{\s*car\.v = 0;/,
   'one-way traffic does not reverse when a ramp connection is absent');
 assert.ok(citySource.includes('addHighwayMarkings') && citySource.includes('divided-highway-central-barriers'),
   'divided highway pavement has lane markings and a central barrier');
-assert.ok(citySource.includes('curved-highway-interchange-ramp'),
-  'highway ramps are part of the actual traffic road graph');
+assert.ok(citySource.includes('curved-highway-entry-ramp') && citySource.includes('curved-highway-exit-ramp'),
+  'highway interchanges build separate directional entry and exit ramps');
+assert.ok(citySource.includes('isHighwayMergeBlocked') && citySource.includes('chooseRoadLink'),
+  'traffic yields at highway merges and avoids unnecessary reverse turns');
 
 console.log('Road traffic turn-connector and density checks passed.');
