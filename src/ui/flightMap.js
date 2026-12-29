@@ -285,8 +285,8 @@ export class FlightMapUI {
     const ctx = this.ctx;
     if (!ctx || !this.terrainCanvas) return;
     const drive = typeof window !== 'undefined' ? window.__skyreachCityDrive : null;
-    const player = G?.player;
-    const focus = drive?.active ? drive : player?.fm?.pos;
+    const mapPlayer = G?.player;
+    const focus = drive?.active ? drive : mapPlayer?.fm?.pos;
     if (this.zoom <= 1.001) {
       this.focusX = (WORLD.x0 + WORLD.x1) * 0.5;
       this.focusZ = (WORLD.z0 + WORLD.z1) * 0.5;
