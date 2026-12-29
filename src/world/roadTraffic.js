@@ -127,6 +127,120 @@ export function cityTrafficSpeed(vehicle, roadSpeed, gap = Infinity) {
 // Build a lane-to-lane cubic connector between two road-segment endpoints.
 // The incoming and outgoing tangents come from the actual road geometry, so
 // vehicles follow a curved path through junctions instead of snapping headings.
+
+// Build a one-way ramp with the correct direction for the carriageway endpoint.
+// Entry ramps run from the local street to the highway's upstream endpoint;
+// exit ramps run from the highway's downstream endpoint back to the local street.
+export function buildHighwayInterchangeRamp(highwayPath, highwayEnd, streetPath, streetEnd, segments = 24) {
+  if (!highwayPath?.pts || !streetPath?.pts
+    || ![0, 1].includes(highwayEnd) || ![0, 1].includes(streetEnd)) return null;
+  const read = (path, index) => [
+    Number(path.pts[index * 3]) || 0,
+    Number(path.pts[index * 3 + 1]) || 0,
+    Number(path.pts[index * 3 + 2]) || 0,
+  ];
+  const hCount = highwayPath.pts.length / 3;
+  const sCount = streetPath.pts.length / 3;
+  if (hCount < 2 || sCount < 2) return null;
+  const hIndex = highwayEnd ? hCount - 1 : 0;
+  const hInsideIndex = highwayEnd ? hCount - 2 : 1;
+  const sIndex = streetEnd ? sCount - 1 : 0;
+  const sInsideIndex = streetEnd ? sCount - 2 : 1;
+  const highway = read(highwayPath, hIndex);
+  const highwayInside = read(highwayPath, hInsideIndex);
+  const street = read(streetPath, sIndex);
+  const streetInside = read(streetPath, sInsideIndex);
+  const isEntry = highwayEnd === 0;
+  const p0 = isEntry ? street : highway;
+  const p0Inside = isEntry ? streetInside : highwayInside;
+  const p3 = isEntry ? highway : street;
+  const p3Inside = isEntry ? highwayInside : streetInside;
+  const normalize = (x, z) => {
+    const length = Math.hypot(x, z);
+    return length > 1e-5 ? [x / length, z / length] : null;
+  };
+  const startDir = normalize(p0[0] - p0Inside[0], p0[2] - p0Inside[2]);
+  const endDir = normalize(p3Inside[0] - p3[0], p3Inside[2] - p3[2]);
+  if (!startDir || !endDir) return null;
+  const distance = Math.hypot(p3[0] - p0[0], p3[2] - p0[2]);
+  if (distance < 25 || distance > 1500) return null;
+  const handle = Math.max(32, Math.min(260, distance * 0.34));
+  const p1 = [p0[0] + startDir[0] * handle, p0[1], p0[2] + startDir[1] * handle];
+  const p2 = [p3[0] - endDir[0] * handle, p3[1], p3[2] - endDir[1] * handle];
+  const count = Math.max(16, Math.min(48, Math.floor(segments) || 24));
+  const points = new Float32Array((count + 1) * 3);
+  const cumulative = new Float32Array(count + 1);
+  let length = 0;
+  for (let i = 0; i <= count; i++) {
+    const t = i / count, u = 1 - t;
+    const x = u*u*u*p0[0] + 3*u*u*t*p1[0] + 3*u*t*t*p2[0] + t*t*t*p3[0];
+    const y = u*u*u*p0[1] + 3*u*u*t*p1[1] + 3*u*t*t*p2[1] + t*t*t*p3[1];
+    const z = u*u*u*p0[2] + 3*u*u*t*p1[2] + 3*u*t*t*p2[2] + t*t*t*p3[2];
+    points[i * 3] = x; points[i * 3 + 1] = y; points[i * 3 + 2] = z;
+    if (i) length += Math.hypot(x - points[(i - 1) * 3], z - points[(i - 1) * 3 + 2]);
+    cumulative[i] = length;
+  }
+  if (!(length > 0.5)) return null;
+  return {
+    pts: points, cum: cumulative, len: length,
+    cx: (p0[0] + p3[0]) * 0.5, cz: (p0[2] + p3[2]) * 0.5,
+    rad: length * 0.5,
+    w: 8.6, hw: false, oneWay: true, highwayRamp: true,
+    rampRole: isEntry ? 'entry' : 'exit',
+    mergeTargetPath: isEntry ? highwayPath : null,
+    cityId: highwayPath.cityId ?? streetPath.cityId,
+    name: isEntry ? 'highway-entry-ramp' : 'highway-exit-ramp',
+  };
+}
+
+// A merging vehicle yields until the receiving carriageway's entry zone clears.
+export function isHighwayMergeBlocked(rampPath, cars, mergingCar) {
+  const target = rampPath?.mergeTargetPath;
+  if (!target || !Array.isArray(cars)) return false;
+  const ownLength = Math.max(4.5, Number(mergingCar?.type?.length) || 4.5);
+  return cars.some((other) => {
+    if (other === mergingCar || other?.p !== target || !(other.dir > 0)) return false;
+    const otherLength = Math.max(4.5, Number(other.type?.length) || 4.5);
+    const clearDistance = Math.max(38, ownLength * 1.6 + otherLength * 0.8 + 18);
+    return Number(other.s) >= -1 && Number(other.s) < clearDistance;
+  });
+}
+
+// Prefer continuing forward and avoid an immediate U-turn when another route exists.
+export function chooseRoadLink(path, end, links, previousPath, random = Math.random) {
+  if (!path?.pts || !Array.isArray(links) || !links.length) return null;
+  const options = links.filter((link) => link?.path?.pts && link.path !== previousPath);
+  const candidates = options.length ? options : links.filter((link) => link?.path?.pts);
+  if (!candidates.length) return null;
+  const count = path.pts.length / 3;
+  const endpointIndex = end ? count - 1 : 0;
+  const insideIndex = end ? count - 2 : 1;
+  const inX = path.pts[endpointIndex * 3] - path.pts[insideIndex * 3];
+  const inZ = path.pts[endpointIndex * 3 + 2] - path.pts[insideIndex * 3 + 2];
+  const inLength = Math.hypot(inX, inZ) || 1;
+  const weighted = candidates.map((link) => {
+    const target = link.path;
+    const targetCount = target.pts.length / 3;
+    const targetEndpoint = link.end ? targetCount - 1 : 0;
+    const targetInside = link.end ? targetCount - 2 : 1;
+    const outX = target.pts[targetInside * 3] - target.pts[targetEndpoint * 3];
+    const outZ = target.pts[targetInside * 3 + 2] - target.pts[targetEndpoint * 3 + 2];
+    const outLength = Math.hypot(outX, outZ) || 1;
+    const alignment = (inX * outX + inZ * outZ) / (inLength * outLength);
+    let weight = Math.max(0.18, 1.1 + alignment * 0.95);
+    if (target.highwayRamp) weight *= 0.92;
+    else if (target.hw) weight *= 1.08;
+    return { link, weight };
+  });
+  const total = weighted.reduce((sum, item) => sum + item.weight, 0);
+  let value = Math.max(0, Math.min(0.999999999, Number(random()) || 0)) * total;
+  for (const item of weighted) {
+    value -= item.weight;
+    if (value < 0) return item.link;
+  }
+  return weighted[weighted.length - 1].link;
+}
+
 export function buildRoadTurnConnector(fromPath, fromEnd, toPath, toEnd, laneFraction = 0.25, segments = 12) {
   if (!fromPath?.pts || !toPath?.pts || fromEnd === toEnd && fromPath === toPath) return null;
   const read = (path, index) => [
