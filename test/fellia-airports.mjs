@@ -53,8 +53,8 @@ for (const id of ['SHBY', 'SNGT']) {
   const remoteEnds = ap.nodes.filter((node) => node.remoteApronEnd);
   assert.equal(remoteEnds.length, 2,
     `${id} remote apron has two end-only taxi connectors`);
-  const remoteMinU = Math.min(...remote.map((gate) => gate.u - (gate.maxSpan || 36) / 2);
-  const remoteMaxU = Math.max(...remote.map((gate) => gate.u + (gate.maxSpan || 36) / 2);
+  const remoteMinU = Math.min(...remote.map((gate) => gate.u - (gate.maxSpan || 36) / 2));
+  const remoteMaxU = Math.max(...remote.map((gate) => gate.u + (gate.maxSpan || 36) / 2));
   assert.ok(remoteEnds.every((node) => node.u < remoteMinU - 100 || node.u > remoteMaxU + 100),
     `${id} remote apron connectors sit completely beyond the parked-aircraft row`);
   assert.ok(ap.validation.terminalTaxiwayClearanceOK,
