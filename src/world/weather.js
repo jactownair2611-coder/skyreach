@@ -799,7 +799,11 @@ export class Weather {
     const wrapWorld = (value, min, span) => ((value - min) % span + span) % span + min;
     // rebuild instance buffer every so often
     this.sortTimer -= dt;
-    if (this.sortTimer > 0) return;
+    if (this.sortTimer > 0) {
+      this._updateCloudShadows(camPos, sky, dt);
+      this._updateTornadoVisual(camPos, dt);
+      return;
+    }
     this.sortTimer = 0.25;
     const R = 45000;
     const items = [];
@@ -847,6 +851,61 @@ export class Weather {
         }
       }
     }
+
+    // Mature supercells build a tall, irregular cumulonimbus tower and spreading
+    // anvil. These puffs are tied to each moving weather cell and share the same
+    // capped instance buffer as ordinary clouds.
+    for (const storm of this.convectiveCells) {
+      const distance = Math.hypot(storm.x - camPos.x, storm.z - camPos.z);
+      if (distance > R + 11000 || storm.fade < 0.02) continue;
+      const ground = Math.max(0, heightAt(storm.x, storm.z));
+      const wx = this.sample(storm.x, storm.z);
+      const base = ground + Math.max(420, wx.base);
+      this.nearClusters.push({
+        x: storm.x, z: storm.z, y0: base, y1: base + 14200,
+        sx: 6800, sz: 6800, vis: 0.9 * storm.fade, dark: 0.48,
+      });
+      for (const puff of storm.puffs) {
+        const px = storm.x + puff.x, pz = storm.z + puff.z;
+        const py = base + 900 + puff.h * 13200;
+        const dd = Math.hypot(px - camPos.x, py - camPos.y, pz - camPos.z);
+        items.push([
+          dd, px, py, pz, puff.size,
+          (puff.h > 0.82 ? 0.42 : 0.62) * storm.fade,
+          puff.h, puff.rot, 0.48,
+        ]);
+      }
+    }
+
+    // Spiral high cloud bands orbit a rare tropical cyclone. The sample field
+    // below the sprites simultaneously creates its rain bands and comparatively
+    // clear central eye, so this is a visual expression of a real weather system.
+    for (const hurricane of this.hurricanes) {
+      const distance = Math.hypot(hurricane.x - camPos.x, hurricane.z - camPos.z);
+      if (distance > R + hurricane.radius || hurricane.fade < 0.02) continue;
+      const ground = Math.max(0, heightAt(hurricane.x, hurricane.z));
+      this.nearClusters.push({
+        x: hurricane.x, z: hurricane.z, y0: ground + 4200, y1: ground + 13200,
+        sx: hurricane.radius * 1.12, sz: hurricane.radius * 1.12,
+        vis: 0.88 * hurricane.fade, dark: 0.42,
+      });
+      const bands = 56;
+      for (let i = 0; i < bands; i++) {
+        const t = i / (bands - 1);
+        const radius = hurricane.radius * (0.18 + t * 0.82);
+        const angle = hurricane.phase + t * Math.PI * 5.4 + Math.sin(t * 8) * 0.12;
+        const px = hurricane.x + Math.cos(angle) * radius;
+        const pz = hurricane.z + Math.sin(angle) * radius;
+        const py = ground + 7300 + Math.sin(angle * 1.6) * 620;
+        const dd = Math.hypot(px - camPos.x, py - camPos.y, pz - camPos.z);
+        items.push([
+          dd, px, py, pz, 2600 + (1 - t) * 1000,
+          (0.17 + hurricane.intensity * 0.16) * hurricane.fade,
+          0.74, angle, 0.45,
+        ]);
+      }
+    }
+
     // Drop procedural cluster data outside the nearby weather window so memory
     // cannot accumulate for every region visited during the session.
     const keepI0 = Math.max(0, ci0 - 1), keepI1 = Math.min(CX - 1, ci1 + 1);
@@ -868,6 +927,8 @@ export class Weather {
     g.attributes.iPos.needsUpdate = true;
     g.attributes.iData.needsUpdate = true;
     this.puffCount = n;
+    this._updateCloudShadows(camPos, sky, dt);
+    this._updateTornadoVisual(camPos, dt);
   }
   // Density 0..1 of cloud at a point (for fog/visibility/turbulence)
   cloudDensityAt(p) {
