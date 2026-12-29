@@ -256,6 +256,33 @@ export function isHighwayMergeBlocked(rampPath, cars, mergingCar) {
   });
 }
 
+// Identify a movement from the inbound road's travel tangent to the outbound road.
+export function classifyRoadTurn(fromPath, fromEnd, toPath, toEnd) {
+  if (!fromPath?.pts || !toPath?.pts) return 'straight';
+  const fromCount = fromPath.pts.length / 3, toCount = toPath.pts.length / 3;
+  if (fromCount < 2 || toCount < 2) return 'straight';
+  const fi = fromEnd ? fromCount - 1 : 0, fin = fromEnd ? fromCount - 2 : 1;
+  const ti = toEnd ? toCount - 1 : 0, tin = toEnd ? toCount - 2 : 1;
+  const ix = fromPath.pts[fi * 3] - fromPath.pts[fin * 3];
+  const iz = fromPath.pts[fi * 3 + 2] - fromPath.pts[fin * 3 + 2];
+  const ox = toPath.pts[tin * 3] - toPath.pts[ti * 3];
+  const oz = toPath.pts[tin * 3 + 2] - toPath.pts[ti * 3 + 2];
+  const il = Math.hypot(ix, iz) || 1, ol = Math.hypot(ox, oz) || 1;
+  const dot = (ix * ox + iz * oz) / (il * ol);
+  if (dot > 0.82) return 'straight';
+  const cross = ix * oz - iz * ox;
+  return cross > 0 ? 'right' : 'left';
+}
+
+// Arterials use two marked lanes per direction: the inner lane feeds left
+// turns, the outer lane serves through/right movements. Local streets remain
+// single-lane each way.
+export function cityLaneFraction(path, turn = 'straight') {
+  if (!path || path.hw || Number(path.w) < 14) return 0.25;
+  if (turn === 'left') return 0.125;
+  return 0.375;
+}
+
 // Prefer continuing forward and avoid an immediate U-turn when another route exists.
 export function chooseRoadLink(path, end, links, previousPath, random = Math.random) {
   if (!path?.pts || !Array.isArray(links) || !links.length) return null;
