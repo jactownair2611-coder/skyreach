@@ -224,7 +224,7 @@ assert.ok(citySource.includes('cityTrafficDemand(this.nearLen, this.limit, 28 / 
 assert.ok(citySource.includes('const trafficScale = 0.65 + 0.7 * this.density'),
   'city density continues to scale traffic without halving the normal preset budget');
 assert.ok(pedestrianSource.includes("walker.name = 'city-civilian-pedestrian'")
-  && pedestrianSource.includes('civilianPedestrian: true')
+  && pedestrianSource.includes('walker.userData.civilianPedestrian = true')
   && pedestrianSource.includes('const trousers =')
   && pedestrianSource.includes('const hair ='),
   'sidewalk pedestrians use their own civilian models and clothing rather than ground handlers');
