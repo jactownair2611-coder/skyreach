@@ -97,6 +97,7 @@ const cities = readFileSync(new URL('../src/world/cities.js', import.meta.url), 
 const model = readFileSync(new URL('../src/aircraft/model.js', import.meta.url), 'utf8');
 const visualSync = readFileSync(new URL('../src/sim/visualSync.js', import.meta.url), 'utf8');
 const surfaceConditions = readFileSync(new URL('../src/world/surfaceConditions.js', import.meta.url), 'utf8');
+const surfacePhysics = readFileSync(new URL('../src/world/surfacePhysics.js', import.meta.url), 'utf8');
 const terrain = readFileSync(new URL('../src/world/terrain.js', import.meta.url), 'utf8');
 const airportRenderer = readFileSync(new URL('../src/world/airports.js', import.meta.url), 'utf8');
 const cityRenderer = readFileSync(new URL('../src/world/cities.js', import.meta.url), 'utf8');
@@ -150,8 +151,9 @@ assert.ok(model.includes('createGroundPoolMesh(7)'),
 assert.ok(!cockpit.includes('sightlineDrop'));
 assert.ok(cockpit.includes('this.gsY = clamp((pW.y - this.E.y) * (0.6 / Math.max(dx, 0.7)) - 0.015, -0.32, -0.12);'),
   'original glareshield and autopilot dashboard position is restored');
-assert.ok(surfaceConditions.includes('applyWetSurfaceMaterial') && surfaceConditions.includes('calculateSurfaceGrip'));
-assert.ok(weather.includes('advanceSurfaceWetness') && weather.includes('surfaceWetnessTexture'));
+assert.ok(surfaceConditions.includes('applyWetSurfaceMaterial') && surfacePhysics.includes('calculateSurfaceGrip'));
+assert.ok(surfaceConditions.includes("from './surfacePhysics.js'"), 'rendering adapter delegates to the independently testable physics module');
+assert.ok(weather.includes('surfacePhysics.js') && weather.includes('surfaceWetnessTexture'));
 assert.ok(weather.includes('surfaceConditionsAt'), 'local surface conditions are exposed to wheel contacts');
 assert.ok(flight.includes('calculateSurfaceGrip') && flight.includes('standingWaterDrag'),
   'wet grip and standing-water drag affect ground handling and runway performance');
