@@ -198,8 +198,10 @@ assert.ok(flight.includes('const pedalSteer = clamp(ctl.rud, -1, 1)'),
 assert.ok(flight.includes('const steerTarget = clamp(ctl.tiller * maxSteer * DEG + pedalSteer'));
 assert.ok(flight.includes('0.12 * s.rud * (profile.yawAuthority ?? 1)'),
   'rudder has stronger aerodynamic yaw authority');
-assert.ok(cities.includes('buildRoadTurnConnector(item.path, item.end, other.path, other.end, 0.25, 12)'),
-  'road intersections prebuild curved lane-to-lane connectors');
-assert.ok(cities.includes('const wanted = cityTrafficDemand(this.nearLen, this.limit, 56);'),
-  'city road traffic is denser than the old 72-metre spacing');
+assert.ok(cities.includes('buildRoadTurnConnector(item.path, item.end, other.path, other.end, laneFraction, 12)')
+  && cities.includes('classifyRoadTurn(item.path, item.end, other.path, other.end)'),
+  'road intersections prebuild turn-aware lane-to-lane connectors');
+assert.ok(cities.includes('cityTrafficTimeFactor(night)')
+  && cities.includes('cityTrafficDemand(this.nearLen, this.limit, 56 / trafficFactor)'),
+  'city road traffic density changes with the day/night cycle');
 console.log('Weather, wet surface accumulation, runway grip, cockpit, ground steering and traffic checks passed.');
