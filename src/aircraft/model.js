@@ -1417,7 +1417,58 @@ function buildLoTemplate(typeId, airlineId, wingtipOverride = null) {
 
 // ---------------------------------------------------------------- instance
 const glowMat = makeGlowPointsMaterial(1.0);
+
 const _q = new THREE.Quaternion();
+
+// A small shared pool provides real forward beams for the closest aircraft.
+// Every light is reused between aircraft and none casts a shadow; distant traffic
+// keeps its emissive lamps and inexpensive ground projections.
+const AIRCRAFT_BEAM_LIMIT = 12;
+const aircraftBeamPool = [];
+let aircraftBeamFrame = -1;
+
+function claimAircraftBeam(visual, time, dist, kind, source) {
+  const frame = Math.floor((Number.isFinite(time) ? time : 0) * 30);
+  if (frame !== aircraftBeamFrame) {
+    aircraftBeamFrame = frame;
+    for (const slot of aircraftBeamPool) {
+      slot.frame = -1; slot.owner = null; slot.dist = Infinity;
+      slot.light.intensity = 0;
+    }
+  }
+  while (aircraftBeamPool.length < AIRCRAFT_BEAM_LIMIT) {
+    const light = new THREE.SpotLight(0xfff4e6, 0, 800, 0.28, 0.62, 1.35);
+    light.castShadow = false;
+    const target = new THREE.Object3D();
+    aircraftBeamPool.push({ light, target, owner: null, frame: -1, dist: Infinity });
+  }
+  let slot = aircraftBeamPool.find((entry) => entry.frame === frame && entry.owner === visual);
+  if (!slot) {
+    slot = aircraftBeamPool.find((entry) => entry.frame !== frame);
+    if (!slot) {
+      let farthest = aircraftBeamPool[0];
+      for (const entry of aircraftBeamPool) if (entry.dist > farthest.dist) farthest = entry;
+      if (dist >= farthest.dist) return;
+      slot = farthest;
+    }
+    if (slot.owner !== visual) {
+      slot.light.removeFromParent(); slot.target.removeFromParent();
+      visual.root.add(slot.light, slot.target);
+    }
+  }
+  slot.owner = visual; slot.frame = frame; slot.dist = dist;
+  const taxi = kind === 'taxi';
+  slot.light.color.set(taxi ? 0xfff1d8 : 0xfff7e9);
+  slot.light.angle = taxi ? 0.43 : 0.25;
+  slot.light.penumbra = taxi ? 0.7 : 0.62;
+  slot.light.distance = taxi ? 280 : 900;
+  slot.light.intensity = (taxi ? 76 : 480) * (0.32 + visual.state.night * 0.68);
+  slot.light.position.copy(source);
+  if (taxi) slot.target.position.set(source.x + 48, -visual.gearH, source.z);
+  else slot.target.position.set(source.x + 150, source.y - 22, source.z);
+  slot.light.target = slot.target;
+}
+
 const approachN = (c, t, s) => c + clamp(t - c, -s, s);
 
 // The same span-wise deformation is applied to the fixed wing and every movable
@@ -1506,27 +1557,25 @@ export class AircraftVisual {
     const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); gg.setAttribute('color', new THREE.BufferAttribute(col, 3));
     this.glow = new THREE.Points(gg, glowMat); this.glow.frustumCulled = false; this.glow.renderOrder = 10;
     this.root.add(this.glow);
-    // Soft, ground-aligned light pools work for player and AI aircraft without
-    // enabling costly real-time shadow maps for every traffic aircraft.
+    // Batched ground pools serve the whole fleet; up to four additional instances
+    // cover strobe and beacon flashes when the aircraft is close to the surface.
     this.groundPoolGroup = new THREE.Group();
     this.groundPoolGroup.name = 'aircraft-ground-light-pools';
-    this.groundPool = createGroundPoolMesh(3);
+    this.groundPool = createGroundPoolMesh(7);
     this.groundPool.name = 'aircraft-ground-light-pools-mesh';
     this.groundPoolGroup.add(this.groundPool);
     this.root.add(this.groundPoolGroup);
     this.groundPoolDummy = new THREE.Object3D();
     this.groundPoolColor = new THREE.Color();
     this.poolLights = info.lights.filter((light) => light.kind === 'landing' || light.kind === 'taxi');
+    this.flashLights = info.lights.filter((light) => light.kind === 'strobe' || light.kind === 'strobeT' || light.kind === 'beacon');
+    this.beamLandingA = this.poolLights.find((light) => light.kind === 'landing') || null;
+    this.beamLandingB = this.poolLights.filter((light) => light.kind === 'landing')[1] || null;
+    this.beamTaxi = this.poolLights.find((light) => light.kind === 'taxi') || null;
+    this.beamScratch = new THREE.Vector3();
     this.state = defaultVisualState(this.type);
     this.strobePhase = Math.random(); this.beaconPhase = Math.random();
-    this.spots = [];
-    if (player) {
-      for (const l of info.lights) if (l.kind === 'landing' || l.kind === 'taxi') {
-        const s = new THREE.SpotLight(0xfff4e0, 0, l.kind === 'taxi' ? 260 : 900, l.kind === 'taxi' ? 0.5 : 0.22, 0.5, 1.2);
-        s.position.copy(l.pos); s.target.position.copy(l.pos).add(V(60, l.kind === 'taxi' ? -l.pos.y - this.gearH : -6, 0));
-        this.root.add(s, s.target); this.spots.push({ s, kind: l.kind, base: l.kind === 'taxi' ? 60 : 900 });
-      }
-    }
+    this._strobeOn = false; this._beaconK = 0;
   }
   _ensureHi() {
     if (this.hi) return;
@@ -1915,7 +1964,7 @@ export class AircraftVisual {
   }
   _groundLightPools() {
     const st = this.state, lt = st.lights, pool = this.groundPool;
-    const active = st.night > 0.12 && st.gear > 0.9 && (lt.landing || lt.taxi);
+    const active = st.night > 0.025 && ((st.gear > 0.9 && (lt.landing || lt.taxi)) || this._strobeOn || this._beaconK > 0.04);
     if (!active) {
       pool.count = 0;
       pool.visible = false;
@@ -1977,6 +2026,26 @@ export class AircraftVisual {
       pool.setColorAt(count, color);
       count++;
     }
+    for (const light of this.flashLights) {
+      const flash = light.kind === 'beacon' ? this._beaconK : (this._strobeOn ? 1 : 0);
+      if (flash < 0.02 || count >= 7) continue;
+      const source = light.pos.clone().applyQuaternion(this.root.quaternion).add(this.root.position);
+      const groundY = heightAt(source.x, source.z);
+      const clearance = source.y - groundY;
+      if (!Number.isFinite(clearance) || clearance < -0.2 || clearance > 110) continue;
+      const point = new THREE.Vector3(source.x, groundY + 0.24, source.z);
+      dummy.position.copy(this.groundPoolGroup.worldToLocal(point));
+      dummy.rotation.set(0, 0, 0);
+      const radius = clamp(5 + clearance * 0.15, 5, 22);
+      dummy.scale.set(radius * 1.25, radius * 1.7, 1);
+      dummy.updateMatrix();
+      pool.setMatrixAt(count, dummy.matrix);
+      const strength = flash * (0.12 + clamp(st.night, 0, 1) * 0.88) * (light.kind === 'beacon' ? 0.48 : 0.82);
+      if (light.kind === 'beacon') color.setRGB(strength, strength * 0.06, strength * 0.025);
+      else color.setRGB(strength, strength * 0.97, strength * 0.88);
+      pool.setColorAt(count, color);
+      count++;
+    }
     pool.count = count;
     pool.visible = count > 0;
     if (count > 0) {
@@ -2008,12 +2077,26 @@ export class AircraftVisual {
       col.setXYZ(i, l.color[0] * k, l.color[1] * k, l.color[2] * k);
     });
     col.needsUpdate = true;
-    for (const s of this.spots) {
-      const on = s.kind === 'taxi' ? lt.taxi : lt.landing;
-      s.s.intensity = on && st.gear > 0.9 ? (s.kind === 'taxi' ? 60 : 400) * (0.3 + st.night) : 0;
+    this._strobeOn = strobeOn;
+    this._beaconK = beaconK;
+    const kind = st.gear > 0.9 && lt.landing ? 'landing'
+      : (st.gear > 0.9 && lt.taxi ? 'taxi' : null);
+    if (kind && dist < 2800) {
+      const source = this.beamScratch;
+      if (kind === 'landing' && this.beamLandingA) {
+        source.copy(this.beamLandingA.pos);
+        if (this.beamLandingB) source.add(this.beamLandingB.pos).multiplyScalar(0.5);
+      } else if (this.beamTaxi) source.copy(this.beamTaxi.pos);
+      else source.set(0, 0, 0);
+      claimAircraftBeam(this, time, dist, kind, source);
     }
   }
   dispose() {
+    for (const slot of aircraftBeamPool) if (slot.owner === this) {
+      slot.light.intensity = 0;
+      slot.light.removeFromParent(); slot.target.removeFromParent();
+      slot.owner = null; slot.frame = -1; slot.dist = Infinity;
+    }
     this.root.removeFromParent();
     this.glow.geometry.dispose();
     // Dynamic wing skins and control-surface buffers are unique to this aircraft instance.
