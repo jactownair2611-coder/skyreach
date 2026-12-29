@@ -10,6 +10,7 @@ import { AIRPORTS, surfaceAt, cityInfluence } from '../world/geography.js';
 import { taxiPath, holdNodeForEnd, runwayEntryPath } from '../world/airportLayout.js';
 import { runwayFrame, runwayPoint, inboundApproachPoint } from './arrivalGeometry.js';
 import { bestRunwayEnd } from '../sim/nav.js?landing-runway-length-guard-01';
+import { routeClassForDistance, turnaroundDurationFor, blockTimeSecondsFor } from './airlineSchedule.js?airline-ops-schedule-01';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, wrap360, angDiff, headingVec, vecHeading, headingToRotY, rng } from '../core/math.js';
 
 const R = rng(7771);
@@ -223,11 +224,18 @@ let SEQ = 0;
 class AIFlight {
   constructor(tr, { typeId, airline, ap, dest }) {
     this.tr = tr; this.G = tr.G;
-    this.id = 'AI' + (++SEQ);
+    const sequence = ++SEQ;
+    this.id = 'AI' + sequence;
+    this.tailNumber = `${airline.id}-${String(sequence).padStart(4, '0')}`;
+    this.flightNumber = 100 + Math.floor(R() * 899);
+    this.legNumber = 0;
+    this.callsign = `${airline.call} ${this.flightNumber}`;
     this.typeId = typeId; this.t = TYPES[typeId];
     this.al = airline; this.airline = airline.id;
-    this.callsign = `${airline.call} ${100 + Math.floor(R() * 899)}`;
-    this.ap = ap; this.dest = dest;
+    this.ap = ap; this.dest = dest; this.destGate = null; this.schedule = null; this.routePlan = null; this.activeLeg = null;
+    this.previousAirportId = null; this.currentOriginId = ap.id;
+    this.airportHistory = [ap.id]; this.destinationHistory = []; this.flightHistory = [];
+    this._groundTurnPending = false;
     // A320ceo aircraft can appear with either the classic upper/lower wingtip
     // fences or the later blended Sharklets. Neo variants retain standard Sharklets.
     const wingtipProfile = ['A319', 'A320'].includes(typeId) && R() < 0.48 ? 'a320fence' : null;
@@ -266,6 +274,7 @@ class AIFlight {
   dispose() {
     if (this.client) this.G.ground?.aiRemove(this.id);
     if (this.gate && this.gate.occupied === this.id) this.gate.occupied = null;
+    this.tr.releaseDestination(this);
     this.tr.unlock(this);
     this.vis.dispose();
   }
@@ -280,14 +289,17 @@ class AIFlight {
     this.registerGround(turnaround);
   }
   registerGround(fullTurn) {
+    if (fullTurn) this._groundTurnPending = true;
     const G = this.G; if (!G.ground || this.client) return;
     const P = G.player; if (!P) return;
-    if (apDist(this.ap, P.fm.pos) > 9000) return; // services only simulated near the player
+    if (apDist(this.ap, P.fm.pos) > 9000) return; // defer detailed service actors until the airport is nearby
     const self = this;
+    const runFullTurn = !!this._groundTurnPending;
     this.client = G.ground.aiArrive({
       id: this.id, vis: this.vis, t: this.t, ap: this.ap, gate: this.gate, isPlayer: false, callsign: this.callsign, airline: this.airline,
-      pose: () => self.pose(), setPose: (x, z, h, v) => self.setPose(x, z, h, v), instant: !fullTurn, fullTurn,
+      pose: () => self.pose(), setPose: (x, z, h, v) => self.setPose(x, z, h, v), instant: !runFullTurn, fullTurn: runFullTurn,
     });
+    if (runFullTurn) this._groundTurnPending = false;
   }
   say(event, extra) { this.G.atc?.aiEvent?.(this, event, extra || {}); }
 }
@@ -295,13 +307,15 @@ class AIFlight {
 export class Traffic {
   constructor(G) {
     this.G = G; this.flights = []; this.level = 2; this.locks = new Map(); this.crossingLocks = new Map();
-    this.departureQueues = new Map(); this.populated = new Set(); this.routeHistory = new Map(); this._spawnT = 0; this._populateT = 0;
+    this.departureQueues = new Map(); this.populated = new Set(); this.routeHistory = new Map(); this.gateReservations = new Map();
+    this.clock = 0; this._spawnT = 0; this._populateT = 0;
     this._tcasCache = null;
     this._wind = new THREE.Vector3();
   }
   reset(level, P) {
     for (const f of this.flights) f.dispose();
-    this.flights = []; this.locks.clear(); this.crossingLocks.clear(); this.departureQueues.clear(); this.populated.clear(); this.routeHistory.clear();
+    this.flights = []; this.locks.clear(); this.crossingLocks.clear(); this.departureQueues.clear(); this.populated.clear(); this.routeHistory.clear(); this.gateReservations.clear();
+    this.clock = 0;
     this.level = level ?? 2;
     if (!this.level || !P) return;
     this.populate(P.dep, true);
@@ -317,34 +331,92 @@ export class Traffic {
   }
   // ---- spawning
   newFlight(ap, dest, cargo = R() < 0.18) {
-    const types = typesFor(ap, cargo);
+    const types = typesFor(ap, cargo).filter((id) => eligibleAirlinesFor(TYPES[id], isCargoType(id)).length);
     if (!types.length) return null;
     const typeId = pickTrafficType(types, { cargo });
     const airline = airlineFor(TYPES[typeId], ap, isCargoType(typeId));
-    if (!dest) dest = this.pickDest(ap, typeId, airline);
-    const f = new AIFlight(this, { typeId, airline, ap, dest });
+    const f = new AIFlight(this, { typeId, airline, ap, dest: null });
     this.flights.push(f);
+    const planned = dest ? this.reserveDestination(f, dest) : this.pickDest(ap, typeId, airline, f);
+    if (!planned) { this.remove(f); return null; }
     return f;
   }
-  pickDest(ap, typeId, airline = null) {
+  pickDest(ap, typeId, airline = null, flight = null) {
     const t = TYPES[typeId];
-    const ok = AIRPORTS.filter((a) => a !== ap && apDist(a, ap) > 25000
-      && (a.size !== 'small' || SMALL_OK.includes(t.cat))
-      && apDist(a, ap) < maxRange(t)
-      && a.gates.some((g) => !g.occupied && fitsGate(g, a, typeId)));
-    if (!ok.length) return AIRPORTS.find((a) => a !== ap);
+    if (!ap || !t) return null;
+    const ok = [];
+    for (const candidate of AIRPORTS) {
+      const distance = apDist(candidate, ap);
+      if (candidate === ap || distance <= 25000 || distance >= maxRange(t)
+        || (candidate.size === 'small' && !SMALL_OK.includes(t.cat))) continue;
+      const gates = this.freeGates(candidate, typeId, flight?.id || null);
+      if (!gates.length) continue;
+      const wx = this.G.weather?.sample?.(candidate.x, candidate.z) || { windDir: 270, windSpd: 0 };
+      const arrivalRunway = bestRunwayEnd(candidate, wx.windDir, wx.windSpd, t, { operation: 'arrival' });
+      if (!arrivalRunway) continue;
+      ok.push({
+        airport: candidate, gate: gates[Math.floor(R() * gates.length)], distance,
+        routeClass: routeClassForDistance(distance),
+      });
+    }
+    if (!ok.length) return null;
+
     const key = (airline?.id || 'GEN') + ':' + ap.id;
-    const recent = this.routeHistory.get(key) || [];
-    const fresh = ok.filter((a) => !recent.includes(a.id));
-    const candidates = fresh.length ? fresh : ok;
+    const recent = flight?.destinationHistory || this.routeHistory.get(key) || [];
+    const fresh = ok.filter((item) => !recent.includes(item.airport.id));
+    let candidates = fresh.length ? fresh : ok;
     const hubs = AIRLINE_HUBS[airline?.id] || [];
-    const hubOptions = candidates.filter((a) => hubs.includes(a.id));
-    const pool = hubOptions.length && Math.random() < 0.68 ? hubOptions : candidates;
-    const dest = pool[Math.floor(Math.random() * pool.length)];
-    this.routeHistory.set(key, [...recent.filter((id) => id !== dest.id), dest.id].slice(-4));
-    return dest;
+    const hubOptions = candidates.filter((item) => hubs.includes(item.airport.id));
+    if (hubOptions.length && R() < 0.68) candidates = hubOptions;
+
+    const preferredClass = t.cat === 'wide' || t.cat === 'jumbo' ? 'long'
+      : t.cat === 'narrow' ? 'regional' : 'short';
+    const preferred = candidates.filter((item) => item.routeClass === preferredClass);
+    if (preferred.length && R() < (preferredClass === 'long' ? 0.72 : 0.58)) candidates = preferred;
+    const selected = candidates[Math.floor(R() * candidates.length)];
+    if (flight && !this.reserveDestination(flight, selected.airport, selected.gate)) return null;
+    this.routeHistory.set(key, [...recent.filter((id) => id !== selected.airport.id), selected.airport.id].slice(-8));
+    return selected.airport;
   }
-  freeGates(ap, typeId) { return ap.gates.filter((g) => !g.occupied && fitsGate(g, ap, typeId)); }
+  reserveDestination(flight, ap, preferredGate = null) {
+    if (!flight || !ap) return false;
+    this.releaseDestination(flight);
+    const free = this.freeGates(ap, flight.typeId, flight.id);
+    const gate = preferredGate && free.includes(preferredGate)
+      ? preferredGate : (free.length ? free[Math.floor(R() * free.length)] : null);
+    if (!gate) return false;
+    this.gateReservations.set(ap.id + ':' + gate.id, flight.id);
+    flight.dest = ap;
+    flight.destGate = gate;
+    const distance = apDist(flight.ap, ap);
+    const routeClass = routeClassForDistance(distance);
+    const blockTimeSeconds = blockTimeSecondsFor(flight.t, distance);
+    const turnaroundSeconds = turnaroundDurationFor(flight.t, routeClass, R(), !!flight.t.cargo);
+    flight.schedule = {
+      originAirportId: flight.ap.id,
+      destinationAirportId: ap.id,
+      distanceKm: Math.round(distance / 100) / 10,
+      routeClass,
+      blockTimeSeconds,
+      turnaroundSeconds,
+      scheduledOffBlockAt: this.clock + turnaroundSeconds,
+      scheduledOnBlockAt: this.clock + turnaroundSeconds + blockTimeSeconds,
+    };
+    flight.routePlan = flight.schedule;
+    return true;
+  }
+  releaseDestination(flight) {
+    if (!flight?.destGate) return;
+    const key = flight.dest?.id + ':' + flight.destGate.id;
+    if (this.gateReservations.get(key) === flight.id) this.gateReservations.delete(key);
+    flight.destGate = null;
+  }
+  freeGates(ap, typeId, ownerId = null) {
+    return (ap?.gates || []).filter((g) => {
+      const heldBy = this.gateReservations.get(ap.id + ':' + g.id);
+      return !g.occupied && (!heldBy || heldBy === ownerId) && fitsGate(g, ap, typeId);
+    });
+  }
   // Seed one visible taxi-out aircraft using the same connected taxi graph and
   // runway occupancy logic as every later departure.
   primeInitialTaxi(f) {
@@ -381,7 +453,7 @@ export class Traffic {
     if (this.populated.has(ap.id)) return;
     this.populated.add(ap.id);
     const frac = [0, 0.42, 0.68, 0.86][this.level] || 0.58;
-    const gates = ap.gates.filter((g) => !g.occupied);
+    const gates = ap.gates.filter((g) => !g.occupied && !this.gateReservations.has(ap.id + ':' + g.id));
     let n = 0;
     for (const g of gates) {
       if (this.flights.length >= this.maxFlights()) continue;
@@ -409,14 +481,16 @@ export class Traffic {
           typeId = sameTypePool[Math.floor(R() * sameTypePool.length)].typeId;
         }
       }
-      const f = new AIFlight(this, { typeId, airline, ap, dest: this.pickDest(ap, typeId, airline) });
+      const f = new AIFlight(this, { typeId, airline, ap, dest: null });
       this.flights.push(f);
+      this.pickDest(ap, typeId, airline, f);
       // staggered departures: the first couple leave soon so the airport comes alive immediately
       const primeCandidate = initial && n === 0;
       f.parkAt(ap, g, { turnaround: primeCandidate ? false : R() < 0.45 });
       const primed = primeCandidate && this.primeInitialTaxi(f);
       // Stagger all remaining gate departures behind the initial taxi movement.
-      f.timer = initial && n < 2 ? (primed ? 0 : 35 + n * 45 + R() * 25) : 180 + R() * 1500;
+      f.timer = initial && n < 2 ? (primed ? 0 : 35 + n * 45 + R() * 25)
+        : Math.max(180, (f.schedule?.turnaroundSeconds || 600) * (0.72 + R() * 0.56));
       n++;
     }
   }
@@ -426,7 +500,7 @@ export class Traffic {
     const origin = from.length ? pick(from) : AIRPORTS[0];
     const f = this.newFlight(origin, ap, ap.gates.some((g) => g.cargo) && R() < 0.2);
     if (!f) return null;
-    if (!this.freeGates(ap, f.typeId).length
+    if (!this.freeGates(ap, f.typeId, f.id).length
       || (isHeavy(f.t) && ap.size !== 'hub' && !ap.allowWidebody && !this.freeGates(ap, f.typeId).some((gate) => gate.superHeavy))
       || apDist(origin, ap) > maxRange(f.t)
       || (ap.size === 'small' && !SMALL_OK.includes(f.t.cat))) {
@@ -435,6 +509,8 @@ export class Traffic {
     // Seed arrivals on the selected runway's extended centreline. The previous
     // 13-19 km spawn was inside the arrival pattern, while its IAF was 23-28 km
     // out; aircraft turned back toward a fix behind them and never stabilized.
+    f.depAp = origin; f.previousAirportId = origin.id; f.currentOriginId = origin.id;
+    f.activeLeg = { ...(f.schedule || {}), fromId: origin.id, toId: ap.id, simulatedInbound: true };
     const approachRunway = this.selectRunway(ap, f.t, 'arrival', f);
     if (!approachRunway) { this.remove(f); return null; }
     const approachDistance = clamp(Number(dist) || 36000, 30000, 45000);
@@ -451,10 +527,13 @@ export class Traffic {
   spawnEnroute() {
     if (this.flights.length >= this.maxFlights()) return;
     const a = pick(AIRPORTS); const f = this.newFlight(a, null);
+    if (!f || !f.dest) return;
     const b = f.dest; const s = 0.18 + Math.random() * 0.64;
     f.x = lerp(a.x, b.x, s); f.z = lerp(a.z, b.z, s);
     f.y = (17000 + Math.floor(Math.random() * 15) * 1000) * FT; f.cruiseAlt = f.y;
     f.hdg = wrap360(vecHeading(b.x - a.x, b.z - a.z) + (Math.random() - 0.5) * 9); f.v = 300 * KT; f.onGround = false; f.gear = 0; f.engOn = true; f.n1 = 82;
+    f.depAp = a; f.previousAirportId = a.id; f.currentOriginId = a.id;
+    f.activeLeg = { ...(f.schedule || {}), fromId: a.id, toId: b.id, simulatedEnroute: true };
     f.ap = b; f.state = 'cruise'; this.setLights(f, 'air');
   }
   remove(f) { this.releaseDepartureQueue(f); this.releaseRunwayCrossing(f); f.dispose(); this.flights = this.flights.filter((x) => x !== f); }
@@ -577,6 +656,7 @@ export class Traffic {
   update(dt) {
     if (!dt || !this.level) return;
     const G = this.G, P = G.player; if (!P) return;
+    this.clock += dt;
     const cam = G.camera.position;
     // Airport population scans run below render frequency.
     this._populateT -= dt;
@@ -902,7 +982,11 @@ export class Traffic {
         if (f.client && f.timer > 60 && f.timer < 75 && !f._prep) { f._prep = true; G.ground.aiPrepare(f.id); }
         if (f.timer <= 0) {
           if (f.client && !G.ground.aiReady(f.id)) { f.timer = 10; break; }
-          if (!f.dest || f.dest === f.ap) f.dest = this.pickDest(f.ap, f.typeId, f.al);
+          if (f._groundTurnPending && !f.client) f.registerGround(false);
+          if (f._groundTurnPending && !f.client) f._groundTurnPending = false; // off-screen services complete on the scheduled turnaround clock
+          if (!f.dest || f.dest === f.ap) {
+            if (!this.pickDest(f.ap, f.typeId, f.al, f)) { f.timer = 180 + R() * 120; break; }
+          }
           f.state = 'clearance'; f.timer = 6 + R() * 6; f._prep = false;
           f.say('clearance');
         }
@@ -1022,7 +1106,11 @@ export class Traffic {
         const rotateSpeed = Math.min(requestedRotateSpeed, Math.max(20 * KT, safeRunwaySpeed - 16 * KT));
         if (f.v >= rotateSpeed) f.pitch = Math.min(7.2, f.pitch + 4.0 * dt);
         if (f.v >= Math.min(safeRunwaySpeed - 4 * KT, rotateSpeed + 7 * KT) && f.pitch > 6.5) {
-          f.state = 'climb'; f.onGround = false; f.steer = 0; f.yawRate = 0; f.depAp = f.ap; f.cruiseAlt = this.cruiseAltFor(f); f.timer = 0; f.vs = 0.5;
+          f.state = 'climb'; f.onGround = false; f.steer = 0; f.yawRate = 0; f.depAp = f.ap;
+          f.previousAirportId = f.ap.id; f.currentOriginId = f.ap.id; f.legNumber++;
+          f.activeLeg = { ...(f.schedule || {}), fromId: f.ap.id, toId: f.dest.id, tailNumber: f.tailNumber,
+            flightNumber: f.flightNumber, legNumber: f.legNumber, actualOffBlockAt: this.clock };
+          f.cruiseAlt = this.cruiseAltFor(f); f.timer = 0; f.vs = 0.5;
           f.ap = f.dest; this.arrivalSetup(f); f.patAlt = f.ap.elev + 2500 * FT;
         }
         break;
@@ -1103,14 +1191,16 @@ export class Traffic {
           this.unlock(f); f.flaps = 0; this.setLights(f, 'taxi'); f.lights.strobe = false; f.lights.landing = false;
           f.say('vacated', { rw: f.arrRw.end.name });
           const g = this.chooseGate(f);
-          if (!g) { f.dead = true; break; }
-          f.gate = g; g.occupied = f.id;
-          const lane = f.ap.nodes[g.laneNode];
-          const tp = taxiPath(f.ap, f.exitHold.id, lane.id);
-          if (!tp) { f.dead = true; break; }
-          f.path = [...this.nodesToPts(f.ap, tp.path).slice(1, -1), ...this.gateEntry(f, g, tp.path.length > 1 ? tp.path[tp.path.length - 2] : f.exitHold)];
-          f.pi = 0; f.state = 'taxiIn'; f.say('taxiIn', { route: tp.route, gate: g.id });
+          if (!g || !this.beginTaxiIn(f, g)) { f.state = 'gateWait'; f.timer = 0; f.v = 0; break; }
         }
+        break;
+      }
+      case 'gateWait': {
+        f.n1T = 18; f.v = 0;
+        const g = this.chooseGate(f);
+        if (g && this.beginTaxiIn(f, g)) break;
+        f.timer += dt;
+        if (f.timer > 900) f.timer = 0;
         break;
       }
       case 'taxiIn': {
@@ -1119,9 +1209,22 @@ export class Traffic {
         if (this.follow(f, dt, 9)) {
           const g = f.gate; const o = gateOriginFor(g, f.vis); f.setPose(o.x, o.z, g.hdg, 0);
           f.state = 'parked'; f.engOn = false; f.n1T = 0; this.setLights(f, 'park'); f.lights.beacon = true; f._beaconOffT = 30;
-          f.timer = 600 + R() * 600; f.dest = this.pickDest(f.ap, f.typeId, f.al);
+          if (f.activeLeg) {
+            const completed = { ...f.activeLeg, actualOnBlockAt: this.clock, arrivalAirportId: f.ap.id };
+            f.flightHistory.push(completed);
+            if (f.flightHistory.length > 20) f.flightHistory.shift();
+            f.previousAirportId = completed.fromId || f.previousAirportId;
+            f.destinationHistory.push(f.ap.id);
+            if (f.destinationHistory.length > 8) f.destinationHistory.shift();
+          }
+          f.airportHistory.push(f.ap.id);
+          if (f.airportHistory.length > 24) f.airportHistory.shift();
+          f.activeLeg = null; f.dest = null; f.routePlan = null;
+          this.pickDest(f.ap, f.typeId, f.al, f);
+          f.timer = f.schedule?.turnaroundSeconds || (240 + R() * 180);
+          f._prep = false; f._prepD = false;
           f.registerGround(true);
-          f.say('parked', { gate: g.id });
+          f.say('parked', { gate: g.id, nextDestination: f.dest?.id || null, routeClass: f.schedule?.routeClass || null });
         }
         break;
       }
@@ -1131,7 +1234,8 @@ export class Traffic {
     if (f.state === 'parked' && f._beaconOffT != null) { f._beaconOffT -= dt; if (f._beaconOffT <= 0) { f.lights.beacon = false; f._beaconOffT = null; } }
   }
   chooseGate(f) {
-    const free = this.freeGates(f.ap, f.typeId);
+    const free = this.freeGates(f.ap, f.typeId, f.id);
+    if (f.destGate && free.includes(f.destGate)) return f.destGate;
     if (!free.length) return null;
     const remote = free.filter((g) => g.remote);
     const terminal = free.filter((g) => !g.remote);
@@ -1143,6 +1247,16 @@ export class Traffic {
     const bridged = pool.filter((gate) => gate.jetbridge);
     const candidates = bridged.length ? bridged : pool;
     return candidates[Math.floor(R() * candidates.length)];
+  }
+  beginTaxiIn(f, g) {
+    if (!f || !g || !f.exitHold) return false;
+    const lane = f.ap.nodes[g.laneNode];
+    const tp = lane ? taxiPath(f.ap, f.exitHold.id, lane.id) : null;
+    if (!tp) return false;
+    f.gate = g; g.occupied = f.id; this.releaseDestination(f);
+    f.path = [...this.nodesToPts(f.ap, tp.path).slice(1, -1), ...this.gateEntry(f, g, tp.path.length > 1 ? tp.path[tp.path.length - 2] : f.exitHold)];
+    f.pi = 0; f.state = 'taxiIn'; f.say('taxiIn', { route: tp.route, gate: g.id });
+    return true;
   }
   // path from the apron lane into a nose-in stand: smooth quarter-turn off the lane, then straight to the stop line.
   // `ref` is the taxi node we arrive from (decides which way along the lane we travel)
