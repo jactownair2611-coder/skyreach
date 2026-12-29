@@ -1484,6 +1484,16 @@ export class Cities {
     );
     this.paths = this.paths.filter((path) => path.cityId !== cityId);
     this.cars.removePathsForCity(cityId);
+    const parkingGroup = this.cars.roadPropGroups.get(cityId);
+    if (parkingGroup) {
+      parkingGroup.traverse((object) => {
+        object.geometry?.dispose?.();
+        if (object.material) for (const material of Array.isArray(object.material) ? object.material : [object.material]) material?.dispose?.();
+      });
+      parkingGroup.removeFromParent();
+      this.cars.roadPropGroups.delete(cityId);
+    }
+    this.cars.rebuildRoadInfrastructure();
     for (const [key, owner] of this.highwayLinksBuilt) {
       if (owner === cityId) this.highwayLinksBuilt.delete(key);
     }
@@ -1731,6 +1741,48 @@ export class CityCars {
       mesh.userData.earthAnchor = this.renderAnchor;
       group.add(mesh);
     }
+    this.busStopCapacity = 2048;
+    const shelterMat = new THREE.MeshStandardMaterial({ color: 0x65777c, roughness: 0.78, metalness: 0.1 });
+    const shelterSignMat = new THREE.MeshStandardMaterial({ color: 0x1c6281, roughness: 0.65 });
+    this.busStopRoofMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(8.5, 0.28, 3.1), shelterMat, this.busStopCapacity);
+    this.busStopBenchMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(4.2, 0.55, 0.55), shelterMat, this.busStopCapacity);
+    this.busStopPostMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 2.55, 0.16), shelterMat, this.busStopCapacity * 4);
+    this.busStopSignMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.72, 1.55, 0.16), shelterSignMat, this.busStopCapacity);
+    this.busStopMeshes = [this.busStopRoofMesh, this.busStopBenchMesh, this.busStopPostMesh, this.busStopSignMesh];
+    this.busStopCount = 0;
+    for (const mesh of this.busStopMeshes) {
+      mesh.count = 0; mesh.frustumCulled = false; mesh.userData.earthAnchor = this.renderAnchor; group.add(mesh);
+    }
+    this.directionSignCapacity = 1024;
+    const signCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+    let signTexture = null;
+    if (signCanvas) {
+      signCanvas.width = 512; signCanvas.height = 128;
+      const ctx = signCanvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#17623c'; ctx.fillRect(0, 0, 512, 128);
+        ctx.strokeStyle = '#f2f5ee'; ctx.lineWidth = 7; ctx.strokeRect(5, 5, 502, 118);
+        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 40px Arial'; ctx.textAlign = 'center';
+        ctx.fillText('CITY CENTER  •  AIRPORT', 256, 80);
+        signTexture = new THREE.CanvasTexture(signCanvas);
+      }
+    }
+    this.directionSignBoardMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(13.5, 2.0, 0.32),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, map: signTexture, roughness: 0.7 }),
+      this.directionSignCapacity
+    );
+    this.directionSignPostMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.18, 5.5, 0.18),
+      new THREE.MeshStandardMaterial({ color: 0x596166, roughness: 0.8 }),
+      this.directionSignCapacity * 2
+    );
+    this.directionSignMeshes = [this.directionSignBoardMesh, this.directionSignPostMesh];
+    this.directionSignCount = 0;
+    for (const mesh of this.directionSignMeshes) {
+      mesh.count = 0; mesh.frustumCulled = false; mesh.userData.earthAnchor = this.renderAnchor; group.add(mesh);
+    }
+    this.roadPropGroups = new Map();
     this.addPaths(paths);
   }
   setLimit(n) {
@@ -1770,6 +1822,11 @@ export class CityCars {
         ? (path.rampRole === 'entry' ? 19 + this.R() * 2 : 17 + this.R() * 2)
         : path.hw ? 26 + this.R() * 6
           : path.w > 12 ? 15 + this.R() * 3 : 10 + this.R() * 3;
+      if (!path.hw && !path.highwayRamp && !path.isConnector && path.w >= 14 && path.len > 88) {
+        const stopHash = Math.abs(Math.round(path.cx / 31) * 17
+          + Math.round(path.cz / 47) * 23 + (Number(path.cityId) || 0) * 19);
+        path.busStopS = stopHash % 8 === 0 ? path.len * 0.5 : null;
+      } else path.busStopS = null;
       if (Number.isFinite(path.len) && path.len > 1) this.paths.push(path);
     }
 
@@ -1866,6 +1923,12 @@ export class CityCars {
         }
       }
     }
+    for (const mesh of this.signalMeshes) {
+      mesh.count = this.signalHeads.length;
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+    this.updateSignalVisuals();
+    this.rebuildRoadInfrastructure();
     this.nearT = 99;
     this.nearAt = null;
   }
@@ -1905,6 +1968,176 @@ export class CityCars {
     set(this.pedStopMesh, lens(3.6, -0.62), { x: 0.9, y: 0.9, z: 0.9 });
     set(this.pedWalkMesh, lens(3.6, 0.62), { x: 0.9, y: 0.9, z: 0.9 });
     this.signalHeads.push({ index, approach });
+  }
+  pathSample(path, distance) {
+    const points = path.pts, cumulative = path.cum;
+    let index = 0;
+    while (index < cumulative.length - 2 && cumulative[index + 1] < distance) index++;
+    const segment = cumulative[index + 1] - cumulative[index] || 1;
+    const t = Math.max(0, Math.min(1, (distance - cumulative[index]) / segment));
+    const x0 = points[index * 3], y0 = points[index * 3 + 1], z0 = points[index * 3 + 2];
+    const x1 = points[index * 3 + 3], y1 = points[index * 3 + 4], z1 = points[index * 3 + 5];
+    const dx = (x1 - x0) / segment, dz = (z1 - z0) / segment;
+    return {
+      x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t, z: z0 + (z1 - z0) * t,
+      dx, dz,
+    };
+  }
+  rebuildRoadInfrastructure() {
+    this.busStopCount = 0;
+    this.directionSignCount = 0;
+    for (const mesh of this.busStopMeshes) mesh.count = 0;
+    for (const mesh of this.directionSignMeshes) mesh.count = 0;
+    const dummy = this.signalDummy;
+    for (const path of this.paths) {
+      if (path.busStopS == null || this.busStopCount >= this.busStopCapacity) continue;
+      const center = this.pathSample(path, path.busStopS);
+      const tangentLength = Math.hypot(center.dx, center.dz) || 1;
+      const dx = center.dx / tangentLength, dz = center.dz / tangentLength;
+      const rightX = -dz, rightZ = dx;
+      const yaw = Math.atan2(-dz, dx);
+      for (const side of [-1, 1]) {
+        const index = this.busStopCount++;
+        const offset = path.w * 0.5 + 5.4;
+        const x = center.x + rightX * side * offset;
+        const z = center.z + rightZ * side * offset;
+        const place = (mesh, y, scale, rotation = yaw, localX = 0, localZ = 0) => {
+          dummy.position.set(x + Math.cos(rotation) * localX, center.y + y, z - Math.sin(rotation) * localX + localZ);
+          dummy.rotation.set(0, rotation, 0);
+          dummy.scale.set(scale.x, scale.y, scale.z);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(index, dummy.matrix);
+        };
+        place(this.busStopRoofMesh, 3.0, { x: 1, y: 1, z: 1 });
+        place(this.busStopBenchMesh, 0.62, { x: 1, y: 1, z: 1 }, yaw, 0, side * 0.3);
+        place(this.busStopSignMesh, 2.2, { x: 1, y: 1, z: 1 }, yaw, 3.8, 0);
+        for (let post = 0; post < 2; post++) {
+          const postIndex = index * 4 + post * 2;
+          for (let pair = 0; pair < 2; pair++) {
+            const along = pair ? 1 : -1;
+            dummy.position.set(x + Math.cos(yaw) * along * 3.7, center.y + 1.35, z - Math.sin(yaw) * along * 3.7);
+            dummy.rotation.set(0, yaw, 0);
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            this.busStopPostMesh.setMatrixAt(postIndex + pair, dummy.matrix);
+          }
+        }
+      }
+    }
+    this.busStopRoofMesh.count = this.busStopCount;
+    this.busStopBenchMesh.count = this.busStopCount;
+    this.busStopSignMesh.count = this.busStopCount;
+    this.busStopPostMesh.count = this.busStopCount * 4;
+    for (const path of this.paths) {
+      if (!path.hw || path.highwayRamp || path.w < 20 || path.len < 180
+        || this.directionSignCount >= this.directionSignCapacity) continue;
+      const seed = Math.abs(Math.round(path.cx / 37) * 13 + Math.round(path.cz / 53) * 29);
+      if (seed % 3 !== 0) continue;
+      const center = this.pathSample(path, path.len * 0.5);
+      const tangentLength = Math.hypot(center.dx, center.dz) || 1;
+      const dx = center.dx / tangentLength, dz = center.dz / tangentLength;
+      const rightX = -dz, rightZ = dx;
+      const yaw = Math.atan2(-dz, dx);
+      const x = center.x + rightX * (path.w * 0.5 + 7.5);
+      const z = center.z + rightZ * (path.w * 0.5 + 7.5);
+      const index = this.directionSignCount++;
+      dummy.position.set(x, center.y + 6.2, z);
+      dummy.rotation.set(0, yaw, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      this.directionSignBoardMesh.setMatrixAt(index, dummy.matrix);
+      for (let post = 0; post < 2; post++) {
+        dummy.position.set(x + Math.cos(yaw) * (post ? 5.8 : -5.8), center.y + 2.7, z - Math.sin(yaw) * (post ? 5.8 : -5.8));
+        dummy.rotation.set(0, yaw, 0);
+        dummy.updateMatrix();
+        this.directionSignPostMesh.setMatrixAt(index * 2 + post, dummy.matrix);
+      }
+    }
+    this.directionSignBoardMesh.count = this.directionSignCount;
+    this.directionSignPostMesh.count = this.directionSignCount * 2;
+    for (const mesh of [...this.busStopMeshes, ...this.directionSignMeshes]) {
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.userData.earthAnchor = this.renderAnchor;
+    }
+    // A small multi-level garage and surface lot give each streamed city tile a
+    // recognizable parking destination without adding thousands of individual cars.
+    const cityIds = [...new Set(this.paths.map((path) => path.cityId).filter((id) => id != null))];
+    for (const group of this.roadPropGroups.values()) group.removeFromParent();
+    this.roadPropGroups.clear();
+    for (const cityId of cityIds) {
+      const candidates = this.paths.filter((path) => path.cityId === cityId && !path.hw
+        && !path.highwayRamp && path.w >= 14 && path.len > 85);
+      let site = null;
+      for (const path of candidates) {
+        const sample = this.pathSample(path, path.len * 0.5);
+        const n = Math.hypot(sample.dx, sample.dz) || 1;
+        const nx = -sample.dz / n, nz = sample.dx / n;
+        for (const side of [1, -1]) {
+          const x = sample.x + nx * side * (path.w * 0.5 + 44);
+          const z = sample.z + nz * side * (path.w * 0.5 + 44);
+          const grid = this.obstaclesByCity?.get(cityId);
+          const cellX = Math.floor(x / 160), cellZ = Math.floor(z / 160);
+          let blocked = false;
+          for (let gx = cellX - 1; gx <= cellX + 1 && !blocked; gx++) {
+            for (let gz = cellZ - 1; gz <= cellZ + 1 && !blocked; gz++) {
+              const boxes = grid?.get(gx + ':' + gz) || [];
+              if (boxes.some((box) => Math.abs(box.x - x) < box.w / 2 + 25
+                && Math.abs(box.z - z) < box.d / 2 + 23)) blocked = true;
+            }
+          }
+          if (!blocked) { site = { x, z, y: sample.y, yaw: Math.atan2(-sample.dz, sample.dx) }; break; }
+        }
+        if (site) break;
+      }
+      if (!site) continue;
+      const facility = new THREE.Group();
+      facility.name = 'city-multilevel-parking-garage';
+      facility.position.set(site.x, site.y, site.z);
+      facility.rotation.y = site.yaw;
+      facility.userData.earthAnchor = this.renderAnchor;
+      const concrete = new THREE.MeshStandardMaterial({ color: 0x858b89, roughness: 0.9 });
+      const dark = new THREE.MeshStandardMaterial({ color: 0x30393a, roughness: 0.95 });
+      const line = new THREE.MeshBasicMaterial({ color: 0xe9e6d5 });
+      const deck = new THREE.BoxGeometry(38, 0.55, 27);
+      for (let floor = 0; floor < 4; floor++) {
+        const slab = new THREE.Mesh(deck, concrete);
+        slab.position.y = 0.28 + floor * 3.25;
+        slab.receiveShadow = true;
+        facility.add(slab);
+      }
+      const pillarGeo = new THREE.BoxGeometry(0.7, 3.05, 0.7);
+      for (const x of [-17, 0, 17]) for (const z of [-11.5, 0, 11.5]) {
+        for (let floor = 0; floor < 3; floor++) {
+          const pillar = new THREE.Mesh(pillarGeo, concrete);
+          pillar.position.set(x, 1.85 + floor * 3.25, z);
+          facility.add(pillar);
+        }
+      }
+      const railGeo = new THREE.BoxGeometry(38, 0.28, 0.28);
+      for (let floor = 1; floor < 4; floor++) {
+        for (const z of [-13.2, 13.2]) {
+          const rail = new THREE.Mesh(railGeo, dark);
+          rail.position.set(0, 1.1 + floor * 3.25, z);
+          facility.add(rail);
+        }
+      }
+      const lotGeo = new THREE.PlaneGeometry(28, 34);
+      lotGeo.rotateX(-Math.PI / 2);
+      const lot = new THREE.Mesh(lotGeo, dark);
+      lot.position.set(35, 0.12, 0);
+      lot.receiveShadow = true;
+      facility.add(lot);
+      const stallGeo = new THREE.BoxGeometry(0.12, 0.035, 5.4);
+      for (let i = 0; i < 5; i++) {
+        for (const side of [-1, 1]) {
+          const stripe = new THREE.Mesh(stallGeo, line);
+          stripe.position.set(25 + i * 4.6, 0.16, side * 13.3);
+          facility.add(stripe);
+        }
+      }
+      this.group.add(facility);
+      this.roadPropGroups.set(cityId, facility);
+    }
   }
   updateSignalVisuals() {
     const setColor = (mesh, index, rgb) => {
@@ -1992,6 +2225,10 @@ export class CityCars {
       mesh.userData.earthAnchor = this.renderAnchor;
       mesh.instanceMatrix.needsUpdate = true;
     });
+    for (const mesh of [...this.busStopMeshes, ...this.directionSignMeshes]) {
+      mesh.userData.earthAnchor = this.renderAnchor;
+    }
+    for (const group of this.roadPropGroups.values()) group.userData.earthAnchor = this.renderAnchor;
     if ((this.signalVisualAcc = (this.signalVisualAcc || 0) + dt) >= 0.2) {
       this.signalVisualAcc = 0;
       this.updateSignalVisuals();
@@ -1999,6 +2236,8 @@ export class CityCars {
     const far = cam.y > 4500 || this.limit <= 0;
     for (const mesh of this.meshes.values()) mesh.visible = !far;
     for (const mesh of this.signalMeshes) mesh.visible = !far;
+    for (const mesh of [...this.busStopMeshes, ...this.directionSignMeshes]) mesh.visible = !far;
+    for (const group of this.roadPropGroups.values()) group.visible = !far;
     this.lights.visible = !far && night > 0.15;
     this.emergencyLights.visible = !far;
     this.groundLights.visible = !far && night > 0.15;
