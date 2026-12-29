@@ -76,9 +76,11 @@ function buildAirportRoadRoute(paths, x, z, cityId, airport) {
 
   const indexes = new Map(network.map((path, index) => [path, index]));
   const goalIndex = indexes.get(goalPath);
+  const terminalTarget = airport.W && airport.terminal
+    ? airport.W(0, airport.terminal.v1 + 28) : airport.C;
   const endpointDistance = (path, end) => {
     const index = end ? path.pts.length / 3 - 1 : 0;
-    return Math.hypot(path.pts[index * 3] - airport.C.x, path.pts[index * 3 + 2] - airport.C.z);
+    return Math.hypot(path.pts[index * 3] - terminalTarget.x, path.pts[index * 3 + 2] - terminalTarget.z);
   };
   const goalEnd = endpointDistance(goalPath, 0) <= endpointDistance(goalPath, 1) ? 0 : 1;
   const stateCount = network.length * 2;
@@ -193,6 +195,10 @@ function buildAirportRoadRoute(paths, x, z, cityId, airport) {
       }
     }
   }
+  const finalPath = network[goalState >> 1];
+  const finalEnd = goalState & 1;
+  const finalIndex = finalEnd ? finalPath.pts.length / 3 - 1 : 0;
+  append(finalPath.pts[finalIndex * 3], finalPath.pts[finalIndex * 3 + 2]);
   if (points.length < 2) return null;
   return { points, distance: distances[goalState] + projection.distance,
     airportId: airport.id, cityId, terminal: points[points.length - 1] };
@@ -390,7 +396,7 @@ export class CityDrive {
       panel.id = 'skyreach-city-drive-ui';
       document.body.appendChild(panel);
     }
-    panel.style.cssText = 'position:fixed;right:16px;top:92px;left:auto;bottom:auto;z-index:10020;display:flex;flex-direction:column;gap:8px;width:min(310px,calc(100vw - 28px));max-width:310px;padding:11px 12px;border:1px solid #8a9aaa77;border-radius:12px;background:#101b27ef;color:#edf3f7;font:13px/1.4 system-ui,sans-serif;box-shadow:0 8px 30px #0008;pointer-events:auto;max-height:calc(100vh - 112px);overflow:auto;';
+    panel.style.cssText = 'position:fixed;left:16px;top:110px;right:auto;bottom:auto;z-index:10020;display:flex;flex-direction:column;gap:8px;width:min(310px,calc(100vw - 28px));max-width:310px;padding:11px 12px;border:1px solid #8a9aaa77;border-radius:12px;background:#101b27ef;color:#edf3f7;font:13px/1.4 system-ui,sans-serif;box-shadow:0 8px 30px #0008;pointer-events:auto;max-height:calc(100vh - 112px);overflow:auto;';
     panel.innerHTML = `
       <div style="display:flex;align-items:center;gap:8px">
         <div style="font-weight:800;letter-spacing:.05em;flex:1">CITY GROUND TRAVEL</div>
