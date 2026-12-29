@@ -558,7 +558,7 @@ export class Cities {
     // towers instanced, one mesh per city so whole downtowns can be distance culled
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     const col = new THREE.Color();
-    const roofG = mergeGeometries([new THREE.BoxGeometry(0.4, 0.06, 0.4).translate(0, 0.03, 0), new THREE.CylinderGeometry(0.01, 0.015, 0.25, 4).translate(0.1, 0.15, 0.1)]);
+    const roofG = mergeGeometries([new THREE.BoxGeometry(0.4, 0.06, 0.4).translate(0, 0.03, 0), new THREE.CylinderGeometry(0.01, 0.015, 0.25, 4).translate(0.1, 0.15,  0.025)]);
     const roofMat = new THREE.MeshStandardMaterial({ color: 0x777777, roughness: 0.6, metalness: 0.5 });
     const byCity = new Map();
     for (const t of towers) { let l = byCity.get(t.ci); if (!l) { l = []; byCity.set(t.ci, l); } l.push(t); }
