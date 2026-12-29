@@ -71,10 +71,10 @@ export function applyWetSurfaceMaterial(material, {
     if (previousCompile) previousCompile.call(this, shader, renderer);
     shader.uniforms.skyreachSurfaceWetnessMap = mapUniform;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\\nvarying vec3 vSkyreachWetWorld;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\\nvSkyreachWetWorld = worldPosition.xyz;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSkyreachWetWorld;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSkyreachWetWorld = worldPosition.xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\\nvarying vec3 vSkyreachWetWorld;\\nuniform sampler2D skyreachSurfaceWetnessMap;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSkyreachWetWorld;\nuniform sampler2D skyreachSurfaceWetnessMap;')
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         vec2 skyWetUv = vec2(
           clamp((vSkyreachWetWorld.x - ${bounds.x0.toFixed(1)}) / ${bounds.xSpan.toFixed(1)}, 0.001, 0.999),
@@ -88,7 +88,7 @@ export function applyWetSurfaceMaterial(material, {
         diffuseColor.rgb *= 1.0 - skyWet * ${darken.toFixed(3)};
         roughnessFactor = mix(roughnessFactor, 0.17, skyWet * ${roughness.toFixed(3)});
       `)
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\\nmetalnessFactor = max(metalnessFactor, skyWet * 0.075);');
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = max(metalnessFactor, skyWet * 0.075);');
   };
   material.customProgramCacheKey = () => `${previousKey ? previousKey() : ''}|skyreach-wet-surface-v1-${darken}-${roughness}-${puddles}`;
   material.needsUpdate = true;
