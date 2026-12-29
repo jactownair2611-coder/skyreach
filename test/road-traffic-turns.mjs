@@ -226,7 +226,11 @@ assert.ok(citySource.includes('const trafficScale = 0.65 + 0.7 * this.density'),
 assert.ok(pedestrianSource.includes("walker.name = 'city-civilian-pedestrian'")
   && pedestrianSource.includes('walker.userData.civilianPedestrian = true')
   && pedestrianSource.includes('const trousers =')
-  && pedestrianSource.includes('const hair ='),
+  && pedestrianSource.includes('const hair =')
+  && pedestrianSource.includes('mergeGeometries(geometries, false)')
+  && pedestrianSource.includes('addMerged(walker, bodyParts)')
+  && pedestrianSource.includes('addMerged(arm, [')
+  && pedestrianSource.includes('addMerged(leg, ['),
   'sidewalk pedestrians use their own civilian models and clothing rather than ground handlers');
 assert.ok(!pedestrianSource.includes('makeWorker('),
   'the city pedestrian system does not instantiate the apron ground-worker rig');
