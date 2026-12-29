@@ -21,6 +21,7 @@ export class FlightMapUI {
     this.mapHeight = 400;
     this.terrainReady = false;
     this.lastSummary = '';
+    this.weatherEnabled = false;
     this.root = null;
     if (typeof document === 'undefined' || typeof window === 'undefined') return;
 
@@ -39,6 +40,7 @@ export class FlightMapUI {
       <div style="display:flex;align-items:center;gap:14px;margin-bottom:10px;flex-wrap:wrap">
         <div style="font-size:15px;font-weight:800;letter-spacing:.09em">WORLD FLIGHT MAP</div>
         <div data-map-status style="opacity:.82;flex:1;min-width:170px">Waiting for flight data…</div>
+        <button type="button" data-map-weather aria-pressed="false" style="border:1px solid #6f8798;border-radius:8px;padding:6px 11px;background:#263b4c;color:#f4f8fb;font-weight:700;cursor:pointer">Weather: Off</button>
         <button type="button" data-map-close style="border:1px solid #6f8798;border-radius:8px;padding:6px 11px;background:#263b4c;color:#f4f8fb;font-weight:700;cursor:pointer">Hide · N</button>
       </div>
       <canvas data-map-canvas width="1600" height="400" style="display:block;width:100%;height:auto;aspect-ratio:4/1;border:1px solid #456174;border-radius:8px;background:#082237"></canvas>
@@ -48,6 +50,7 @@ export class FlightMapUI {
         <span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#ffc36d;margin-right:5px"></i>AI on ground</span>
         <span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#eef2f4;margin-right:5px"></i>Airports</span>
         <span><i style="display:inline-block;width:20px;height:3px;background:#f5d56d;margin-right:5px;vertical-align:middle"></i>Flight plan</span>
+        <span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#7dbde8;margin-right:5px"></i>Rain / cloud cover when weather is enabled</span>
         <span style="margin-left:auto;opacity:.75">N toggles map · north is up</span>
       </div>`;
     document.body.appendChild(root);
@@ -55,6 +58,13 @@ export class FlightMapUI {
     this.canvas = root.querySelector('[data-map-canvas]');
     this.ctx = this.canvas?.getContext('2d');
     this.status = root.querySelector('[data-map-status]');
+    this.weatherButton = root.querySelector('[data-map-weather]');
+    this.weatherButton?.addEventListener('click', () => {
+      this.weatherEnabled = !this.weatherEnabled;
+      this.weatherButton.textContent = this.weatherEnabled ? 'Weather: On' : 'Weather: Off';
+      this.weatherButton.setAttribute('aria-pressed', String(this.weatherEnabled));
+      this.drawAcc = 1;
+    });
     root.querySelector('[data-map-close]')?.addEventListener('click', () => this.setVisible(false));
     window.addEventListener('resize', () => { this.drawAcc = 1; });
     window.__skyreachFlightMap = this;
@@ -187,11 +197,66 @@ export class FlightMapUI {
     ctx.restore();
   }
 
+  drawWeatherLayer(weather) {
+    const ctx = this.ctx;
+    const cells = weather?.cells;
+    if (!this.weatherEnabled || !ctx || !Array.isArray(cells)) return;
+    const cellSize = 20000;
+    const xScale = this.mapWidth / (WORLD.x1 - WORLD.x0);
+    const yScale = this.mapHeight / (WORLD.z1 - WORLD.z0);
+    ctx.save();
+    for (const cell of cells) {
+      const cover = clamp01(cell.cur?.cover || 0);
+      const precip = clamp01(cell.cur?.precip || 0);
+      const convective = !!cell.convective;
+      const wet = clamp01(cell.surfaceWetness || 0);
+      const strength = Math.max(precip, cover * 0.48, wet * 0.35);
+      if (strength < 0.12 && !convective) continue;
+      let r = 112, g = 173, b = 220;
+      if (convective || precip > 0.78) { r = 226; g = 99; b = 104; }
+      else if (precip > 0.40) { r = 135; g = 128; b = 214; }
+      else if (cover > 0.82) { r = 164; g = 184; b = 205; }
+      else if (precip > 0.08) { r = 101; g = 160; b = 213; }
+      const alpha = Math.min(0.48, 0.08 + strength * 0.31 + (convective ? 0.12 : 0));
+      const wx0 = WORLD.x0 + cell.i * cellSize;
+      const wz0 = WORLD.z0 + cell.j * cellSize;
+      const left = (wx0 - WORLD.x0) * xScale;
+      const top = (wz0 - WORLD.z0) * yScale;
+      const width = Math.max(0, Math.min(WORLD.x1, wx0 + cellSize) - wx0) * xScale;
+      const height = Math.max(0, Math.min(WORLD.z1, wz0 + cellSize) - wz0) * yScale;
+      if (width <= 0 || height <= 0) continue;
+      ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
+      ctx.fillRect(left, top, width + 0.5, height + 0.5);
+    }
+    // Severe systems receive softly outlined footprints so the regional layer
+    // distinguishes a supercell or tropical cyclone from ordinary rain cells.
+    for (const storm of weather.convectiveCells || []) {
+      const p = this.point(storm.x, storm.z);
+      const radiusX = 19000 * xScale, radiusY = 19000 * yScale;
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, radiusX, radiusY, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255,126,104,${0.36 * clamp01(storm.fade || 0)})`;
+      ctx.lineWidth = 2; ctx.setLineDash([5, 5]); ctx.stroke(); ctx.setLineDash([]);
+    }
+    for (const hurricane of weather.hurricanes || []) {
+      const p = this.point(hurricane.x, hurricane.z);
+      const rx = Math.max(8, hurricane.radius * xScale), ry = Math.max(8, hurricane.radius * yScale);
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255,139,116,${0.54 * clamp01(hurricane.fade || 0)})`;
+      ctx.lineWidth = 2.2; ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, rx * 0.24, ry * 0.24, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(244,226,190,${0.6 * clamp01(hurricane.fade || 0)})`;
+      ctx.lineWidth = 1.5; ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   draw(G) {
     const ctx = this.ctx;
     if (!ctx || !this.terrainCanvas) return;
     ctx.clearRect(0, 0, this.mapWidth, this.mapHeight);
     ctx.drawImage(this.terrainCanvas, 0, 0, this.mapWidth, this.mapHeight);
+    const weather = G?.weather || (typeof window !== 'undefined' ? window.__skyreachWeatherSystem : null);
+    this.drawWeatherLayer(weather);
 
     // Subtle graticule helps estimate position across the entire playable world.
     ctx.save();
