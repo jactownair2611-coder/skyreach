@@ -183,8 +183,8 @@ export class Weather {
     const cell = this.cellAt(x, z);
     let cover = bl('cover'), precip = bl('precip'), vis = bl('vis');
     let base = bl('base'), thick = bl('thick'), turb = bl('turb');
-    const w00 = this.cells[j * CX + i].surfaceWetness || 0, w10 = this.cells[j * CX + i + 1].surfaceWetness || 0, w01 = this.cells[(j + 1) * CX + i].surfaceWetness || 0, w11 = this.cells[(j + 1) * CX + i + 1].surfaceWetness || 0;
-    const wetness = clamp(lerp(lerp(w00, w10, tx), lerp(w01, w11, tx), tz), 0, 1);
+    const sw00 = this.cells[j * CX + i].surfaceWetness || 0, sw10 = this.cells[j * CX + i + 1].surfaceWetness || 0, sw01 = this.cells[(j + 1) * CX + i].surfaceWetness || 0, sw11 = this.cells[(j + 1) * CX + i + 1].surfaceWetness || 0;
+    const wetness = clamp(lerp(lerp(sw00, sw10, tx), lerp(sw01, sw11, tx), tz), 0, 1);
     const q00 = this.cells[j * CX + i].surfaceWaterMm || 0, q10 = this.cells[j * CX + i + 1].surfaceWaterMm || 0;
     const q01 = this.cells[(j + 1) * CX + i].surfaceWaterMm || 0, q11 = this.cells[(j + 1) * CX + i + 1].surfaceWaterMm || 0;
     const pooledWater = lerp(lerp(q00, q10, tx), lerp(q01, q11, tx), tz);
