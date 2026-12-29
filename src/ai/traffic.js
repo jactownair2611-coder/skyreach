@@ -1621,7 +1621,15 @@ export class Traffic {
       tgtHdg = wrap360(e.hdg - clamp(interceptAngle * (along < 3000 ? 1.45 : 1.25), -28, 28));
       maxBank = hRw < 60 ? 4 : hRw < 300 ? 12 : 25;
       // glideslope: 3 degrees to a 50 ft threshold crossing; captured from below
-      const gsAlt = ap.elev + Math.max(0, along) * Math.tan(3 * DEG) + 15;
+      // Anchor the glide path to actual runway-threshold terrain, not only
+      // airport metadata. A local terrain floor prevents a bad elevation datum
+      // from pulling an aircraft below rising ground on short final.
+      const thresholdElev = Math.max(ap.elev, groundY(e.thr.x, e.thr.z));
+      const terrainFloor = groundY(f.x, f.z) + f.gearH + 45;
+      const gsAlt = Math.max(
+        thresholdElev + Math.max(0, along) * Math.tan(3 * DEG) + 15,
+        along > 450 ? terrainFloor : thresholdElev + 15
+      );
       if (!f.gsCap && f.y >= gsAlt - 15) { f.gsCap = true; f.gear = 1; }
       const vapp = this.t2vapp(f) * KT;
       const wx = this.G.weather?.sample(f.x, f.z);
@@ -1638,9 +1646,11 @@ export class Traffic {
         f.goAroundReason = lowVisAtMinimums ? 'visibility below approach minimums' : excessiveCrosswind ? 'crosswind exceeds aircraft limit' : 'wind shear';
         this.goAround(f); return;
       }
-      const finalAddKt = f.t.cat === 'ga' ? 18
-        : f.t.cat === 'turboprop' ? 30
-          : isHeavy(f.t) ? 48 : f.t.cat === 'bizjet' ? 38 : 42;
+      // Reduce excess approach energy earlier; the previous 38–48 kt
+      // additive margin left arrivals visibly fast close to the runway.
+      const finalAddKt = f.t.cat === 'ga' ? 14
+        : f.t.cat === 'turboprop' ? 20
+          : isHeavy(f.t) ? 28 : f.t.cat === 'bizjet' ? 24 : 25;
       const finalFast = Math.max(vapp + 8 * KT, Math.min(vapp + finalAddKt * KT, 215 * KT));
       tgtSpd = along > 12000 ? finalFast
         : along > 7000 ? lerp(vapp + 8 * KT, finalFast, (along - 7000) / 5000)
