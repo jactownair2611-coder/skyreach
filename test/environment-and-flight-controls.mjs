@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { cloudSunTransmission, cloudDiffuseTransmission, lunarPhase, lunarIllumination, SYNODIC_MONTH_DAYS, utcDayOfYear } from '../src/world/lighting.js';
+import { isTropicalOcean, hurricaneBandField, rotationalWind, tornadoBirthRate, STRONG_TORNADO_CHANCE } from '../src/world/severeWeather.js';
 
 const clear = cloudSunTransmission(0, 0, 0);
 const scattered = cloudSunTransmission(0.38, 0, 0);
@@ -35,6 +36,32 @@ assert.ok(Math.abs(lunarIllumination(0.25) - 0.5) < 0.001 &&
   Math.abs(lunarIllumination(0.75) - 0.5) < 0.001,
   'quarter moons show half-disc illumination');
 
+assert.ok(isTropicalOcean(240000, 12000, -35),
+  'hurricane candidates are restricted to the tropical ocean belt');
+assert.ok(!isTropicalOcean(60000, 12000, -35),
+  'hurricane candidates are not created outside the tropical belt');
+assert.ok(!isTropicalOcean(240000, 12000, 120),
+  'hurricane candidates cannot form over land');
+const eye = hurricaneBandField(0, 0, 40000, 1.2);
+const eyewall = hurricaneBandField(9200, 0, 40000, 1.2);
+const farOutside = hurricaneBandField(62000, 0, 40000, 1.2);
+assert.ok(eye.eye > 0.98 && eye.coverage < 0.02,
+  'the hurricane has a relatively calm, clear central eye');
+assert.ok(eyewall.eyewall > 0.6 && eyewall.coverage > 0.4,
+  'the eyewall and spiral rain bands have a concentrated severe-weather region');
+assert.equal(farOutside.coverage, 0, 'hurricane bands fade beyond the circulation');
+const vortexPeak = rotationalWind(0, 400, 400, 1600, 1, 85, 1);
+const vortexCore = rotationalWind(0, 0, 400, 1600, 1, 85, 1);
+const vortexOutside = rotationalWind(0, 1800, 400, 1600, 1, 85, 1);
+assert.ok(vortexPeak.speed > 80, 'cyclone winds peak around the eyewall/core radius');
+assert.equal(vortexCore.speed, 0, 'the vortex centre does not use the maximum tangential wind');
+assert.equal(vortexOutside.speed, 0, 'rotating winds fade outside the system radius');
+assert.equal(tornadoBirthRate(2.0), 0, 'tornado development requires sufficient wind shear');
+assert.ok(tornadoBirthRate(8.0) > 0 && tornadoBirthRate(8.0) < 0.00002,
+  'tornado formation probability remains very low even in favourable shear');
+assert.ok(STRONG_TORNADO_CHANCE < 0.03,
+  'the strongest tornado events are substantially rarer than ordinary events');
+
 const sky = readFileSync(new URL('../src/world/sky.js', import.meta.url), 'utf8');
 const weather = readFileSync(new URL('../src/world/weather.js', import.meta.url), 'utf8');
 const cockpit = readFileSync(new URL('../src/cockpit/cockpit.js', import.meta.url), 'utf8');
@@ -62,6 +89,20 @@ assert.ok(cockpit.includes('window.__skyreachWeatherSystem'));
 assert.ok(cockpit.includes('this._updateWindshieldRain(dt, fm, ws)'));
 assert.ok(cockpit.includes('Finish the current sweep and park'));
 assert.ok(weather.includes('window.__skyreachWeatherSystem = this'));
+assert.ok(weather.includes('const MAX_CONVECTIVE_SYSTEMS = 18;'),
+  'regional supercells have a bounded global count');
+assert.ok(weather.includes('this.cloudShadowMesh = new THREE.InstancedMesh'),
+  'moving cloud shadows use one batched instanced mesh');
+assert.ok(weather.includes('this._updateCloudShadows(camPos, sky, dt)'));
+assert.ok(weather.includes('this._updateTornadoVisual(camPos, dt)'));
+assert.ok(weather.includes('this.hurricanes') && weather.includes('this.tornadoes'));
+assert.ok(weather.includes('hurricaneBandField(') && weather.includes('rotationalWind('),
+  'severe systems alter regional weather and wind fields');
+assert.ok(weather.includes('spiral high cloud bands orbit a rare tropical cyclone'));
+assert.ok(weather.includes('tornadoBirthRate(storm.shear)'),
+  'tornadoes require a mature storm and favourable wind shear');
+assert.ok(weather.includes('this.r() < STRONG_TORNADO_CHANCE'),
+  'the strongest tornado category uses an additional rarity gate');
 assert.ok(model.includes('slot.light.parent !== visual.root || slot.target.parent !== visual.root'),
   'pooled spotlights are only reparented when assigned to a different aircraft');
 assert.ok(model.includes('slot.light.parent === this.root'),
