@@ -20,6 +20,7 @@ export function hurricaneBandField(dx, dz, radius, phase = 0) {
   const safeRadius = Math.max(1, radius);
   const distance = Math.hypot(dx, dz);
   const r = distance / safeRadius;
+  if (r > 1.28) return { radius: r, coverage: 0, bands: 0, eyewall: 0, eye: 0 };
   const angle = Math.atan2(dz, dx);
   const spiral = 0.5 + 0.5 * Math.sin(angle * 4 - r * 13 + phase);
   const envelope = smoothstep(1.28, 0.92, r) * smoothstep(0.08, 0.30, r);
