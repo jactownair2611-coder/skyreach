@@ -41,10 +41,13 @@ function puffTexture() {
   for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) {
     const dx = (i - s / 2) / (s / 2), dy = (j - s / 2) / (s / 2);
     const r = Math.hypot(dx, dy);
-    let v = Math.max(0, 1 - r);
-    v = Math.pow(v, 0.9);
-    const nn = n.fbm(i / 40, j / 40, 5) * 0.5 + 0.5;
-    v *= smoothstep(0.15, 0.75, nn * 0.75 + v * 0.55);
+    const broad = n.fbm(i / 34, j / 34, 5) * 0.5 + 0.5;
+    const fine = n.fbm(i / 10, j / 10, 3) * 0.5 + 0.5;
+    // Eroded cloud contours create scalloped lobes instead of a smooth disc.
+    const contour = 1 - r + (broad - 0.5) * 0.34 + (fine - 0.5) * 0.10;
+    let v = Math.pow(smoothstep(-0.16, 0.28, contour), 0.86);
+    v *= 0.76 + broad * 0.28;
+    v *= smoothstep(0.08, 0.55, broad * 0.68 + fine * 0.32);
     const k = (j * s + i) * 4;
     img.data[k] = 255; img.data[k + 1] = 255; img.data[k + 2] = 255; img.data[k + 3] = clamp(v * 1.4, 0, 1) * 255;
   }
@@ -55,25 +58,23 @@ function puffTexture() {
 }
 
 function wispTexture() {
-  const w = 512, h = 192;
+  const size = 256;
   const canvas = document.createElement('canvas');
-  canvas.width = w; canvas.height = h;
+  canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d');
   const noise = makeNoise(9173);
-  const img = ctx.createImageData(w, h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const u = x / (w - 1) * 2 - 1;
-    const v = y / (h - 1) * 2 - 1;
-    const endFade = smoothstep(-1, -0.72, u) * (1 - smoothstep(0.68, 1, u));
-    const bend = 0.10 * Math.sin(u * 5.2) + 0.045 * Math.sin(u * 13.0 + 1.4);
-    const strandA = Math.exp(-Math.pow((v - bend) * 5.4, 2));
-    const strandB = 0.58 * Math.exp(-Math.pow((v + 0.28 + bend * 0.5) * 9.0, 2));
-    const strandC = 0.34 * Math.exp(-Math.pow((v - 0.48 + bend * 0.3) * 12.0, 2));
-    const n = noise.fbm(x / 35, y / 22, 4) * 0.5 + 0.5;
-    const breakup = smoothstep(0.18, 0.82, n);
-    const feather = Math.pow(Math.max(0, 1 - Math.abs(v) * 0.82), 1.7);
-    const alpha = clamp((strandA + strandB + strandC) * endFade * feather * breakup * 0.92, 0, 0.82);
-    const k = (y * w + x) * 4;
+  const img = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const u = (x / (size - 1)) * 2 - 1;
+    const v = (y / (size - 1)) * 2 - 1;
+    const broad = noise.fbm(x / 28, y / 28, 4) * 0.5 + 0.5;
+    const fine = noise.fbm(x / 9, y / 9, 2) * 0.5 + 0.5;
+    const radius = Math.sqrt(u * u * 0.94 + v * v * 1.05);
+    const contour = 1 - radius + (broad - 0.5) * 0.30 + (fine - 0.5) * 0.12;
+    const core = smoothstep(-0.12, 0.30, contour);
+    const lobes = 0.72 + broad * 0.30;
+    const alpha = clamp(Math.pow(core, 0.82) * lobes * smoothstep(0.06, 0.62, fine * 0.65 + broad * 0.35), 0, 0.88);
+    const k = (y * size + x) * 4;
     img.data[k] = 255; img.data[k + 1] = 255; img.data[k + 2] = 255;
     img.data[k + 3] = Math.round(alpha * 255);
   }
@@ -263,13 +264,19 @@ export class Weather {
           if (a < 0.004) discard;
           float h = vData.y; // 0 bottom .. 1 top of cluster
           vec2 q = vUv - 0.5;
-          float edge = 1.0 - length(q) * 1.6;
+          float radial = length(q) * 2.0;
+          float edge = 1.0 - smoothstep(0.48, 1.0, radial);
           float sunUp = clamp(sunDir.y * 2.0 + 0.2, 0.0, 1.0);
-          float fwd = pow(clamp(dot(vView, sunDir), 0.0, 1.0), 6.0); // forward scatter / silver lining
-          float lit = clamp(0.35 + h * 0.75 + q.y * 0.35, 0.0, 1.0);
-          vec3 shadowC = ambient * mix(0.55, 0.9, h) * (1.0 - vData.w * 0.55);
-          vec3 col = mix(shadowC, sunColor * 1.05 + ambient * 0.25, lit * sunUp * (1.0 - vData.w * 0.6));
-          col += sunColor * fwd * (1.0 - t.a) * 1.6 * sunUp;
+          float fwd = pow(clamp(dot(vView, sunDir), 0.0, 1.0), 6.0);
+          float lit = clamp(0.28 + h * 0.82 + q.y * 0.30, 0.0, 1.0);
+          float underside = 1.0 - smoothstep(0.12, 0.88, h);
+          float rim = pow(clamp(1.0 - abs(radial - 0.68) * 2.0, 0.0, 1.0), 2.0);
+          vec3 shadowC = ambient * mix(0.42, 0.82, h) * (1.0 - vData.w * 0.62);
+          vec3 col = mix(shadowC, sunColor * 1.08 + ambient * 0.24, lit * sunUp * (1.0 - vData.w * 0.66));
+          col *= mix(0.82, 1.0, edge);
+          col += sunColor * fwd * (1.0 - t.a) * 1.65 * sunUp;
+          col += sunColor * rim * fwd * 0.42 * sunUp;
+          col *= 1.0 - underside * vData.w * 0.12;
           col += vec3(0.8, 0.85, 1.0) * flash * (1.0 - h * 0.5);
           float fogF = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
           col = mix(col, fogColor, clamp(fogF, 0.0, 1.0));
@@ -495,7 +502,7 @@ export class Weather {
     this.wispWind = new THREE.Vector3();
     this.wispStrength = 0;
     this.wispParticles = Array.from({ length: count }, () => ({
-      pos: new THREE.Vector3(), age: 99, life: 3, size: 8, aspect: 4,
+      pos: new THREE.Vector3(), age: 99, life: 3, size: 15, aspect: 1.5,
       rotation: 0, opacity: 0.4, driftY: 0, initialized: false,
     }));
   }
@@ -507,12 +514,12 @@ export class Weather {
       center.y + (this.r() - 0.5) * 84,
       center.z + Math.sin(angle) * radius,
     );
-    p.life = 2.0 + this.r() * 3.2;
-    p.age = this.r() * p.life * 0.28;
-    p.size = 4.5 + this.r() * 13.5;
-    p.aspect = 2.4 + this.r() * 5.8;
+    p.life = 2.6 + this.r() * 3.8;
+    p.age = this.r() * p.life * 0.24;
+    p.size = 9 + this.r() * 22;
+    p.aspect = 1.0 + this.r() * 1.8;
     p.rotation = this.r() * Math.PI * 2;
-    p.opacity = 0.24 + this.r() * 0.42;
+    p.opacity = 0.28 + this.r() * 0.46;
     p.driftY = (this.r() - 0.5) * 1.3;
     p.initialized = true;
   }
@@ -583,7 +590,7 @@ export class Weather {
       const rank = R();
       const sx = 500 + R() * 1400, sz = 500 + R() * 1400;
       const puffs = [];
-      const np = (this.cloudPuffBase || 14) + Math.floor(R() * 5);
+      const np = (this.cloudPuffBase || 14) + Math.floor(R() * 7);
       for (let p = 0; p < np; p++) {
         const a = R() * Math.PI * 2, rr = Math.sqrt(R());
         const px = Math.cos(a) * rr, pz = Math.sin(a) * rr;
