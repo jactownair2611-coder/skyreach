@@ -448,8 +448,8 @@ export class Cities {
       // grid streets
       const nb = Math.ceil(ext / block);
       for (let i = -nb; i <= nb; i++) {
-        roads.push({ c, a: toW(i * block, -ext), b: toW(i * block, ext), w: i % 5 === 0 ? 16 : 9, ci, axis: 'u', axisU: i * block, rot });
-        roads.push({ c, a: toW(-ext, i * block), b: toW(ext, i * block), w: i % 5 === 0 ? 16 : 9, ci, axis: 'v', axisV: i * block, rot });
+        roads.push({ c, a: toW(i * block, -ext), b: toW(i * block, ext), w: i % 5 === 0 ? 20 : 9, ci, axis: 'u', axisU: i * block, rot });
+        roads.push({ c, a: toW(-ext, i * block), b: toW(ext, i * block), w: i % 5 === 0 ? 20 : 9, ci, axis: 'v', axisV: i * block, rot });
       }
       for (let bi = -nb; bi < nb; bi++) {
         for (let bj = -nb; bj < nb; bj++) {
@@ -656,7 +656,7 @@ export class Cities {
       const n = Math.max(2, Math.ceil(L / step));
       const tx = (b.x - a.x) / L, tz = (b.z - a.z) / L;
       let started = false;
-      const hasSidewalk = recordPath && w <= 16.1;
+      const hasSidewalk = recordPath && w <= 20.1;
       for (let i = 0; i <= n; i++) {
         const t = i / n;
         const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
@@ -675,7 +675,7 @@ export class Cities {
         if (started) idx.push(vi - 2, vi, vi - 1, vi - 1, vi, vi + 1);
         started = true;
 
-        if (recordPath && w >= 8.5 && w <= 16.1 && i === Math.floor(n / 2)) {
+        if (recordPath && w >= 8.5 && w <= 20.1 && i === Math.floor(n / 2)) {
           for (const side of [-1, 1]) {
             const nx = -tz * side, nz = tx * side;
             const lx = x + nx * (w / 2 + 7.0);
@@ -803,29 +803,29 @@ export class Cities {
         const rightX = -dz, rightZ = dx;
         const leftX = dz, leftZ = -dx;
         const approachDistance = cross.w * 0.5 + 23;
-        // Inner lane: dedicated left-turn pocket and arrow.
-        const leftLane = road.w * 0.125;
-        const leftBase = {
-          x: center.x - dx * approachDistance + rightX * leftLane,
-          z: center.z - dz * approachDistance + rightZ * leftLane,
-        };
-        const leftTip = {
-          x: leftBase.x + dx * 4.7 + leftX * 2.1,
-          z: leftBase.z + dz * 4.7 + leftZ * 2.1,
-        };
-        drawPaint(leftBase, leftTip);
-        drawPaint(leftTip, { x: leftTip.x - dx * 2.2 + leftX * 1.3, z: leftTip.z - dz * 2.2 + leftZ * 1.3 });
-        drawPaint(leftTip, { x: leftTip.x - dx * 2.2 - leftX * 1.3, z: leftTip.z - dz * 2.2 - leftZ * 1.3 });
-        // Outer lane: through/right lane guide with a straight arrow head.
-        const outerLane = road.w * 0.375;
-        const throughBase = {
-          x: center.x - dx * approachDistance + rightX * outerLane,
-          z: center.z - dz * approachDistance + rightZ * outerLane,
-        };
-        const throughTip = { x: throughBase.x + dx * 5.2, z: throughBase.z + dz * 5.2 };
-        drawPaint(throughBase, throughTip);
-        drawPaint(throughTip, { x: throughTip.x - dx * 2.0 + rightX * 1.25, z: throughTip.z - dz * 2.0 + rightZ * 1.25 });
-        drawPaint(throughTip, { x: throughTip.x - dx * 2.0 - rightX * 1.25, z: throughTip.z - dz * 2.0 - rightZ * 1.25 });
+        const laneSpecs = road.w >= 19.5
+          ? [
+              { fraction: 1 / 12, turn: 'left' },
+              { fraction: 0.25, turn: 'straight' },
+              { fraction: 5 / 12, turn: 'right' },
+            ]
+          : [
+              { fraction: 0.125, turn: 'left' },
+              { fraction: 0.375, turn: 'straight' },
+            ];
+        for (const lane of laneSpecs) {
+          const base = {
+            x: center.x - dx * approachDistance + rightX * road.w * lane.fraction,
+            z: center.z - dz * approachDistance + rightZ * road.w * lane.fraction,
+          };
+          const vx = lane.turn === 'left' ? leftX : lane.turn === 'right' ? -leftX : dx;
+          const vz = lane.turn === 'left' ? leftZ : lane.turn === 'right' ? -leftZ : dz;
+          const tip = { x: base.x + vx * 5.2, z: base.z + vz * 5.2 };
+          drawPaint(base, tip, 0.46);
+          const wingX = -vz, wingZ = vx;
+          drawPaint(tip, { x: tip.x - vx * 2.1 + wingX * 1.25, z: tip.z - vz * 2.1 + wingZ * 1.25 });
+          drawPaint(tip, { x: tip.x - vx * 2.1 - wingX * 1.25, z: tip.z - vz * 2.1 - wingZ * 1.25 });
+        }
       }
     };
     const addUrbanCrosswalks = (center, road, cross, tx, tz) => {
@@ -882,18 +882,21 @@ export class Cities {
           0.16, 0.1
         );
         // Dashed lane divider for the two lanes on each side of the median.
-        const laneOffset = side * road.w * 0.25;
-        for (let d = 18; d < length - 6; d += 26) {
-          const start = d, end = Math.min(length - 2, d + 9);
-          const q0 = { x: a.x + tx * start + nx * laneOffset, z: a.z + tz * start + nz * laneOffset };
-          const q1 = { x: a.x + tx * end + nx * laneOffset, z: a.z + tz * end + nz * laneOffset };
-          const t0 = surfaceAt(q0.x, q0.z), t1 = surfaceAt(q1.x, q1.z);
-          if (!t0.water && !t1.water) addHighwayStrip(
-            urbanWhitePos, urbanWhiteIdx,
-            { x: q0.x, y: t0.h + 0.35, z: q0.z },
-            { x: q1.x, y: t1.h + 0.35, z: q1.z },
-            0.15, 0.1
-          );
+        const laneFractions = road.w >= 19.5 ? [1 / 6, 1 / 3] : [0.25];
+        for (const fraction of laneFractions) {
+          const laneOffset = side * road.w * fraction;
+          for (let d = 18; d < length - 6; d += 26) {
+            const start = d, end = Math.min(length - 2, d + 9);
+            const q0 = { x: a.x + tx * start + nx * laneOffset, z: a.z + tz * start + nz * laneOffset };
+            const q1 = { x: a.x + tx * end + nx * laneOffset, z: a.z + tz * end + nz * laneOffset };
+            const t0 = surfaceAt(q0.x, q0.z), t1 = surfaceAt(q1.x, q1.z);
+            if (!t0.water && !t1.water) addHighwayStrip(
+              urbanWhitePos, urbanWhiteIdx,
+              { x: q0.x, y: t0.h + 0.35, z: q0.z },
+              { x: q1.x, y: t1.h + 0.35, z: q1.z },
+              0.15, 0.1
+            );
+          }
         }
       }
       // Double-yellow centerline separates opposing traffic.
@@ -1958,7 +1961,10 @@ export class CityCars {
           const approach = item.path.signalEnds[item.end];
           const turnKind = classifyRoadTurn(item.path, item.end, other.path, other.end);
           const laneFraction = cityLaneFraction(item.path, turnKind);
-          const turnPath = buildRoadTurnConnector(item.path, item.end, other.path, other.end, laneFraction, 12);
+          const laneFractionOut = cityLaneFraction(other.path, 'straight');
+          const turnPath = buildRoadTurnConnector(
+            item.path, item.end, other.path, other.end, laneFraction, 12, laneFractionOut
+          );
           if (turnPath) {
             turnPath.junctionKey = approach?.intersection.key || null;
             turnPath.cityId = item.path.cityId ?? other.path.cityId;
