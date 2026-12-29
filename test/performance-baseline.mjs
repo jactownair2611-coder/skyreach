@@ -218,10 +218,20 @@ for (const airport of AIRPORTS) {
       assert.equal(exit.runwayNode.kind, 'runway');
       assert.equal(exit.exitNode.kind, exit.rapid ? 'exit' : 'hold');
       assert.equal(exit.taxiNode.kind, 'twy');
-      assert.ok(airport.edges.some((edge) => edge.kind === (exit.rapid ? 'exit' : 'conn')
-        && ((edge.a === exit.runwayNode.id && edge.b === exit.exitNode.id)
-          || (edge.b === exit.runwayNode.id && edge.a === exit.exitNode.id))),
-      airport.id + ' rapid exit has a paved runway connection');
+      if (exit.rapid && exit.pathNodes?.length) {
+        assert.equal(exit.pathNodes[0].id, exit.runwayNode.id);
+        assert.equal(exit.pathNodes.at(-1).id, exit.taxiNode.id);
+        for (let i = 1; i < exit.pathNodes.length; i++) {
+          const from = exit.pathNodes[i - 1], to = exit.pathNodes[i];
+          assert.ok(airport.edges.some((edge) => edge.a === from.id && edge.b === to.id),
+            airport.id + ' rapid exit has a paved curved segment ' + i);
+        }
+      } else {
+        assert.ok(airport.edges.some((edge) => edge.kind === 'conn'
+          && ((edge.a === exit.runwayNode.id && edge.b === exit.exitNode.id)
+            || (edge.b === exit.runwayNode.id && edge.a === exit.exitNode.id))),
+        airport.id + ' conventional exit has a paved runway connection');
+      }
     }
   }
   assert.ok(airport.validation?.connected, airport.id + ' taxi graph connected');
