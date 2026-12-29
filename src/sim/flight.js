@@ -3,7 +3,7 @@
 // World frame: x east, y up, z south (north = -z). Body: +x nose, +y up, +z right wing.
 import * as THREE from 'three';
 import { DEG, RAD, KT, FT, G, clamp, lerp, smoothstep, isa, wrap360 } from '../core/math.js';
-import { calculateSurfaceGrip } from '../world/surfaceConditions.js?v=surface-conditions-01';
+import { calculateSurfaceGrip } from '../world/surfacePhysics.js?v=surface-physics-01';
 
 export function flapDetents(t) {
   if (t.maker === 'Airbus') return [
