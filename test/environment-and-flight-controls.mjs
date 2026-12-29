@@ -190,6 +190,8 @@ assert.ok(cities.includes('cityTrafficTimeFactor') && cities.includes('busStopUn
 assert.ok(cities.includes('city-multilevel-parking-garage')
   && cities.includes('directionSignBoardMesh'),
   'Stage 5.3.4 adds parking and directional road infrastructure');
+assert.ok(cities.includes('addUrbanTurnLaneArrows') && cities.includes('cityLaneFraction'),
+  'Stage 5.3.3 links arterial lane markings to vehicle turn selection');
 
 assert.ok(flight.includes('const pedalSteer = clamp(ctl.rud, -1, 1)'),
   'rudder pedals also command nose-wheel steering at low speed');
