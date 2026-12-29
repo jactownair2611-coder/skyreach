@@ -48,7 +48,10 @@ assert.ok(sky.includes('cloudDiffuseTransmission(cover)'));
 assert.ok(weather.includes('const directSun = clamp((sky.sun?.intensity || 0) / 3.6, 0, 1);'),
   'cloud shading follows the attenuated direct sun');
 assert.ok(weather.includes('const diffuseSky = clamp((sky.hemi?.intensity || 0) / 1.24, 0, 1);'));
-assert.ok(sky.includes('moonPosition(hours, dayOfYear, year)'));
+assert.ok(sky.includes('export function moonPosition('),
+  'date-based lunar position helper is defined');
+assert.ok(sky.includes('moonPosition(hours, dayOfYear, year)'),
+  'sky update uses the date-based lunar position');
 assert.ok(sky.includes('moonIllumination: moon.illumination'));
 assert.ok(cockpit.includes('const top = gs - 0.035, bottom = -0.84;'));
 assert.ok(cockpit.includes('window.__skyreachWeatherSystem'));
