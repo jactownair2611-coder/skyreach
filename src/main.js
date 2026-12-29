@@ -53,8 +53,8 @@ async function start() {
     code = code.replace(/(\.\/core\/quality\.js)(?:\?v=[^'"]*)?/g, '$1?v=road-traffic-density-01');
     code = code.replace(/(\.\/sim\/autopilot\.js)(?:\?v=[^'"]*)?/g, '$1?v=autoland-stable-glideslope-02');
     // Inject and update the full-world traffic and flight-plan map.
-    code = code.replace("};\n\n// ------------------------------------------------------------------ renderer / scene",
-      "};\nwindow.__skyreachFlightMap = new FlightMapUI();\n\n// ------------------------------------------------------------------ renderer / scene");
+    code = code.replace(/(const G = window\.G = \{[\s\S]*?\n\};)/,
+      "$1\nwindow.__skyreachFlightMap = new FlightMapUI();");
     // N toggles the map; Shift+N retains the original navigation-light shortcut.
     code = code.replace("case 'KeyN': { const L = sys.sw.lights; L.nav = !L.nav; L.logo = L.nav; } break;",
       "case 'KeyN': { if (k.shift) { const L = sys.sw.lights; L.nav = !L.nav; L.logo = L.nav; } else window.__skyreachFlightMap?.toggle(); } break;");
