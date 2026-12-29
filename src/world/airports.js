@@ -744,7 +744,7 @@ export class Airports {
     for (const e of ap.edges) {
       if (e.kind === 'runway') continue;
       const a = ap.nodes[e.a], b = ap.nodes[e.b];
-      const w = e.kind === 'stand' ? 0 : twyW;
+      const w = e.kind === 'stand' ? 0 : Math.max(twyW, Number(e.width) || 0);
       const bridgeEdge = !!bridgeRw && (
         (a.rwy === bridgeRw.id && b.rwy === bridgeRw.id) || e.bridgeTransition
       );
