@@ -1074,8 +1074,10 @@ export function holdNodeForEnd(lay, rw, endIdx) {
   const thrU = rw.ends[endIdx].u;
   let best = null, bd = Infinity;
   for (const h of holds) {
-    // ignore crossing holds on the far side for main runway
-    if (rw === lay.runways[0] && h.v < 0) continue;
+    // Ignore far-side holds for the legacy one-sided main-runway layout.
+    // Terminal-between-parallel runways intentionally use inward-facing holds,
+    // which may have a negative runway-local V on the positive-offset runway.
+    if (rw === lay.runways[0] && lay.runwayLayout !== 'terminal-between-parallel' && h.v < 0) continue;
     const d = Math.abs(h.u - thrU);
     if (d < bd) { bd = d; best = h; }
   }
