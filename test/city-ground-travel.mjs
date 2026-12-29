@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const cities = read('../src/world/cities.js');
@@ -105,25 +104,15 @@ assert.ok(loader.includes('city-ground-input-02'),
   'runtime loader refreshes the input module');
 
 
-const __MAP_RUNTIME_SCAN__ = (() => {
-  const parts = [];
-  for (let i = 0; i <= 13; i++) {
-    const raw = readFileSync(new URL('../src/main.data.' + i + '.js', import.meta.url), 'utf8');
-    const a = raw.indexOf('`'), b = raw.lastIndexOf('`');
-    parts.push(raw.slice(a + 1, b));
-  }
-  const src = gunzipSync(Buffer.from(parts.join(''), 'base64')).toString('utf8');
-  const lines = src.split(String.fromCharCode(10));
-  const patterns = ['const G =', 'G.traffic', 'new Traffic', 'G.player =', 'new Autopilot',
-    'G.player', 'traffic.update', 'function frame(dt)', 'function boot()', 'window.G',
-    'new FlightModel', 'new Player', 'G.atc', 'renderer.render(scene, camera)'];
-  const found = [];
-  for (let i = 0; i < lines.length; i++) {
-    if (patterns.some(p => lines[i].includes(p))) {
-      found.push('L' + (i + 1) + '\\n' + lines.slice(Math.max(0,i-3),Math.min(lines.length,i+6)).join('\\n'));
-    }
-  }
-  console.log('MAP_RUNTIME_SCAN_START\\n' + found.join('\\n---\\n') + '\\nMAP_RUNTIME_SCAN_END');
-})();
 
-console.log('City ground travel, sidewalks, pedestrian, collision and arrival handoff checks passed.');
+assert.match(drive, /data-drive-collapse/,
+  'the city-driving HUD can be collapsed to clear ATC messages');
+assert.match(drive, /data-drive-map/,
+  'driving has its own route map canvas');
+assert.match(drive, /buildAirportRoadRoute/,
+  'the car navigation route is constructed from the local road graph');
+assert.match(drive, /airport-access-road/,
+  'the driving route terminates on the generated airport access road');
+assert.match(drive, /path\.links\?\.\[end\]/,
+  'airport directions follow connected street and turn links');
+console.log('City ground travel, airport road directions, collapsible HUD and arrival handoff checks passed.');
