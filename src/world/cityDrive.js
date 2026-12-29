@@ -535,10 +535,13 @@ export class CityDrive {
     const lampMaterial = new THREE.MeshBasicMaterial({ color: 0xfff1cf, toneMapped: false });
     for (const side of [-1, 1]) {
       const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), lampMaterial);
-      lamp.position.set(side * 0.72, 0.38, -2.05);
+      // City vehicle meshes are authored nose-along-local +X. Keep both
+      // lamp housings and their beam targets on that forward axis so the
+      // player headlights illuminate the road ahead after heading rotation.
+      lamp.position.set(2.05, 0.38, side * 0.72);
       this.car.add(lamp);
       const target = new THREE.Object3D();
-      target.position.set(side * 0.85, 0.1, -34);
+      target.position.set(34, 0.1, side * 0.85);
       this.car.add(target);
       const beam = new THREE.SpotLight(0xffedc5, 125, 82, Math.PI / 8, 0.62, 1.25);
       beam.position.copy(lamp.position);
