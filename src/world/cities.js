@@ -2283,7 +2283,11 @@ export class CityCars {
       if (!path || !Number.isFinite(path.len) || path.len <= 1) return false;
       const type = chooseCityVehicle(path, this.R);
       if (type.bus && type.id !== 'schoolBus' && !path.hw && path.w < 14) continue;
-      const direction = path.oneWay ? 1 : (this.R() < 0.5 ? 1 : -1);
+      const focusS = this.spawnFocusS?.get(path);
+      const spread = Math.min(path.len, 2200);
+      const position = Number.isFinite(focusS)
+        ? clamp(focusS + (this.R() - 0.5) * spread, 0, path.len)
+        : this.R() * path.len;
       const direction = path.oneWay ? 1 : (this.R() < 0.5 ? 1 : -1);
       const clearance = type.length * 0.5 + 8;
       const occupied = this.cars.some((other) => other !== car && other.p === path
