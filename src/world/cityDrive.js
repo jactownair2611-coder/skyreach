@@ -38,6 +38,166 @@ function nearestRoad(paths, x, z, cityId) {
   return best;
 }
 
+function nearestRoadProjection(paths, x, z, cityId) {
+  let best = null, bestDistance = Infinity;
+  for (const path of paths || []) {
+    if (path.cityId !== cityId || !path.cum || path.cum.length < 2 || !(path.len > 1)) continue;
+    if (Math.hypot(path.cx - x, path.cz - z) > path.rad + 100) continue;
+    const pts = path.pts;
+    for (let i = 0; i < path.cum.length - 1; i++) {
+      const ax = pts[i * 3], az = pts[i * 3 + 2];
+      const bx = pts[i * 3 + 3], bz = pts[i * 3 + 5];
+      const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+      const t = l2 > 0.01 ? clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1) : 0;
+      const px = ax + dx * t, pz = az + dz * t;
+      const distance = Math.hypot(x - px, z - pz);
+      if (distance < bestDistance) {
+        const segmentLength = Math.sqrt(l2);
+        bestDistance = distance;
+        best = { path, segment: i, t, along: path.cum[i] + segmentLength * t,
+          x: px, z: pz, distance };
+      }
+    }
+  }
+  return best;
+}
+
+function buildAirportRoadRoute(paths, x, z, cityId, airport) {
+  if (!airport || !Array.isArray(paths) || !paths.length) return null;
+  const network = paths.filter((path) => path.cityId === cityId
+    && path?.pts?.length >= 6 && path.cum?.length >= 2
+    && Number.isFinite(path.len) && path.len > 1);
+  if (!network.length) return null;
+  const projection = nearestRoadProjection(network, x, z, cityId);
+  if (!projection || projection.distance > 260) return null;
+  const goalPath = network.find((path) => path.name === 'airport-access-road'
+    && path.airportId === airport.id);
+  if (!goalPath) return null;
+
+  const indexes = new Map(network.map((path, index) => [path, index]));
+  const goalIndex = indexes.get(goalPath);
+  const endpointDistance = (path, end) => {
+    const index = end ? path.pts.length / 3 - 1 : 0;
+    return Math.hypot(path.pts[index * 3] - airport.C.x, path.pts[index * 3 + 2] - airport.C.z);
+  };
+  const goalEnd = endpointDistance(goalPath, 0) <= endpointDistance(goalPath, 1) ? 0 : 1;
+  const stateCount = network.length * 2;
+  const distances = new Float64Array(stateCount); distances.fill(Infinity);
+  const previous = new Int32Array(stateCount); previous.fill(-1);
+  const startStates = new Set();
+  const heap = [];
+  const push = (item) => {
+    heap.push(item);
+    let i = heap.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (heap[p].cost <= item.cost) break;
+      heap[i] = heap[p]; i = p;
+    }
+    heap[i] = item;
+  };
+  const pop = () => {
+    if (!heap.length) return null;
+    const root = heap[0], tail = heap.pop();
+    if (heap.length) {
+      let i = 0;
+      while (true) {
+        let child = i * 2 + 1;
+        if (child >= heap.length) break;
+        if (child + 1 < heap.length && heap[child + 1].cost < heap[child].cost) child++;
+        if (heap[child].cost >= tail.cost) break;
+        heap[i] = heap[child]; i = child;
+      }
+      heap[i] = tail;
+    }
+    return root;
+  };
+  const startIndex = indexes.get(projection.path);
+  const initial = [
+    { state: startIndex * 2, cost: projection.along },
+    { state: startIndex * 2 + 1, cost: projection.path.len - projection.along },
+  ];
+  for (const item of initial) {
+    distances[item.state] = item.cost;
+    startStates.add(item.state);
+    push(item);
+  }
+
+  let goalState = -1;
+  while (heap.length) {
+    const current = pop();
+    if (current.cost !== distances[current.state]) continue;
+    const pathIndex = current.state >> 1, end = current.state & 1;
+    const path = network[pathIndex];
+    if (pathIndex === goalIndex && end === goalEnd) { goalState = current.state; break; }
+
+    const relax = (nextState, cost) => {
+      const nextCost = current.cost + Math.max(0, cost);
+      if (nextCost >= distances[nextState]) return;
+      distances[nextState] = nextCost;
+      previous[nextState] = current.state;
+      push({ state: nextState, cost: nextCost });
+    };
+    relax(pathIndex * 2 + (1 - end), path.len);
+    for (const link of path.links?.[end] || []) {
+      const nextIndex = indexes.get(link.path);
+      if (nextIndex == null) continue;
+      relax(nextIndex * 2 + (link.end ? 1 : 0), link.turnPath?.len || 0.5);
+    }
+  }
+  if (goalState < 0) return null;
+
+  const chain = [];
+  for (let state = goalState; state >= 0; state = previous[state]) {
+    chain.push(state);
+    if (startStates.has(state)) break;
+  }
+  chain.reverse();
+  if (!chain.length || !startStates.has(chain[0])) return null;
+
+  const points = [];
+  const append = (px, pz) => {
+    if (!Number.isFinite(px) || !Number.isFinite(pz)) return;
+    const last = points[points.length - 1];
+    if (!last || Math.hypot(last.x - px, last.z - pz) > 0.75) points.push({ x: px, z: pz });
+  };
+  const appendFullPath = (path, fromEnd, toEnd) => {
+    const count = path.pts.length / 3;
+    if (fromEnd === 0 && toEnd === 1) {
+      for (let i = 0; i < count; i++) append(path.pts[i * 3], path.pts[i * 3 + 2]);
+    } else {
+      for (let i = count - 1; i >= 0; i--) append(path.pts[i * 3], path.pts[i * 3 + 2]);
+    }
+  };
+  const firstState = chain[0], firstPath = network[firstState >> 1], firstEnd = firstState & 1;
+  append(x, z); append(projection.x, projection.z);
+  const count = firstPath.pts.length / 3;
+  if (firstEnd === 0) {
+    for (let i = projection.segment; i >= 0; i--) append(firstPath.pts[i * 3], firstPath.pts[i * 3 + 2]);
+  } else {
+    for (let i = projection.segment + 1; i < count; i++) append(firstPath.pts[i * 3], firstPath.pts[i * 3 + 2]);
+  }
+  for (let j = 1; j < chain.length; j++) {
+    const fromState = chain[j - 1], toState = chain[j];
+    const fromIndex = fromState >> 1, fromEnd = fromState & 1;
+    const toIndex = toState >> 1, toEnd = toState & 1;
+    const fromPath = network[fromIndex], toPath = network[toIndex];
+    if (fromIndex === toIndex) {
+      appendFullPath(fromPath, fromEnd, toEnd);
+    } else {
+      const link = (fromPath.links?.[fromEnd] || []).find((entry) =>
+        entry.path === toPath && (entry.end ? 1 : 0) === toEnd);
+      const connector = link?.turnPath;
+      if (connector?.pts?.length >= 6) {
+        for (let i = 0; i < connector.pts.length / 3; i++) append(connector.pts[i * 3], connector.pts[i * 3 + 2]);
+      }
+    }
+  }
+  if (points.length < 2) return null;
+  return { points, distance: distances[goalState] + projection.distance,
+    airportId: airport.id, cityId, terminal: points[points.length - 1] };
+}
+
 function vehicleRideHeight(x, z, road, ground = surfaceAt(x, z)) {
   const terrainY = Number.isFinite(ground?.h) ? ground.h : 0;
   if (ground?.water) return terrainY + 0.08;
@@ -186,6 +346,11 @@ export class CityDrive {
     this.lastCam = null;
     this.clock = 0;
     this._uiTimer = 0;
+    this.uiExpanded = true;
+    this.roadRoute = null;
+    this._roadRouteAge = 0;
+    this._roadRouteAt = null;
+    this._mapDrawAcc = 0;
     this._onKeyDown = (event) => {
       if (!this.active || !DRIVE_KEYS.has(event.code)) return;
       if (!event.target || !/INPUT|TEXTAREA|SELECT/.test(event.target.tagName || '')) event.preventDefault();
@@ -219,27 +384,57 @@ export class CityDrive {
   }
   createUI() {
     if (typeof document === 'undefined') return;
-    // Reuse an existing panel but always bind it to this live CityDrive instance.
-    // The city manager can be rebuilt during a session; an old listener must not
-    // keep calling a disposed controller while the renderer follows the new one.
     let panel = document.getElementById('skyreach-city-drive-ui');
     if (!panel) {
       panel = document.createElement('div');
       panel.id = 'skyreach-city-drive-ui';
-      panel.style.cssText = 'position:fixed;left:18px;bottom:18px;z-index:10020;display:flex;flex-direction:column;gap:8px;max-width:300px;padding:12px 14px;border:1px solid #8a9aaa66;border-radius:12px;background:#101b27eF;color:#edf3f7;font:13px/1.4 system-ui,sans-serif;box-shadow:0 8px 30px #0008;pointer-events:auto;';
-      panel.innerHTML = '<div style="font-weight:700;letter-spacing:.04em">CITY GROUND TRAVEL</div><div data-drive-status>Nearby home spawn will appear when a city finishes loading.</div><div style="opacity:.78">W / S accelerate and brake · A / D steer · Space handbrake · E request arrival</div><div style="display:flex;gap:7px;flex-wrap:wrap"><button data-drive-start style="padding:7px 10px;border-radius:7px;border:0;background:#4c789d;color:white;font-weight:700;cursor:pointer">Start at home</button><button data-drive-exit style="padding:7px 10px;border-radius:7px;border:1px solid #66798c;background:#263747;color:white;cursor:pointer">Exit car</button><button data-drive-arrive style="padding:7px 10px;border-radius:7px;border:0;background:#3b896d;color:white;font-weight:700;cursor:pointer;display:none">Request cockpit transfer</button></div>';
       document.body.appendChild(panel);
     }
+    panel.style.cssText = 'position:fixed;right:16px;top:92px;left:auto;bottom:auto;z-index:10020;display:flex;flex-direction:column;gap:8px;width:min(310px,calc(100vw - 28px));max-width:310px;padding:11px 12px;border:1px solid #8a9aaa77;border-radius:12px;background:#101b27ef;color:#edf3f7;font:13px/1.4 system-ui,sans-serif;box-shadow:0 8px 30px #0008;pointer-events:auto;max-height:calc(100vh - 112px);overflow:auto;';
+    panel.innerHTML = `
+      <div style="display:flex;align-items:center;gap:8px">
+        <div style="font-weight:800;letter-spacing:.05em;flex:1">CITY GROUND TRAVEL</div>
+        <button type="button" data-drive-collapse style="padding:5px 9px;border-radius:7px;border:1px solid #66798c;background:#263747;color:white;cursor:pointer">Hide</button>
+      </div>
+      <div data-drive-body style="display:flex;flex-direction:column;gap:8px">
+        <div data-drive-status>Nearby home spawn will appear when a city finishes loading.</div>
+        <canvas data-drive-map width="440" height="235" style="display:block;width:100%;height:auto;border:1px solid #455d70;border-radius:8px;background:#0b1c2a"></canvas>
+        <div data-drive-route-status style="font-size:12px;line-height:1.35;color:#b9d5e4">Airport road route will appear after spawning.</div>
+        <div style="opacity:.78;font-size:12px">W / S accelerate and brake · A / D steer · Space handbrake · E request arrival</div>
+        <div style="display:flex;gap:7px;flex-wrap:wrap">
+          <button data-drive-start style="padding:7px 10px;border-radius:7px;border:0;background:#4c789d;color:white;font-weight:700;cursor:pointer">Start at home</button>
+          <button data-drive-exit style="padding:7px 10px;border-radius:7px;border:1px solid #66798c;background:#263747;color:white;cursor:pointer">Exit car</button>
+          <button data-drive-arrive style="padding:7px 10px;border-radius:7px;border:0;background:#3b896d;color:white;font-weight:700;cursor:pointer;display:none">Request cockpit transfer</button>
+        </div>
+      </div>`;
     this.panel = panel;
     this.status = panel.querySelector('[data-drive-status]');
+    this.routeStatus = panel.querySelector('[data-drive-route-status]');
+    this.mapCanvas = panel.querySelector('[data-drive-map]');
+    this.mapContext = this.mapCanvas?.getContext('2d') || null;
     const start = panel.querySelector('[data-drive-start]');
     const exit = panel.querySelector('[data-drive-exit]');
     const arrive = panel.querySelector('[data-drive-arrive]');
+    const collapse = panel.querySelector('[data-drive-collapse]');
     if (start) start.onclick = () => this.start();
     if (exit) exit.onclick = () => this.stop();
     if (arrive) arrive.onclick = () => this.requestAircraftTransfer();
+    if (collapse) collapse.onclick = () => this.setUIExpanded(!this.uiExpanded);
+    this.setUIExpanded(this.uiExpanded);
     panel.dataset.controller = 'active';
     this.updateUI('Load a city near an airport, then start from one of its homes.');
+  }
+  setUIExpanded(expanded) {
+    this.uiExpanded = !!expanded;
+    const body = this.panel?.querySelector('[data-drive-body]');
+    const button = this.panel?.querySelector('[data-drive-collapse]');
+    if (body) body.style.display = this.uiExpanded ? 'flex' : 'none';
+    if (button) button.textContent = this.uiExpanded ? 'Hide' : 'Show drive';
+    if (this.panel) {
+      this.panel.style.width = this.uiExpanded ? 'min(310px,calc(100vw - 28px))' : '112px';
+      this.panel.style.padding = this.uiExpanded ? '11px 12px' : '7px 9px';
+      this.panel.style.overflow = 'hidden';
+    }
   }
   updateUI(message) {
     if (!this.status) return;
@@ -362,8 +557,12 @@ export class CityDrive {
       sz = road.z - nz * side * laneOffset;
       if (surfaceAt(sx, sz)?.water) { sx = road.x; sz = road.z; }
     }
+    const cityName = CITIES[cityId]?.name || '';
+    const sameCityAirports = AIRPORTS.filter((airport) => airport.city === cityName);
+    const nearestAirport = sameCityAirports.sort((a, b) =>
+      Math.hypot(a.C.x - sx, a.C.z - sz) - Math.hypot(b.C.x - sx, b.C.z - sz))[0] || null;
     return { cityId, cityName: 'nearby street', x: sx, z: sz, hdg: road.hdg,
-      airportId: road.path.airportId || null };
+      airportId: road.path.airportId || nearestAirport?.id || null };
   }
   start(spawnOverride = null) {
     if (!this.car) this.buildCar();
@@ -392,6 +591,9 @@ export class CityDrive {
     this.pendingStart = false;
     this.cityId = spawn.cityId;
     this.destination = AIRPORTS.find((airport) => airport.id === spawn.airportId) || null;
+    this.roadRoute = buildAirportRoadRoute(this.cities.cars?.paths || [], spawn.x, spawn.z, this.cityId, this.destination);
+    this._roadRouteAt = { x: spawn.x, z: spawn.z };
+    this._roadRouteAge = 0;
     this.x = spawn.x; this.z = spawn.z; this.heading = spawn.hdg;
     this.speed = 0;
     const playerVisual = typeof window !== 'undefined' ? window.__skyreachAircraftVisual : null;
@@ -416,7 +618,8 @@ export class CityDrive {
     this.arrivalReady = false;
     this.keys.clear();
     this.updateUI('Driving from ' + (spawn.cityName || 'nearby street')
-      + ' · Car spawned on the road. W/S accelerate · A/D steer.');
+      + ' · Follow the highlighted road route to ' + (this.destination?.name || 'the nearest airport') + '.');
+    this.drawAirportRoadMap();
     const arrive = this.panel?.querySelector('[data-drive-arrive]');
     if (arrive) arrive.style.display = 'none';
     return true;
@@ -465,6 +668,76 @@ export class CityDrive {
       if (d < bestD) { bestD = d; best = { x, z, d }; }
     }
     return best;
+  }
+  refreshAirportRoadRoute(force = false) {
+    if (!this.destination) { this.roadRoute = null; return; }
+    const moved = !this._roadRouteAt
+      || Math.hypot(this.x - this._roadRouteAt.x, this.z - this._roadRouteAt.z) > 85;
+    if (!force && !moved && this._roadRouteAge < 2.5) return;
+    this._roadRouteAge = 0;
+    this._roadRouteAt = { x: this.x, z: this.z };
+    this.roadRoute = buildAirportRoadRoute(this.cities.cars?.paths || [],
+      this.x, this.z, this.cityId, this.destination);
+  }
+  drawAirportRoadMap() {
+    const ctx = this.mapContext, canvas = this.mapCanvas;
+    if (!ctx || !canvas || !this.uiExpanded) return;
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#0b1c2a'; ctx.fillRect(0, 0, w, h);
+    const route = this.roadRoute;
+    if (!this.active || !route?.points?.length) {
+      ctx.fillStyle = '#c3d1db'; ctx.font = '15px system-ui,sans-serif';
+      ctx.fillText(this.destination ? 'Route not connected yet — follow the airport access signs.' : 'No airport assigned to this spawn.', 16, 28);
+      if (this.routeStatus) this.routeStatus.textContent = this.destination
+        ? 'Preparing road directions to ' + this.destination.name + '…'
+        : 'This spawn has no connected airport destination.';
+      return;
+    }
+    const pts = route.points;
+    let minX = Math.min(this.x, ...pts.map((p) => p.x)), maxX = Math.max(this.x, ...pts.map((p) => p.x));
+    let minZ = Math.min(this.z, ...pts.map((p) => p.z)), maxZ = Math.max(this.z, ...pts.map((p) => p.z));
+    const padX = Math.max(180, (maxX - minX) * 0.08), padZ = Math.max(180, (maxZ - minZ) * 0.12);
+    minX -= padX; maxX += padX; minZ -= padZ; maxZ += padZ;
+    const scale = Math.min((w - 36) / Math.max(1, maxX - minX), (h - 36) / Math.max(1, maxZ - minZ));
+    const mapW = (maxX - minX) * scale, mapH = (maxZ - minZ) * scale;
+    const ox = (w - mapW) * 0.5, oy = (h - mapH) * 0.5;
+    const project = (x, z) => ({ x: ox + (x - minX) * scale, y: oy + (z - minZ) * scale });
+    const nearBounds = (path) => path.cityId === this.cityId
+      && path?.pts?.length >= 6
+      && path.cx + path.rad > minX && path.cx - path.rad < maxX
+      && path.cz + path.rad > minZ && path.cz - path.rad < maxZ;
+    ctx.lineWidth = 2; ctx.strokeStyle = '#526a7a'; ctx.lineCap = 'round';
+    for (const path of (this.cities.cars?.paths || []).filter(nearBounds)) {
+      const count = path.pts.length / 3;
+      ctx.beginPath();
+      for (let i = 0; i < count; i++) {
+        const p = project(path.pts[i * 3], path.pts[i * 3 + 2]);
+        if (!i) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    pts.forEach((point, i) => {
+      const p = project(point.x, point.z);
+      if (!i) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+    });
+    ctx.strokeStyle = '#45c8ff'; ctx.lineWidth = 4; ctx.shadowColor = '#1c9aca'; ctx.shadowBlur = 7; ctx.stroke(); ctx.shadowBlur = 0;
+    const end = project(route.terminal.x, route.terminal.z);
+    ctx.beginPath(); ctx.arc(end.x, end.y, 7, 0, Math.PI * 2);
+    ctx.fillStyle = '#f6cf70'; ctx.fill(); ctx.strokeStyle = '#17232c'; ctx.lineWidth = 2; ctx.stroke();
+    const car = project(this.x, this.z);
+    ctx.save(); ctx.translate(car.x, car.y); ctx.rotate(this.heading * Math.PI / 180);
+    ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(7, 8); ctx.lineTo(0, 5); ctx.lineTo(-7, 8); ctx.closePath();
+    ctx.fillStyle = '#7fe2ad'; ctx.fill(); ctx.strokeStyle = '#07141e'; ctx.stroke(); ctx.restore();
+    ctx.fillStyle = '#eaf3f8'; ctx.font = 'bold 12px system-ui,sans-serif';
+    ctx.fillText('YOU', car.x + 9, car.y - 7);
+    ctx.fillText(this.destination?.id || 'AIRPORT', end.x + 9, end.y - 7);
+    const km = route.distance / 1000;
+    const speed = Math.max(4, this.speed || 0);
+    const eta = Math.max(1, Math.round(route.distance / speed / 60));
+    if (this.routeStatus) this.routeStatus.textContent =
+      this.destination.name + ' · ' + km.toFixed(1) + ' km by connected roads · approx. ' + eta + ' min at current speed.';
   }
   requestAircraftTransfer() {
     if (!this.active || !this.arrivalReady || !this.destination) return false;
@@ -586,6 +859,13 @@ export class CityDrive {
     if (!this.active || !this.car) return;
     dt = clamp(dt || 0, 0, 0.08);
     this.clock += dt;
+    this._roadRouteAge += dt;
+    this._mapDrawAcc += dt;
+    if (this.destination && (this._roadRouteAge > 2.5
+      || !this._roadRouteAt || Math.hypot(this.x - this._roadRouteAt.x, this.z - this._roadRouteAt.z) > 85)) {
+      this.refreshAirportRoadRoute(true);
+    }
+    if (this._mapDrawAcc > 0.35) { this._mapDrawAcc = 0; this.drawAirportRoadMap(); }
     const throttle = this.keys.has('KeyW') || this.keys.has('ArrowUp');
     const brake = this.keys.has('KeyS') || this.keys.has('ArrowDown');
     const steer = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0)
