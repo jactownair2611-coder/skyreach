@@ -183,7 +183,8 @@ export class Weather {
     const cell = this.cellAt(x, z);
     let cover = bl('cover'), precip = bl('precip'), vis = bl('vis');
     let base = bl('base'), thick = bl('thick'), turb = bl('turb');
-    const wetness = clamp(bl('surfaceWetness'), 0, 1);
+    const w00 = this.cells[j * CX + i].surfaceWetness || 0, w10 = this.cells[j * CX + i + 1].surfaceWetness || 0, w01 = this.cells[(j + 1) * CX + i].surfaceWetness || 0, w11 = this.cells[(j + 1) * CX + i + 1].surfaceWetness || 0;
+    const wetness = clamp(lerp(lerp(w00, w10, tx), lerp(w01, w11, tx), tz), 0, 1);
     const waterDepthMm = surfaceWaterDepthMm(wetness, precip);
     let severe = null, severeStrength = 0;
     // Convective cells are finite-lived, moving weather systems, not fixed
