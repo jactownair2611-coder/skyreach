@@ -995,10 +995,9 @@ export class Cities {
       const streetInsideIndex = street.end ? streetCount - 2 : 1;
       const endPoint = {
         x: street.path.pts[streetIndex * 3],
-        y: street.path[streetIndex * 3 + 1] || street.path.pts[streetIndex * 3 + 1],
+        y: street.path.pts[streetIndex * 3 + 1],
         z: street.path.pts[streetIndex * 3 + 2],
       };
-      endPoint.y = street.path.pts[streetIndex * 3 + 1];
       const endInside = {
         x: street.path.pts[streetInsideIndex * 3],
         z: street.path.pts[streetInsideIndex * 3 + 2],
@@ -1119,17 +1118,15 @@ export class Cities {
         const startPoint = { x: path.pts[0], z: path.pts[2] };
         const endPoint = { x: path.pts[(count - 1) * 3], z: path.pts[(count - 1) * 3 + 2] };
         const dStartA = Math.hypot(startPoint.x - cityA.x, startPoint.z - cityA.z);
+        const dStartB = Math.hypot(startPoint.x - cityB.x, startPoint.z - cityB.z);
         const dEndA = Math.hypot(endPoint.x - cityA.x, endPoint.z - cityA.z);
-        const cityAtStart = dStartA < dEndA ? i : j;
-        const cityAtEnd = cityAtStart === i ? j : i;
-        if (Math.min(dStartA, dEndA) < 12000) {
-          const startCity = dStartA < dEndA ? i : j;
-          addInterchangeRamp(lane, startCity, dStartA < dEndA ? 0 : 1);
-        }
-        if (Math.min(dStartA, dEndA) < 12000 && cityAtEnd !== cityAtStart) {
-          const endIsB = cityAtEnd === j;
-          addInterchangeRamp(lane, cityAtEnd, endIsB ? (lane.side > 0 ? 1 : 0) : (lane.side > 0 ? 0 : 1));
-        }
+        const dEndB = Math.hypot(endPoint.x - cityB.x, endPoint.z - cityB.z);
+        const startCity = dStartA <= dStartB ? i : j;
+        const endCity = dEndA <= dEndB ? i : j;
+        const startDistance = Math.min(dStartA, dStartB);
+        const endDistance = Math.min(dEndA, dEndB);
+        if (startDistance < 12000) addInterchangeRamp(lane, startCity, 0);
+        if (endDistance < 12000) addInterchangeRamp(lane, endCity, 1);
       }
     }
     // Pick a small set of real residential curbside spawn points. Each is
@@ -1201,6 +1198,35 @@ export class Cities {
     roadMesh.userData.earthGeographicGeometry = true;
     roadMesh.receiveShadow = true;
     cityGroup.add(roadMesh);
+
+    const addRoadDetail = (positions, indices, name, material) => {
+      if (positions.length < 12 || indices.length < 6) return;
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setIndex(indices);
+      geometry.computeVertexNormals();
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.name = name;
+      mesh.userData.earthGeographicGeometry = true;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      cityGroup.add(mesh);
+    };
+    addRoadDetail(
+      highwayMedianPos, highwayMedianIdx, 'divided-highway-landscape-median',
+      new THREE.MeshStandardMaterial({ color: 0x56634b, roughness: 0.98, side: THREE.DoubleSide })
+    );
+    addRoadDetail(
+      highwayBarrierPos, highwayBarrierIdx, 'divided-highway-central-barriers',
+      new THREE.MeshStandardMaterial({ color: 0x92999a, roughness: 0.62, metalness: 0.18, side: THREE.DoubleSide })
+    );
+    addRoadDetail(
+      highwayMarkPos, highwayMarkIdx, 'divided-highway-lane-markings',
+      new THREE.MeshBasicMaterial({
+        color: 0xe6e7df, side: THREE.DoubleSide,
+        polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+      })
+    );
 
     if (sidewalkPos.length >= 12 && sidewalkIdx.length >= 6) {
       const sg = new THREE.BufferGeometry();
@@ -1674,7 +1700,7 @@ export class CityCars {
       if (!path || !Number.isFinite(path.len) || path.len <= 1) return false;
       const type = chooseCityVehicle(path, this.R);
       const position = this.R() * path.len;
-      const direction = this.R() < 0.5 ? 1 : -1;
+      const direction = path.oneWay ? 1 : (this.R() < 0.5 ? 1 : -1);
       const clearance = type.length * 0.5 + 8;
       const occupied = this.cars.some((other) => other !== car && other.p === path
         && other.dir === direction && Math.abs(other.s - position) < clearance + other.type.length * 0.5);
