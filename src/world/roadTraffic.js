@@ -125,11 +125,51 @@ export function cityTrafficDemand(nearRoadLength, limit, spacing = 72) {
   return Math.min(cap, Math.round(length / gap));
 }
 
+
+// Deterministic two-axis urban signal controller. Both axes receive an all-red
+// pedestrian interval after their vehicle phase so crossings never overlap traffic.
+export function citySignalPhase(timeSeconds, offsetSeconds = 0) {
+  const cycle = 69;
+  const raw = (Number(timeSeconds) || 0) + (Number(offsetSeconds) || 0);
+  const t = ((raw % cycle) + cycle) % cycle;
+  if (t < 26) return { phase: 'major-green', greenAxis: 'major', yellowAxis: null, walkAxis: null, cycleTime: t };
+  if (t < 29) return { phase: 'major-yellow', greenAxis: null, yellowAxis: 'major', walkAxis: null, cycleTime: t };
+  if (t < 36) return { phase: 'pedestrian-major', greenAxis: null, yellowAxis: null, walkAxis: 'major', cycleTime: t };
+  if (t < 59) return { phase: 'minor-green', greenAxis: 'minor', yellowAxis: null, walkAxis: null, cycleTime: t };
+  if (t < 62) return { phase: 'minor-yellow', greenAxis: null, yellowAxis: 'minor', walkAxis: null, cycleTime: t };
+  return { phase: 'pedestrian-minor', greenAxis: null, yellowAxis: null, walkAxis: 'minor', cycleTime: t };
+}
+
+export function citySignalAllows(approach, phase, vehicle = null) {
+  if (!approach?.axis || !phase) return true;
+  if (vehicle?.emergency) return true;
+  return phase.greenAxis === approach.axis;
+}
+
+export function citySignalStopOffset(vehicle) {
+  return Math.max(8, Math.min(15, (Number(vehicle?.length) || 4.5) * 0.5 + 4));
+}
+
+// The simulator exposes the day/night blend to city traffic. Daytime demand
+// is higher, while night traffic remains active but less dense.
+export function cityTrafficTimeFactor(night = 0) {
+  const n = Math.max(0, Math.min(1, Number(night) || 0));
+  return 1.17 - n * 0.46;
+}
+
+export function cityBusStopApproachSpeed(distanceToStop, currentSpeed) {
+  const distance = Math.max(0, Number(distanceToStop) || 0);
+  const speed = Math.max(0, Number(currentSpeed) || 0);
+  if (distance <= 4.5) return 0;
+  return Math.min(speed, Math.sqrt(2 * 1.8 * Math.max(0, distance - 4.5)));
+}
+
 export function cityTrafficSpeed(vehicle, roadSpeed, gap = Infinity) {
   const base = Math.max(0, Number(roadSpeed) || 0) * (Number(vehicle?.speed) || 1);
   if (!Number.isFinite(gap)) return base;
   const safe = Math.max(12, Number(vehicle?.length) || 4.5);
-  const factor = Math.max(0.12, Math.min(1, (gap - 5) / (safe * 1.8)));
+  if (gap <= 1.5) return 0;
+  const factor = Math.max(0, Math.min(1, (gap - 2) / (safe * 1.8)));
   return base * factor;
 }
 
