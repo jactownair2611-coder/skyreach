@@ -27,5 +27,5 @@ assert.equal(TYPES.A35K.wingtip, 'raked');
 assert.equal(TYPES.B789.wingtip, 'raked787');
 assert.equal(TYPES.MD82.wingtip, 'none');
 assert.ok(loader.includes('fleet-pooled-beams-02'));
-assert.ok(index.includes('stage3-regional-clouds-severe-weather-02'));
+assert.ok(index.includes('stage4-wet-surface-runway-physics-01'));
 console.log('Wingtip restore tests passed: legacy vertical profiles restored, raked tips preserved.');
