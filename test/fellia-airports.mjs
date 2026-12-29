@@ -42,16 +42,23 @@ assert.ok(airport('SHBY').runways[0].v > 0 && airport('SHBY').runways[1].v < 0,
   'Halcyon Bay runways flank the central terminal apron');
 assert.ok(airport('SHBY').runways.every((rw) => rw.twyNodes.every((node) => node.v * rw.v < 0)),
   'each Halcyon Bay runway taxiway faces inward toward the terminal');
-assert.ok(Math.abs(airport('SHBY').runways[0].v) <= 1100,
-  'Halcyon Bay runways sit closer to the central terminal complex');
-assert.ok(Math.abs(airport('SNGT').runways[0].v) <= 1150,
-  'Northgate runways sit closer to the central terminal complex');
+assert.ok(Math.abs(airport('SHBY').runways[0].v) <= 810,
+  'Halcyon Bay runways sit close to the central terminal complex');
+assert.ok(Math.abs(airport('SNGT').runways[0].v) <= 835,
+  'Northgate runways sit close to the central terminal complex');
 for (const id of ['SHBY', 'SNGT']) {
   const ap = airport(id);
   const remote = ap.gates.filter((gate) => gate.remote);
   assert.ok(remote.length > 0, `${id} retains remote stands`);
-  assert.equal(ap.nodes.filter((node) => node.remoteApronEnd).length, 2,
+  const remoteEnds = ap.nodes.filter((node) => node.remoteApronEnd);
+  assert.equal(remoteEnds.length, 2,
     `${id} remote apron has two end-only taxi connectors`);
+  const remoteMinU = Math.min(...remote.map((gate) => gate.u - (gate.maxSpan || 36) / 2);
+  const remoteMaxU = Math.max(...remote.map((gate) => gate.u + (gate.maxSpan || 36) / 2);
+  assert.ok(remoteEnds.every((node) => node.u < remoteMinU - 100 || node.u > remoteMaxU + 100),
+    `${id} remote apron connectors sit completely beyond the parked-aircraft row`);
+  assert.ok(ap.validation.terminalTaxiwayClearanceOK,
+    `${id} taxiway centerlines do not cut through the terminal footprint`);
   const remoteLaneIds = new Set(remote.map((gate) => gate.laneNode));
   assert.ok(!ap.edges.some((edge) =>
     edge.kind === 'conn' && (remoteLaneIds.has(edge.a) || remoteLaneIds.has(edge.b))
