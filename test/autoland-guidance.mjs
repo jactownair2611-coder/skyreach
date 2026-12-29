@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { glideSlopeVerticalSpeed } from '../src/sim/autopilot.js';
-import { bestRunwayEnd, landingRunwayRequiredLength } from '../src/sim/nav.js';
+import { bestRunwayEnd, landingRunwayRequiredLength, departureRunwayRequiredLength } from '../src/sim/nav.js';
 import { routeClassForDistance, turnaroundDurationFor, blockTimeSecondsFor } from '../src/ai/airlineSchedule.js';
 const trafficSource = readFileSync(new URL('../src/ai/traffic.js', import.meta.url), 'utf8');
 
@@ -63,6 +63,8 @@ assert.equal(bestRunwayEnd(shortField, 270, 0, sampleNarrowbody, { operation: 'a
   'AI refuses an arrival runway that cannot support its landing distance');
 assert.ok(bestRunwayEnd(adequateField, 270, 0, sampleNarrowbody, { operation: 'arrival' }),
   'AI can select a runway with adequate landing distance');
+assert.ok(departureRunwayRequiredLength(sampleNarrowbody) > 1400,
+  'destination airports must also provide enough runway for the aircraft to depart again');
 assert.ok(trafficSource.includes("this.landingStyle = landingRoll < 0.22 ? 'firm'"),
   'AI landings use distinct firm, soft and normal touchdown styles');
 assert.ok(trafficSource.includes('f.touchdownDistance = clamp(rw.len * (0.14 + R() * 0.11)'),
@@ -92,8 +94,9 @@ assert.ok(trafficSource.includes('this.flightHistory = []') && trafficSource.inc
   'each aircraft retains a stable identity and airport history across legs');
 assert.ok(trafficSource.includes('this.gateReservations = new Map()') && trafficSource.includes('reserveDestination(flight, ap'),
   'destinations reserve compatible stands for arriving aircraft');
-assert.ok(trafficSource.includes("{ operation: 'arrival' }"),
-  'destination selection validates landing runway performance');
+assert.ok(trafficSource.includes("{ operation: 'arrival' }") && trafficSource.includes("{ operation: 'departure' }")
+  && trafficSource.includes('departureRunway.rw.len < departureRunwayRequiredLength(t)'),
+  'destination selection validates both landing and departure runway performance');
 assert.ok(trafficSource.includes('this.pickDest(f.ap, f.typeId, f.al, f)'),
   'each aircraft plans its next destination from its own route history');
 assert.ok(trafficSource.includes('f.schedule?.turnaroundSeconds'),
