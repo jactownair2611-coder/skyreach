@@ -193,8 +193,9 @@ assert.ok(cities.includes('city-multilevel-parking-garage')
 assert.ok(cities.includes('city-traffic-signal-ground-light-spill')
   && cities.includes('this.signalGroundLights.visible = !far && night > 0.15'),
   'traffic signals add low-cost colored light spill and pavement reflections at night');
-assert.ok(cities.includes('addUrbanTurnLaneArrows') && cities.includes('cityLaneFraction'),
-  'Stage 5.3.3 links arterial lane markings to vehicle turn selection');
+assert.ok(cities.includes('addUrbanTurnLaneArrows') && cities.includes('cityLaneFraction')
+  && cities.includes('w: i % 5 === 0 ? 20 : 9'),
+  'Stage 5.3.3 links dedicated three-way turn lanes to vehicle routing');
 
 assert.ok(flight.includes('const pedalSteer = clamp(ctl.rud, -1, 1)'),
   'rudder pedals also command nose-wheel steering at low speed');
