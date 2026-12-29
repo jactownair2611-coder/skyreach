@@ -52,6 +52,28 @@ function wpAt(id, x, z, extra = {}) { return { id, x, z, alt: null, spd: null, .
 
 // Shared runway scoring for departures and arrivals. Wind direction is degrees FROM;
 // wind speed is m/s. Aircraft can be either a type object or an AI flight with .t.
+// Conservative AI landing-runway estimate: touchdown speed, rollout braking,
+// aircraft class and a fixed end-of-runway reserve are considered separately
+// from takeoff performance. Short runways are not selected when this aircraft
+// cannot safely stop within the paved length.
+export function landingRunwayRequiredLength(aircraft) {
+  const type = aircraft?.t || aircraft;
+  if (!type) return 0;
+  const category = type.cat || '';
+  const vrefKt = clamp(Number(type.vref) || 95, 55, 190);
+  const touchdownSpeed = Math.max(45, vrefKt - 5) * 0.514444;
+  const conservativeDeceleration = 2.4;
+  const groundRoll = touchdownSpeed * touchdownSpeed / (2 * conservativeDeceleration);
+  const classReserve = category === 'jumbo' ? 620
+    : category === 'wide' ? 520
+      : category === 'narrow' ? 430
+        : category === 'regional' ? 360
+          : category === 'turboprop' ? 300
+            : category === 'bizjet' ? 330 : 200;
+  const weightReserve = clamp(((Number(type.mass?.mtow) || 60000) - 60000) / 180000, 0, 1) * 100;
+  return Math.ceil(groundRoll * 1.18 + classReserve + weightReserve + 90);
+}
+
 export function bestRunwayEnd(ap, windDir = 270, windSpd = 0, aircraft = null, options = {}) {
   const type = aircraft?.t || aircraft;
   const category = type?.cat || '';
@@ -89,7 +111,7 @@ export function bestRunwayEnd(ap, windDir = 270, windSpd = 0, aircraft = null, o
         : targetSpeed * targetSpeed / (2 * acceleration);
       requiredLength = Math.max(requiredLength, groundRoll * 1.12 + 300);
     } else {
-      requiredLength *= 0.82;
+      requiredLength = landingRunwayRequiredLength(type);
     }
   }
 
@@ -137,10 +159,17 @@ export function bestRunwayEnd(ap, windDir = 270, windSpd = 0, aircraft = null, o
   }
 
   if (!candidates.length) return null;
-  // Prefer a runway with no current conflict. If every runway is busy, retain the best
-  // weather/performance choice so the caller can hold or go around safely.
-  const open = candidates.filter((c) => !c.unavailable);
-  const pool = open.length ? open : candidates;
+  // Arrival aircraft must have enough usable runway to land and decelerate.
+  // If the airport has no runway long/wide enough, refuse the arrival rather
+  // than selecting a short runway and hoping the rollout will fit.
+  const viable = operation === 'arrival' && type
+    ? candidates.filter((c) => c.rw.len >= requiredLength && c.rw.width >= minWidth)
+    : candidates;
+  if (operation === 'arrival' && type && !viable.length) return null;
+  // Prefer a runway with no current conflict. If every feasible runway is busy,
+  // retain the best one so the caller can hold or go around safely.
+  const open = viable.filter((c) => !c.unavailable);
+  const pool = open.length ? open : viable;
   pool.sort((a, b) => b.score - a.score);
   const best = pool[0];
   return { rw: best.rw, end: best.end, endIdx: best.endIdx };
