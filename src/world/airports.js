@@ -1314,7 +1314,8 @@ export class Airports {
       for (let i = 0; i < groups.length; i++) {
         const group = groups[i];
         const centerU = group.reduce((sum, module) => sum + module.centerU, 0) / group.length;
-        const width = Math.max(190, group.reduce((sum, module) => sum + module.width, 0) + 90);
+        const spanU = Math.max(...group.map((module) => module.centerU)) - Math.min(...group.map((module) => module.centerU));
+        const width = Math.max(190, spanU + group.reduce((sum, module) => sum + module.width, 0) + 90);
         addBlock(centerU, coreFront, coreDepth + 28, width, h + 5,
           `terminal-${ap.id}-terminal-block-${i + 1}`, { overhang: 18 });
         for (const module of group) {
