@@ -318,12 +318,21 @@ export class Traffic {
     this.clock = 0;
     this.level = level ?? 2;
     if (!this.level || !P) return;
-    this.populate(P.dep, true);
-    // arrivals into the departure airport and the destination, plus enroute traffic for the sky
+
+    // Reserve the first traffic slots for arrivals and enroute aircraft before
+    // seeding parked departures. On lower graphics tiers the parked-gate pass
+    // can otherwise fill maxFlights completely, causing every initial
+    // spawnInbound() call to return before a single landing is scheduled.
     const nArr = this.level;
     for (let i = 0; i < nArr; i++) this.spawnInbound(P.dep, 36000 + i * 7000 + R() * 2500);
-    if (P.dest && P.dest !== P.dep) for (let i = 0; i < Math.max(1, nArr - 1); i++) this.spawnInbound(P.dest, 38000 + i * 8000);
+    if (P.dest && P.dest !== P.dep) {
+      for (let i = 0; i < Math.max(1, nArr - 1); i++) this.spawnInbound(P.dest, 38000 + i * 8000);
+    }
     for (let i = 0; i < this.level * 2; i++) this.spawnEnroute();
+
+    // Populate the departure airport last so it uses only the capacity left
+    // after the initial arrival bank has reserved its gates.
+    this.populate(P.dep, true);
   }
   maxFlights() {
     const caps = this.G.quality?.aiMaxFlights;
