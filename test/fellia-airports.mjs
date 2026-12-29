@@ -22,10 +22,13 @@ assert.equal(airport('FLAZ').runways.length, 4, 'Azure Range has four intersecti
 const azure = airport('FLAZ');
 assert.equal(spec('FLAZ').runwayLayout, 'midway');
 assert.equal(spec('FLAZ').terminalShape, 'midway');
-assert.equal(spec('SARL').terminalLayout, 'midway', 'Sarlo uses a Midway-style terminal plan');
-assert.equal(spec('SPMI').terminalLayout, 'miami', 'Port Meridian uses a multi-concourse Miami-style plan');
-assert.equal(spec('SHBY').terminalLayout, 'narita', 'Halcyon Bay uses a satellite-style Narita plan');
+assert.equal(spec('SARL').terminalLayout, undefined, 'Sarlo keeps its original terminal profile');
+assert.equal(spec('SPMI').terminalLayout, 'miami', 'Port Meridian uses a Miami-style terminal plan');
+assert.equal(spec('SPMI').terminalShape, 'ring', 'Port Meridian uses a multi-block ring terminal footprint');
+assert.equal(spec('SHBY').terminalLayout, 'satellite', 'Halcyon Bay uses detached satellite concourses');
+assert.equal(spec('SHBY').terminalShape, 'satellite');
 assert.equal(spec('SNGT').terminalLayout, 'mega-hub', 'Northgate uses a large multi-terminal hub plan');
+assert.equal(spec('SNGT').terminalShape, 'multi-block');
 assert.equal(airport('SPLC').terminal.style, 'island', 'island airports use compact Caribbean terminal architecture');
 assert.equal(spec('FLAZ').hdg, 44);
 assert.deepEqual(azure.runways.map((rw) => Math.round(rw.len)), [1964, 1680, 1988, 1176]);
