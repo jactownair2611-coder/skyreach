@@ -880,8 +880,12 @@ export function buildLayout(spec) {
   bounds.vmin = Math.min(bounds.vmin, spottingV - spottingArea.depth / 2 - 12);
   const hasConcourseTerminal = terminalConcourseCount > 0;
   const terminalSpineExtra = hasConcourseTerminal ? 78 : 0;
+  // The terminal-between-runways footprint must cover the full generated
+  // finger-pier length. The former fixed 180 m bound ended before the actual
+  // pier rear, allowing runway taxi lanes to appear clear in tests while
+  // physically touching/cutting through the concourse geometry.
   const terminalBackExtent = hasConcourseTerminal
-    ? (spec.runwayLayout === 'terminal-between-parallel' ? 180 : 520)
+    ? (spec.runwayLayout === 'terminal-between-parallel' ? terminalConcourseDepth + 24 : 520)
     : 45;
   const terminal = {
     u0: terminalCenterU - (terminalTotalWidth + terminalSpineExtra) / 2,
