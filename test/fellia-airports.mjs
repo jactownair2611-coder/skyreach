@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { AIRPORTS, AIRPORT_SPECS, CITIES } from '../src/world/geography.js';
 import { TYPES, AIRLINES, fleetForAirline } from '../src/aircraft/types.js';
 import { moisture, aridity, speciesAt } from '../src/world/biomes.js';
-import { taxiPath } from '../src/world/airportLayout.js';
+import { holdNodeForEnd, taxiPath } from '../src/world/airportLayout.js';
 
 const cityNames = ['Coralhaven', 'Palmereef', 'Beachport', 'Azure Range', 'Saba Point'];
 for (const name of cityNames) {
