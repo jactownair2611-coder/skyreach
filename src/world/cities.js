@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITIES, AIRPORTS, heightAt, inAirportBounds, surfaceAt } from './geography.js';
 import { rng, clamp, smoothstep } from '../core/math.js';
-import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed, buildRoadTurnConnector } from './roadTraffic.js?v=city-turns-01';
+import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed, buildRoadTurnConnector, buildHighwayInterchangeRamp, isHighwayMergeBlocked, chooseRoadLink } from './roadTraffic.js?v=city-interchanges-02';
 import { createGroundPoolMesh } from './lightPools.js';
 import { CityDrive, CityPedestrians } from './cityDrive.js?v=city-ground-camera-03';
 import { applyWetSurfaceMaterial } from './surfaceConditions.js?v=surface-conditions-01';
@@ -980,54 +980,43 @@ export class Cities {
       const path = laneRecord.path, count = path.pts.length / 3;
       if (count < 2) return;
       const index = laneEnd ? count - 1 : 0;
-      const insideIndex = laneEnd ? count - 2 : 1;
-      const startPoint = {
+      const target = {
         x: path.pts[index * 3], y: path.pts[index * 3 + 1], z: path.pts[index * 3 + 2],
       };
-      const insidePoint = {
-        x: path.pts[insideIndex * 3], y: path.pts[insideIndex * 3 + 1], z: path.pts[insideIndex * 3 + 2],
-      };
-      const street = nearestStreetEndpoint(cityId, startPoint);
+      const street = nearestStreetEndpoint(cityId, target);
       if (!street || street.distance < 35 || street.distance > 1250) return;
-      usedRampEnds.push({ path: street.path, end: street.end });
-      const streetCount = street.path.pts.length / 3;
-      const streetIndex = street.end ? streetCount - 1 : 0;
-      const streetInsideIndex = street.end ? streetCount - 2 : 1;
-      const endPoint = {
-        x: street.path.pts[streetIndex * 3],
-        y: street.path.pts[streetIndex * 3 + 1],
-        z: street.path.pts[streetIndex * 3 + 2],
-      };
-      const endInside = {
-        x: street.path.pts[streetInsideIndex * 3],
-        z: street.path.pts[streetInsideIndex * 3 + 2],
-      };
-      const sx = startPoint.x - insidePoint.x, sz = startPoint.z - insidePoint.z;
-      const ex = endInside.x - endPoint.x, ez = endInside.z - endPoint.z;
-      const sl = Math.hypot(sx, sz) || 1, el = Math.hypot(ex, ez) || 1;
-      const distance = Math.hypot(endPoint.x - startPoint.x, endPoint.z - startPoint.z);
-      const handle = clamp(distance * 0.34, 32, 260);
-      const p0 = startPoint, p3 = endPoint;
-      const p1 = { x: p0.x + sx / sl * handle, y: p0.y, z: p0.z + sz / sl * handle };
-      const p2 = { x: p3.x - ex / el * handle, y: p3.y, z: p3.z - ez / el * handle };
+      const ramp = buildHighwayInterchangeRamp(path, laneEnd, street.path, street.end, 28);
+      if (!ramp) return;
       const points = [];
-      const steps = Math.max(12, Math.min(28, Math.ceil(distance / 30)));
-      for (let k = 0; k <= steps; k++) {
-        const t = k / steps, u = 1 - t;
-        const x = u*u*u*p0.x + 3*u*u*t*p1.x + 3*u*t*t*p2.x + t*t*t*p3.x;
-        const z = u*u*u*p0.z + 3*u*u*t*p1.z + 3*u*t*t*p2.z + t*t*t*p3.z;
+      for (let k = 0; k < ramp.pts.length; k += 3) {
+        const x = ramp.pts[k], z = ramp.pts[k + 2];
         const sf = surfaceAt(x, z);
         if (sf.water || inAirportBounds(x, z, 25)) return;
-        points.push({ x, y: sf.h + 0.59, z });
+        const point = { x, y: sf.h + 0.59, z };
+        ramp.pts[k + 1] = point.y;
+        points.push(point);
       }
-      const rampPts = [];
-      for (const point of points) rampPts.push(point.x, point.y, point.z);
-      const ramp = {
-        pts: rampPts, w: 8.6, hw: false, cityId,
-        highwayRamp: true, name: 'curved-highway-interchange-ramp',
-      };
+      usedRampEnds.push({ path: street.path, end: street.end });
+      // The ramp is a single-lane, one-way connection. Entry and exit paths
+      // are separate so traffic cannot drive the wrong way along a ramp.
+      ramp.cityId = cityId;
+      ramp.name = ramp.rampRole === 'entry'
+        ? 'curved-highway-entry-ramp' : 'curved-highway-exit-ramp';
       for (let k = 1; k < points.length; k++) {
-        addRibbon(points[k - 1], points[k], 8.6, 24, 0.59, cityId, false);
+        const a = points[k - 1], b = points[k];
+        addRibbon(a, b, ramp.w, 24, 0.59, cityId, false);
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const length = Math.hypot(dx, dz) || 1;
+        const nx = -dz / length, nz = dx / length;
+        for (const side of [-1, 1]) {
+          const offset = side * (ramp.w * 0.5 - 0.24);
+          addHighwayStrip(
+            highwayMarkPos, highwayMarkIdx,
+            { x: a.x + nx * offset, y: a.y, z: a.z + nz * offset },
+            { x: b.x + nx * offset, y: b.y, z: b.z + nz * offset },
+            0.18, 0.11
+          );
+        }
       }
       newPaths.push(ramp);
     };
@@ -1635,7 +1624,7 @@ export class CityCars {
       p.cx = (a[0] + a[(n - 1) * 3]) / 2;
       p.cz = (a[2] + a[(n - 1) * 3 + 2]) / 2;
       p.rad = length / 2;
-      p.speed = p.hw ? 26 + this.R() * 6 : p.w > 12 ? 15 + this.R() * 3 : 10 + this.R() * 3;
+      p.speed = p.highwayRamp ? (p.rampRole === 'entry' ? 19 + this.R() * 2 : 17 + this.R() * 2) : p.hw ? 26 + this.R() * 6 : p.w > 12 ? 15 + this.R() * 3 : 10 + this.R() * 3;
       if (Number.isFinite(p.len) && p.len > 1) this.paths.push(p);
     }
     // Create endpoint connections for the split road segments. A vehicle can
@@ -1833,13 +1822,18 @@ export class CityCars {
           : Math.max(0.02, car.p.len - 0.02 - overrun);
         car.i = turn.end === 0 ? 0 : car.p.cum.length - 2;
         car.turnNext = null;
+      } else if (path.highwayRamp && path.rampRole === 'entry'
+        && car.s >= path.len && isHighwayMergeBlocked(path, this.cars, car)) {
+        // Hold at the merge nose until traffic clears the receiving carriageway.
+        car.s = Math.max(0.02, path.len - 0.02);
+        car.v = 0;
+        car.targetV = 0;
       } else if (car.s >= path.len || car.s <= 0) {
         const end = car.s >= path.len ? 1 : 0;
         const overrun = end ? Math.max(0, car.s - path.len) : Math.max(0, -car.s);
         const links = path.links?.[end] || [];
-        const choices = links.filter((link) => link.path !== car.lastPath || links.length === 1);
-        if (choices.length) {
-          const next = choices[Math.floor(this.R() * choices.length)];
+        const next = chooseRoadLink(path, end, links, car.lastPath, this.R);
+        if (next) {
           car.lastPath = path;
           if (next.turnPath && next.turnPath.len > 0.5) {
             // Enter a precomputed cubic connector. Its points are already lane
