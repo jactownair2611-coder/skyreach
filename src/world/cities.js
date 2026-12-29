@@ -951,25 +951,185 @@ export class Cities {
       });
       await yieldCityFrame();
     }
-    // highways between neighboring cities
+    // Divided highways use separate one-way carriageways, a raised central
+    // barrier, lane markings and curved ramps into each city's outer street grid.
     const links = [[0, 11], [11, 15], [15, 8], [0, 1], [1, 5], [5, 3], [3, 4], [3, 2], [2, 7], [2, 14], [14, 15], [5, 12], [12, 6], [6, 10], [10, 12], [1, 13], [11, 5], [4, 7]];
     const loadedCityIds = new Set([...this.builtCities, ci]);
+    const usedRampEnds = [];
+    const nearestStreetEndpoint = (cityId, target) => {
+      let best = null, bestDistance = Infinity;
+      for (const candidate of [...this.cars.paths, ...newPaths]) {
+        if (candidate.cityId !== cityId || candidate.hw || candidate.highwayRamp
+          || candidate.isConnector || !(candidate.w > 5 && candidate.w <= 17)
+          || !candidate.pts || candidate.pts.length < 6) continue;
+        const count = candidate.pts.length / 3;
+        for (const endpoint of [0, 1]) {
+          if (usedRampEnds.some((item) => item.path === candidate && item.end === endpoint)) continue;
+          const index = endpoint ? count - 1 : 0;
+          const x = candidate.pts[index * 3], z = candidate.pts[index * 3 + 2];
+          const distance = Math.hypot(x - target.x, z - target.z);
+          if (distance < bestDistance) {
+            bestDistance = distance;
+            best = { path: candidate, end: endpoint, distance };
+          }
+        }
+      }
+      return best;
+    };
+    const addInterchangeRamp = (laneRecord, cityId, laneEnd) => {
+      const path = laneRecord.path, count = path.pts.length / 3;
+      if (count < 2) return;
+      const index = laneEnd ? count - 1 : 0;
+      const insideIndex = laneEnd ? count - 2 : 1;
+      const startPoint = {
+        x: path.pts[index * 3], y: path.pts[index * 3 + 1], z: path.pts[index * 3 + 2],
+      };
+      const insidePoint = {
+        x: path.pts[insideIndex * 3], y: path.pts[insideIndex * 3 + 1], z: path.pts[insideIndex * 3 + 2],
+      };
+      const street = nearestStreetEndpoint(cityId, startPoint);
+      if (!street || street.distance < 35 || street.distance > 1250) return;
+      usedRampEnds.push({ path: street.path, end: street.end });
+      const streetCount = street.path.pts.length / 3;
+      const streetIndex = street.end ? streetCount - 1 : 0;
+      const streetInsideIndex = street.end ? streetCount - 2 : 1;
+      const endPoint = {
+        x: street.path.pts[streetIndex * 3],
+        y: street.path[streetIndex * 3 + 1] || street.path.pts[streetIndex * 3 + 1],
+        z: street.path.pts[streetIndex * 3 + 2],
+      };
+      endPoint.y = street.path.pts[streetIndex * 3 + 1];
+      const endInside = {
+        x: street.path.pts[streetInsideIndex * 3],
+        z: street.path.pts[streetInsideIndex * 3 + 2],
+      };
+      const sx = startPoint.x - insidePoint.x, sz = startPoint.z - insidePoint.z;
+      const ex = endInside.x - endPoint.x, ez = endInside.z - endPoint.z;
+      const sl = Math.hypot(sx, sz) || 1, el = Math.hypot(ex, ez) || 1;
+      const distance = Math.hypot(endPoint.x - startPoint.x, endPoint.z - startPoint.z);
+      const handle = clamp(distance * 0.34, 32, 260);
+      const p0 = startPoint, p3 = endPoint;
+      const p1 = { x: p0.x + sx / sl * handle, y: p0.y, z: p0.z + sz / sl * handle };
+      const p2 = { x: p3.x - ex / el * handle, y: p3.y, z: p3.z - ez / el * handle };
+      const points = [];
+      const steps = Math.max(12, Math.min(28, Math.ceil(distance / 30)));
+      for (let k = 0; k <= steps; k++) {
+        const t = k / steps, u = 1 - t;
+        const x = u*u*u*p0.x + 3*u*u*t*p1.x + 3*u*t*t*p2.x + t*t*t*p3.x;
+        const z = u*u*u*p0.z + 3*u*u*t*p1.z + 3*u*t*t*p2.z + t*t*t*p3.z;
+        const sf = surfaceAt(x, z);
+        if (sf.water || inAirportBounds(x, z, 25)) return;
+        points.push({ x, y: sf.h + 0.59, z });
+      }
+      const rampPts = [];
+      for (const point of points) rampPts.push(point.x, point.y, point.z);
+      const ramp = {
+        pts: rampPts, w: 8.6, hw: false, cityId,
+        highwayRamp: true, name: 'curved-highway-interchange-ramp',
+      };
+      for (let k = 1; k < points.length; k++) {
+        addRibbon(points[k - 1], points[k], 8.6, 24, 0.59, cityId, false);
+      }
+      newPaths.push(ramp);
+    };
+
     for (const [i, j] of links) {
       const key = i < j ? i + ':' + j : j + ':' + i;
       if (!loadedCityIds.has(i) || !loadedCityIds.has(j) || this.highwayLinksBuilt.has(key)) continue;
       this.highwayLinksBuilt.set(key, ci);
       const pathOwner = ci;
-      const a = CITIES[i], b = CITIES[j];
-      // gentle curve with 6 sub-segments
-      let prev = { x: a.x, z: a.z };
-      for (let s2 = 1; s2 <= 6; s2++) {
-        const t = s2 / 6;
-        const off = Math.sin(t * Math.PI) * 2500 * ((i + j) % 2 ? 1 : -1);
-        const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
-        const nx = -dz / L, nz = dx / L;
-        const cur = { x: a.x + dx * t + nx * off, z: a.z + dz * t + nz * off };
-        addRibbon(prev, cur, 22, 80, 0.6, pathOwner);
-        prev = cur;
+      const cityA = CITIES[i], cityB = CITIES[j];
+      const dx = cityB.x - cityA.x, dz = cityB.z - cityA.z;
+      const length = Math.hypot(dx, dz);
+      if (length < 100) continue;
+      const nx = -dz / length, nz = dx / length;
+      const bend = Math.min(2600, length * 0.035) * ((i + j) % 2 ? 1 : -1);
+      const trimA = Math.min(0.30, Math.max(0.02, (cityA.r || 2500) * 0.76 / length));
+      const trimB = Math.min(0.30, Math.max(0.02, (cityB.r || 2500) * 0.76 / length));
+      const tStart = trimA, tEnd = 1 - trimB;
+      const sampleCount = Math.max(24, Math.min(1400, Math.ceil(length * (tEnd - tStart) / 320)));
+      const centerSamples = [];
+      let previousMedian = null;
+      for (let sample = 0; sample <= sampleCount; sample++) {
+        const t = tStart + (tEnd - tStart) * sample / sampleCount;
+        const x = cityA.x + dx * t + nx * bend * Math.sin(Math.PI * t);
+        const z = cityA.z + dz * t + nz * bend * Math.sin(Math.PI * t);
+        const tangentX = dx + nx * bend * Math.PI * Math.cos(Math.PI * t);
+        const tangentZ = dz + nz * bend * Math.PI * Math.cos(Math.PI * t);
+        const tangentLength = Math.hypot(tangentX, tangentZ) || 1;
+        const normal = { x: -tangentZ / tangentLength, z: tangentX / tangentLength };
+        const sf = surfaceAt(x, z);
+        if (sf.water || inAirportBounds(x, z, 30)) {
+          previousMedian = null;
+          centerSamples.push(null);
+          continue;
+        }
+        const point = { x, y: sf.h + 0.57, z, nx: normal.x, nz: normal.z };
+        centerSamples.push(point);
+        if (previousMedian) {
+          addHighwayStrip(highwayMedianPos, highwayMedianIdx, previousMedian, point, 2.5, -0.015);
+          addHighwayBarrier(previousMedian, point);
+        }
+        previousMedian = point;
+      }
+
+      const laneRecords = [];
+      const laneWidth = 11.2, laneOffset = 7.35;
+      for (const side of [1, -1]) {
+        const ordered = side === 1 ? centerSamples : centerSamples.slice().reverse();
+        let points = [];
+        const flushLane = () => {
+          if (points.length >= 2) {
+            const flat = [];
+            for (const point of points) flat.push(point.x, point.y, point.z);
+            const lane = {
+              pts: flat, w: laneWidth, hw: true, oneWay: true,
+              cityId: pathOwner, name: side > 0 ? 'divided-highway-eastbound' : 'divided-highway-westbound',
+            };
+            newPaths.push(lane);
+            laneRecords.push({ path: lane, side });
+            addHighwayMarkings(points, laneWidth);
+          }
+          points = [];
+        };
+        let previous = null;
+        for (const center of ordered) {
+          if (!center) {
+            flushLane(); previous = null; continue;
+          }
+          const x = center.x + center.nx * side * laneOffset;
+          const z = center.z + center.nz * side * laneOffset;
+          const sf = surfaceAt(x, z);
+          if (sf.water || inAirportBounds(x, z, 30)) {
+            flushLane(); previous = null; continue;
+          }
+          const point = { x, y: sf.h + 0.62, z };
+          if (previous) addRibbon(previous, point, laneWidth, 60, 0.62, pathOwner, false);
+          points.push(point);
+          previous = point;
+        }
+        flushLane();
+      }
+
+      // Each carriageway gets a curved merge ramp into the nearest outer-grid
+      // street endpoint at both ends. These are real traffic paths, not decals.
+      for (const lane of laneRecords) {
+        const path = lane.path, count = path.pts.length / 3;
+        if (count < 2) continue;
+        const startPoint = { x: path.pts[0], z: path.pts[2] };
+        const endPoint = { x: path.pts[(count - 1) * 3], z: path.pts[(count - 1) * 3 + 2] };
+        const dStartA = Math.hypot(startPoint.x - cityA.x, startPoint.z - cityA.z);
+        const dEndA = Math.hypot(endPoint.x - cityA.x, endPoint.z - cityA.z);
+        const cityAtStart = dStartA < dEndA ? i : j;
+        const cityAtEnd = cityAtStart === i ? j : i;
+        if (Math.min(dStartA, dEndA) < 12000) {
+          const startCity = dStartA < dEndA ? i : j;
+          addInterchangeRamp(lane, startCity, dStartA < dEndA ? 0 : 1);
+        }
+        if (Math.min(dStartA, dEndA) < 12000 && cityAtEnd !== cityAtStart) {
+          const endIsB = cityAtEnd === j;
+          addInterchangeRamp(lane, cityAtEnd, endIsB ? (lane.side > 0 ? 1 : 0) : (lane.side > 0 ? 0 : 1));
+        }
       }
     }
     // Pick a small set of real residential curbside spawn points. Each is
