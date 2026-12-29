@@ -302,6 +302,9 @@ class AIFlight {
     if (runFullTurn) this._groundTurnPending = false;
   }
   say(event, extra) { this.G.atc?.aiEvent?.(this, event, extra || {}); }
+  closeDoors() {
+    for (const name of this.vis.doorNames()) this.vis.door(name, false);
+  }
 }
 
 export class Traffic {
@@ -456,6 +459,7 @@ export class Traffic {
     if (f.client) this.G.ground?.aiRemove(f.id);
     f.gate = null; f.client = null;
     f.state = 'taxiOut'; f.timer = 0; f.engOn = true;
+    f.closeDoors();
     f.n1 = 22; f.n1T = 24; f.flaps = 0.3;
     this.setLights(f, 'taxi');
     f.say('taxi', { route: tp.route, rw: r.end.name });
@@ -498,7 +502,7 @@ export class Traffic {
       this.flights.push(f);
       this.pickDest(ap, typeId, airline, f);
       // staggered departures: the first couple leave soon so the airport comes alive immediately
-      const primeCandidate = initial && n === 0;
+      const primeCandidate = initial && n < 2;
       f.parkAt(ap, g, { turnaround: primeCandidate ? false : R() < 0.45 });
       const primed = primeCandidate && !!f.dest && this.primeInitialTaxi(f);
       // Stagger all remaining gate departures behind the initial taxi movement.
@@ -526,7 +530,10 @@ export class Traffic {
     f.activeLeg = { ...(f.schedule || {}), fromId: origin.id, toId: ap.id, simulatedInbound: true };
     const approachRunway = this.selectRunway(ap, f.t, 'arrival', f);
     if (!approachRunway) { this.remove(f); return null; }
-    const approachDistance = clamp(Number(dist) || 36000, 30000, 45000);
+    const terrainApproach = ['mountain', 'cliff', 'mesa', 'valley'].includes(ap.approachFeature);
+    const approachDistance = terrainApproach
+      ? clamp(Number(dist) || 36000, 28000, 45000)
+      : clamp(Number(dist) || 18500, 15000, 24000);
     const inbound = inboundApproachPoint(approachRunway.end, approachDistance);
     f.x = inbound.x; f.z = inbound.z;
     f.y = ap.elev + 2500 * FT + Math.max(0, approachDistance - 16000) * Math.tan(3 * DEG);
@@ -534,6 +541,21 @@ export class Traffic {
     f.v = 250 * KT; f.onGround = false; f.gear = 0; f.engOn = true; f.n1 = 50;
     f.state = 'descent'; f.ap = ap;
     this.arrivalSetup(f, approachRunway);
+    if (!terrainApproach) {
+      // Seed the opening traffic bank already established on a stable, straight-in
+      // final so the airport is active immediately after the player spawns.
+      const u = f.rwU, end = approachRunway.end;
+      const along = Math.max(14500, Math.min(approachDistance, 21000));
+      f.x = end.thr.x + u.x * along;
+      f.z = end.thr.z + u.z * along;
+      f.y = ap.elev + Math.tan(3 * DEG) * along + 15;
+      f.hdg = end.hdg;
+      f.v = this.t2vapp(f) * KT;
+      f.vs = -f.v * Math.tan(3 * DEG);
+      f.onGround = false; f.gear = 1; f.flaps = 0.65;
+      f.state = 'final'; f.gsCap = true; f.wpi = (f.wps || []).length;
+      f.distThr = along;
+    }
     this.setLights(f, 'air');
     return f;
   }
@@ -721,6 +743,7 @@ export class Traffic {
   }
   setLights(f, phase) {
     const L = f.lights;
+    if (phase !== 'park') f.closeDoors();
     L.nav = true; L.logo = this.G.night > 0.3 || phase !== 'air';
     if (phase === 'park') Object.assign(L, { beacon: false, strobe: false, landing: false, taxi: false, turnoff: false, wing: false });
     if (phase === 'push') Object.assign(L, { beacon: true, strobe: false, landing: false, taxi: false });
@@ -1044,7 +1067,7 @@ export class Traffic {
           f.engOn = true; f.n1T = 22;
           if (f.gate && f.gate.occupied === f.id) f.gate.occupied = null;
           if (f.client) { G.ground.aiRemove(f.id); f.client = null; }
-          f.gate = null; f.pushDone = false;
+          f.gate = null; f.pushDone = false; f.closeDoors();
           f.state = 'startup'; f.timer = 25 + R() * 20;
         }
         break;
