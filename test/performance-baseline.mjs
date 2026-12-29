@@ -332,7 +332,8 @@ assert.ok(citiesSource.includes('ap.terminal.v1 + 28'), 'airport access roads sh
 assert.ok(citiesSource.includes('protectedCrossing'), 'airport access roads must stay outside runway/taxiway reserve');
 assert.ok(citiesSource.includes('allowAirportAccess'), 'only validated terminal-frontage roads may enter airport bounds');
 assert.ok(citiesSource.includes('this.emergencyLights'), 'emergency vehicles should have visible roof flashers');
-assert.ok(citiesSource.includes('cityTrafficDemand(this.nearLen, this.limit, 56)'), 'city traffic should use a bounded road-density target');
+assert.ok(citiesSource.includes('cityTrafficDemand(this.nearLen, this.limit, 56 / trafficFactor)')
+  && citiesSource.includes('cityTrafficTimeFactor(night)'), 'city traffic should use a bounded day/night-adjusted road-density target');
 assert.match(qualitySource, /cars: 150,/);
 assert.match(qualitySource, /cars: 300,/);
 assert.match(qualitySource, /cars: 750,/);
