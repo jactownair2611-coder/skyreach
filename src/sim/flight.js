@@ -3,6 +3,7 @@
 // World frame: x east, y up, z south (north = -z). Body: +x nose, +y up, +z right wing.
 import * as THREE from 'three';
 import { DEG, RAD, KT, FT, G, clamp, lerp, smoothstep, isa, wrap360 } from '../core/math.js';
+import { calculateSurfaceGrip } from '../world/surfaceConditions.js?v=surface-conditions-01';
 
 export function flapDetents(t) {
   if (t.maker === 'Airbus') return [
@@ -340,14 +341,23 @@ export class FlightModel {
       if (isNose && !cp.belly) fwd.applyAxisAngle(V3(0, 1, 0), -this.surf.steer);
       const side = V3(-fwd.z, 0, fwd.x); // right
       const vl = vp.dot(fwd), vs = vp.dot(side);
-      const mu = gnd.surface === 'grass' ? 0.45 : gnd.wet ? 0.5 : 0.8;
+      const weather = typeof window !== 'undefined' ? window.__skyreachWeatherSystem : null;
+      const conditions = weather?.surfaceConditionsAt?.(P.x, P.z);
+      const wetness = Math.max(conditions?.wetness || 0, gnd.wet ? 0.45 : 0);
+      const waterDepthMm = Math.max(conditions?.waterDepthMm || 0, gnd.wet ? 0.7 : 0);
+      const grip = calculateSurfaceGrip(gnd.surface, wetness, waterDepthMm, Math.abs(vl), !!gnd.wet);
+      const mu = grip.mu;
+      this.env.surfaceWetness = wetness;
+      this.env.surfaceWaterDepthMm = waterDepthMm;
       let Flat = -clamp(vs / 0.35, -1, 1) * mu * N;
       let brake = 0;
       if (!isNose && !cp.belly) brake = Math.max(this.ctl.park ? 1 : 0, cp.z < 0 ? this.ctl.brakeL : this.ctl.brakeR);
       let Flong;
       if (cp.belly) { Flong = -clamp(vl / 0.5, -1, 1) * 0.5 * N; Flat = -clamp(vs / 0.5, -1, 1) * 0.5 * N; }
       else {
-        const roll = 0.012 * N * clamp(vl / 0.2, -1, 1);
+        // Standing water adds drag during the takeoff roll and after touchdown.
+        const standingWaterDrag = waterDepthMm * 0.00075 * clamp(Math.abs(vl) / 38, 0, 1.4);
+        const roll = (0.012 + standingWaterDrag) * N * clamp(vl / 0.2, -1, 1);
         const brk = brake * (mu * 0.85) * N * clamp(vl / 0.15, -1, 1);
         Flong = -roll - brk;
       }
