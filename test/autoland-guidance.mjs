@@ -42,6 +42,8 @@ const source = readFileSync(new URL('../src/sim/autopilot.js', import.meta.url),
 assert.ok(source.includes('this.ver = \'FLARE\'; this.flare = true;'));
 assert.ok(!source.includes("if (agl > 70) { this.ver = 'GS'; this.flare = false; }"),
   'radio-altitude bounce cannot re-enter glide-slope capture after flare');
+assert.ok(source.includes('vsT = Math.min(0, Math.max(flareTarget, o.vs - 1.0));'),
+  'flare never commands a climb after engagement');
 assert.ok(source.includes('const precisionApproach = this.ver === \'GS\' || this.ver === \'FLARE\';'),
   'precision approach pitch integrator uses a bounded low-gain setting');
 
