@@ -27,5 +27,5 @@ assert.equal(TYPES.A35K.wingtip, 'raked');
 assert.equal(TYPES.B789.wingtip, 'raked787');
 assert.equal(TYPES.MD82.wingtip, 'none');
 assert.ok(loader.includes('fleet-pooled-beams-02'));
-assert.ok(index.includes('stage5.3.3-city-traffic-system-05'));
+assert.ok(index.includes('stage5.3.4-signal-glow-city-traffic-06'));
 console.log('Wingtip restore tests passed: legacy vertical profiles restored, raked tips preserved.');
