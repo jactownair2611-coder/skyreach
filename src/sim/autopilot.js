@@ -55,7 +55,11 @@ export class Autopilot {
   setLat(m) {
     if (m === 'HDG') { this.lat = 'HDG'; this.armed.lnav = false; this.armed.loc = false; }
     if (m === 'LNAV') { if (!this.route) return false; if (!this.t.lnav) return false; if (this.fm.onGround) { this.armed.lnav = true; } else this.lat = 'LNAV'; }
-    if (m === 'LOC') { if (this.ils) this.armed.loc = true; }
+    if (m === 'LOC') {
+      if (!this.ils) { this.fmaMsg = 'NO ILS TUNED'; return false; }
+      this.armed.loc = true;
+      this.fmaMsg = 'LOC ARMED';
+    }
     return true;
   }
   setVer(m) {
@@ -65,13 +69,26 @@ export class Autopilot {
     if (m === 'FLCH') { this.gInt = undefined; this.ver = 'FLCH'; this.gammaT = Math.asin(clamp(fm.out.vs / Math.max(fm.out.tas, 30), -0.3, 0.3)); this.armed.vnav = false; if (this.mcp.at) this.thr = this.mcp.alt * FT > fm.pos.y ? 'THR CLB' : 'IDLE'; }
     if (m === 'VNAV') { if (!this.route || !this.t.vnav) return false; if (fm.onGround) this.armed.vnav = true; else { this.gInt = undefined; this.ver = 'VNAV'; this.gammaT = Math.asin(clamp(fm.out.vs / Math.max(fm.out.tas, 30), -0.3, 0.3)); } }
     if (m === 'APP') {
-      if (!this.ils) return false;
+      if (!this.ils) { this.fmaMsg = 'NO ILS TUNED'; return false; }
       this.armed.loc = true; this.armed.gs = true;
       this.gsVsT = undefined; this.gErrI = 0;
+      this.fmaMsg = 'LOC G/S ARMED';
     }
     return true;
   }
-  tuneILS(ils) { this.ils = ils; this.navFreq = ils ? ils.freq : null; }
+  tuneILS(ils) {
+    const next = ils && ils.end && ils.freq ? ils : null;
+    if (next !== this.ils) {
+      this.armed.loc = false; this.armed.gs = false;
+      if (this.lat === 'LOC') this.lat = 'HDG';
+      if (this.ver === 'GS') this.ver = 'VS';
+      this.gsVsT = undefined; this.gErrI = 0;
+    }
+    this.ils = next;
+    this.navFreq = next ? next.freq : null;
+    this.fmaMsg = next ? 'ILS ' + next.freq + ' SET' : 'ILS NOT TUNED';
+    return !!next;
+  }
 
   ilsDeviation() {
     const ils = this.ils, fm = this.fm;
