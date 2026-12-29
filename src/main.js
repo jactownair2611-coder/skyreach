@@ -44,7 +44,7 @@ async function start() {
     code = code.replace(/(\.\/world\/airportLayout\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-finger-pier-rows-04');
     code = code.replace(/(\.\/world\/airports\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-wet-pavement-01');
     code = code.replace(/(\.\/world\/terrain\.js)(?:\?v=[^'"]*)?/g, '$1?v=terrain-wet-ground-01');
-    code = code.replace(/(\.\/world\/airports\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-finger-pier-terminal-03');
+    code = code.replace(/(\.\/world\/airports\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-wet-pavement-01');
     code = code.replace(/(\.\/ground\/ground\.js)(?:\?v=[^'"]*)?/g, '$1?v=local-jetbridge-ground-01');
     code = code.replace(/(\.\/world\/biomes\.js)(?:\?v=[^'"]*)?/g, '$1?v=fellia-biomes-01');
     code = code.replace(/(\.\/ai\/traffic\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-finger-pier-taxi-01');
