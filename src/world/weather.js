@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { WORLD, heightAt } from '../world/geography.js';
 import { rng, hash2, clamp, lerp, smoothstep, DEG, makeNoise } from '../core/math.js';
 import { isTropicalOcean, hurricaneBandField, rotationalWind, tornadoBirthRate, STRONG_TORNADO_CHANCE } from './severeWeather.js?v=severe-regional-weather-02';
-import { advanceSurfaceWetness, surfaceWaterDepthMm, setSurfaceWetnessTexture } from './surfaceConditions.js?v=surface-conditions-01';
+import { advanceSurfaceWetness, advanceSurfaceWaterMm, surfaceWaterDepthMm, setSurfaceWetnessTexture } from './surfaceConditions.js?v=surface-conditions-01';
 
 const CELL = 20000;
 const MAX_CONVECTIVE_SYSTEMS = 18;
@@ -102,7 +102,7 @@ export class Weather {
       const v = n.fbm(i / 4, j / 4, 2) * 0.5 + 0.5;
       const type = v < 0.25 ? 'CLEAR' : v < 0.42 ? 'FEW' : v < 0.58 ? 'SCATTERED' : v < 0.7 ? 'BROKEN' : v < 0.8 ? 'OVERCAST' : v < 0.9 ? 'RAIN' : 'SCATTERED';
       const p = { ...WX_TYPES[type] };
-      this.cells.push({ i, j, type, target: type, cur: p, timer: 600 + this.r() * 2400, windDir: 200 + n.noise2(i / 3, j / 3) * 70, windSpd: 4 + this.r() * 8, flash: 0, convective: null, surfaceWetness: 0 });
+      this.cells.push({ i, j, type, target: type, cur: p, timer: 600 + this.r() * 2400, windDir: 200 + n.noise2(i / 3, j / 3) * 70, windSpd: 4 + this.r() * 8, flash: 0, convective: null, surfaceWetness: 0, surfaceWaterMm: 0 });
     }
     this.globalWindDir = 220;
     this.lockGlobal = null;
@@ -172,7 +172,7 @@ export class Weather {
     const cell = this.cellAt(x, z);
     const wetness = clamp(cell.surfaceWetness || 0, 0, 1);
     const precipitation = clamp(cell.cur.precip || 0, 0, 1);
-    return { wetness, precipitation, waterDepthMm: surfaceWaterDepthMm(wetness, precipitation) };
+    return { wetness, precipitation, waterDepthMm: surfaceWaterDepthMm(wetness, precipitation, cell.surfaceWaterMm || 0) };
   }
   // bilinear sample of weather properties
   sample(x, z) {
@@ -185,7 +185,10 @@ export class Weather {
     let base = bl('base'), thick = bl('thick'), turb = bl('turb');
     const w00 = this.cells[j * CX + i].surfaceWetness || 0, w10 = this.cells[j * CX + i + 1].surfaceWetness || 0, w01 = this.cells[(j + 1) * CX + i].surfaceWetness || 0, w11 = this.cells[(j + 1) * CX + i + 1].surfaceWetness || 0;
     const wetness = clamp(lerp(lerp(w00, w10, tx), lerp(w01, w11, tx), tz), 0, 1);
-    const waterDepthMm = surfaceWaterDepthMm(wetness, precip);
+    const q00 = this.cells[j * CX + i].surfaceWaterMm || 0, q10 = this.cells[j * CX + i + 1].surfaceWaterMm || 0;
+    const q01 = this.cells[(j + 1) * CX + i].surfaceWaterMm || 0, q11 = this.cells[(j + 1) * CX + i + 1].surfaceWaterMm || 0;
+    const pooledWater = lerp(lerp(q00, q10, tx), lerp(q01, q11, tx), tz);
+    const waterDepthMm = surfaceWaterDepthMm(wetness, precip, pooledWater);
     let severe = null, severeStrength = 0;
     // Convective cells are finite-lived, moving weather systems, not fixed
     // decorative storm meshes. Their footprint changes the local met conditions.
@@ -399,11 +402,16 @@ export class Weather {
       const k = 1 - Math.exp(-sdt / 400);
       for (const p in tgt) c.cur[p] = lerp(c.cur[p], tgt[p], k);
       c.surfaceWetness = advanceSurfaceWetness(c.surfaceWetness, c.cur.precip, c.windSpd, sdt);
+      c.surfaceWaterMm = advanceSurfaceWaterMm(c.surfaceWaterMm, c.cur.precip, c.windSpd, sdt);
     }
     this.surfaceTextureTimer += dt;
     if (this.surfaceTextureTimer >= 0.5) {
       this.surfaceTextureTimer = 0;
-      for (const cell of this.cells) this.surfaceWetnessData[(cell.j * CX + cell.i) * 4] = Math.round(clamp(cell.surfaceWetness, 0, 1) * 255);
+      for (const cell of this.cells) {
+        const k = (cell.j * CX + cell.i) * 4;
+        this.surfaceWetnessData[k] = Math.round(clamp(cell.surfaceWetness, 0, 1) * 255);
+        this.surfaceWetnessData[k + 1] = Math.round(clamp((cell.surfaceWaterMm || 0) / 6.5, 0, 1) * 255);
+      }
       this.surfaceWetnessTexture.needsUpdate = true;
     }
     this._updateSevereSystems(sdt);
