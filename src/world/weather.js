@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { WORLD, heightAt } from '../world/geography.js';
 import { rng, hash2, clamp, lerp, smoothstep, DEG, makeNoise } from '../core/math.js';
 import { isTropicalOcean, hurricaneBandField, rotationalWind, tornadoBirthRate, STRONG_TORNADO_CHANCE } from './severeWeather.js?v=severe-regional-weather-02';
+import { advanceSurfaceWetness, surfaceWaterDepthMm, setSurfaceWetnessTexture } from './surfaceConditions.js?v=surface-conditions-01';
 
 const CELL = 20000;
 const MAX_CONVECTIVE_SYSTEMS = 18;
@@ -101,7 +102,7 @@ export class Weather {
       const v = n.fbm(i / 4, j / 4, 2) * 0.5 + 0.5;
       const type = v < 0.25 ? 'CLEAR' : v < 0.42 ? 'FEW' : v < 0.58 ? 'SCATTERED' : v < 0.7 ? 'BROKEN' : v < 0.8 ? 'OVERCAST' : v < 0.9 ? 'RAIN' : 'SCATTERED';
       const p = { ...WX_TYPES[type] };
-      this.cells.push({ i, j, type, target: type, cur: p, timer: 600 + this.r() * 2400, windDir: 200 + n.noise2(i / 3, j / 3) * 70, windSpd: 4 + this.r() * 8, flash: 0, convective: null });
+      this.cells.push({ i, j, type, target: type, cur: p, timer: 600 + this.r() * 2400, windDir: 200 + n.noise2(i / 3, j / 3) * 70, windSpd: 4 + this.r() * 8, flash: 0, convective: null, surfaceWetness: 0 });
     }
     this.globalWindDir = 220;
     this.lockGlobal = null;
@@ -123,6 +124,18 @@ export class Weather {
     this.cloudPuffBase = 14;
     this.rainLimit = 9000;
     this.wispLimit = 560;
+    this.surfaceWetnessData = new Uint8Array(CX * CZ * 4);
+    for (let i = 3; i < this.surfaceWetnessData.length; i += 4) this.surfaceWetnessData[i] = 255;
+    this.surfaceWetnessTexture = new THREE.DataTexture(this.surfaceWetnessData, CX, CZ, THREE.RGBAFormat, THREE.UnsignedByteType);
+    this.surfaceWetnessTexture.colorSpace = THREE.NoColorSpace;
+    this.surfaceWetnessTexture.magFilter = THREE.LinearFilter;
+    this.surfaceWetnessTexture.minFilter = THREE.LinearFilter;
+    this.surfaceWetnessTexture.wrapS = THREE.ClampToEdgeWrapping;
+    this.surfaceWetnessTexture.wrapT = THREE.ClampToEdgeWrapping;
+    this.surfaceWetnessTexture.flipY = false;
+    this.surfaceWetnessTexture.needsUpdate = true;
+    setSurfaceWetnessTexture(this.surfaceWetnessTexture);
+    this.surfaceTextureTimer = 0;
     this.buildClouds();
     this.buildCloudShadows();
     this.buildFlyThroughClouds();
@@ -155,6 +168,12 @@ export class Weather {
     const i = clamp(Math.floor((x - X0) / CELL), 0, CX - 1), j = clamp(Math.floor((z - Z0) / CELL), 0, CZ - 1);
     return this.cells[j * CX + i];
   }
+  surfaceConditionsAt(x, z) {
+    const cell = this.cellAt(x, z);
+    const wetness = clamp(cell.surfaceWetness || 0, 0, 1);
+    const precipitation = clamp(cell.cur.precip || 0, 0, 1);
+    return { wetness, precipitation, waterDepthMm: surfaceWaterDepthMm(wetness, precipitation) };
+  }
   // bilinear sample of weather properties
   sample(x, z) {
     const fx = clamp((x - X0) / CELL - 0.5, 0, CX - 1.001), fz = clamp((z - Z0) / CELL - 0.5, 0, CZ - 1.001);
@@ -164,6 +183,8 @@ export class Weather {
     const cell = this.cellAt(x, z);
     let cover = bl('cover'), precip = bl('precip'), vis = bl('vis');
     let base = bl('base'), thick = bl('thick'), turb = bl('turb');
+    const wetness = clamp(bl('surfaceWetness'), 0, 1);
+    const waterDepthMm = surfaceWaterDepthMm(wetness, precip);
     let severe = null, severeStrength = 0;
     // Convective cells are finite-lived, moving weather systems, not fixed
     // decorative storm meshes. Their footprint changes the local met conditions.
@@ -199,7 +220,7 @@ export class Weather {
     const w00 = wv(this.cells[j * CX + i]), w10 = wv(this.cells[j * CX + i + 1]), w01 = wv(this.cells[(j + 1) * CX + i]), w11 = wv(this.cells[(j + 1) * CX + i + 1]);
     const wx = lerp(lerp(w00[0], w10[0], tx), lerp(w01[0], w11[0], tx), tz), wz = lerp(lerp(w00[1], w10[1], tx), lerp(w01[1], w11[1], tx), tz);
     let dir = Math.atan2(wx, wz) / DEG; if (dir < 0) dir += 360;
-    return { cover, precip, vis, base, thick, turb, type: cell.type, severe, severeStrength, windDir: dir, windSpd: Math.hypot(wx, wz) };
+    return { cover, precip, vis, base, thick, turb, wetness, waterDepthMm, type: cell.type, severe, severeStrength, windDir: dir, windSpd: Math.hypot(wx, wz) };
   }
   // wind vector (m/s, direction wind is blowing TOWARD) at position/alt
   windAt(x, y, z, out = new THREE.Vector3()) {
@@ -376,6 +397,13 @@ export class Weather {
       const tgt = WX_TYPES[c.type];
       const k = 1 - Math.exp(-sdt / 400);
       for (const p in tgt) c.cur[p] = lerp(c.cur[p], tgt[p], k);
+      c.surfaceWetness = advanceSurfaceWetness(c.surfaceWetness, c.cur.precip, c.windSpd, sdt);
+    }
+    this.surfaceTextureTimer += dt;
+    if (this.surfaceTextureTimer >= 0.5) {
+      this.surfaceTextureTimer = 0;
+      for (const cell of this.cells) this.surfaceWetnessData[(cell.j * CX + cell.i) * 4] = Math.round(clamp(cell.surfaceWetness, 0, 1) * 255);
+      this.surfaceWetnessTexture.needsUpdate = true;
     }
     this._updateSevereSystems(sdt);
     // A short, uneven flash lights the cloud shader and the surrounding scene.
