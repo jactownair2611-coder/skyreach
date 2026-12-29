@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { WORLD, heightAt } from '../world/geography.js';
 import { rng, hash2, clamp, lerp, smoothstep, DEG, makeNoise } from '../core/math.js';
+import { isTropicalOcean, hurricaneBandField, rotationalWind, tornadoBirthRate, STRONG_TORNADO_CHANCE } from './severeWeather.js?v=severe-regional-weather-01';
 
 const CELL = 20000;
 const CX = Math.ceil((WORLD.x1 - WORLD.x0) / CELL), CZ = Math.ceil((WORLD.z1 - WORLD.z0) / CELL);
@@ -98,7 +99,7 @@ export class Weather {
       const v = n.fbm(i / 4, j / 4, 2) * 0.5 + 0.5;
       const type = v < 0.25 ? 'CLEAR' : v < 0.42 ? 'FEW' : v < 0.58 ? 'SCATTERED' : v < 0.7 ? 'BROKEN' : v < 0.8 ? 'OVERCAST' : v < 0.9 ? 'RAIN' : 'SCATTERED';
       const p = { ...WX_TYPES[type] };
-      this.cells.push({ i, j, type, target: type, cur: p, timer: 600 + this.r() * 2400, windDir: 200 + n.noise2(i / 3, j / 3) * 70, windSpd: 4 + this.r() * 8, flash: 0 });
+      this.cells.push({ i, j, type, target: type, cur: p, timer: 600 + this.r() * 2400, windDir: 200 + n.noise2(i / 3, j / 3) * 70, windSpd: 4 + this.r() * 8, flash: 0, convective: null });
     }
     this.globalWindDir = 220;
     this.lockGlobal = null;
@@ -110,13 +111,20 @@ export class Weather {
     this.rainWind = new THREE.Vector3();
     this.cloudWind = new THREE.Vector3();
     this.cloudDrift = new THREE.Vector2();
+    this.convectiveCells = [];
+    this.tornadoes = [];
+    this.hurricanes = [];
+    this.severeVisualTimer = 0;
+    this.cloudShadowTimer = 0;
     this.puffLimit = 14000;
     this.cloudClusterCount = 70;
     this.cloudPuffBase = 14;
     this.rainLimit = 9000;
     this.wispLimit = 560;
     this.buildClouds();
+    this.buildCloudShadows();
     this.buildFlyThroughClouds();
+    this.buildSevereWeatherVisuals();
     this.buildRain();
     this.buildLightning();
     if (typeof window !== 'undefined') window.__skyreachWeatherSystem = this;
