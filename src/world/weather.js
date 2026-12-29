@@ -7,6 +7,7 @@ import { rng, hash2, clamp, lerp, smoothstep, DEG, makeNoise } from '../core/mat
 import { isTropicalOcean, hurricaneBandField, rotationalWind, tornadoBirthRate, STRONG_TORNADO_CHANCE } from './severeWeather.js?v=severe-regional-weather-01';
 
 const CELL = 20000;
+const MAX_CONVECTIVE_SYSTEMS = 18;
 const CX = Math.ceil((WORLD.x1 - WORLD.x0) / CELL), CZ = Math.ceil((WORLD.z1 - WORLD.z0) / CELL);
 const X0 = WORLD.x0, Z0 = WORLD.z0;
 export const WX_TYPES = {
@@ -141,6 +142,12 @@ export class Weather {
   }
   setAll(type) {
     for (const c of this.cells) { c.type = c.target = type; c.cur = { ...WX_TYPES[type] }; c.timer = 3600; }
+    if (type !== 'STORM') {
+      for (const c of this.cells) { c.convective = null; c.convectiveCooldown = 0; }
+      this.convectiveCells.length = 0;
+      this.tornadoes.length = 0;
+      this.hurricanes.length = 0;
+    }
     this.lockGlobal = type;
   }
   unlock() { this.lockGlobal = null; }
@@ -190,7 +197,7 @@ export class Weather {
     // wind: interpolate the background field as a vector
     const wv = (c) => [Math.sin(c.windDir * DEG) * c.windSpd, Math.cos(c.windDir * DEG) * c.windSpd];
     const w00 = wv(this.cells[j * CX + i]), w10 = wv(this.cells[j * CX + i + 1]), w01 = wv(this.cells[(j + 1) * CX + i]), w11 = wv(this.cells[(j + 1) * CX + i + 1]);
-    const wx = lerp(lerp(w00[0], w10[0], tx), lerp(w01[0], w11[0], tx), tz), wz = lerp(lerp(w00[1], w10[1], tz), lerp(w01[1], w11[1], tz), tz);
+    const wx = lerp(lerp(w00[0], w10[0], tx), lerp(w01[0], w11[0], tx), tz), wz = lerp(lerp(w00[1], w10[1], tx), lerp(w01[1], w11[1], tx), tz);
     let dir = Math.atan2(wx, wz) / DEG; if (dir < 0) dir += 360;
     return { cover, precip, vis, base, thick, turb, type: cell.type, severe, severeStrength, windDir: dir, windSpd: Math.hypot(wx, wz) };
   }
@@ -282,7 +289,7 @@ export class Weather {
   _updateSevereSystems(sdt) {
     for (const cell of this.cells) {
       if (cell.convectiveCooldown > 0) cell.convectiveCooldown = Math.max(0, cell.convectiveCooldown - sdt);
-      if (cell.type === 'STORM' && !cell.convective && cell.convectiveCooldown <= 0) {
+      if (cell.type === 'STORM' && !cell.convective && cell.convectiveCooldown <= 0 && this.convectiveCells.length < MAX_CONVECTIVE_SYSTEMS) {
         this._createConvectiveCell(cell);
       }
       if (cell.type !== 'STORM' && cell.convective) {
@@ -1086,7 +1093,7 @@ export class Weather {
   }
   maybeLightning(camPos, dt) {
     const s = this.sample(camPos.x, camPos.z);
-    if (s.type === 'STORM' && Math.random() < dt * 0.13) {
+    if ((s.type === 'STORM' || s.severe === 'SUPERCELL') && Math.random() < dt * 0.13) {
       this.createLightning(camPos);
       return true;
     }
