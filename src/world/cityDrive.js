@@ -521,12 +521,33 @@ export class CityDrive {
   buildCar() {
     const template = this.cities.cars?.meshes?.get('sedan');
     if (!template) return;
-    this.car = new THREE.Mesh(template.geometry, template.material);
+    this.car = new THREE.Group();
     this.car.name = 'player-city-sedan';
     this.car.rotation.order = 'YXZ';
     this.car.userData.earthGeographicGeometry = true;
     this.car.visible = false;
-    this.car.castShadow = true;
+    const body = new THREE.Mesh(template.geometry, template.material);
+    body.castShadow = true;
+    body.receiveShadow = true;
+    this.car.add(body);
+    this.headlights = [];
+    this.headlightTargets = [];
+    const lampMaterial = new THREE.MeshBasicMaterial({ color: 0xfff1cf, toneMapped: false });
+    for (const side of [-1, 1]) {
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), lampMaterial);
+      lamp.position.set(side * 0.72, 0.38, -2.05);
+      this.car.add(lamp);
+      const target = new THREE.Object3D();
+      target.position.set(side * 0.85, 0.1, -34);
+      this.car.add(target);
+      const beam = new THREE.SpotLight(0xffedc5, 125, 82, Math.PI / 8, 0.62, 1.25);
+      beam.position.copy(lamp.position);
+      beam.target = target;
+      beam.castShadow = false;
+      this.car.add(beam);
+      this.headlights.push({ lamp, beam });
+      this.headlightTargets.push(target);
+    }
     this.group.add(this.car);
   }
   createUI() {
@@ -962,7 +983,8 @@ export class CityDrive {
     for (const box of boxes) if (insideBox(nx, nz, box, 0.35)) return true;
     for (const other of this.cities.cars?.cars || []) {
       const p = other.world;
-      if (p && Math.hypot(nx - p.x, nz - p.z) < 3.5 + (other.type?.length || 4.5) * 0.22) return true;
+      const halfWidth = Math.max(0.85, (other.type?.width || 1.9) * 0.5);
+      if (p && Math.hypot(nx - p.x, nz - p.z) < 1.65 + halfWidth) return true;
     }
     const walkers = this.cities.pedestrianSystems?.get(this.cityId)?.walkers || [];
     for (const walker of walkers) {
@@ -1327,6 +1349,11 @@ export class CityDrive {
     } else {
       this.car.rotation.set(0, headingToRotY(this.heading), 0);
       this.car.position.set(this.x, this.y, this.z);
+    }
+    const headlightsOn = night > 0.12;
+    for (const item of this.headlights || []) {
+      item.lamp.visible = headlightsOn;
+      item.beam.visible = headlightsOn;
     }
     this.car.updateMatrixWorld(true);
     this.updateDrivingCamera(dt);
