@@ -207,6 +207,6 @@ assert.ok(cities.includes('classifyRoadTurn(item.path, item.end, other.path, oth
   && cities.includes('laneFractionOut\n          )'),
   'road intersections prebuild turn-aware connectors with a separate outbound lane');
 assert.ok(cities.includes('cityTrafficTimeFactor(night)')
-  && cities.includes('cityTrafficDemand(this.nearLen, this.limit, 56 / trafficFactor)'),
+  && cities.includes('cityTrafficDemand(this.nearLen, this.limit, 28 / trafficFactor)'),
   'city road traffic density changes with the day/night cycle');
 console.log('Weather, wet surface accumulation, runway grip, cockpit, ground steering and traffic checks passed.');
