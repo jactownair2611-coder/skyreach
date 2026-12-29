@@ -16,3 +16,22 @@ export function cloudSunTransmission(cover = 0, precip = 0, inCloud = 0) {
 export function cloudDiffuseTransmission(cover = 0) {
   return 1 - 0.34 * smoothstep(0.08, 0.98, clamp(cover, 0, 1));
 }
+
+// Mean synodic month. The epoch is the well-established January 2000 new moon;
+// the resulting phase wraps continuously through new, waxing, full and waning.
+export const SYNODIC_MONTH_DAYS = 29.530588853;
+const DAY_MS = 86400000;
+const NEW_MOON_EPOCH_DAY = Date.UTC(2000, 0, 6, 18, 14) / DAY_MS;
+
+export function lunarPhase(dayOfYear = 172, year = new Date().getUTCFullYear()) {
+  const safeYear = Number.isFinite(Number(year)) ? Math.floor(Number(year)) : 2000;
+  const safeDay = clamp(Number(dayOfYear), 1, (new Date(Date.UTC(safeYear + 1, 0, 1)) - new Date(Date.UTC(safeYear, 0, 1))) / DAY_MS);
+  const absoluteDay = Date.UTC(safeYear, 0, 1) / DAY_MS + safeDay - 1;
+  const age = ((absoluteDay - NEW_MOON_EPOCH_DAY) % SYNODIC_MONTH_DAYS + SYNODIC_MONTH_DAYS) % SYNODIC_MONTH_DAYS;
+  return age / SYNODIC_MONTH_DAYS;
+}
+
+export function lunarIllumination(phase) {
+  const p = ((Number(phase) % 1) + 1) % 1;
+  return 0.5 * (1 - Math.cos(2 * Math.PI * p));
+}
