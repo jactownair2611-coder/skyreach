@@ -2536,6 +2536,8 @@ export class CityCars {
           if (path.oneWay) {
             car.v = 0;
             car.targetV = 0;
+            if (!Number.isFinite(car.deadEndSince)) car.deadEndSince = this.clock;
+            if (this.clock - car.deadEndSince > 3.5) car.removeFromTraffic = true;
           } else {
             car.dir *= -1;
           }
@@ -2583,6 +2585,8 @@ export class CityCars {
           && Math.abs(lz) < box.d / 2 + bodyReach;
       });
       if (blockedByBuilding) {
+        if (!Number.isFinite(car.blockedSince)) car.blockedSince = this.clock;
+        if (this.clock - car.blockedSince > 2.2) car.removeFromTraffic = true;
         car.p = previousState.p; car.s = previousState.s;
         car.dir = previousState.dir; car.i = previousState.i;
         car.turnNext = previousState.turnNext;
@@ -2595,6 +2599,8 @@ export class CityCars {
         car.v = 0; car.targetV = 0;
         continue;
       }
+      car.blockedSince = null;
+      car.deadEndSince = null;
       car.world = { x, y, z, fx, fz, pitch };
       grouped.get(car.type.id).push({ car, x, y, z, fx, fz, pitch });
 
@@ -2655,6 +2661,13 @@ export class CityCars {
         }
         emergencyCount++;
       }
+    }
+
+    // A route that terminates or remains physically obstructed must not leave
+    // a permanently stopped vehicle blocking a live lane. Replenish the pool
+    // from valid nearby roads on the next update instead.
+    if (this.cars.some((car) => car.removeFromTraffic)) {
+      this.cars = this.cars.filter((car) => !car.removeFromTraffic);
     }
 
     for (const spec of CITY_TRAFFIC_FLEET) {
