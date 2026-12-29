@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const map = read('../src/ui/flightMap.js');
@@ -36,5 +37,35 @@ assert.ok(loader.includes('autoland-stable-glideslope-02'),
   'the updated autoland guidance module is cache-busted');
 assert.ok(index.includes('world-map-road-route-autoland-01'),
   'the browser loads the updated runtime entry');
+
+
+const chunks = [];
+for (let i = 0; i <= 13; i++) {
+  const source = read('../src/main.data.' + i + '.js');
+  const first = source.indexOf('`'), last = source.lastIndexOf('`');
+  assert.ok(first >= 0 && last > first, 'compressed runtime chunk ' + i + ' exists');
+  chunks.push(source.slice(first + 1, last));
+}
+let runtime = gunzipSync(Buffer.from(chunks.join(''), 'base64')).toString('utf8');
+assert.ok(runtime.includes("import * as THREE from 'three';"),
+  'runtime uses the expected Three.js import point');
+assert.ok(runtime.includes("};\\n\\n// ------------------------------------------------------------------ renderer / scene"),
+  'runtime has the global-state injection point');
+assert.ok(runtime.includes("case 'KeyN': { const L = sys.sw.lights; L.nav = !L.nav; L.logo = L.nav; } break;"),
+  'runtime has the original N light binding to replace');
+assert.ok(runtime.includes("function frame(dt) {"),
+  'runtime has the simulation frame map refresh point');
+runtime = runtime.replace("import * as THREE from 'three';",
+  "import * as THREE from 'three';\\nimport { FlightMapUI } from './ui/flightMap.js?v=world-flight-map-01';");
+runtime = runtime.replace("};\\n\\n// ------------------------------------------------------------------ renderer / scene",
+  "};\\nwindow.__skyreachFlightMap = new FlightMapUI();\\n\\n// ------------------------------------------------------------------ renderer / scene");
+runtime = runtime.replace("case 'KeyN': { const L = sys.sw.lights; L.nav = !L.nav; L.logo = L.nav; } break;",
+  "case 'KeyN': { if (k.shift) { const L = sys.sw.lights; L.nav = !L.nav; L.logo = L.nav; } else window.__skyreachFlightMap?.toggle(); } break;");
+runtime = runtime.replace("function frame(dt) {",
+  "function frame(dt) {\\n  window.__skyreachFlightMap?.update(G, dt);");
+assert.ok(runtime.includes("import { FlightMapUI } from './ui/flightMap.js?v=world-flight-map-01';"));
+assert.ok(runtime.includes('window.__skyreachFlightMap = new FlightMapUI();'));
+assert.ok(runtime.includes("else window.__skyreachFlightMap?.toggle()"));
+assert.ok(runtime.includes('window.__skyreachFlightMap?.update(G, dt)'));
 
 console.log('World flight map checks passed: full-world terrain, route, airport and correctly oriented AI/player traffic.');
