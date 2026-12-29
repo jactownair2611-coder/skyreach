@@ -626,18 +626,26 @@ export function buildLayout(spec) {
         const u = sign * endU;
         const nearest = rw.twyNodes.reduce((best, node) =>
           Math.abs(node.u - u) < Math.abs(best.u - u) ? node : best, rw.twyNodes[0]);
-        const branch = addNode(u, nearest.v, 'twy', { rwy: rw.id, terminalEndConnector: true });
-        link(nearest, branch, `${rw.twyName}${sign < 0 ? 'W' : 'E'}`, 'twy', 30);
-        const steps = Math.max(8, Math.ceil(Math.abs(nearest.v - twyOff) / 90));
+        const branchV = rw.v + nearest.v;
+        const branchPoint = rw.point(u, nearest.v);
+        const branch = Math.abs(nearest.u - u) < 0.01
+          ? nearest
+          : addNodeAt(u, branchV, branchPoint, 'twy', {
+            rwy: rw.id, terminalEndConnector: true,
+          });
+        if (branch !== nearest) {
+          link(nearest, branch, \`\${rw.twyName}\${sign < 0 ? 'W' : 'E'}\`, 'twy', 30);
+        }
+        const steps = Math.max(8, Math.ceil(Math.abs(branchV - twyOff) / 90));
         let previous = branch;
         for (let step = 1; step < steps; step++) {
-          const v = nearest.v + (twyOff - nearest.v) * step / steps;
+          const v = branchV + (twyOff - branchV) * step / steps;
           const node = addNode(u, v, 'conn', { terminalEndConnector: true, rwy: rw.id });
-          link(previous, node, `${rw.twyName}${sign < 0 ? 'W' : 'E'}-APRON`, 'conn', 30);
+          link(previous, node, \`\${rw.twyName}\${sign < 0 ? 'W' : 'E'}-APRON\`, 'conn', 30);
           previous = node;
         }
         const apronNode = addNode(u, twyOff, 'twy', { terminalApronSpine: true });
-        link(previous, apronNode, `${rw.twyName}${sign < 0 ? 'W' : 'E'}-APRON`, 'conn', 30);
+        link(previous, apronNode, \`\${rw.twyName}\${sign < 0 ? 'W' : 'E'}-APRON\`, 'conn', 30);
         twyA.push(apronNode);
       }
     }
