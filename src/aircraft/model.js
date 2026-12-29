@@ -1451,7 +1451,7 @@ function claimAircraftBeam(visual, time, dist, kind, source) {
       if (dist >= farthest.dist) return;
       slot = farthest;
     }
-    if (slot.owner !== visual) {
+    if (slot.light.parent !== visual.root || slot.target.parent !== visual.root) {
       slot.light.removeFromParent(); slot.target.removeFromParent();
       visual.root.add(slot.light, slot.target);
     }
@@ -2092,7 +2092,7 @@ export class AircraftVisual {
     }
   }
   dispose() {
-    for (const slot of aircraftBeamPool) if (slot.owner === this) {
+    for (const slot of aircraftBeamPool) if (slot.owner === this || slot.light.parent === this.root) {
       slot.light.intensity = 0;
       slot.light.removeFromParent(); slot.target.removeFromParent();
       slot.owner = null; slot.frame = -1; slot.dist = Infinity;
