@@ -79,9 +79,51 @@ export class ATC {
   attachRadio(P) {
     const sim = P.sim; if (!sim) return;
     sim.comActive = () => this.active; sim.comStby = () => this.stby;
-    sim.comSwap = () => { const target = this.stby; if (this.flight.handoff && target === this.flight.handoff.freq) this.acceptHandoff(); else { const a = this.active; this.active = this.stby; this.stby = a; this.renderPanel(true); } };
-    sim.comTune = (d) => { let v = +this.stby + d; if (v < 118) v = 136.975; if (v > 136.99) v = 118; this.stby = (Math.round(v * 200) / 200).toFixed(3); };
+    sim.comSwap = () => this.swapRadio();
+    sim.comTune = (d) => this.setStandby((Number(this.stby) || 118) + (Number(d) || 0));
     sim.comStbyNum = () => +this.stby;
+  }
+  setStandby(freq, refresh = true) {
+    const n = Number(freq);
+    if (!Number.isFinite(n)) return false;
+    const tuned = clamp(118 + Math.round((n - 118) / 0.025) * 0.025, 118, 136.975);
+    this.stby = tuned.toFixed(3);
+    if (refresh) this.renderPanel(true);
+    return true;
+  }
+  stepStandby(direction) {
+    const channels = Math.round((136.975 - 118) / 0.025) + 1;
+    let index = Math.round(((Number(this.stby) || 118) - 118) / 0.025);
+    index = (index + (direction < 0 ? -1 : 1) + channels) % channels;
+    return this.setStandby(118 + index * 0.025);
+  }
+  swapRadio() {
+    const target = this.stby;
+    if (this.flight?.handoff && target === this.flight.handoff.freq) return this.acceptHandoff();
+    const previous = this.active;
+    this.active = target;
+    this.stby = previous;
+    this.renderPanel(true);
+    return true;
+  }
+  bindRadioControls() {
+    const select = $('atcTuneSelect'), swap = $('atcSwap');
+    const down = $('atcStepDown'), up = $('atcStepUp');
+    if (!select || !swap || !down || !up) return;
+    const ready = !!(this.P && this.flight);
+    const stations = ready ? this.nearbyFacilities().filter((fc) => fc.freq !== this.active) : [];
+    const unique = new Map(stations.map((fc) => [fc.freq, fc]));
+    select.innerHTML = '<option value="">Select nearby station for standby…</option>' +
+      [...unique.values()].map((fc) => '<option value="' + fc.freq + '">' + fc.name + ' · ' + fmtFreq(fc.freq) + '</option>').join('');
+    select.value = [...unique.keys()].includes(this.stby) ? this.stby : '';
+    select.disabled = !ready || unique.size === 0;
+    select.onchange = () => { if (select.value) this.setStandby(select.value); };
+    swap.disabled = !ready;
+    swap.onclick = () => this.swapRadio();
+    down.disabled = !ready;
+    up.disabled = !ready;
+    down.onclick = () => this.stepStandby(-1);
+    up.onclick = () => this.stepStandby(1);
   }
   tune(fc) { if (fc) { this.active = fc.freq; this.renderPanel(true); } }
   cruiseFor(P) {
@@ -525,8 +567,18 @@ export class ATC {
     const u = headingVec(e.hdg); const ix = e.thr.x - u.x * 18000, iz = e.thr.z - u.z * 18000;
     const vec = Math.round(vecHeading(ix - P.fm.pos.x, iz - P.fm.pos.z) / 5) * 5 || 360;
     const ils = e.ils;
-    if (kind === 'ils') this.atcSay(fc, `${cs}, fly heading ${String(vec).padStart(3, '0')}, descend and maintain ${fmtAlt(alt)}, cleared ILS runway ${e.name} approach${ils ? ', localizer ' + ils.freq + ' course ' + String(Math.round(e.hdg)).padStart(3, '0') : ''}.`);
-    else this.atcSay(fc, `${cs}, airport 12 o'clock, cleared visual approach runway ${e.name}.`);
+    if (kind === 'ils') {
+      if (!ils || !P.sim?.ap?.tuneILS) {
+        this.atcSay(fc, cs + ', unable ILS approach runway ' + e.name + '; runway ILS data or aircraft NAV receiver is unavailable.');
+        return;
+      }
+      P.sim.ap.tuneILS(ils);
+      s.ils = ils;
+      this.atcSay(fc, cs + ', fly heading ' + String(vec).padStart(3, '0') + ', descend and maintain ' + fmtAlt(alt) +
+        ', cleared ILS runway ' + e.name + ' approach, localizer ' + ils.freq + ' course ' + String(Math.round(e.hdg)).padStart(3, '0') + '.');
+    } else {
+      this.atcSay(fc, cs + ', airport 12 o’clock, cleared visual approach runway ' + e.name + '.');
+    }
     this.pilotSay(fc, `Heading ${String(vec).padStart(3, '0')}, ${fmtAlt(alt)}, cleared ${kind === 'ils' ? 'ILS' : 'visual'} runway ${e.name}, ${cs}.`);
     if (s.phase !== 'final') s.phase = 'arrival';
   }
@@ -670,6 +722,7 @@ export class ATC {
     const panel = $('atcPanel'), title = $('atcTitle'), freq = $('atcFreq'), el = $('atcOpts');
     if (!panel || !title || !freq || !el) return;
     const ready = this.ensurePlayer();
+    this.bindRadioControls();
     if (!ready) {
       title.textContent = 'ATC · COM1';
       freq.textContent = `${this.active || '121.500'} / ${this.stby || '121.500'}`;
