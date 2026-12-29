@@ -31,7 +31,7 @@ async function start() {
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
     let code = await new Response(stream).text();
     code = code.replace("import * as THREE from 'three';",
-      "import * as THREE from 'three';\nimport { FlightMapUI } from './ui/flightMap.js?v=world-flight-map-stage5-weather-01';");
+      "import * as THREE from 'three';\nimport { FlightMapUI } from './ui/flightMap.js?v=world-flight-map-zoomed-tracker-02';");
     // Force the updated A321neo geometry module to bypass any cached pre-fix copy.
     code = code.replace(/(\.\/aircraft\/model\.js\?v=)[^'"]+/, (match, prefix) => prefix + 'fleet-pooled-beams-02');
     // Refresh the airline registry so the picker sees newly added carriers.
@@ -74,7 +74,7 @@ async function start() {
     code = code.replace("const cp = camera.position;", "const cp = (typeof window !== 'undefined' && window.__skyreachCityDrive?.active && window.__skyreachCityDrive.driveCamera?.position) ? window.__skyreachCityDrive.driveCamera.position : camera.position;");
     code = code.replace("const focus = P ? P.fm.pos : cp;", "const focus = (typeof window !== 'undefined' && window.__skyreachCityDrive?.active && window.__skyreachCityDrive.driveCamera?.position) ? window.__skyreachCityDrive.driveCamera.position : (P ? P.fm.pos : cp);");
     code = code.replaceAll("./world/cities.js?v=city-ground-camera-03", "./world/cities.js?v=city-traffic-flow-night-drive-07");
-    code = code.replace(/(\.\/world\/cityDrive\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-night-drive-headlights-04');
+    code = code.replace(/(\.\/world\/cityDrive\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-driver-camera-flight-map-05');
     // Blob modules have no directory of their own. Resolve every relative static and dynamic
     // import against the real application URL before importing the generated module.
     code = code.replace(/(from\s*|import\s*\(\s*|import\s+)(['"])(\.{1,2}\/[^'"]+)\2/g,
