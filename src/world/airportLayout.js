@@ -73,7 +73,13 @@ export function buildLayout(spec) {
   // Additional runways can be parallel or intersecting without changing the
   // terminal/apron coordinate system.
   const rwyDefs = [{ v: 0, u: 0, hdg: H, len: L, w: rwW, twy: 'A', twyV: twyOff }];
-  if (spec.runwayLayout === 'midway') {
+  if (spec.runwayLayout === 'terminal-between-parallel') {
+    const separation = Math.max(1450, Number(spec.parallelSeparation) || 1500);
+    rwyDefs[0] = { u: 0, v: separation, hdg: H, len: L, w: rwW, twy: 'A' };
+    rwyDefs.push({ u: 0, v: -separation, hdg: H,
+      len: Number(spec.parallelLengths?.[0]) || Math.round(L * 0.92),
+      w: Math.max(30, rwW - 6), twy: 'B' });
+  } else if (spec.runwayLayout === 'midway') {
     // Midway-style field: two close parallel pairs crossing at right angles.
     // The explicit suffixes preserve the L/R designators on both runway axes.
     const lengths = spec.runwayLengths || [1964, 1680, 1988, 1176];
@@ -150,7 +156,11 @@ export function buildLayout(spec) {
       nodes: [],
     };
     const stations = [-half + 45, -half * 0.66, -half * 0.33, 0, half * 0.33, half * 0.66, half - 45];
-    const sideSign = 1;
+    // On a terminal-between-runways field, each runway's taxiway and exits
+    // face inward toward the shared terminal/apron rather than both pointing
+    // to the same outside edge of the airfield.
+    const sideSign = spec.runwayLayout === 'terminal-between-parallel'
+      ? (rd.v > 0 ? -1 : 1) : 1;
     const twyNodes = [];
     const conventionalExitStations = [];
     stations.forEach((u, si) => {
@@ -288,7 +298,8 @@ export function buildLayout(spec) {
   });
 
   // taxiway A nodes list for main runway (we will insert apron connectors)
-  const twyA = runways[0].twyNodes.slice();
+  const twyA = spec.runwayLayout === 'terminal-between-parallel'
+    ? [] : runways[0].twyNodes.slice();
 
   // Terminal + gates
   const nG = spec.gates;
@@ -604,18 +615,58 @@ export function buildLayout(spec) {
     { kind: 'cargo', gates: cargoGates, laneOff: cargoLaneOff, noseOff: cargoNoseOff, faceOff: cargoFaceOff },
   ].filter((zone) => zone.gates.length);
 
+  if (spec.runwayLayout === 'terminal-between-parallel') {
+    // Keep the two runway-parallel taxiways independent along their length.
+    // Each joins the shared terminal-side apron spine only beyond a terminal
+    // end, so aircraft do not cut through the terminal or gate stands.
+    const endU = Math.max(Math.abs(terminal.u0), Math.abs(terminal.u1)) + 230;
+    for (let ri = 0; ri < runways.length; ri++) {
+      const rw = runways[ri];
+      for (const sign of [-1, 1]) {
+        const u = sign * endU;
+        const nearest = rw.twyNodes.reduce((best, node) =>
+          Math.abs(node.u - u) < Math.abs(best.u - u) ? node : best, rw.twyNodes[0]);
+        const branch = addNode(u, nearest.v, 'twy', { rwy: rw.id, terminalEndConnector: true });
+        link(nearest, branch, `${rw.twyName}${sign < 0 ? 'W' : 'E'}`, 'twy', 30);
+        const steps = Math.max(8, Math.ceil(Math.abs(nearest.v - twyOff) / 90));
+        let previous = branch;
+        for (let step = 1; step < steps; step++) {
+          const v = nearest.v + (twyOff - nearest.v) * step / steps;
+          const node = addNode(u, v, 'conn', { terminalEndConnector: true, rwy: rw.id });
+          link(previous, node, `${rw.twyName}${sign < 0 ? 'W' : 'E'}-APRON`, 'conn', 30);
+          previous = node;
+        }
+        const apronNode = addNode(u, twyOff, 'twy', { terminalApronSpine: true });
+        link(previous, apronNode, `${rw.twyName}${sign < 0 ? 'W' : 'E'}-APRON`, 'conn', 30);
+        twyA.push(apronNode);
+      }
+    }
+    // The first runway's own taxiway nodes are not part of the apron spine.
+    // Its continuous parallel taxi lane is linked separately, just like runway B.
+    for (let ri = 0; ri < runways.length; ri++) {
+      const taxiNodes = runways[ri].twyNodes;
+      for (let i = 0; i < taxiNodes.length - 1; i++) {
+        link(taxiNodes[i], taxiNodes[i + 1], runways[ri].twyName);
+      }
+    }
+  }
   twyA.sort((a, b) => a.u - b.u);
   for (let i = 0; i < twyA.length - 1; i++) link(twyA[i], twyA[i + 1], 'A');
   if (runways.length > 1) {
     // Every secondary parallel runway gets its own continuous taxi lane.
     for (let ri = 1; ri < runways.length; ri++) {
       const secondaryNodes = runways[ri].twyNodes;
-      for (let i = 0; i < secondaryNodes.length - 1; i++) {
-        link(secondaryNodes[i], secondaryNodes[i + 1], runways[ri].twyName);
+      if (spec.runwayLayout !== 'terminal-between-parallel') {
+        for (let i = 0; i < secondaryNodes.length - 1; i++) {
+          link(secondaryNodes[i], secondaryNodes[i + 1], runways[ri].twyName);
+        }
       }
     }
 
-    if (spec.runwayLayout === 'midway') {
+    if (spec.runwayLayout === 'terminal-between-parallel') {
+      // The inward-facing runway taxiways reach the shared apron only through
+      // their own end connectors, keeping cross-field movement away from gates.
+    } else if (spec.runwayLayout === 'midway') {
       // Join the two parallel pairs and the crossing pair with short paved
       // taxiway connectors between their nearest taxi-lane nodes.
       const joinLanes = (left, right, name) => {
