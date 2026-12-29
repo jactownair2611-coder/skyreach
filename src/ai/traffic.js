@@ -1492,7 +1492,15 @@ export class Traffic {
       const dTogo = this.distToGo(f);
       // Follow a managed three-degree path to the pattern altitude, then reduce
       // speed according to aircraft class rather than sending every aircraft to 180 kt.
-      const prof = f.patAlt + Math.max(0, dTogo - 16000) * Math.tan(3 * DEG);
+      // Match the runway's three-degree vertical path during the whole
+      // non-terrain arrival, instead of levelling at pattern altitude until
+      // short final. The old plateau left jets hundreds of metres high at
+      // localizer capture and caused repeated unstable-approach go-arounds.
+      const terrainProfile = ['mountain', 'cliff', 'mesa', 'valley'].includes(f.approachProfile);
+      const runwayAlong = this.rwFrame(f, f.x, f.z).along;
+      const prof = terrainProfile
+        ? f.patAlt + Math.max(0, dTogo - 16000) * Math.tan(3 * DEG)
+        : ap.elev + Math.max(0, runwayAlong - 900) * Math.tan(3 * DEG) + 15;
       tgtAlt = Math.min(f.y + 50, prof);
       const vref = this.t2vapp(f) * KT;
       const approachCruiseKt = f.t.cat === 'ga' ? Math.min(125, f.t.vref + 45)
