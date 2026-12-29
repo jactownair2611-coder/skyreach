@@ -179,6 +179,9 @@ assert.ok(cities.includes('addHighwayBarrier') && cities.includes('divided-highw
 assert.ok(cities.includes('curved-highway-entry-ramp') && cities.includes('curved-highway-exit-ramp')
   && cities.includes('highwayRamp'),
   'city highways connect through separate directional traffic ramps');
+assert.ok(cities.includes('city-crosswalk-and-avenue-markings')
+  && cities.includes('city-avenue-double-yellow-centerlines'),
+  'Stage 5.3 adds painted city arterial markings and pedestrian crossings');
 
 assert.ok(flight.includes('const pedalSteer = clamp(ctl.rud, -1, 1)'),
   'rudder pedals also command nose-wheel steering at low speed');
