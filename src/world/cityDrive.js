@@ -588,15 +588,32 @@ export class CityDrive {
     this.status.textContent = message;
   }
   findCamera() {
-    if (this.camera) return this.camera;
-    const active = typeof window !== 'undefined' ? window.__skyreachCamera : null;
-    if (active?.isCamera) this.camera = active;
-    else {
-      const candidate = this.scene?.getObjectByProperty?.('isCamera', true);
-      if (candidate?.isCamera) this.camera = candidate;
+    const runtime = typeof window !== 'undefined' ? window : null;
+    const isAircraftCamera = (candidate) => !!candidate?.isCamera
+      && candidate !== this.driveCamera
+      && candidate.userData?.cityDriveCamera !== true;
+    const active = runtime?.__skyreachCamera;
+    if (isAircraftCamera(active)) {
+      this.camera = active;
+      return active;
     }
-    if (this.camera && typeof window !== 'undefined') window.__skyreachCamera = this.camera;
-    return this.camera;
+
+    // The city-drive chase camera is a real THREE.Camera too, but it must
+    // never be handed to the aircraft. Prefer a camera already attached to
+    // the player aircraft, then search the scene while excluding our camera.
+    let candidate = null;
+    const aircraftRoot = runtime?.__skyreachAircraftVisual?.root;
+    aircraftRoot?.traverse?.((object) => {
+      if (!candidate && isAircraftCamera(object)) candidate = object;
+    });
+    if (!candidate) {
+      this.scene?.traverse?.((object) => {
+        if (!candidate && isAircraftCamera(object)) candidate = object;
+      });
+    }
+    this.camera = candidate;
+    if (candidate && runtime) runtime.__skyreachCamera = candidate;
+    return candidate || null;
   }
   captureAircraftCameraState() {
     const camera = this.findCamera();
@@ -727,7 +744,9 @@ export class CityDrive {
   }
   chooseSpawn() {
     const reference = this.getDriveReference();
-    const all = [...(this.cities.homeSpawns?.values?.() || [])].flat();
+    const cityId = this.nearestCityIndex();
+    const all = [...(this.cities.homeSpawns?.values?.() || [])].flat()
+      .filter((spawn) => spawn && (cityId == null || spawn.cityId === cityId));
     if (!all.length) return null;
     all.sort((a, b) => {
       const da = reference ? Math.hypot(a.x - reference.x, a.z - reference.z) : 0;
@@ -740,9 +759,11 @@ export class CityDrive {
   findNearbyRoadSpawn() {
     const reference = this.getDriveReference();
     if (!reference) return null;
+    const targetCityId = this.nearestCityIndex();
     const localPaths = this.cities.cars?.paths?.filter((path) =>
-      Number.isInteger(path?.cityId) && Number(path.w) <= 16.1
-      && !path.hw && path.pts?.length >= 6 && path.cum?.length >= 2
+      Number.isInteger(path?.cityId) && (targetCityId == null || path.cityId === targetCityId)
+      && Number(path.w) <= 16.1 && !path.hw
+      && path.pts?.length >= 6 && path.cum?.length >= 2
     ) || [];
     let best = null;
     for (const path of localPaths) {
@@ -770,13 +791,74 @@ export class CityDrive {
     return { cityId, cityName: 'nearby street', x: sx, z: sz, hdg: road.hdg,
       airportId: road.path.airportId || nearestAirport?.id || null };
   }
+  findAirportAccessSpawn() {
+    const reference = this.getDriveReference();
+    const cityId = this.nearestCityIndex();
+    const city = cityId == null ? null : CITIES[cityId];
+    if (!reference || !city) return null;
+
+    const airports = AIRPORTS.filter((airport) => airport.city === city.name)
+      .sort((a, b) =>
+        Math.hypot(a.C.x - reference.x, a.C.z - reference.z)
+        - Math.hypot(b.C.x - reference.x, b.C.z - reference.z));
+    const paths = this.cities.cars?.paths || [];
+    const obstacleGrid = this.cities.cityObstacleGrid?.get(cityId);
+    const traffic = this.cities.cars?.cars || [];
+    const walkers = this.cities.pedestrianSystems?.get(cityId)?.walkers || [];
+    const candidates = [];
+
+    for (const airport of airports) {
+      if (Math.hypot(airport.C.x - reference.x, airport.C.z - reference.z) > 45000) continue;
+      const access = paths.find((path) => path.cityId === cityId
+        && path.airportId === airport.id && path.name === 'airport-access-road'
+        && path.pts?.length >= 9);
+      if (!access) continue;
+
+      // The path is generated from the outer city road to the terminal's
+      // landside forecourt. Sample its terminal-side approach so a missing
+      // residential spawn list does not strand the player at this airport.
+      const count = Math.floor(access.pts.length / 3);
+      const firstIndex = Math.max(0, count - 9);
+      for (let i = count - 2; i >= firstIndex; i--) {
+        const ax = access.pts[i * 3], az = access.pts[i * 3 + 2];
+        const bx = access.pts[(i + 1) * 3], bz = access.pts[(i + 1) * 3 + 2];
+        const dx = bx - ax, dz = bz - az, length = Math.hypot(dx, dz);
+        if (length < 0.5) continue;
+        const nx = -dz / length, nz = dx / length;
+        const heading = Math.atan2(dx, -dz) * 180 / Math.PI;
+
+        for (const side of [1, -1, 0]) {
+          const offset = side === 0 ? 0 : side * 6.5;
+          const x = ax + dx * 0.55 + nx * offset;
+          const z = az + dz * 0.55 + nz * offset;
+          const ground = surfaceAt(x, z);
+          if (!ground || ground.water || !Number.isFinite(ground.h)) continue;
+          const cell = obstacleGrid?.get(Math.floor(x / 160) + ':' + Math.floor(z / 160)) || [];
+          if (cell.some((box) => insideBox(x, z, box, 0.35))) continue;
+          if (traffic.some((car) => car.world
+            && Math.hypot(x - car.world.x, z - car.world.z) < 7)) continue;
+          if (walkers.some((walker) =>
+            Math.hypot(x - walker.group.position.x, z - walker.group.position.z) < 4)) continue;
+          candidates.push({
+            cityId, cityName: city.name, x, z, hdg: heading, airportId: airport.id,
+            distance: Math.hypot(x - reference.x, z - reference.z),
+          });
+        }
+      }
+    }
+
+    candidates.sort((a, b) => a.distance - b.distance);
+    if (!candidates.length) return null;
+    const { distance, ...spawn } = candidates[0];
+    return spawn;
+  }
   start(spawnOverride = null) {
     if (!this.car) this.buildCar();
     if (!this.car) {
       this.updateUI('Car model unavailable: the city traffic sedan mesh has not been built.');
       return false;
     }
-    const spawn = spawnOverride || this.chooseSpawn() || this.findNearbyRoadSpawn();
+    const spawn = spawnOverride || this.chooseSpawn() || this.findNearbyRoadSpawn() || this.findAirportAccessSpawn();
     if (!spawn) {
       this.pendingStart = true;
       this.pendingStartDeadline = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + 45000;
@@ -978,64 +1060,161 @@ export class CityDrive {
     const visual = runtime?.__skyreachAircraftVisual;
     const cockpit = runtime?.__skyreachCockpit;
     const camera = this.findCamera();
-    if (!fm?.placeOnGround || !visual?.root || !cockpit?.eye || !camera) {
-      this.updateUI('The player aircraft or cockpit camera is not ready yet. Flight mode has not been changed.');
+    if (!fm?.placeOnGround || !visual?.root || !cockpit?.eye || !camera
+      || camera === this.driveCamera || camera.userData?.cityDriveCamera === true) {
+      this.updateUI('The aircraft cockpit camera is not ready. The car and flight remain unchanged.');
       return false;
     }
 
     const aircraftLength = Number(fm.t?.L) || 0;
     const aircraftSpan = Number(fm.t?.span) || 0;
-    const airportGates = (this.destination.gates || []).filter((gate) =>
+    const compatible = (this.destination.gates || []).filter((gate) =>
       !gate.cargo && !gate.remote && gate.nose
-    );
-    const compatible = airportGates.filter((gate) =>
-      (!gate.maxSpan || gate.maxSpan >= aircraftSpan + 1.5)
+      && Number.isFinite(gate.nose.x) && Number.isFinite(gate.nose.z)
+      && (!gate.maxSpan || gate.maxSpan >= aircraftSpan + 1.5)
       && (!gate.maxAircraftSpan || gate.maxAircraftSpan >= aircraftSpan)
       && (!gate.maxAircraftLength || gate.maxAircraftLength >= aircraftLength)
+      && !gate.occupied
     );
-    const available = compatible.filter((gate) => !gate.occupied);
-    const candidates = available.length ? available : compatible;
-    const gate = candidates.find((item) => item.jetbridge) || candidates[0];
+    const gate = compatible.find((item) => item.jetbridge) || compatible[0];
     if (!gate) {
-      this.updateUI('No compatible passenger stand is available for this aircraft at ' + this.destination.name + '.');
+      this.updateUI('No free passenger stand compatible with this aircraft is available at ' + this.destination.name + '.');
       return false;
     }
 
     const standGround = surfaceAt(gate.nose.x, gate.nose.z);
-    if (standGround.water) {
-      this.updateUI('The selected stand is not on a valid ground surface. Try another airport gate.');
+    if (!standGround || standGround.water || !Number.isFinite(standGround.h)) {
+      this.updateUI('The selected stand is not on a valid ground surface. The car and aircraft remain unchanged.');
       return false;
     }
-    fm.placeOnGround(gate.nose.x, standGround.h, gate.nose.z, gate.hdg);
-    fm.ctl.park = true;
-    fm.ctl.gearDown = true;
-    fm.ctl.brakeL = 1;
-    fm.ctl.brakeR = 1;
-    fm.ctl.thr.fill(0);
-    fm.ctl.rev.fill(false);
-    fm.ctl.speedbrake = 0;
-    fm.env.onGround = true;
 
-    // The actual renderer camera is re-parented to the player's aircraft root.
-    // It then follows the aircraft quaternion and the selected captain eye point.
-    visual.root.visible = true;
+    let eye;
+    try { eye = cockpit.eye(0); } catch { eye = null; }
+    if (!eye || ![eye.x, eye.y, eye.z].every(Number.isFinite)) {
+      this.updateUI('The captain cockpit viewpoint is unavailable. The car and aircraft remain unchanged.');
+      return false;
+    }
+
+    // Snapshot the flight model, aircraft visual and true aircraft camera.
+    // The transfer is committed only after all camera/scene changes succeed.
+    const flightState = {
+      pos: fm.pos?.clone?.(), q: fm.q?.clone?.(),
+      vel: fm.vel?.clone?.(), w: fm.w?.clone?.(),
+      onGround: fm.onGround, crashed: fm.crashed, airT: fm.airT,
+      surf: fm.surf ? { ...fm.surf } : null,
+      ctl: fm.ctl ? { ...fm.ctl } : null,
+      envOnGround: fm.env?.onGround,
+    };
+    const throttleState = fm.ctl?.thr?.slice?.();
+    const reverseState = fm.ctl?.rev?.slice?.();
+    const visualState = {
+      position: visual.root.position.clone(),
+      quaternion: visual.root.quaternion.clone(),
+      scale: visual.root.scale.clone(),
+      visible: visual.root.visible,
+    };
+    const cameraState = {
+      parent: camera.parent,
+      position: camera.position.clone(),
+      quaternion: camera.quaternion.clone(),
+      scale: camera.scale.clone(),
+      up: camera.up.clone(),
+      rotationOrder: camera.rotation.order,
+      aspect: camera.aspect, fov: camera.fov, near: camera.near,
+      far: camera.far, zoom: camera.zoom,
+      driveCameraFlag: camera.userData?.cityDriveCamera,
+    };
+    const cockpitWasVisible = cockpit.group?.visible;
+    const runtimeCamera = runtime.__skyreachCamera;
+    const cockpitViewWasActive = runtime.__skyreachCockpitViewActive;
+
+    try {
+      fm.placeOnGround(gate.nose.x, standGround.h, gate.nose.z, gate.hdg);
+      if (fm.ctl) {
+        fm.ctl.park = true;
+        fm.ctl.gearDown = true;
+        fm.ctl.brakeL = 1;
+        fm.ctl.brakeR = 1;
+        fm.ctl.thr?.fill?.(0);
+        fm.ctl.rev?.fill?.(false);
+        fm.ctl.speedbrake = 0;
+      }
+      if (fm.env) fm.env.onGround = true;
+
+      visual.root.visible = true;
+      visual.root.position.copy(fm.pos);
+      visual.root.quaternion.copy(fm.q);
+      visual.root.updateMatrixWorld(true);
+      if (cockpit.group) cockpit.group.visible = true;
+      visual.root.add(camera);
+      if (camera.userData) delete camera.userData.cityDriveCamera;
+      camera.position.copy(eye);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.set(0, -Math.PI / 2, 0);
+      camera.up.set(0, 1, 0);
+      if (Number.isFinite(camera.aspect) && camera.aspect > 0) camera.updateProjectionMatrix();
+      camera.updateMatrixWorld(true);
+      runtime.__skyreachCamera = camera;
+      runtime.__skyreachCockpitViewActive = true;
+    } catch (error) {
+      // Roll back every object touched above and leave driving mode active.
+      try {
+        if (flightState.pos) fm.pos.copy(flightState.pos);
+        if (flightState.q) fm.q.copy(flightState.q);
+        if (flightState.vel && fm.vel) fm.vel.copy(flightState.vel);
+        if (flightState.w && fm.w) fm.w.copy(flightState.w);
+        fm.onGround = flightState.onGround;
+        fm.crashed = flightState.crashed;
+        fm.airT = flightState.airT;
+        if (flightState.surf && fm.surf) Object.assign(fm.surf, flightState.surf);
+        if (flightState.ctl && fm.ctl) Object.assign(fm.ctl, flightState.ctl);
+        if (throttleState && fm.ctl?.thr?.set) fm.ctl.thr.set(throttleState);
+        if (reverseState && fm.ctl?.rev?.set) fm.ctl.rev.set(reverseState);
+        if (fm.env) fm.env.onGround = flightState.envOnGround;
+      } catch { /* best-effort rollback */ }
+      try {
+        visual.root.position.copy(visualState.position);
+        visual.root.quaternion.copy(visualState.quaternion);
+        visual.root.scale.copy(visualState.scale);
+        visual.root.visible = visualState.visible;
+        if (cameraState.parent?.isObject3D) cameraState.parent.add(camera);
+        else camera.removeFromParent?.();
+        camera.position.copy(cameraState.position);
+        camera.quaternion.copy(cameraState.quaternion);
+        camera.scale.copy(cameraState.scale);
+        camera.up.copy(cameraState.up);
+        camera.rotation.order = cameraState.rotationOrder;
+        if (Number.isFinite(cameraState.aspect) && cameraState.aspect > 0) camera.aspect = cameraState.aspect;
+        if (Number.isFinite(cameraState.fov)) camera.fov = cameraState.fov;
+        if (Number.isFinite(cameraState.near)) camera.near = cameraState.near;
+        if (Number.isFinite(cameraState.far)) camera.far = cameraState.far;
+        if (Number.isFinite(cameraState.zoom)) camera.zoom = cameraState.zoom;
+        if (camera.userData && cameraState.driveCameraFlag !== undefined) {
+          camera.userData.cityDriveCamera = cameraState.driveCameraFlag;
+        }
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld(true);
+        if (cockpit.group) cockpit.group.visible = cockpitWasVisible;
+        runtime.__skyreachCamera = runtimeCamera;
+        runtime.__skyreachCockpitViewActive = cockpitViewWasActive;
+      } catch { /* best-effort rollback */ }
+      this.updateUI('Cockpit transfer failed safely. Your car and aircraft state were restored; driving is still active. '
+        + (error?.message || 'Camera handoff could not complete.'));
+      return false;
+    }
+
     this.savedAircraftVisible = null;
-    visual.root.position.copy(fm.pos);
-    visual.root.quaternion.copy(fm.q);
-    visual.root.updateMatrixWorld(true);
-    cockpit.group.visible = true;
-    visual.root.add(camera);
-    camera.userData.cityDriveCamera = false;
-    camera.position.copy(cockpit.eye(0));
-    camera.rotation.order = 'YXZ';
-    camera.rotation.set(0, -Math.PI / 2, 0);
-    camera.up.set(0, 1, 0);
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld(true);
-    runtime.__skyreachCamera = camera;
-    runtime.__skyreachCockpitViewActive = true;
     this.savedCameraState = null;
-    this.savedAircraftVisible = null;
+    this.cameraStateBeforeDrive = null;
+    this.active = false;
+    this.inCockpit = true;
+    this.speed = 0;
+    this.group.visible = false;
+    this.driveCamera.visible = false;
+    this.keys.clear();
+    if (this.car) this.car.visible = false;
+    runtime.__skyreachCityDriving = false;
+    this.deactivateDrivingCamera();
 
     const detail = {
       airportId: this.destination.id,
@@ -1047,21 +1226,13 @@ export class CityDrive {
       source: 'city-drive',
     };
     runtime.__skyreachAirportArrival = detail;
-    runtime.dispatchEvent(new CustomEvent('skyreach:airport-arrival', { detail }));
-    if (typeof runtime.__skyreachAirportHandoff === 'function') {
-      runtime.__skyreachAirportHandoff(detail);
-    }
+    // Notifications are external to the core handoff; a listener must not
+    // be able to interrupt or corrupt the newly committed cockpit state.
+    try { runtime.dispatchEvent(new CustomEvent('skyreach:airport-arrival', { detail })); }
+    catch (error) { console.warn('[Skyreach] Airport-arrival event listener failed:', error); }
+    try { runtime.__skyreachAirportHandoff?.(detail); }
+    catch (error) { console.warn('[Skyreach] Airport handoff callback failed:', error); }
 
-    this.active = false;
-    this.inCockpit = true;
-    this.speed = 0;
-    this.group.visible = false;
-    this.driveCamera.visible = false;
-    this.cameraStateBeforeDrive = null;
-    this.keys.clear();
-    this.car.visible = false;
-    runtime.__skyreachCityDriving = false;
-    this.deactivateDrivingCamera();
     const arrive = this.panel?.querySelector('[data-drive-arrive]');
     const start = this.panel?.querySelector('[data-drive-start]');
     const exit = this.panel?.querySelector('[data-drive-exit]');
@@ -1077,7 +1248,7 @@ export class CityDrive {
     if (cam) this.lastCam = cam;
     if (this.pendingStart) {
       if (!this.car) this.buildCar();
-      const spawn = this.chooseSpawn() || this.findNearbyRoadSpawn();
+      const spawn = this.chooseSpawn() || this.findNearbyRoadSpawn() || this.findAirportAccessSpawn();
       if (spawn && this.car) {
         this.pendingStart = false;
         this.start(spawn);
