@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon.svg">
-<link rel="stylesheet" href="src/ui/style.css?v=restore-13">
+<link rel="stylesheet" href="src/ui/style.css?v=atc-radio-controls-01">
 <link rel="stylesheet" href="src/ui/mobile.css?v=mobile-13">
 <script>
 (function () {
@@ -95,7 +95,16 @@
   <div id="viewBar"></div>
   <div id="tip"></div>
   <div id="msgs"></div>
-  <div id="atcPanel" class="panel hidden"><div class="ptitle"><span id="atcTitle">ATC</span><span id="atcFreq"></span></div><div id="atcOpts"></div></div>
+  <div id="atcPanel" class="panel hidden">
+    <div class="ptitle"><span id="atcTitle">ATC</span><span id="atcFreq"></span></div>
+    <div class="atcRadioCtl">
+      <select id="atcTuneSelect" aria-label="Select a nearby COM station"><option value="">Select nearby station for standby…</option></select>
+      <button id="atcStepDown" type="button" aria-label="Tune standby down 25 kHz">−25</button>
+      <button id="atcSwap" type="button">SWAP</button>
+      <button id="atcStepUp" type="button" aria-label="Tune standby up 25 kHz">+25</button>
+    </div>
+    <div id="atcOpts"></div>
+  </div>
   <div id="groundPanel" class="panel hidden"><div class="ptitle">Ground services</div><div id="groundOpts"></div></div>
   <div id="helpPanel" class="panel hidden"></div>
   <div id="pausePanel" class="panel hidden">
