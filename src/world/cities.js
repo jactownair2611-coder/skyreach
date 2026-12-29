@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITIES, AIRPORTS, heightAt, inAirportBounds, surfaceAt } from './geography.js';
 import { rng, clamp, smoothstep } from '../core/math.js';
-import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed, buildRoadTurnConnector, buildHighwayInterchangeRamp, isHighwayMergeBlocked, chooseRoadLink, citySignalPhase, citySignalAllows, citySignalStopOffset, cityTrafficTimeFactor, cityBusStopApproachSpeed, classifyRoadTurn, cityLaneFraction } from './roadTraffic.js?v=city-turn-lanes-stage5-33';
+import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed, buildRoadTurnConnector, buildHighwayInterchangeRamp, isHighwayMergeBlocked, chooseRoadLink, citySignalPhase, citySignalAllows, citySignalStopOffset, cityTrafficTimeFactor, cityBusStopApproachSpeed, classifyRoadTurn, cityLaneFraction } from './roadTraffic.js?v=city-three-lane-turns-stage5-35';
 import { createGroundPoolMesh } from './lightPools.js';
 import { CityDrive, CityPedestrians } from './cityDrive.js?v=city-ground-camera-03';
 import { applyWetSurfaceMaterial } from './surfaceConditions.js?v=surface-conditions-01';
