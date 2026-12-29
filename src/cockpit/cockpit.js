@@ -546,7 +546,7 @@ export class Cockpit {
       p.label('NAV', C(2), 0.044, { px: 0.0062 });
       this.pb(p, C(2) - bo * 0.55, 0.012, { id: 'lnav', label: 'NAV', top: '', bot: '', botCol: GREEN, get: () => ({ bot: ap.lat === 'LNAV' || ap.armed.lnav }), click: () => ap.setLat('LNAV'), w: 0.028, h: 0.018 });
       this.pb(p, C(2) + bo * 0.55, 0.012, { id: 'loc', label: 'LOC', top: '', bot: '', botCol: GREEN, get: () => ({ bot: ap.armed.loc || ap.lat === 'LOC' }), click: () => ap.setLat('LOC'), w: 0.028, h: 0.018 });
-      this.pb(p, C(2), -0.028, { id: 'app', label: 'APR', top: '', bot: '', botCol: GREEN, get: () => ({ bot: ap.armed.gs || ap.ver === 'GS' }), click: () => { mcp.autoland = true; ap.setVer('APP'); }, w: 0.028, h: 0.018 });
+      this.pb(p, C(2), -0.028, { id: 'app', label: 'APR', top: '', bot: '', botCol: GREEN, get: () => ({ bot: ap.armed.gs || ap.ver === 'GS' }), click: () => { if (ap.setVer('APP')) mcp.autoland = true; }, w: 0.028, h: 0.018 });
       // ALT
       this.lcd(p, C(3), 0.026, Math.min(0.075, cw * 0.7), 0.02, () => pad(mcp.alt, 5));
       p.label('ALT', C(3), 0.044, { px: 0.0062 });
@@ -592,7 +592,7 @@ export class Cockpit {
       this.knob(p, uAl, -0.018, { id: 'altK', r: 0.014, tip: 'ALT knob: wheel set (100/1000 with outer ring), click push (managed), right-click pull (open climb/descent)', get: () => mcp.alt / 1000, wheel: (d) => { mcp.alt = clamp(Math.round((mcp.alt + d * this.altStep) / 100) * 100, 0, 45000); }, click: () => { if (!ap.setVer('VNAV')) ap.setVer('FLCH'); }, rclick: () => ap.setVer('FLCH') });
       this.knob(p, uAl + 0.04, -0.018, { id: 'altStep', r: 0.006, h: 0.006, tip: 'ALT increment 100/1000', get: () => (this.altStep === 100 ? -0.6 : 0.6), click: () => { this.altStep = this.altStep === 100 ? 1000 : 100; }, rclick: () => { this.altStep = this.altStep === 100 ? 1000 : 100; } });
       p.label('100', uAl + 0.032, 0.002, { px: 0.0048 }); p.label('1000', uAl + 0.05, 0.002, { px: 0.0048 });
-      this.pb(p, uAl - 0.07, -0.022, { id: 'appr', label: 'APPR', top: '', bot: '', botCol: GREEN, get: () => ({ bot: ap.armed.gs || ap.ver === 'GS' || ap.ver === 'FLARE' }), click: () => { mcp.autoland = true; ap.setVer('APP'); }, w: 0.026, h: 0.016 });
+      this.pb(p, uAl - 0.07, -0.022, { id: 'appr', label: 'APPR', top: '', bot: '', botCol: GREEN, get: () => ({ bot: ap.armed.gs || ap.ver === 'GS' || ap.ver === 'FLARE' }), click: () => { if (ap.setVer('APP')) mcp.autoland = true; }, w: 0.026, h: 0.016 });
       this.pb(p, uAl + 0.075, 0.024, { id: 'exped', label: 'EXPED', top: '', bot: '', get: () => ({}), click: () => {}, w: 0.022, h: 0.014 });
       // V/S
       const uV = -u0 - 0.07;
@@ -621,7 +621,7 @@ export class Cockpit {
       p.label('HEADING', X(4), 0.044, { px: 0.0062 });
       this.knob(p, X(4), -0.016, { id: 'hdgK', r: 0.013, tip: 'Heading knob (wheel); bank angle limit ring', get: () => mcp.hdg * DEG, wheel: (d) => { mcp.hdg = ((mcp.hdg + d) % 360 + 360) % 360; }, click: () => ap.setLat('HDG') });
       this.pb(p, X(4) + 0.04, -0.03, { id: 'hdgSel', label: 'HDG SEL', top: '', bot: '', botCol: GREEN, get: () => ({ bot: ap.lat === 'HDG' }), click: () => ap.setLat('HDG'), w: 0.022, h: 0.014 });
-      this.pb(p, X(5), 0.02, { id: 'app', label: 'APP', top: '', bot: '', botCol: GREEN, get: () => ({ bot: ap.armed.gs || ap.ver === 'GS' }), click: () => { mcp.autoland = true; ap.setVer('APP'); }, w: 0.026, h: 0.016 });
+      this.pb(p, X(5), 0.02, { id: 'app', label: 'APP', top: '', bot: '', botCol: GREEN, get: () => ({ bot: ap.armed.gs || ap.ver === 'GS' }), click: () => { if (ap.setVer('APP')) mcp.autoland = true; }, w: 0.026, h: 0.016 });
       this.pb(p, X(5), -0.025, { id: 'loc', label: 'VOR/LOC', top: '', bot: '', botCol: GREEN, get: () => ({ bot: ap.armed.loc || ap.lat === 'LOC' }), click: () => ap.setLat('LOC'), w: 0.026, h: 0.016 });
       // ALT
       this.lcd(p, X(6), 0.026, 0.07, 0.02, () => pad(mcp.alt, 5));
