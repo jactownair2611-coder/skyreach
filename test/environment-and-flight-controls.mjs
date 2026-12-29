@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { cloudSunTransmission, cloudDiffuseTransmission } from '../src/world/lighting.js';
+import { cloudSunTransmission, cloudDiffuseTransmission, lunarPhase, lunarIllumination, SYNODIC_MONTH_DAYS } from '../src/world/lighting.js';
 
 const clear = cloudSunTransmission(0, 0, 0);
 const scattered = cloudSunTransmission(0.38, 0, 0);
@@ -18,18 +18,46 @@ assert.ok(inCloud < clear, 'the aircraft receives reduced direct light inside a 
 assert.ok(cloudDiffuseTransmission(0.95) < cloudDiffuseTransmission(0.1),
   'diffuse sky illumination is softened under a solid cloud deck');
 
+const newMoonDay = 6 + (18 * 60 + 14) / 1440;
+const firstQuarter = lunarPhase(newMoonDay + SYNODIC_MONTH_DAYS * 0.25, 2000);
+const fullMoon = lunarPhase(newMoonDay + SYNODIC_MONTH_DAYS * 0.5, 2000);
+const lastQuarter = lunarPhase(newMoonDay + SYNODIC_MONTH_DAYS * 0.75, 2000);
+assert.ok(lunarPhase(newMoonDay, 2000) < 0.0001, 'lunar phase is anchored to the January 2000 new moon');
+assert.ok(Math.abs(firstQuarter - 0.25) < 0.002, 'waxing quarter occurs at one quarter of the synodic cycle');
+assert.ok(Math.abs(fullMoon - 0.5) < 0.002, 'full moon occurs halfway through the synodic cycle');
+assert.ok(Math.abs(lastQuarter - 0.75) < 0.002, 'waning quarter occurs three quarters through the synodic cycle');
+assert.ok(lunarIllumination(0) < 0.001 && lunarIllumination(0.5) > 0.999,
+  'new moon is dark and full moon is fully illuminated');
+assert.ok(Math.abs(lunarIllumination(0.25) - 0.5) < 0.001 &&
+  Math.abs(lunarIllumination(0.75) - 0.5) < 0.001,
+  'quarter moons show half-disc illumination');
+
 const sky = readFileSync(new URL('../src/world/sky.js', import.meta.url), 'utf8');
 const weather = readFileSync(new URL('../src/world/weather.js', import.meta.url), 'utf8');
 const cockpit = readFileSync(new URL('../src/cockpit/cockpit.js', import.meta.url), 'utf8');
 const flight = readFileSync(new URL('../src/sim/flight.js', import.meta.url), 'utf8');
 const cities = readFileSync(new URL('../src/world/cities.js', import.meta.url), 'utf8');
+const model = readFileSync(new URL('../src/aircraft/model.js', import.meta.url), 'utf8');
+
 
 assert.ok(sky.includes('cloudSunTransmission(cover, precip, inCloud)'));
 assert.ok(sky.includes('cloudDiffuseTransmission(cover)'));
-assert.ok(weather.includes('const directSun = clamp((sky.sun?.intensity || 0) / 3.4, 0, 1);'),
+assert.ok(weather.includes('const directSun = clamp((sky.sun?.intensity || 0) / 3.6, 0, 1);'),
   'cloud shading follows the attenuated direct sun');
-assert.ok(weather.includes('const diffuseSky = clamp((sky.hemi?.intensity || 0) / 1.18, 0, 1);'));
+assert.ok(weather.includes('const diffuseSky = clamp((sky.hemi?.intensity || 0) / 1.24, 0, 1);'));
+assert.ok(sky.includes('moonPosition(hours, dayOfYear, year)'));
+assert.ok(sky.includes('moonIllumination: moon.illumination'));
 assert.ok(cockpit.includes('const top = gs - 0.035, bottom = -0.84;'));
+assert.ok(cockpit.includes('window.__skyreachWeatherSystem'));
+assert.ok(cockpit.includes('this._updateWindshieldRain(dt, fm, ws)'));
+assert.ok(cockpit.includes('Finish the current sweep and park'));
+assert.ok(weather.includes('window.__skyreachWeatherSystem = this'));
+assert.ok(model.includes('const AIRCRAFT_BEAM_LIMIT = 12;'),
+  'actual aircraft forward beams are capped and shared by nearby traffic');
+assert.ok(model.includes('this.flashLights = info.lights.filter'),
+  'strobe and beacon sources feed the ground-light pool');
+assert.ok(model.includes('createGroundPoolMesh(7)'),
+  'landing, taxi, strobe and beacon projections use one instanced pool per aircraft');
 assert.ok(!cockpit.includes('sightlineDrop'));
 assert.ok(cockpit.includes('this.gsY = clamp((pW.y - this.E.y) * (0.6 / Math.max(dx, 0.7)) - 0.015, -0.32, -0.12);'),
   'original glareshield and autopilot dashboard position is restored');
