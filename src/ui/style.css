@@ -51,6 +51,10 @@ kbd { font: 11px ui-monospace, monospace; color: var(--mut); border: 1px solid v
 .panel { position: absolute; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; backdrop-filter: blur(8px); }
 .ptitle { font-weight: 700; margin-bottom: 8px; display: flex; justify-content: space-between; gap: 16px; }
 #atcPanel { right: 10px; top: 60px; width: 340px; }
+.atcRadioCtl { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 4px; align-items: center; margin: 0 0 8px; }
+.atcRadioCtl select { min-width: 0; width: 100%; padding: 6px 7px; font: 11px var(--font); }
+.atcRadioCtl button { padding: 6px 8px; font-size: 10px; white-space: nowrap; }
+.atcRadioCtl button:disabled, .atcRadioCtl select:disabled { opacity: .45; cursor: not-allowed; }
 #groundPanel { right: 10px; top: 60px; width: 320px; }
 #atcOpts button, #groundOpts button { display: block; width: 100%; text-align: left; margin: 4px 0; font-weight: 500; }
 #atcOpts button span, #groundOpts button span { color: var(--mut); margin-right: 8px; }
