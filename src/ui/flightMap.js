@@ -55,7 +55,7 @@ export class FlightMapUI {
         <span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#ffc36d;margin-right:5px"></i>AI on ground</span>
         <span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#eef2f4;margin-right:5px"></i>Airports</span>
         <span><i style="display:inline-block;width:20px;height:3px;background:#f5d56d;margin-right:5px;vertical-align:middle"></i>Flight plan</span>
-        <span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#7dbde8;margin-right:5px"></i>Rain / cloud cover when weather is enabled</span>
+        <span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#7dbde8;margin-right:5px"></i>Radar-style rain / cloud cover</span>
         <span style="margin-left:auto;opacity:.75">N toggles map · north is up</span>
       </div>`;
     document.body.appendChild(root);
@@ -242,13 +242,22 @@ export class FlightMapUI {
       const alpha = Math.min(0.48, 0.08 + strength * 0.31 + (convective ? 0.12 : 0));
       const wx0 = WORLD.x0 + cell.i * cellSize;
       const wz0 = WORLD.z0 + cell.j * cellSize;
-      const left = (wx0 - (this.focusX - spanX * 0.5)) * xScale;
-      const top = (wz0 - (this.focusZ - spanZ * 0.5)) * yScale;
-      const width = Math.max(0, Math.min(this.focusX + spanX * 0.5, wx0 + cellSize) - Math.max(this.focusX - spanX * 0.5, wx0)) * xScale;
-      const height = Math.max(0, Math.min(this.focusZ + spanZ * 0.5, wz0 + cellSize) - Math.max(this.focusZ - spanZ * 0.5, wz0)) * yScale;
-      if (width <= 0 || height <= 0) continue;
-      ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
-      ctx.fillRect(left, top, width + 0.5, height + 0.5);
+      const center = this.point(wx0 + cellSize * 0.5, wz0 + cellSize * 0.5);
+      const radiusX = Math.max(3, cellSize * 0.78 * xScale);
+      const radiusY = Math.max(3, cellSize * 0.78 * yScale);
+      if (center.x + radiusX < 0 || center.x - radiusX > this.mapWidth
+        || center.y + radiusY < 0 || center.y - radiusY > this.mapHeight) continue;
+      // Weather is painted as feathered radar/cloud fields, not square cell blocks.
+      const gradient = ctx.createRadialGradient(center.x, center.y, 0, center.x, center.y, 1);
+      gradient.addColorStop(0, `rgba(${r},${g},${b},${Math.min(0.58, alpha * 1.55).toFixed(3)})`);
+      gradient.addColorStop(0.42, `rgba(${r},${g},${b},${alpha.toFixed(3)})`);
+      gradient.addColorStop(1, `rgba(${r},${g},${b},0)`);
+      ctx.save();
+      ctx.translate(center.x, center.y);
+      ctx.scale(radiusX, radiusY);
+      ctx.fillStyle = gradient;
+      ctx.beginPath(); ctx.arc(0, 0, 1, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
     }
     // Severe systems receive softly outlined footprints so the regional layer
     // distinguishes a supercell or tropical cyclone from ordinary rain cells.
