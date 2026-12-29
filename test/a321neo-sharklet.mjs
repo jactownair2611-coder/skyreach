@@ -26,6 +26,6 @@ assert.equal(TYPES.A359.wingtip, 'raked');
 assert.equal(TYPES.A35K.wingtip, 'raked');
 assert.equal(TYPES.B789.wingtip, 'raked787');
 assert.equal(TYPES.MD82.wingtip, 'none');
-assert.ok(loader.includes('fleet-pooled-beams-01'));
-assert.ok(index.includes('sun-moon-atmosphere-aircraft-lighting-03'));
+assert.ok(loader.includes('fleet-pooled-beams-02'));
+assert.ok(index.includes('sun-moon-atmosphere-aircraft-lighting-04'));
 console.log('Wingtip restore tests passed: legacy vertical profiles restored, raked tips preserved.');
