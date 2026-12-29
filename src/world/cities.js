@@ -868,6 +868,10 @@ export class Cities {
     };
     const addUrbanAvenueMarkings = (a, b, road) => {
       if (road.w < 14) return;
+      // Airport aprons and taxiway systems own their own paint. Never project
+      // procedural city-road lane markings across airport pavement.
+      const midX = (a.x + b.x) * 0.5, midZ = (a.z + b.z) * 0.5;
+      if (inAirportBounds(midX, midZ, 120)) return;
       const dx = b.x - a.x, dz = b.z - a.z;
       const length = Math.hypot(dx, dz);
       if (length < 2) return;
@@ -2606,7 +2610,14 @@ export class CityCars {
       });
       if (blockedByBuilding) {
         if (!Number.isFinite(car.blockedSince)) car.blockedSince = this.clock;
-        if (this.clock - car.blockedSince > 2.2) car.removeFromTraffic = true;
+        // Keep a blocked vehicle visible at its last valid position. Previously
+        // this branch skipped its instance transform while retaining car.world,
+        // creating an invisible collision obstacle for the player's road car.
+        const hold = car.world || { x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t, z: z0 + (z1 - z0) * t, fx, fz, pitch };
+        car.world = hold;
+        grouped.get(car.type.id).push({ car, ...hold });
+        trafficIndex++;
+        car.v = 0; car.targetV = 0;
         car.p = previousState.p; car.s = previousState.s;
         car.dir = previousState.dir; car.i = previousState.i;
         car.turnNext = previousState.turnNext;
@@ -2686,8 +2697,15 @@ export class CityCars {
     // A route that terminates or remains physically obstructed must not leave
     // a permanently stopped vehicle blocking a live lane. Replenish the pool
     // from valid nearby roads on the next update instead.
-    if (this.cars.some((car) => car.removeFromTraffic)) {
-      this.cars = this.cars.filter((car) => !car.removeFromTraffic);
+    // Recover dead-end / blocked traffic by relocating the same pooled vehicle
+    // to another valid nearby road. Do not simply delete it: stale world poses
+    // used by player-car collision checks caused invisible road obstacles.
+    for (const car of this.cars) {
+      if (!car.removeFromTraffic) continue;
+      car.removeFromTraffic = false;
+      car.blockedSince = null;
+      car.deadEndSince = null;
+      if (!this.spawn(car)) { car.v = 0; car.targetV = 0; }
     }
 
     for (const spec of CITY_TRAFFIC_FLEET) {
