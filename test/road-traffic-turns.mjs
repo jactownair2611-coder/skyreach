@@ -60,6 +60,13 @@ const northbound = road([0, 3, 0, 0, 3, 100]);
 const leftbound = road([0, 3, 0, 0, 3, -100]);
 const arterial = road([-100, 3, 0, 0, 3, 0], 16, 17);
 const threeLaneArterial = road([-100, 3, 0, 0, 3, 0], 20, 17);
+const northboundWide = road([0, 3, 0, 0, 3, 100], 20, 17);
+const separateLaneTurn = buildRoadTurnConnector(arterial, 1, northboundWide, 0, 0.125, 12, 0.25);
+assert.ok(separateLaneTurn, 'turn connector supports separate inbound and outbound lanes');
+assert.ok(Math.abs(separateLaneTurn.pts[2] - 2) < 0.01,
+  'turn connector enters from the dedicated left lane');
+assert.ok(Math.abs(separateLaneTurn.pts.at(-3) + 5) < 0.01,
+  'turn connector exits onto the designated through lane');
 assert.equal(classifyRoadTurn(eastbound, 1, northbound, 0), 'right');
 assert.equal(classifyRoadTurn(eastbound, 1, leftbound, 0), 'left');
 assert.equal(cityLaneFraction(arterial, 'left'), 0.125,
@@ -200,5 +207,8 @@ assert.ok(citySource.includes('addUrbanTurnLaneArrows')
   && citySource.includes('classifyRoadTurn') && citySource.includes('cityLaneFraction')
   && citySource.includes('w: i % 5 === 0 ? 20 : 9'),
   'major intersections paint left, through and right lanes on widened arterials');
+assert.ok(citySource.includes('city-three-lane-turns-stage5-35')
+  && citySource.includes('laneFractionOut = cityLaneFraction(other.path'),
+  'turn connectors preserve the outbound lane centre and reload the updated traffic module');
 
 console.log('Road traffic turn-connector and density checks passed.');
