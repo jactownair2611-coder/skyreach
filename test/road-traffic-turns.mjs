@@ -50,7 +50,7 @@ assert.ok(citySource.includes('const direction = path.oneWay ? 1 :'),
 assert.ok(citySource.includes('if (item.path.oneWay && item.end === 0) continue;')
   && citySource.includes('if (other.path.oneWay && other.end === 1) continue;'),
   'one-way links only allow entry at the upstream end and exit at the downstream end');
-assert.ok(citySource.includes('if (path.oneWay) {\\n            car.v = 0;'),
+assert.match(citySource, /if \(path\.oneWay\) \{\s*car\.v = 0;/,
   'one-way traffic does not reverse when a ramp connection is absent');
 assert.ok(citySource.includes('addHighwayMarkings') && citySource.includes('divided-highway-central-barriers'),
   'divided highway pavement has lane markings and a central barrier');
