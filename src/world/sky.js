@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { DEG, clamp, smoothstep, lerp } from '../core/math.js';
-import { cloudSunTransmission, cloudDiffuseTransmission } from './lighting.js?v=cloud-dependent-light-01';
+import { cloudSunTransmission, cloudDiffuseTransmission, lunarPhase, lunarIllumination } from './lighting.js?v=moon-phase-atmosphere-02';
 
 const LAT = 27.5 * DEG;
 
@@ -55,15 +55,23 @@ export class SkySystem {
     this.stars.frustumCulled = false; this.stars.renderOrder = -8;
     scene.add(this.stars);
 
-    // moon
-    const mc = document.createElement('canvas'); mc.width = mc.height = 128;
-    const mx = mc.getContext('2d');
-    const gr = mx.createRadialGradient(64, 64, 10, 64, 64, 62);
-    gr.addColorStop(0, '#f4f1e6'); gr.addColorStop(0.75, '#d9d4c4'); gr.addColorStop(0.95, 'rgba(220,215,200,0.6)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-    mx.fillStyle = gr; mx.beginPath(); mx.arc(64, 64, 62, 0, 7); mx.fill();
-    for (let i = 0; i < 14; i++) { mx.fillStyle = `rgba(150,145,135,${0.15 + Math.random() * 0.2})`; mx.beginPath(); mx.arc(30 + Math.random() * 70, 30 + Math.random() * 70, 4 + Math.random() * 12, 0, 7); mx.fill(); }
-    this.moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(mc), transparent: true, depthWrite: false, fog: false }));
+    // Textured moon disc; the illuminated hemisphere is redrawn only when
+    // the simulated lunar phase changes appreciably (not every render frame).
+    this.moonCanvas = document.createElement('canvas');
+    this.moonCanvas.width = this.moonCanvas.height = 128;
+    this.moonContext = this.moonCanvas.getContext('2d');
+    this.moonTexture = new THREE.CanvasTexture(this.moonCanvas);
+    this.moonTexture.colorSpace = THREE.SRGBColorSpace;
+    this.moonTexture.anisotropy = 4;
+    this.moonMaterial = new THREE.SpriteMaterial({ map: this.moonTexture, transparent: true, depthWrite: false, fog: false });
+    this.moon = new THREE.Sprite(this.moonMaterial);
     this.moon.scale.setScalar(9000); this.moon.renderOrder = -7;
+    this.lastMoonPhase = -1;
+    this.moonCraters = Array.from({ length: 18 }, () => ({
+      x: 24 + Math.random() * 80, y: 24 + Math.random() * 80,
+      r: 2 + Math.random() * 7, a: 0.08 + Math.random() * 0.16
+    }));
+    this._paintMoonPhase(0.5);
     scene.add(this.moon);
 
     // lights
@@ -103,8 +111,54 @@ export class SkySystem {
     this.state = {};
   }
 
+
+  _paintMoonPhase(phase) {
+    const p = ((phase % 1) + 1) % 1;
+    if (this.lastMoonPhase >= 0 && Math.abs(p - this.lastMoonPhase) < 0.0012 &&
+        Math.abs(p - this.lastMoonPhase) < 1 - Math.abs(p - this.lastMoonPhase)) return;
+    const ctx = this.moonContext, cx = 64, cy = 64, r = 59;
+    ctx.clearRect(0, 0, 128, 128);
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+    const shade = ctx.createRadialGradient(48, 43, 4, cx, cy, r);
+    shade.addColorStop(0, '#555b62'); shade.addColorStop(0.78, '#303740'); shade.addColorStop(1, '#171d27');
+    ctx.fillStyle = shade; ctx.fillRect(0, 0, 128, 128);
+
+    const waxing = p < 0.5;
+    const terminator = waxing ? Math.cos(p * Math.PI * 2) : -Math.cos(p * Math.PI * 2);
+    const litPath = () => {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - r);
+      for (let i = 0; i <= 40; i++) {
+        const y = cy - r + (2 * r * i) / 40;
+        const ny = (y - cy) / r;
+        const x = cx + r * terminator * Math.sqrt(Math.max(0, 1 - ny * ny));
+        ctx.lineTo(x, y);
+      }
+      if (waxing) ctx.arc(cx, cy, r, Math.PI / 2, -Math.PI / 2, true);
+      else ctx.arc(cx, cy, r, Math.PI / 2, Math.PI * 1.5, false);
+      ctx.closePath();
+    };
+    litPath();
+    const light = ctx.createRadialGradient(48, 42, 5, cx, cy, r);
+    light.addColorStop(0, '#fffdf1'); light.addColorStop(0.72, '#e6e2d4'); light.addColorStop(1, '#aaa99e');
+    ctx.fillStyle = light; ctx.fill();
+
+    ctx.save(); litPath(); ctx.clip();
+    for (const crater of this.moonCraters) {
+      ctx.fillStyle = `rgba(112,112,105,${crater.a})`;
+      ctx.beginPath(); ctx.arc(crater.x, crater.y, crater.r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,245,0.10)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(crater.x - 0.7, crater.y - 0.7, crater.r * 0.72, 0.15, 2.5); ctx.stroke();
+    }
+    ctx.restore();
+    ctx.restore();
+    this.moonTexture.needsUpdate = true;
+    this.lastMoonPhase = p;
+  }
+
   // hours: 0..24, cover: 0..1 local cloud cover, vis: visibility meters, precip 0..1
-  update(hours, camPos, focus, { cover = 0.2, vis = 40000, precip = 0, inCloud = 0, dayOfYear = 172 } = {}) {
+  update(hours, camPos, focus, { cover = 0.2, vis = 40000, precip = 0, inCloud = 0, dayOfYear = 172, year = new Date().getUTCFullYear() } = {}) {
     const { alt, az } = sunPosition(hours, dayOfYear);
     dirFromAltAz(alt, az, this.sunDir);
     const elev = alt / DEG;
@@ -131,13 +185,15 @@ export class SkySystem {
     this.stars.material.opacity = this.nightFactor * (1 - cover * 0.9);
     this.stars.rotation.y = hours * 15 * DEG * 0.2;
 
-    // moon roughly opposite the sun, offset
-    const malt = -alt * 0.9 + 0.25, maz = az + Math.PI * 0.92;
-    const md = dirFromAltAz(malt, maz, new THREE.Vector3());
+    // Date-based lunar orbit and illumination: the moon rises/sets at the
+    // appropriate time and its visible disc and night contribution follow phase.
+    const moon = moonPosition(hours, dayOfYear, year);
+    const malt = moon.alt, md = dirFromAltAz(moon.alt, moon.az, new THREE.Vector3());
+    this._paintMoonPhase(moon.phase);
     const moonVisibility = smoothstep(-0.05, 0.1, malt) * (1 - cover * 0.82) * (1 - precip * 0.55);
     this.moon.position.copy(camPos).addScaledVector(md, 380000);
-    this.moon.material.opacity = moonVisibility * (0.3 + 0.7 * this.nightFactor);
-    this.moonLight.intensity = 0.18 * moonVisibility * this.nightFactor;
+    this.moon.material.opacity = moonVisibility * (0.12 + 0.88 * this.nightFactor) * Math.sqrt(moon.illumination);
+    this.moonLight.intensity = 0.20 * moonVisibility * this.nightFactor * moon.illumination;
     this.moonLight.position.copy(focus).addScaledVector(md, 1200);
     this.moonLight.target.position.copy(focus);
     this.moonLight.target.updateMatrixWorld();
@@ -158,7 +214,7 @@ export class SkySystem {
         lerp(0.54, 0.62, smoothstep(0, 18, elev))
       );
       this.sun.color.copy(warm);
-      this.sun.intensity = 3.4 * smoothstep(-3, 10, elev) * Math.max(0.035, shade);
+      this.sun.intensity = 3.6 * smoothstep(-4, 9, elev) * (0.96 + 0.04 * smoothstep(4, 48, elev)) * Math.max(0.035, shade);
       this.sun.position.copy(focus).addScaledVector(this.sunDir, 1500);
     } else {
       this.sun.color.set(0x8fa6d8);
@@ -171,7 +227,7 @@ export class SkySystem {
     const skyCol = new THREE.Color().setHSL(0.58, lerp(0.15, 0.55, day * (1 - cover)), lerp(0.04, 0.65, day));
     const grd = new THREE.Color(0x4a4535).multiplyScalar(lerp(0.08, 1, day));
     this.hemi.color.copy(skyCol); this.hemi.groundColor.copy(grd);
-    this.hemi.intensity = lerp(0.10, 1.18, day) * overcastDiffuse * (1 - inCloud * 0.34);
+    this.hemi.intensity = lerp(0.10, 1.24, day) * overcastDiffuse * (1 - inCloud * 0.34);
     this.ambient.intensity = 0.05 + this.nightFactor * 0.13 + day * (0.025 + cover * 0.025) + inCloud * 0.012;
 
     // fog color: horizon tint
@@ -190,10 +246,10 @@ export class SkySystem {
     this.scene.fog.color.copy(fc);
     const haze = 1 + horizonGlow * 0.55 + precip * 0.3 + inCloud * 1.2;
     this.scene.fog.density = (3.0 * haze) / Math.max(80, vis);
-    this.renderer.toneMappingExposure = lerp(0.55, 0.72, day) + this.nightFactor * 0.07 + horizonGlow * 0.05 - precip * 0.035 - (1 - overcastDiffuse) * 0.055 - inCloud * 0.035;
+    this.renderer.toneMappingExposure = lerp(0.57, 0.76, day) + this.nightFactor * 0.07 + horizonGlow * 0.05 - precip * 0.035 - (1 - overcastDiffuse) * 0.055 - inCloud * 0.035;
 
     // environment map (reflections)
-    const key = Math.round(elev * 2) + Math.round(cover * 10) * 1000;
+    const key = Math.round(elev * 2) + Math.round(cover * 10) * 1000 + Math.round(moon.illumination * 10) * 10000;
     if (key !== this.lastEnv) {
       this.lastEnv = key;
       const eu = this.envSky.material.uniforms;
@@ -208,7 +264,7 @@ export class SkySystem {
       this.scene.environment = this.envRT.texture;
     }
     this.scene.environmentIntensity = clamp(lerp(0.045, 1.05, day) * (1 - cover * 0.68 - precip * 0.18 - inCloud * 0.18) + this.moonLight.intensity * 0.35, 0.025, 1.2);
-    this.state = { elev, day, night: this.nightFactor, golden, horizonGlow, dawn, dusk, blueHour, cloudShadow, sunTransmission, cover, precip, inCloud, moon: this.moonLight.intensity };
+    this.state = { elev, day, night: this.nightFactor, golden, horizonGlow, dawn, dusk, blueHour, cloudShadow, sunTransmission, cover, precip, inCloud, moon: this.moonLight.intensity, moonPhase: moon.phase, moonIllumination: moon.illumination, waxing: moon.waxing };
     return this.state;
   }
 }
