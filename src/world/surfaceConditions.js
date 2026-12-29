@@ -39,7 +39,7 @@ export function applyWetSurfaceMaterial(material, {
     shader.uniforms.skyreachSurfaceWetnessMap = mapUniform;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vSkyreachWetWorld;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSkyreachWetWorld = worldPosition.xyz;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n  vSkyreachWetWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;\n#else\n  vSkyreachWetWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#endif');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vSkyreachWetWorld;\nuniform sampler2D skyreachSurfaceWetnessMap;')
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
