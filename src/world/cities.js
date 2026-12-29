@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITIES, AIRPORTS, heightAt, inAirportBounds, surfaceAt } from './geography.js';
 import { rng, clamp, smoothstep } from '../core/math.js';
-import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed, buildRoadTurnConnector, buildHighwayInterchangeRamp, isHighwayMergeBlocked, chooseRoadLink, citySignalPhase, citySignalAllows, citySignalStopOffset, cityTrafficTimeFactor, cityBusStopApproachSpeed } from './roadTraffic.js?v=city-signals-stage5-32';
+import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed, buildRoadTurnConnector, buildHighwayInterchangeRamp, isHighwayMergeBlocked, chooseRoadLink, citySignalPhase, citySignalAllows, citySignalStopOffset, cityTrafficTimeFactor, cityBusStopApproachSpeed, classifyRoadTurn, cityLaneFraction } from './roadTraffic.js?v=city-turn-lanes-stage5-33';
 import { createGroundPoolMesh } from './lightPools.js';
 import { CityDrive, CityPedestrians } from './cityDrive.js?v=city-ground-camera-03';
 import { applyWetSurfaceMaterial } from './surfaceConditions.js?v=surface-conditions-01';
@@ -786,6 +786,48 @@ export class Cities {
         travelled += length;
       }
     };
+    const addUrbanTurnLaneArrows = (center, road, cross, tx, tz) => {
+      if (road.w < 14 || cross.w < 14) return;
+      const drawPaint = (a, b, width = 0.42) => {
+        const sa = surfaceAt(a.x, a.z), sb = surfaceAt(b.x, b.z);
+        if (sa.water || sb.water || inAirportBounds(a.x, a.z, 20) || inAirportBounds(b.x, b.z, 20)) return;
+        addHighwayStrip(
+          urbanWhitePos, urbanWhiteIdx,
+          { x: a.x, y: sa.h + 0.35, z: a.z },
+          { x: b.x, y: sb.h + 0.35, z: b.z },
+          width, 0.1
+        );
+      };
+      for (const side of [-1, 1]) {
+        const dx = tx * side, dz = tz * side;
+        const rightX = -dz, rightZ = dx;
+        const leftX = dz, leftZ = -dx;
+        const approachDistance = cross.w * 0.5 + 23;
+        // Inner lane: dedicated left-turn pocket and arrow.
+        const leftLane = road.w * 0.125;
+        const leftBase = {
+          x: center.x - dx * approachDistance + rightX * leftLane,
+          z: center.z - dz * approachDistance + rightZ * leftLane,
+        };
+        const leftTip = {
+          x: leftBase.x + dx * 4.7 + leftX * 2.1,
+          z: leftBase.z + dz * 4.7 + leftZ * 2.1,
+        };
+        drawPaint(leftBase, leftTip);
+        drawPaint(leftTip, { x: leftTip.x - dx * 2.2 + leftX * 1.3, z: leftTip.z - dz * 2.2 + leftZ * 1.3 });
+        drawPaint(leftTip, { x: leftTip.x - dx * 2.2 - leftX * 1.3, z: leftTip.z - dz * 2.2 - leftZ * 1.3 });
+        // Outer lane: through/right lane guide with a straight arrow head.
+        const outerLane = road.w * 0.375;
+        const throughBase = {
+          x: center.x - dx * approachDistance + rightX * outerLane,
+          z: center.z - dz * approachDistance + rightZ * outerLane,
+        };
+        const throughTip = { x: throughBase.x + dx * 5.2, z: throughBase.z + dz * 5.2 };
+        drawPaint(throughBase, throughTip);
+        drawPaint(throughTip, { x: throughTip.x - dx * 2.0 + rightX * 1.25, z: throughTip.z - dz * 2.0 + rightZ * 1.25 });
+        drawPaint(throughTip, { x: throughTip.x - dx * 2.0 - rightX * 1.25, z: throughTip.z - dz * 2.0 - rightZ * 1.25 });
+      }
+    };
     const addUrbanCrosswalks = (center, road, cross, tx, tz) => {
       const nx = -tz, nz = tx;
       const half = Math.max(3.2, road.w * 0.5 - 0.9);
@@ -819,6 +861,7 @@ export class Cities {
           );
         }
       }
+      addUrbanTurnLaneArrows(center, road, cross, tx, tz);
     };
     const addUrbanAvenueMarkings = (a, b, road) => {
       if (road.w < 14) return;
@@ -1909,15 +1952,20 @@ export class CityCars {
           if (other.path === item.path) continue;
           if (other.path.oneWay && other.end === 1) continue;
           const approach = item.path.signalEnds[item.end];
-          const turnPath = buildRoadTurnConnector(item.path, item.end, other.path, other.end, 0.25, 12);
+          const turnKind = classifyRoadTurn(item.path, item.end, other.path, other.end);
+          const laneFraction = cityLaneFraction(item.path, turnKind);
+          const turnPath = buildRoadTurnConnector(item.path, item.end, other.path, other.end, laneFraction, 12);
           if (turnPath) {
             turnPath.junctionKey = approach?.intersection.key || null;
             turnPath.cityId = item.path.cityId ?? other.path.cityId;
+            turnPath.turnKind = turnKind;
           }
           item.path.links[item.end].push({
             ...other,
             signal: approach || null,
             junctionKey: approach?.intersection.key || null,
+            turnKind,
+            laneFraction,
             turnPath,
           });
         }
@@ -2206,6 +2254,8 @@ export class CityCars {
       car.v = path.speed * type.speed * (0.9 + this.R() * 0.2);
       car.targetV = car.v;
       car.pendingLink = null;
+      car.turnKind = 'straight';
+      car.laneOffset = path.w * cityLaneFraction(path, 'straight');
       car.busStopPath = null;
       car.busStopUntil = 0;
       car.busStopServedPath = null;
@@ -2330,6 +2380,7 @@ export class CityCars {
       const previousState = {
         p: car.p, s: car.s, dir: car.dir, i: car.i, turnNext: car.turnNext, pendingLink: car.pendingLink,
         busStopPath: car.busStopPath, busStopUntil: car.busStopUntil, busStopServedPath: car.busStopServedPath,
+        laneOffset: car.laneOffset, turnKind: car.turnKind,
       };
       let path = car.p;
       const approachEnd = car.dir > 0 ? 1 : 0;
@@ -2360,7 +2411,10 @@ export class CityCars {
       if (!car.pendingLink && distanceToEnd < 70) {
         const end = car.dir > 0 ? 1 : 0;
         const links = path.links?.[end] || [];
-        if (links.length) car.pendingLink = chooseRoadLink(path, end, links, car.lastPath, this.R);
+        if (links.length) {
+          car.pendingLink = chooseRoadLink(path, end, links, car.lastPath, this.R);
+          car.turnKind = car.pendingLink?.turnKind || 'straight';
+        }
       }
       // Scheduled buses brake and dwell at marked curbside stops on arterial roads.
       if (car.type?.bus && car.type.id !== 'schoolBus' && path.busStopS != null) {
@@ -2462,7 +2516,12 @@ export class CityCars {
       const pitch = Math.atan2(fy, Math.hypot(fx, fz));
       // Keep every vehicle in its own right-hand lane; larger vehicles stay inside
       // road edges with the same lane-centre offset as normal passenger cars.
-      const offset = path.w * 0.25;
+      const laneFraction = path.isConnector ? 0
+        : car.pendingLink?.laneFraction ?? cityLaneFraction(path, 'straight');
+      const targetLaneOffset = path.isConnector ? 0 : path.w * laneFraction;
+      if (!Number.isFinite(car.laneOffset)) car.laneOffset = targetLaneOffset;
+      else car.laneOffset += clamp(targetLaneOffset - car.laneOffset, -0.95 * dt, 0.95 * dt);
+      const offset = path.isConnector ? 0 : car.laneOffset;
       const x = x0 + (x1 - x0) * t - fz * offset;
       const y = y0 + (y1 - y0) * t;
       const z = z0 + (z1 - z0) * t + fx * offset;
@@ -2488,6 +2547,8 @@ export class CityCars {
         car.busStopPath = previousState.busStopPath;
         car.busStopUntil = previousState.busStopUntil;
         car.busStopServedPath = previousState.busStopServedPath;
+        car.laneOffset = previousState.laneOffset;
+        car.turnKind = previousState.turnKind;
         car.v = 0; car.targetV = 0;
         continue;
       }
