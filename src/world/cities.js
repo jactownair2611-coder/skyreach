@@ -2396,9 +2396,6 @@ export class CityCars {
           const leader = car.dir > 0 ? lane[i + 1] : lane[i - 1];
           const gap = leader ? Math.abs(leader.s - car.s) - (leader.type.length + car.type.length) * 0.5 : Infinity;
           car.targetV = cityTrafficSpeed(car.type, car.p.speed, gap);
-          if (car.type.bus && car.type.id !== 'schoolBus' && car.p.w < 14 && !car.p.hw) {
-            car.targetV = Math.min(car.targetV, 0.001);
-          }
         }
       }
     }
