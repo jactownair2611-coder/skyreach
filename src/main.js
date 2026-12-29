@@ -41,7 +41,7 @@ async function start() {
     code = code.replace(/(\.\/world\/cities\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-traffic-flow-night-drive-07');
     code = code.replace(/(\.\/core\/input\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-ground-input-02');
     code = code.replace(/(\.\/world\/geography\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-terminal-profiles-03');
-    code = code.replace(/(\.\/world\/airportLayout\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-apron-spacing-06');
+    code = code.replace(/(\.\/world\/airportLayout\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-apron-spacing-07');
     code = code.replace(/(\.\/world\/airports\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-terminal-models-03');
     code = code.replace(/(\.\/world\/terrain\.js)(?:\?v=[^'"]*)?/g, '$1?v=terrain-wet-ground-01');
     code = code.replace(/(\.\/world\/airports\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-terminal-models-02');
