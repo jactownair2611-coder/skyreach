@@ -9,7 +9,7 @@ import { TYPES, AIRLINES, liveriesFor, aircraftIdFor } from '../aircraft/types.j
 import { AIRPORTS, surfaceAt, cityInfluence } from '../world/geography.js';
 import { taxiPath, holdNodeForEnd, runwayEntryPath } from '../world/airportLayout.js';
 import { runwayFrame, runwayPoint, inboundApproachPoint } from './arrivalGeometry.js';
-import { bestRunwayEnd } from '../sim/nav.js?landing-runway-length-guard-01';
+import { bestRunwayEnd, departureRunwayRequiredLength } from '../sim/nav.js?airline-runway-performance-01';
 import { routeClassForDistance, turnaroundDurationFor, blockTimeSecondsFor } from './airlineSchedule.js?airline-ops-schedule-01';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, wrap360, angDiff, headingVec, vecHeading, headingToRotY, rng } from '../core/math.js';
 
@@ -353,7 +353,11 @@ export class Traffic {
       if (!gates.length) continue;
       const wx = this.G.weather?.sample?.(candidate.x, candidate.z) || { windDir: 270, windSpd: 0 };
       const arrivalRunway = bestRunwayEnd(candidate, wx.windDir, wx.windSpd, t, { operation: 'arrival' });
-      if (!arrivalRunway) continue;
+      const departureRunway = bestRunwayEnd(candidate, wx.windDir, wx.windSpd, t, { operation: 'departure' });
+      const minRunwayWidth = t.cat === 'jumbo' ? 55 : t.cat === 'wide' ? 45 : 30;
+      if (!arrivalRunway || !departureRunway
+        || departureRunway.rw.len < departureRunwayRequiredLength(t)
+        || departureRunway.rw.width < minRunwayWidth) continue;
       ok.push({
         airport: candidate, gate: gates[Math.floor(R() * gates.length)], distance,
         routeClass: routeClassForDistance(distance),
