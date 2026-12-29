@@ -161,11 +161,16 @@ export function buildLayout(spec) {
     const twyNodes = [];
     const conventionalExitStations = [];
     stations.forEach((u, si) => {
-      const rp = point(u, 0), hp = point(u, sideSign * (rd.w / 2 + 45)), tp = point(u, sideSign * (rd.w / 2 + 45 + 120));
+      // The inward taxi lane at terminal-between-runways hubs must sit
+      // closer to its runway than the concourse rear edge. The former 165 m
+      // offset placed the lane almost against the long finger piers.
+      const runwayTaxiOffset = rd.w / 2 + (betweenRunways ? 70 : 165);
+      const rp = point(u, 0), hp = point(u, sideSign * (rd.w / 2 + 45));
+      const tp = point(u, sideSign * runwayTaxiOffset);
       const rn = addNodeAt(u, 0, rp, 'runway', { rwy: rw.id });
       rw.nodes.push(rn);
       const hs = addNodeAt(u, sideSign * (rd.w / 2 + 45), hp, 'hold', { rwy: rw.id });
-      const tn = addNodeAt(u, sideSign * (rd.w / 2 + 165), tp, 'twy', { rwy: rw.id });
+      const tn = addNodeAt(u, sideSign * runwayTaxiOffset, tp, 'twy', { rwy: rw.id });
       const cname = `${rd.twy}${si + 1}`;
       link(rn, hs, cname, 'conn'); link(hs, tn, cname, 'conn');
       conventionalExitStations.push({ runwayNode: rn, exitNode: hs, taxiNode: tn });
