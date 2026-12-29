@@ -59,12 +59,19 @@ const northbound = road([0, 3, 0, 0, 3, 100]);
 
 const leftbound = road([0, 3, 0, 0, 3, -100]);
 const arterial = road([-100, 3, 0, 0, 3, 0], 16, 17);
+const threeLaneArterial = road([-100, 3, 0, 0, 3, 0], 20, 17);
 assert.equal(classifyRoadTurn(eastbound, 1, northbound, 0), 'right');
 assert.equal(classifyRoadTurn(eastbound, 1, leftbound, 0), 'left');
 assert.equal(cityLaneFraction(arterial, 'left'), 0.125,
   'left turns use the inner arterial approach lane');
 assert.equal(cityLaneFraction(arterial, 'straight'), 0.375,
-  'through traffic uses the outer arterial lane');
+  'two-lane arterials retain a shared through/right outside lane');
+assert.equal(cityLaneFraction(threeLaneArterial, 'left'), 1 / 12,
+  'wide arterials reserve a dedicated inner left-turn lane');
+assert.equal(cityLaneFraction(threeLaneArterial, 'straight'), 0.25,
+  'wide arterials reserve a dedicated through lane');
+assert.equal(cityLaneFraction(threeLaneArterial, 'right'), 5 / 12,
+  'wide arterials reserve a dedicated outer right-turn lane');
 assert.equal(cityLaneFraction(road([-100, 3, 0, 0, 3, 0], 12), 'left'), 0.25,
   'local roads retain one lane per direction');
 
@@ -190,7 +197,8 @@ assert.ok(citySource.includes('city-multilevel-parking-garage')
   && citySource.includes('directionSignBoardMesh') && citySource.includes('busStopRoofMesh'),
   'Stage 5.3.4 builds parking garages, direction signs and bus shelters');
 assert.ok(citySource.includes('addUrbanTurnLaneArrows')
-  && citySource.includes('classifyRoadTurn') && citySource.includes('cityLaneFraction'),
-  'major intersections paint turn arrows and traffic preselects the matching lane');
+  && citySource.includes('classifyRoadTurn') && citySource.includes('cityLaneFraction')
+  && citySource.includes('w: i % 5 === 0 ? 20 : 9'),
+  'major intersections paint left, through and right lanes on widened arterials');
 
 console.log('Road traffic turn-connector and density checks passed.');
