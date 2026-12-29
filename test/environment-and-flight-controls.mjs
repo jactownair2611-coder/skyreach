@@ -50,6 +50,10 @@ assert.ok(weather.includes('const directSun = clamp((sky.sun?.intensity || 0) / 
 assert.ok(weather.includes('const diffuseSky = clamp((sky.hemi?.intensity || 0) / 1.24, 0, 1);'));
 assert.ok(sky.includes('export function moonPosition('),
   'date-based lunar position helper is defined');
+assert.ok(sky.includes('this.moon.scale.setScalar(4200)'),
+  'moon sprite uses a realistic apparent angular size');
+assert.ok(!sky.includes('const shade = ctx.createRadialGradient'),
+  'unlit lunar surface stays transparent rather than appearing as a dark disc');
 assert.ok(sky.includes('moonPosition(hours, dayOfYear, year)'),
   'sky update uses the date-based lunar position');
 assert.ok(sky.includes('moonIllumination: moon.illumination'));
