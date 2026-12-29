@@ -197,7 +197,8 @@ export class ATC {
   }
   // ------------------------------------------------------------------ player phases
   update(dt) {
-    const P = this.P; if (!P || P !== this.G.player) return;
+    if (this.P !== this.G?.player || !this.flight) this.ensurePlayer();
+    const P = this.P; if (!P || P !== this.G.player || !this.flight) return;
     this.busyT -= dt;
     if (this.busyT <= 0 && this.queue.length) this.flushOne();
     const s = this.flight; const fm = P.fm; const p = fm.pos;
@@ -261,7 +262,7 @@ export class ATC {
   }
   // options for the panel based on the phase and the tuned facility
   options() {
-    const P = this.P; if (!P) return [];
+    const P = this.P; if (!P || !this.flight) return [{ label: 'Start or select an aircraft to use ATC.', fn: null }];
     const s = this.flight; const fm = P.fm; const p = fm.pos; const cur = this.current();
     const o = [];
     const cs = P.callsign;
@@ -644,19 +645,50 @@ export class ATC {
     this.pilotSay(fc, `Cross runway ${c.rw.id}, ${cs}.`);
   }
   // ------------------------------------------------------------------ panel
-  togglePanel() { this.panelOpen = !this.panelOpen; $('atcPanel').classList.toggle('hidden', !this.panelOpen); this.renderPanel(true); }
-  closePanel() { this.panelOpen = false; $('atcPanel').classList.add('hidden'); }
+  // The panel can be opened immediately after a player aircraft is recreated.
+  // Rebind ATC to the live player instead of leaving an empty panel attached to
+  // a stale or not-yet-initialized aircraft reference.
+  ensurePlayer() {
+    const player = this.G?.player;
+    if (!player?.fm || !player.dep || !player.dest) return false;
+    if (player !== this.P || !this.flight) {
+      const airborne = !player.fm.onGround;
+      this.startFlight(player, airborne ? 'final' : 'gate');
+      if (airborne && this.flight) this.flight.phase = 'enroute';
+    }
+    return !!this.P && !!this.flight;
+  }
+  togglePanel() {
+    this.panelOpen = !this.panelOpen;
+    $('atcPanel')?.classList.toggle('hidden', !this.panelOpen);
+    if (this.panelOpen) this.ensurePlayer();
+    this.renderPanel(true);
+  }
+  closePanel() { this.panelOpen = false; $('atcPanel')?.classList.add('hidden'); }
   renderPanel(force) {
-    if (!this.panelOpen || !this.P) return;
+    if (!this.panelOpen) return;
+    const panel = $('atcPanel'), title = $('atcTitle'), freq = $('atcFreq'), el = $('atcOpts');
+    if (!panel || !title || !freq || !el) return;
+    const ready = this.ensurePlayer();
+    if (!ready) {
+      title.textContent = 'ATC · COM1';
+      freq.textContent = `${this.active || '121.500'} / ${this.stby || '121.500'}`;
+      const html = '<button type="button" disabled><span>—</span>Start or select an aircraft to open its ATC services.</button>';
+      if (force || html !== this._html) { this._html = html; el.innerHTML = html; }
+      this._opts = [];
+      return;
+    }
     const cur = this.current();
-    $('atcTitle').textContent = cur ? cur.name : 'COM1';
-    $('atcFreq').textContent = `${this.active} / ${this.stby}`;
-    const opts = this.options(); this._opts = opts;
-    const html = opts.map((o, i) => `<button data-i="${i}" ${o.fn ? '' : 'disabled'}><span>${i + 1}</span>${o.label}</button>`).join('');
+    title.textContent = cur ? cur.name : 'COM1';
+    freq.textContent = `${this.active || '121.500'} / ${this.stby || '121.500'}`;
+    const opts = this.options();
+    if (!opts.length) opts.push({ label: 'No calls are available for the current flight phase.', fn: null });
+    this._opts = opts;
+    const html = opts.map((o, i) => `<button type="button" data-i="${i}" ${o.fn ? '' : 'disabled'}><span>${i + 1}</span>${o.label}</button>`).join('');
     if (!force && html === this._html) return;
     this._html = html;
-    const el = $('atcOpts'); el.innerHTML = html;
-    el.querySelectorAll('button').forEach((b) => { b.onclick = () => this.choose(+b.dataset.i + 1); });
+    el.innerHTML = html;
+    el.querySelectorAll('button[data-i]').forEach((b) => { b.onclick = () => this.choose(+b.dataset.i + 1); });
   }
   choose(n) {
     const o = this._opts && this._opts[n - 1];
