@@ -1009,26 +1009,44 @@ export class Cities {
       const left = bounds.umin - margin, right = bounds.umax + margin;
       const bottom = bounds.vmin - margin, top = bounds.vmax + margin;
       const p0 = local(start);
-      const entry = world(0, ap.terminal.v1 + 28);
+      // Cross the airport reserve beyond the far end of every runway, then
+      // approach the terminal along its landside frontage. A straight
+      // centreline approach from the perimeter can otherwise cut across a
+      // runway or its parallel taxiway.
+      const approachU = Math.max(0, ...ap.runways.map((rw) => {
+        const angle = (rw.hdg - ap.hdg) * Math.PI / 180;
+        return Math.abs(rw.u || 0) + Math.abs(Math.cos(angle)) * rw.len / 2
+          + Math.abs(Math.sin(angle)) * rw.width / 2 + 360;
+      }));
+      const entryV = ap.terminal.v1 + 28;
+      const entry = world(0, entryV);
       const controls = [start];
       const addLocal = (u, v) => controls.push(world(u, v));
       if (p0.v > top) {
         addLocal(p0.u, top);
-        addLocal(0, top);
+        addLocal(approachU, top);
+        addLocal(approachU, entryV);
+        addLocal(0, entryV);
       } else if (p0.v < bottom) {
         const side = Math.abs(p0.u - left) <= Math.abs(p0.u - right) ? left : right;
         addLocal(p0.u, bottom);
         addLocal(side, bottom);
         addLocal(side, top);
-        addLocal(0, top);
+        addLocal(approachU, top);
+        addLocal(approachU, entryV);
+        addLocal(0, entryV);
       } else if (p0.u < left) {
         addLocal(left, p0.v);
         addLocal(left, top);
-        addLocal(0, top);
+        addLocal(approachU, top);
+        addLocal(approachU, entryV);
+        addLocal(0, entryV);
       } else if (p0.u > right) {
         addLocal(right, p0.v);
         addLocal(right, top);
-        addLocal(0, top);
+        addLocal(approachU, top);
+        addLocal(approachU, entryV);
+        addLocal(0, entryV);
       } else {
         const distances = [
           { side: 'left', d: p0.u - left },
@@ -1043,7 +1061,9 @@ export class Cities {
           const edge = p0.u < 0 ? left : right;
           addLocal(p0.u, bottom); addLocal(edge, bottom); addLocal(edge, top);
         } else addLocal(p0.u, top);
-        addLocal(0, top);
+        addLocal(approachU, top);
+        addLocal(approachU, entryV);
+        addLocal(0, entryV);
       }
       controls.push(entry);
 
