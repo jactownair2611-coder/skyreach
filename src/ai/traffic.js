@@ -1539,27 +1539,9 @@ export class Traffic {
       tgtHdg = wrap360(e.hdg - clamp(cross * (along < 3000 ? 0.05 : 0.025), -35, 35));
       maxBank = hRw < 60 ? 4 : hRw < 300 ? 12 : 25;
       // glideslope: 3 degrees to a 50 ft threshold crossing; captured from below
-      const thresholdElev = Math.max(ap.elev, groundY(e.thr.x, e.thr.z));
-      const gsAlt = thresholdElev + Math.max(0, along) * Math.tan(3 * DEG) + 15;
-      const terrainFloor = groundY(f.x, f.z) + f.gearH + 90;
-      if (along > 1200 && terrainFloor > gsAlt + 120) {
-        f.goAroundReason = 'terrain obstructs the approach path';
-        this.goAround(f); return;
-      }
+      const gsAlt = ap.elev + Math.max(0, along) * Math.tan(3 * DEG) + 15;
       if (!f.gsCap && f.y >= gsAlt - 15) { f.gsCap = true; f.gear = 1; }
       const vapp = this.t2vapp(f) * KT;
-      const wx = this.G.weather?.sample(f.x, f.z);
-      const windNow = this.G.weather?.windAt ? this.G.weather.windAt(f.x, f.y, f.z, this._wind) : this._wind.set(0, 0, 0);
-      const runwayTrack = headingVec(e.hdg);
-      const crosswindKt = Math.abs(windNow.x * -runwayTrack.z + windNow.z * runwayTrack.x) / KT;
-      const crosswindLimit = f.t.cat === 'ga' ? 12 : f.t.cat === 'turboprop' ? 20 : f.t.cat === 'regional' ? 25 : isHeavy(f.t) ? 35 : f.t.cat === 'wide' ? 32 : 30;
-      const shear = this.G.weather?.windShearAt ? this.G.weather.windShearAt(f.x, f.y, f.z) : 0;
-      const visMinimum = f.arrRw.end.ils ? 550 : 1500;
-      if (f.state === 'final' && ((wx && wx.vis < visMinimum && hRw < 1000 * FT)
-        || crosswindKt > crosswindLimit || (shear > (f.t.cat === 'ga' ? 9 : 13) && hRw < 1500 * FT))) {
-        f.goAroundReason = 'weather or wind outside approach limits';
-        this.goAround(f); return;
-      }
       tgtSpd = along > 12000 ? 180 * KT : along > 7000 ? lerp(vapp + 10 * KT, 180 * KT, (along - 7000) / 5000) : vapp;
       if (along < 13000) f.gear = 1;
       f.flaps = Math.max(f.flaps, along < 7000 ? 1 : f.gsCap ? 0.65 : 0.4);
@@ -1630,17 +1612,6 @@ export class Traffic {
     tgtSpd = Math.min(tgtSpd, (f.t.vmo || 340) * 0.92 * KT, f.y < 10000 * FT ? 250 * KT : 1e9);
     if (f.t.cat === 'ga' && f.state !== 'final' && f.state !== 'flare') tgtSpd = Math.min(tgtSpd, (f.state === 'arrive' || f.state === 'hold' || f.state === 'goAround' ? f.t.vref * 1.6 : f.t.vmo * 0.85) * KT);
     this.flyKinematics(f, dt, { tgtHdg, tgtAlt, tgtSpd, vsUp, vsDn, maxBank });
-    if (!f.onGround && !['rollout', 'exit'].includes(f.state)) {
-      const terrainLimit = groundY(f.x, f.z) + f.gearH + 35;
-      if (f.y < terrainLimit) {
-        f.y = terrainLimit;
-        f.vs = Math.max(0, f.vs);
-        if (f.state !== 'goAround') {
-          f.goAroundReason = 'terrain clearance protection';
-          this.goAround(f);
-        }
-      }
-    }
   }
   flyKinematics(f, dt, { tgtHdg, tgtAlt, tgtSpd, vsUp, vsDn, maxBank }) {
     // Lightweight airborne deconfliction. Only the higher sequence-numbered
