@@ -645,6 +645,8 @@ export class Cities {
     // Roads and walkable sidewalk ribbons are sampled against the same terrain
     // surface, keeping curb height consistent on slopes and uneven city blocks.
     const pos = [], idx = [], sidewalkPos = [], sidewalkIdx = [];
+    const highwayMarkPos = [], highwayMarkIdx = [], highwayMedianPos = [], highwayMedianIdx = [];
+    const highwayBarrierPos = [], highwayBarrierIdx = [];
     const addRibbon = (a, b, w, step = 60, lift = 0.35, cityId = activeCityId, recordPath = true, allowAirportAccess = false) => {
       let path = null;
       let walkPaths = [null, null], previousWalk = [null, null];
@@ -719,6 +721,68 @@ export class Cities {
           walkPaths = [null, null]; previousWalk = [null, null];
         }
         if (i % 2 === 0 && w > 8 && Math.random() < 0.6) lightPts.push([x + tz * (w / 2 + 1), y + 8, z - tx * (w / 2 + 1), 2]);
+      }
+    };
+    const addHighwayStrip = (positions, indices, a, b, width, yOffset = 0.08) => {
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const length = Math.hypot(dx, dz);
+      if (length < 0.1) return;
+      const nx = -dz / length, nz = dx / length;
+      const base = positions.length / 3, half = width * 0.5;
+      positions.push(
+        a.x + nx * half, a.y + yOffset, a.z + nz * half,
+        a.x - nx * half, a.y + yOffset, a.z - nz * half,
+        b.x + nx * half, b.y + yOffset, b.z + nz * half,
+        b.x - nx * half, b.y + yOffset, b.z - nz * half,
+      );
+      indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+    };
+    const addHighwayBarrier = (a, b) => {
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const length = Math.hypot(dx, dz);
+      if (length < 0.1) return;
+      const nx = -dz / length, nz = dx / length;
+      const half = 0.17, height = 0.72, base = highwayBarrierPos.length / 3;
+      highwayBarrierPos.push(
+        a.x + nx * half, a.y + 0.06, a.z + nz * half,
+        a.x - nx * half, a.y + 0.06, a.z - nz * half,
+        a.x + nx * half, a.y + height, a.z + nz * half,
+        a.x - nx * half, a.y + height, a.z - nz * half,
+        b.x + nx * half, b.y + 0.06, b.z + nz * half,
+        b.x - nx * half, b.y + 0.06, b.z - nz * half,
+        b.x + nx * half, b.y + height, b.z + nz * half,
+        b.x - nx * half, b.y + height, b.z - nz * half,
+      );
+      highwayBarrierIdx.push(
+        base, base + 2, base + 4, base + 2, base + 6, base + 4,
+        base + 1, base + 5, base + 3, base + 3, base + 5, base + 7,
+        base + 2, base + 3, base + 6, base + 3, base + 7, base + 6,
+      );
+    };
+    const addHighwayMarkings = (points, laneWidth) => {
+      if (points.length < 2) return;
+      let travelled = 0, nextDash = 28;
+      for (let p = 1; p < points.length; p++) {
+        const a = points[p - 1], b = points[p];
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const length = Math.hypot(dx, dz);
+        if (length < 0.1) continue;
+        const nx = -dz / length, nz = dx / length;
+        for (const side of [-1, 1]) {
+          const offset = side * (laneWidth * 0.5 - 0.22);
+          const ea = { x: a.x + nx * offset, y: a.y, z: a.z + nz * offset };
+          const eb = { x: b.x + nx * offset, y: b.y, z: b.z + nz * offset };
+          addHighwayStrip(highwayMarkPos, highwayMarkIdx, ea, eb, 0.16, 0.11);
+        }
+        while (nextDash < travelled + length) {
+          const startT = (nextDash - travelled) / length;
+          const endT = Math.min(1, (nextDash + 6 - travelled) / length);
+          const m0 = { x: a.x + dx * startT, y: a.y, z: a.z + dz * startT };
+          const m1 = { x: a.x + dx * endT, y: a.y, z: a.z + dz * endT };
+          addHighwayStrip(highwayMarkPos, highwayMarkIdx, m0, m1, 0.14, 0.12);
+          nextDash += 92;
+        }
+        travelled += length;
       }
     };
     let roadBuildCount = 0;
