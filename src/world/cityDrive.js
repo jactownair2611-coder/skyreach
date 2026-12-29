@@ -1327,7 +1327,10 @@ export class CityDrive {
     const nx = this.x + f.x * this.speed * dt;
     const nz = this.z + f.z * this.speed * dt;
     const road = nearestRoad(this.cities.cars.paths, nx, nz, this.cityId);
-    const roadLimit = road ? road.path.w / 2 + 7 : 0;
+    // Airport access roads and forecourts are wider than residential lanes;
+    // allow the player car a little extra lateral room so the road boundary
+    // does not behave like an invisible wall beside Sarlo's terminal roads.
+    const roadLimit = road ? road.path.w / 2 + (road.path.airportId ? 12 : 7) : 0;
     const offRoad = !road || road.distance > roadLimit;
     const ground = surfaceAt(nx, nz);
     const slope = road?.grade ?? 0;
