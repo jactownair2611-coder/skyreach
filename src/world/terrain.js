@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { heightAt, MAP_HALF, WORLD, SOLARIA, inAirportBounds, cityInfluence, noiseA as N, noiseB as N2 } from './geography.js';
 import { moisture, aridity, forestDensity } from './biomes.js';
 import { clamp, smoothstep, lerp } from '../core/math.js';
+import { applyWetSurfaceMaterial } from './surfaceConditions.js?v=surface-conditions-01';
 
 const SEG = 32;
 const ROOT = 16000;
@@ -171,6 +172,7 @@ export class Terrain {
     this.group.name = 'terrain';
     scene.add(this.group);
     this.mat = makeTerrainMaterial();
+    applyWetSurfaceMaterial(this.mat, { darken: 0.09, roughness: 0.66, puddles: 0.08 });
     this.cache = new Map(); // key -> {mesh, last}
     this.queue = [];
     this.frame = 0;
