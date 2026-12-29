@@ -38,16 +38,16 @@ async function start() {
     code = code.replace(/(\.\/aircraft\/types\.js)(?:\?v=[^'\"]*)?/g, '$1?v=fellia-airlines-02');
 
     // Refresh changed simulation modules as one coherent runtime set.
-    code = code.replace(/(\.\/world\/cities\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-local-traffic-stage5-02');
+    code = code.replace(/(\.\/world\/cities\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-traffic-flow-night-drive-06');
     code = code.replace(/(\.\/core\/input\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-ground-input-02');
-    code = code.replace(/(\.\/world\/geography\.js)(?:\?v=[^'"]*)?/g, '$1?v=fellia-geography-05');
-    code = code.replace(/(\.\/world\/airportLayout\.js)(?:\?v=[^'"]*)?/g, '$1?v=quick-exit-paved-curve-stage5-03');
-    code = code.replace(/(\.\/world\/airports\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-wet-pavement-01');
+    code = code.replace(/(\.\/world\/geography\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-terminal-profiles-02');
+    code = code.replace(/(\.\/world\/airportLayout\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-apron-spacing-04');
+    code = code.replace(/(\.\/world\/airports\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-terminal-models-02');
     code = code.replace(/(\.\/world\/terrain\.js)(?:\?v=[^'"]*)?/g, '$1?v=terrain-wet-ground-01');
-    code = code.replace(/(\.\/world\/airports\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-wet-pavement-01');
+    code = code.replace(/(\.\/world\/airports\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-terminal-models-02');
     code = code.replace(/(\.\/ground\/ground\.js)(?:\?v=[^'"]*)?/g, '$1?v=local-jetbridge-ground-01');
     code = code.replace(/(\.\/world\/biomes\.js)(?:\?v=[^'"]*)?/g, '$1?v=fellia-biomes-01');
-    code = code.replace(/(\.\/ai\/traffic\.js)(?:\?v=[^'"]*)?/g, '$1?v=ai-arrival-capacity-reserve-01');
+    code = code.replace(/(\.\/ai\/traffic\.js)(?:\?v=[^'"]*)?/g, '$1?v=ai-glideslope-managed-descent-02');
     code = code.replace(/(\.\/cockpit\/cockpit\.js)(?:\?v=[^'"]*)?/g, '$1?v=cockpit-windshield-rain-01');
     code = code.replace(/(\.\/atc\/atc\.js)(?:\?v=[^'"]*)?/g, '$1?v=atc-render-recovery-stage5-01');
     code = code.replace(/(\.\/sim\/flight\.js)(?:\?v=[^'"]*)?/g, '$1?v=flight-runway-wet-grip-01');
@@ -73,8 +73,8 @@ async function start() {
     // the car rather than the aircraft which is temporarily left behind.
     code = code.replace("const cp = camera.position;", "const cp = (typeof window !== 'undefined' && window.__skyreachCityDrive?.active && window.__skyreachCityDrive.driveCamera?.position) ? window.__skyreachCityDrive.driveCamera.position : camera.position;");
     code = code.replace("const focus = P ? P.fm.pos : cp;", "const focus = (typeof window !== 'undefined' && window.__skyreachCityDrive?.active && window.__skyreachCityDrive.driveCamera?.position) ? window.__skyreachCityDrive.driveCamera.position : (P ? P.fm.pos : cp);");
-    code = code.replaceAll("./world/cities.js?v=city-ground-camera-03", "./world/cities.js?v=city-local-traffic-stage5-02");
-    code = code.replace(/(\.\/world\/cityDrive\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-sarlo-spawn-cockpit-transfer-01');
+    code = code.replaceAll("./world/cities.js?v=city-ground-camera-03", "./world/cities.js?v=city-traffic-flow-night-drive-06");
+    code = code.replace(/(\.\/world\/cityDrive\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-night-drive-headlights-02');
     // Blob modules have no directory of their own. Resolve every relative static and dynamic
     // import against the real application URL before importing the generated module.
     code = code.replace(/(from\s*|import\s*\(\s*|import\s+)(['"])(\.{1,2}\/[^'"]+)\2/g,
