@@ -487,7 +487,7 @@ export class Traffic {
       // staggered departures: the first couple leave soon so the airport comes alive immediately
       const primeCandidate = initial && n === 0;
       f.parkAt(ap, g, { turnaround: primeCandidate ? false : R() < 0.45 });
-      const primed = primeCandidate && this.primeInitialTaxi(f);
+      const primed = primeCandidate && !!f.dest && this.primeInitialTaxi(f);
       // Stagger all remaining gate departures behind the initial taxi movement.
       f.timer = initial && n < 2 ? (primed ? 0 : 35 + n * 45 + R() * 25)
         : Math.max(180, (f.schedule?.turnaroundSeconds || 600) * (0.72 + R() * 0.56));
@@ -501,7 +501,7 @@ export class Traffic {
     const f = this.newFlight(origin, ap, ap.gates.some((g) => g.cargo) && R() < 0.2);
     if (!f) return null;
     if (!this.freeGates(ap, f.typeId, f.id).length
-      || (isHeavy(f.t) && ap.size !== 'hub' && !ap.allowWidebody && !this.freeGates(ap, f.typeId).some((gate) => gate.superHeavy))
+      || (isHeavy(f.t) && ap.size !== 'hub' && !ap.allowWidebody && !this.freeGates(ap, f.typeId, f.id).some((gate) => gate.superHeavy))
       || apDist(origin, ap) > maxRange(f.t)
       || (ap.size === 'small' && !SMALL_OK.includes(f.t.cat))) {
       this.remove(f); return null;
@@ -979,10 +979,12 @@ export class Traffic {
         f.timer -= dt;
         // the player has come close: bring this aircraft's ground services in (already set up)
         if (!f.client && f.gate && (f._svcChk = (f._svcChk || 0) - dt) <= 0) { f._svcChk = 5; f.registerGround(false); }
-        if (f.client && f.timer > 60 && f.timer < 75 && !f._prep) { f._prep = true; G.ground.aiPrepare(f.id); }
+        if (f.client && f.timer > 60 && f.timer < 75 && !f._prep && G.ground.aiReady(f.id)) {
+          f._prep = true; G.ground.aiPrepare(f.id);
+        }
         if (f.timer <= 0) {
-          if (f.client && !G.ground.aiReady(f.id)) { f.timer = 10; break; }
           if (f._groundTurnPending && !f.client) f.registerGround(false);
+          if (f.client && !G.ground.aiReady(f.id)) { f.timer = 10; break; }
           if (f._groundTurnPending && !f.client) f._groundTurnPending = false; // off-screen services complete on the scheduled turnaround clock
           if (!f.dest || f.dest === f.ap) {
             if (!this.pickDest(f.ap, f.typeId, f.al, f)) { f.timer = 180 + R() * 120; break; }
