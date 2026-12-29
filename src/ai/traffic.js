@@ -1528,7 +1528,7 @@ export class Traffic {
         const flareAlong = this.rwFrame(f, f.x, f.z).along;
         const toTouchdownZone = Math.max(45, flareAlong + (f.touchdownDistance || 320));
         const sinkNeeded = Math.max(0, hRw) * Math.max(35, f.v) / toTouchdownZone;
-        const profileMix = f.landingStyle === 'firm' ? 0.38 : f.landingStyle === 'soft' ? 0.34 : 0.28;
+        const profileMix = f.landingStyle === 'firm' ? 0.58 : f.landingStyle === 'soft' ? 0.56 : 0.28;
         const sinkTarget = clamp(sinkNeeded * (1 - profileMix)
           + (f.touchdownSink || 0.9) * profileMix, 0.48, 1.72);
         f.vs = lerp(f.vs, -sinkTarget + flareGust, k);
