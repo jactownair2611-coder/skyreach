@@ -940,7 +940,7 @@ export function buildLayout(spec) {
       if (separation < required) standClearanceOK = false;
     }
   }
-  const taxiwaySeparationOK = laneOff - twyOff >= (hub ? 108 : regional ? 64 : 56);
+  const taxiwaySeparationOK = laneOff - twyOff >= (betweenRunways ? 70 : hub ? 108 : regional ? 64 : 56);
   const concourseStandRowClearanceOK = terminalConcourseGates.every((group, index) => {
     const groupMin = Math.min(...group.map((gate) => gate.u - (gate.maxSpan || 36) / 2));
     const groupMax = Math.max(...group.map((gate) => gate.u + (gate.maxSpan || 36) / 2));
