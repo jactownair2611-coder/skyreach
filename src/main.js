@@ -73,7 +73,7 @@ async function start() {
     // the car rather than the aircraft which is temporarily left behind.
     code = code.replace("const cp = camera.position;", "const cp = (typeof window !== 'undefined' && window.__skyreachCityDrive?.active && window.__skyreachCityDrive.driveCamera?.position) ? window.__skyreachCityDrive.driveCamera.position : camera.position;");
     code = code.replace("const focus = P ? P.fm.pos : cp;", "const focus = (typeof window !== 'undefined' && window.__skyreachCityDrive?.active && window.__skyreachCityDrive.driveCamera?.position) ? window.__skyreachCityDrive.driveCamera.position : (P ? P.fm.pos : cp);");
-    code = code.replaceAll("./world/cities.js?v=city-ground-camera-03", "./world/cities.js?v=city-turn-lanes-signal-glow-stage5-34");
+    code = code.replaceAll("./world/cities.js?v=city-ground-camera-03", "./world/cities.js?v=city-three-lane-turns-stage5-35");
     code = code.replace(/(\.\/world\/cityDrive\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-drive-camera-return-stage5-01');
     // Blob modules have no directory of their own. Resolve every relative static and dynamic
     // import against the real application URL before importing the generated module.
