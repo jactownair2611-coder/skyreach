@@ -31,7 +31,7 @@ async function start() {
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
     let code = await new Response(stream).text();
     code = code.replace("import * as THREE from 'three';",
-      "import * as THREE from 'three';\nimport { FlightMapUI } from './ui/flightMap.js?v=world-flight-map-radar-fields-03';");
+      "import * as THREE from 'three';\nimport { FlightMapUI } from './ui/flightMap.js?v=world-flight-map-radar-fields-04';");
     // Force the updated A321neo geometry module to bypass any cached pre-fix copy.
     code = code.replace(/(\.\/aircraft\/model\.js\?v=)[^'"]+/, (match, prefix) => prefix + 'fleet-pooled-beams-02');
     // Refresh the airline registry so the picker sees newly added carriers.
