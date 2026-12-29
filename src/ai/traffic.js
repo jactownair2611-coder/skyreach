@@ -984,7 +984,7 @@ export class Traffic {
         // the player has come close: bring this aircraft's ground services in (already set up)
         if (!f.client && f.gate && (f._svcChk = (f._svcChk || 0) - dt) <= 0) { f._svcChk = 5; f.registerGround(false); }
         if (f.client && f.timer > 60 && f.timer < 75 && !f._prep && G.ground.aiReady(f.id)) {
-          f._prep = true; G.ground.aiPrepare(f.id);
+          f._prep = true; f._prepD = true; G.ground.aiPrepare(f.id);
         }
         if (f.timer <= 0) {
           if (f._groundTurnPending && !f.client) f.registerGround(false);
