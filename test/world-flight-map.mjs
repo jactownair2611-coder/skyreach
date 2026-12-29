@@ -35,7 +35,7 @@ assert.ok(loader.includes('window.__skyreachFlightMap?.update(G, dt)'),
   'map traffic and player position refresh from the live simulation');
 assert.ok(loader.includes('autoland-stable-glideslope-03'),
   'the updated autoland guidance module is cache-busted');
-assert.ok(index.includes('stage4-wet-surface-runway-physics-01'),
+assert.ok(index.includes('stage5-weather-map-divided-highways-01'),
   'the browser loads the updated runtime entry');
 
 
