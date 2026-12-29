@@ -1549,8 +1549,8 @@ export class Traffic {
         && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 65;
       if (nav.done || localizerCapture) {
         const aligned = along > 3000 && along < 28000
-          && Math.abs(cross) < Math.max(160, f.arrRw.rw.width * 2.5)
-          && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 55;
+          && Math.abs(cross) < Math.max(240, f.arrRw.rw.width * 3.5)
+          && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 70;
         // Only traffic ahead on this runway should delay this arrival. A plane
         // behind us (larger distance-to-threshold) must not send us into a hold.
         const trafficGap = this.gapAhead(f, along);
@@ -1653,9 +1653,11 @@ export class Traffic {
       const gap = this.gapAhead(f, along);
       if (gap < 9000) tgtSpd = Math.min(tgtSpd, vapp);
       if (gap < 5000 && along > 7500 && f.state === 'final') { this.orbit(f, 'traffic'); f.say('hold'); return; }
-      if (along < 4500 && !f.lock) {
+      // Acquire the runway lock well before short final. Late acquisition made
+      // aircraft reach the threshold before the occupancy check could resolve.
+      if (along < 9000 && !f.lock) {
         if (this.lockRunway(f, ap, f.rw)) f.say('landingClear', { rw: e.name });
-        else if (along < 700) { this.goAround(f); return; }
+        else if (along < 2200) { this.goAround(f); return; }
       }
       if (f.state === 'final') {
         if (f.gsCap) {
@@ -1663,13 +1665,16 @@ export class Traffic {
           tgtAlt = gsAlt; f.vsCmd = -f.v * Math.tan(3 * DEG) + clamp((gsAlt - f.y) * 0.25, -3, 3);
         } else { tgtAlt = Math.min(f.patAlt, gsAlt); f.vsCmd = null; }
         // unstable: too high or not aligned close in -> go around (smoothly, no jumps)
-        const stableCrossTrack = Math.max(90, Math.min(220, 90 + along * 0.04));
-        const stableAltitudeError = Math.max(90, Math.min(180, along * 0.035));
+        // Allow normal AI tracking and small wind/physics deviations. The prior
+        // limits were tighter than the controller could reliably maintain and
+        // caused repeated go-arounds on otherwise usable approaches.
+        const stableCrossTrack = Math.max(150, Math.min(380, 150 + along * 0.065));
+        const stableAltitudeError = Math.max(150, Math.min(320, 150 + along * 0.055));
         const unstableFinal = along < 3000 && (
           Math.abs(cross) > stableCrossTrack ||
           f.y - gsAlt > stableAltitudeError ||
-          f.vs < -11.8 ||
-          f.v > vapp + 42 * KT
+          f.vs < -17.5 ||
+          f.v > vapp + 65 * KT
         );
         if (unstableFinal || along < -300 || (along < 400 && !f.lock)) { this.goAround(f); return; }
         const flareGate = f.flareHeight || (isHeavy(f.t) ? 9.5 : 7.5);
