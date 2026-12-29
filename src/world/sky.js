@@ -105,7 +105,7 @@ export class SkySystem {
     this.moonTexture.anisotropy = 4;
     this.moonMaterial = new THREE.SpriteMaterial({ map: this.moonTexture, transparent: true, depthWrite: false, fog: false });
     this.moon = new THREE.Sprite(this.moonMaterial);
-    this.moon.scale.setScalar(9000); this.moon.renderOrder = -7;
+    this.moon.scale.setScalar(4200); this.moon.renderOrder = -7;
     this.lastMoonPhase = -1;
     this.moonCraters = Array.from({ length: 18 }, () => ({
       x: 24 + Math.random() * 80, y: 24 + Math.random() * 80,
@@ -160,10 +160,8 @@ export class SkySystem {
     ctx.clearRect(0, 0, 128, 128);
     ctx.save();
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
-    const shade = ctx.createRadialGradient(48, 43, 4, cx, cy, r);
-    shade.addColorStop(0, '#555b62'); shade.addColorStop(0.78, '#303740'); shade.addColorStop(1, '#171d27');
-    ctx.fillStyle = shade; ctx.fillRect(0, 0, 128, 128);
-
+    // Leave the unilluminated hemisphere transparent so it blends into
+    // the sky; only the sunlit lunar surface is drawn.
     const waxing = p < 0.5;
     const terminator = waxing ? Math.cos(p * Math.PI * 2) : -Math.cos(p * Math.PI * 2);
     const litPath = () => {
