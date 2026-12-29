@@ -2,6 +2,25 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { cloudSunTransmission, cloudDiffuseTransmission, lunarPhase, lunarIllumination, SYNODIC_MONTH_DAYS, utcDayOfYear } from '../src/world/lighting.js';
 import { isTropicalOcean, hurricaneBandField, rotationalWind, tornadoBirthRate, STRONG_TORNADO_CHANCE } from '../src/world/severeWeather.js';
+import { advanceSurfaceWetness, surfaceWaterDepthMm, calculateSurfaceGrip } from '../src/world/surfaceConditions.js';
+
+const drySurface = advanceSurfaceWetness(0.6, 0, 12, 120);
+const lightRainSurface = advanceSurfaceWetness(0, 0.22, 8, 120);
+const heavyRainSurface = advanceSurfaceWetness(0, 1, 8, 120);
+assert.ok(drySurface < 0.6, 'wind and daylight gradually dry an exposed surface');
+assert.ok(lightRainSurface > 0 && heavyRainSurface > lightRainSurface,
+  'heavy rain wets the surface faster than light rain');
+assert.equal(surfaceWaterDepthMm(0, 0), 0, 'a dry surface has no standing water');
+assert.ok(surfaceWaterDepthMm(0.96, 1) > 4,
+  'saturated pavement can develop several millimetres of standing water');
+const dryGrip = calculateSurfaceGrip('paved', 0, 0, 32).mu;
+const wetGrip = calculateSurfaceGrip('paved', 0.96, 0, 32).mu;
+const waterGrip = calculateSurfaceGrip('paved', 0.96, 6.5, 58).mu;
+const wetGrassGrip = calculateSurfaceGrip('grass', 0.96, 0, 32).mu;
+assert.ok(dryGrip > wetGrip && wetGrip > waterGrip,
+  'wet pavement and high-speed standing water progressively reduce tire grip');
+assert.ok(wetGrip > wetGrassGrip,
+  'wet grass retains less tire grip than wet paved runway surfaces');
 
 const clear = cloudSunTransmission(0, 0, 0);
 const scattered = cloudSunTransmission(0.38, 0, 0);
@@ -71,6 +90,10 @@ const flight = readFileSync(new URL('../src/sim/flight.js', import.meta.url), 'u
 const cities = readFileSync(new URL('../src/world/cities.js', import.meta.url), 'utf8');
 const model = readFileSync(new URL('../src/aircraft/model.js', import.meta.url), 'utf8');
 const visualSync = readFileSync(new URL('../src/sim/visualSync.js', import.meta.url), 'utf8');
+const surfaceConditions = readFileSync(new URL('../src/world/surfaceConditions.js', import.meta.url), 'utf8');
+const terrain = readFileSync(new URL('../src/world/terrain.js', import.meta.url), 'utf8');
+const airportRenderer = readFileSync(new URL('../src/world/airports.js', import.meta.url), 'utf8');
+const cityRenderer = readFileSync(new URL('../src/world/cities.js', import.meta.url), 'utf8');
 
 
 assert.ok(sky.includes('cloudSunTransmission(cover, precip, inCloud)'));
@@ -121,6 +144,16 @@ assert.ok(model.includes('createGroundPoolMesh(7)'),
 assert.ok(!cockpit.includes('sightlineDrop'));
 assert.ok(cockpit.includes('this.gsY = clamp((pW.y - this.E.y) * (0.6 / Math.max(dx, 0.7)) - 0.015, -0.32, -0.12);'),
   'original glareshield and autopilot dashboard position is restored');
+assert.ok(surfaceConditions.includes('applyWetSurfaceMaterial') && surfaceConditions.includes('calculateSurfaceGrip'));
+assert.ok(weather.includes('advanceSurfaceWetness') && weather.includes('surfaceWetnessTexture'));
+assert.ok(weather.includes('surfaceConditionsAt'), 'local surface conditions are exposed to wheel contacts');
+assert.ok(flight.includes('calculateSurfaceGrip') && flight.includes('standingWaterDrag'),
+  'wet grip and standing-water drag affect ground handling and runway performance');
+assert.ok(terrain.includes('applyWetSurfaceMaterial'), 'terrain material receives the regional wetness map');
+assert.ok(airportRenderer.includes('applyWetSurfaceMaterial(this.mats.asphalt') && airportRenderer.includes('this.mats.taxi'),
+  'runway, taxiway and apron materials receive wet surface shading');
+assert.ok(cityRenderer.includes('applyWetSurfaceMaterial(roadMat'), 'city roads receive wet surface shading');
+
 assert.ok(flight.includes('const pedalSteer = clamp(ctl.rud, -1, 1)'),
   'rudder pedals also command nose-wheel steering at low speed');
 assert.ok(flight.includes('const steerTarget = clamp(ctl.tiller * maxSteer * DEG + pedalSteer'));
@@ -130,4 +163,4 @@ assert.ok(cities.includes('buildRoadTurnConnector(item.path, item.end, other.pat
   'road intersections prebuild curved lane-to-lane connectors');
 assert.ok(cities.includes('const wanted = cityTrafficDemand(this.nearLen, this.limit, 56);'),
   'city road traffic is denser than the old 72-metre spacing');
-console.log('Cloud lighting, cockpit sightline, ground steering and traffic integration checks passed.');
+console.log('Weather, wet surface accumulation, runway grip, cockpit, ground steering and traffic checks passed.');
