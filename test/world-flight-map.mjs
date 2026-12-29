@@ -49,16 +49,16 @@ for (let i = 0; i <= 13; i++) {
 let runtime = gunzipSync(Buffer.from(chunks.join(''), 'base64')).toString('utf8');
 assert.ok(runtime.includes("import * as THREE from 'three';"),
   'runtime uses the expected Three.js import point');
-assert.ok(runtime.includes("};\\n\\n// ------------------------------------------------------------------ renderer / scene"),
-  'runtime has the global-state injection point');
+assert.match(runtime, /const G = window\.G = \{[\s\S]*?\n\};/,
+  'runtime declares the global simulation state');
 assert.ok(runtime.includes("case 'KeyN': { const L = sys.sw.lights; L.nav = !L.nav; L.logo = L.nav; } break;"),
   'runtime has the original N light binding to replace');
 assert.ok(runtime.includes("function frame(dt) {"),
   'runtime has the simulation frame map refresh point');
 runtime = runtime.replace("import * as THREE from 'three';",
-  "import * as THREE from 'three';\\nimport { FlightMapUI } from './ui/flightMap.js?v=world-flight-map-01';");
-runtime = runtime.replace("};\\n\\n// ------------------------------------------------------------------ renderer / scene",
-  "};\\nwindow.__skyreachFlightMap = new FlightMapUI();\\n\\n// ------------------------------------------------------------------ renderer / scene");
+  "import * as THREE from 'three';\nimport { FlightMapUI } from './ui/flightMap.js?v=world-flight-map-01';");
+runtime = runtime.replace(/(const G = window\.G = \{[\s\S]*?\n\};)/,
+  "$1\nwindow.__skyreachFlightMap = new FlightMapUI();");
 runtime = runtime.replace("case 'KeyN': { const L = sys.sw.lights; L.nav = !L.nav; L.logo = L.nav; } break;",
   "case 'KeyN': { if (k.shift) { const L = sys.sw.lights; L.nav = !L.nav; L.logo = L.nav; } else window.__skyreachFlightMap?.toggle(); } break;");
 runtime = runtime.replace("function frame(dt) {",
