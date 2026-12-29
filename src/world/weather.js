@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { WORLD, heightAt } from '../world/geography.js';
 import { rng, hash2, clamp, lerp, smoothstep, DEG, makeNoise } from '../core/math.js';
-import { isTropicalOcean, hurricaneBandField, rotationalWind, tornadoBirthRate, STRONG_TORNADO_CHANCE } from './severeWeather.js?v=severe-regional-weather-01';
+import { isTropicalOcean, hurricaneBandField, rotationalWind, tornadoBirthRate, STRONG_TORNADO_CHANCE } from './severeWeather.js?v=severe-regional-weather-02';
 
 const CELL = 20000;
 const MAX_CONVECTIVE_SYSTEMS = 18;
