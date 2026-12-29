@@ -36,6 +36,8 @@ assert.ok(Math.abs(lunarIllumination(0.25) - 0.5) < 0.001 &&
   Math.abs(lunarIllumination(0.75) - 0.5) < 0.001,
   'quarter moons show half-disc illumination');
 
+assert.ok(isTropicalOcean(740000, -18000, -35),
+  'Fellia coastal waters also qualify for tropical systems');
 assert.ok(isTropicalOcean(240000, 12000, -35),
   'hurricane candidates are restricted to the tropical ocean belt');
 assert.ok(!isTropicalOcean(60000, 12000, -35),
