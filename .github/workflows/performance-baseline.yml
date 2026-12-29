@@ -35,6 +35,7 @@ jobs:
           node --check src/sim/autopilot.js
           node --check src/ui/flightMap.js
           node --check src/cockpit/cockpit.js
+          node --check src/atc/atc.js
           node --check src/world/sky.js
           node --check src/world/weather.js
           node --check src/world/severeWeather.js
