@@ -2619,6 +2619,7 @@ export class CityCars {
         car.world = hold;
         grouped.get(car.type.id).push({ car, ...hold });
         trafficIndex++;
+        if (this.clock - car.blockedSince > 2.2) car.removeFromTraffic = true;
         car.v = 0; car.targetV = 0;
         car.p = previousState.p; car.s = previousState.s;
         car.dir = previousState.dir; car.i = previousState.i;
