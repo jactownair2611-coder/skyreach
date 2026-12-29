@@ -25,7 +25,7 @@ export function buildLayout(spec) {
   const terminalStyle = spec.terminalStyle || (spec.island ? 'island' : spec.solaria ? 'tropical' : hub ? 'hub' : (spec.cargo || 0) >= 4 ? 'cargo' : regional ? 'regional' : 'field');
   const terminalLayout = spec.terminalLayout || (spec.island ? 'caribbean' : hub ? 'hub' : regional ? 'regional' : 'field');
   const terminalHash = String(spec.id || spec.name || 'airport').split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
-  const majorTerminalShapes = { SPMI: 'satellite', SHBY: 'pier', SNGT: 'arc', SOLM: 'cross' };
+  const majorTerminalShapes = { SPMI: 'ring', SHBY: 'satellite', SNGT: 'multi-block', SOLM: 'multi-block' };
   const terminalShape = spec.terminalShape || majorTerminalShapes[spec.id] || (
     terminalStyle === 'island' || terminalStyle === 'tropical'
       ? ['island', 'pier', 'arc'][terminalHash % 3]
