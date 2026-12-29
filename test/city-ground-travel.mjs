@@ -99,6 +99,14 @@ assert.match(drive, /this\.collisions\(nx, nz\)/,
   'player vehicle checks building, traffic and pedestrian collisions');
 assert.match(drive, /new THREE\.SpotLight\(0xffedc5, 125, 82/,
   'player car has forward-cast headlights for night driving');
+assert.match(drive, /lamp\.position\.set\(2\.05, 0\.38, side \* 0\.72\)/,
+  'player headlamp housings sit across the front bumper on the local +X nose axis');
+assert.match(drive, /target\.position\.set\(34, 0\.1, side \* 0\.85\)/,
+  'player headlight beams point forward along the local +X nose axis');
+assert.match(cities, /headTail\[trafficIndex \* 6\] = x \+ fx \* nose/,
+  'AI headlamp glow is placed at the front of each vehicle along its travel direction');
+assert.match(cities, /poolDummy\.position\.set\(x \+ fx \* \(nose \+ 4\.5\)/,
+  'AI headlight road spill is placed ahead of each vehicle, not behind it');
 assert.match(drive, /const headlightsOn = night > 0\.12/,
   'player headlights switch on with the night lighting level');
 assert.match(drive, /1\.65 \+ halfWidth/,
