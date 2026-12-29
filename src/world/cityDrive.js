@@ -7,7 +7,7 @@ import { CITIES, AIRPORTS, surfaceAt } from './geography.js';
 import { clamp, headingToRotY, headingVec, vecHeading, wrap360 } from '../core/math.js';
 
 const _v3 = new THREE.Vector3();
-const DRIVE_KEYS = new Set(['KeyW','KeyA','KeyS','KeyD','KeyE','KeyC','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space']);
+const DRIVE_KEYS = new Set(['KeyW','KeyA','KeyS','KeyD','KeyE','KeyC','KeyX','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space']);
 
 function nearestRoad(paths, x, z, cityId) {
   let best = null;
@@ -462,6 +462,11 @@ export class CityDrive {
     this._roadRouteAge = 0;
     this._roadRouteAt = null;
     this._mapDrawAcc = 0;
+    this._driveCameraYaw = 0;
+    this._driveCameraPitch = 24;
+    this._lookDragging = false;
+    this._lookPointerId = null;
+    this._lookLast = { x: 0, y: 0 };
     this._onKeyDown = (event) => {
       if (!this.active || !DRIVE_KEYS.has(event.code)) return;
       if (!event.target || !/INPUT|TEXTAREA|SELECT/.test(event.target.tagName || '')) event.preventDefault();
@@ -469,14 +474,45 @@ export class CityDrive {
         this.requestAircraftTransfer();
         return;
       }
+      if (event.code === 'KeyX') {
+        this.resetDrivingView();
+        return;
+      }
       this.keys.add(event.code);
     };
     this._onKeyUp = (event) => this.keys.delete(event.code);
-    this._onBlur = () => this.keys.clear();
+    this._onBlur = () => { this.keys.clear(); this._lookDragging = false; this._lookPointerId = null; };
+    this._onPointerDown = (event) => {
+      if (!this.active || event.button !== 0 || this.panel?.contains(event.target)) return;
+      if (String(event.target?.tagName || '').toUpperCase() !== 'CANVAS') return;
+      this._lookDragging = true;
+      this._lookPointerId = event.pointerId;
+      this._lookLast = { x: event.clientX, y: event.clientY };
+      try { event.target.setPointerCapture?.(event.pointerId); } catch { /* pointer capture is optional */ }
+      if (event.cancelable) event.preventDefault();
+    };
+    this._onPointerMove = (event) => {
+      if (!this.active || !this._lookDragging || event.pointerId !== this._lookPointerId) return;
+      const dx = event.clientX - this._lookLast.x;
+      const dy = event.clientY - this._lookLast.y;
+      this._lookLast = { x: event.clientX, y: event.clientY };
+      this._driveCameraYaw = ((this._driveCameraYaw + dx * 0.24) % 360 + 360) % 360;
+      this._driveCameraPitch = clamp(this._driveCameraPitch + dy * 0.18, -12, 72);
+      if (event.cancelable) event.preventDefault();
+    };
+    this._onPointerUp = (event) => {
+      if (event.pointerId !== this._lookPointerId) return;
+      this._lookDragging = false;
+      this._lookPointerId = null;
+    };
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', this._onKeyDown, { passive: false });
       window.addEventListener('keyup', this._onKeyUp);
       window.addEventListener('blur', this._onBlur);
+      window.addEventListener('pointerdown', this._onPointerDown, { passive: false });
+      window.addEventListener('pointermove', this._onPointerMove, { passive: false });
+      window.addEventListener('pointerup', this._onPointerUp);
+      window.addEventListener('pointercancel', this._onPointerUp);
       window.__skyreachCityDrive = this;
     }
     this.buildCar();
@@ -511,7 +547,7 @@ export class CityDrive {
         <div data-drive-status>Nearby home spawn will appear when a city finishes loading.</div>
         <canvas data-drive-map width="440" height="235" style="display:block;width:100%;height:auto;border:1px solid #455d70;border-radius:8px;background:#0b1c2a"></canvas>
         <div data-drive-route-status style="font-size:12px;line-height:1.35;color:#b9d5e4">Airport road route will appear after spawning.</div>
-        <div style="opacity:.78;font-size:12px">W / S accelerate and brake · A / D steer · Space handbrake · E request arrival</div>
+        <div style="opacity:.78;font-size:12px">W / S accelerate and brake · A / D steer · Drag with the left mouse button to look around · X reset view · Space handbrake · E request arrival</div>
         <div style="display:flex;gap:7px;flex-wrap:wrap">
           <button data-drive-start style="padding:7px 10px;border-radius:7px;border:0;background:#4c789d;color:white;font-weight:700;cursor:pointer">Start at home</button>
           <button data-drive-exit style="padding:7px 10px;border-radius:7px;border:1px solid #66798c;background:#263747;color:white;cursor:pointer">Exit car</button>
@@ -626,6 +662,13 @@ export class CityDrive {
       window.__skyreachCityCameraActive = false;
     }
   }
+  resetDrivingView() {
+    this._driveCameraYaw = 0;
+    this._driveCameraPitch = 24;
+    this._lookDragging = false;
+    this._lookPointerId = null;
+    this.updateDrivingCamera(0, true);
+  }
   updateDrivingCamera(dt = 0, snap = false) {
     const camera = this.driveCamera;
     if (!camera || !this.car) return;
@@ -635,12 +678,16 @@ export class CityDrive {
       camera.aspect = aspect;
       camera.updateProjectionMatrix();
     }
-    const forward = headingVec(this.heading);
+    const lookHeading = this.heading + this._driveCameraYaw;
+    const forward = headingVec(lookHeading);
+    const pitch = this._driveCameraPitch * Math.PI / 180;
     const target = new THREE.Vector3(this.x + forward.x * 3.2, this.y + 1.45, this.z + forward.z * 3.2);
+    const orbitRadius = 13.5;
+    const horizontal = orbitRadius * Math.cos(pitch);
     const desired = new THREE.Vector3(
-      this.x - forward.x * 13.5,
-      this.y + 6.2,
-      this.z - forward.z * 13.5
+      this.x - forward.x * horizontal,
+      this.y + 1.45 + orbitRadius * Math.sin(pitch),
+      this.z - forward.z * horizontal
     );
     if (snap || !this._driveCameraReady) {
       camera.position.copy(desired);
@@ -790,6 +837,8 @@ export class CityDrive {
     const wasInCockpit = this.inCockpit;
     this.active = false;
     this.speed = 0;
+    this._lookDragging = false;
+    this._lookPointerId = null;
     this.arrivalReady = false;
     this.keys.clear();
     this.deactivateDrivingCamera();
@@ -825,7 +874,10 @@ export class CityDrive {
   collisions(nx, nz) {
     const grid = this.cities.cityObstacleGrid?.get(this.cityId);
     const boxes = grid?.get(Math.floor(nx / 160) + ':' + Math.floor(nz / 160)) || [];
-    for (const box of boxes) if (insideBox(nx, nz, box, 1.55)) return true;
+    // Keep collision volumes close to the generated building footprints. The
+    // old 1.55 m extra margin expanded every footprint enough to create false
+    // stop-walls beside narrow streets, especially at the airport city edge.
+    for (const box of boxes) if (insideBox(nx, nz, box, 0.35)) return true;
     for (const other of this.cities.cars?.cars || []) {
       const p = other.world;
       if (p && Math.hypot(nx - p.x, nz - p.z) < 3.5 + (other.type?.length || 4.5) * 0.22) return true;
@@ -1125,6 +1177,10 @@ export class CityDrive {
       window.removeEventListener('keydown', this._onKeyDown);
       window.removeEventListener('keyup', this._onKeyUp);
       window.removeEventListener('blur', this._onBlur);
+      window.removeEventListener('pointerdown', this._onPointerDown);
+      window.removeEventListener('pointermove', this._onPointerMove);
+      window.removeEventListener('pointerup', this._onPointerUp);
+      window.removeEventListener('pointercancel', this._onPointerUp);
       if (window.__skyreachCityDrive === this) delete window.__skyreachCityDrive;
       delete window.__skyreachAirportArrival;
     }
