@@ -1653,8 +1653,18 @@ export class CityCars {
       }
     }
     for (const bucket of endpoints.values()) if (bucket.length > 1) {
-      for (const item of bucket) for (const other of bucket) {
-        if (other.path !== item.path) item.path.links[item.end].push({ ...other, turnPath: buildRoadTurnConnector(item.path, item.end, other.path, other.end, 0.25, 12) });
+      for (const item of bucket) {
+        // One-way carriageways may only be exited at their downstream end.
+        if (item.path.oneWay && item.end === 0) continue;
+        for (const other of bucket) {
+          if (other.path === item.path) continue;
+          // Traffic may enter a one-way path only at its upstream endpoint.
+          if (other.path.oneWay && other.end === 1) continue;
+          item.path.links[item.end].push({
+            ...other,
+            turnPath: buildRoadTurnConnector(item.path, item.end, other.path, other.end, 0.25, 12),
+          });
+        }
       }
     }
     this.nearT = 99;
@@ -1673,7 +1683,21 @@ export class CityCars {
         const bucket = endpoints.get(key) || []; bucket.push({ path, end }); endpoints.set(key, bucket);
       }
     }
-    for (const bucket of endpoints.values()) if (bucket.length > 1) for (const item of bucket) for (const other of bucket) if (other.path !== item.path) item.path.links[item.end].push({ ...other, turnPath: buildRoadTurnConnector(item.path, item.end, other.path, other.end, 0.25, 12) });
+    for (const bucket of endpoints.values()) if (bucket.length > 1) {
+      for (const item of bucket) {
+        // One-way carriageways may only be exited at their downstream end.
+        if (item.path.oneWay && item.end === 0) continue;
+        for (const other of bucket) {
+          if (other.path === item.path) continue;
+          // Traffic may enter a one-way path only at its upstream endpoint.
+          if (other.path.oneWay && other.end === 1) continue;
+          item.path.links[item.end].push({
+            ...other,
+            turnPath: buildRoadTurnConnector(item.path, item.end, other.path, other.end, 0.25, 12),
+          });
+        }
+      }
+    }
     this.near = [];
     this.nearSet.clear();
     this.nearCum = new Float64Array(0);
@@ -1836,7 +1860,12 @@ export class CityCars {
           }
         } else {
           car.s = end ? path.len - 0.01 : 0.01;
-          car.dir *= -1;
+          if (path.oneWay) {
+            car.v = 0;
+            car.targetV = 0;
+          } else {
+            car.dir *= -1;
+          }
           car.lastPath = null;
         }
       }
