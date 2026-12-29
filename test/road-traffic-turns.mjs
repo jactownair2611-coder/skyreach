@@ -203,6 +203,8 @@ assert.ok(citySource.includes('emergencyApproaches') && citySource.includes('cit
 assert.ok(citySource.includes('busStopS') && citySource.includes('busStopUntil')
   && citySource.includes('cityBusStopApproachSpeed'),
   'scheduled buses slow, stop and dwell at marked curbside stops');
+assert.ok(!citySource.includes("car.type.bus && car.type.id !== 'schoolBus' && car.p.w < 14"),
+  'buses do not crawl to a near-stop on narrow roads and create stationary traffic queues');
 assert.ok(citySource.includes('city-multilevel-parking-garage')
   && citySource.includes('directionSignBoardMesh') && citySource.includes('busStopRoofMesh'),
   'Stage 5.3.4 builds parking garages, direction signs and bus shelters');
