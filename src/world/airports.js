@@ -1264,37 +1264,113 @@ export class Airports {
     }
 
     const maxBack = Math.max(...modules.map((module) => module.backV));
-    const spineFront = maxBack + 20;
+    const terminalLength = bounds.u1 - bounds.u0;
+    const coreWidth = shape === 'cube' ? 260 : shape === 'midway' ? 236
+      : shape === 'cross' ? 270 : shape === 'satellite' ? 210 : shape === 'ring' ? 250
+        : shape === 'multi-block' ? 220 : 190;
+    const coreDepth = shape === 'cube' ? 190 : shape === 'midway' ? 132
+      : shape === 'cross' ? 112 : shape === 'satellite' ? 96 : shape === 'ring' ? 112 : 96;
+    const detachedPlan = shape === 'satellite' || shape === 'multi-block';
+    const spineFront = detachedPlan ? maxBack + 285 : maxBack + 20;
     const spineDepth = 26;
     const spineHeight = Math.max(12, h * 0.72);
-    const terminalLength = bounds.u1 - bounds.u0;
-    // Narrow landside spine joins independent concourses; no full-depth bar.
-    addBlock(terminalCenterU, spineFront, spineDepth, terminalLength, spineHeight, `terminal-${ap.id}-landside-spine`, { overhang: 6 });
-    // Each pier meets the shared landside spine at its own centerline.
-    // These short links form a recognizable comb layout without crossing
-    // another concourse or creating a long corridor outside the terminal.
-    for (const module of modules) {
-      const rearLinkV = module.backV + 2;
-      const connectorDepth = Math.max(8, spineFront - rearLinkV);
-      const connector = new THREE.Mesh(
-        new THREE.BoxGeometry(connectorDepth, 6.2, 20),
-        this.mats.glass
-      );
-      connector.position.set(rearLinkV + connectorDepth / 2, 7.2, -module.centerU);
-      connector.name = `terminal-${ap.id}-concourse-link-${module.sectionId + 1}`;
-      root.add(connector);
-      const connectorRoof = new THREE.Mesh(
-        new THREE.BoxGeometry(connectorDepth + 3, 0.8, 23),
-        this.mats.roof
-      );
-      connectorRoof.position.set(rearLinkV + connectorDepth / 2, 10.6, -module.centerU);
-      root.add(connectorRoof);
+    // A satellite airport keeps the main terminal separate from its gate
+    // satellites; a mega-hub gets multiple independent terminal blocks.
+    // Neither layout receives the continuous comb-shaped landside spine.
+    if (!detachedPlan) {
+      addBlock(terminalCenterU, spineFront, spineDepth, terminalLength, spineHeight,
+        `terminal-${ap.id}-landside-spine`, { overhang: 6 });
+    }
+    const coreFront = detachedPlan ? spineFront : spineFront + spineDepth + 22;
+
+    if (shape === 'satellite') {
+      // Each gate pier is a separate satellite. A narrow elevated people-mover
+      // connector crosses the open apron to the central landside terminal.
+      for (const module of modules) {
+        const rearLinkV = module.backV + 5;
+        const connectorDepth = Math.max(12, coreFront - rearLinkV);
+        const connector = new THREE.Mesh(
+          new THREE.BoxGeometry(connectorDepth, 5.2, 12),
+          this.mats.glass
+        );
+        connector.position.set(rearLinkV + connectorDepth / 2, 11.5, -module.centerU);
+        connector.name = `terminal-${ap.id}-satellite-transit-${module.sectionId + 1}`;
+        root.add(connector);
+        const roof = new THREE.Mesh(
+          new THREE.BoxGeometry(connectorDepth + 3, 0.8, 15),
+          this.mats.roof
+        );
+        roof.position.set(rearLinkV + connectorDepth / 2, 14.4, -module.centerU);
+        root.add(roof);
+      }
+      addBlock(terminalCenterU, coreFront, coreDepth, coreWidth, h + 6,
+        `terminal-${ap.id}-central-terminal`, { overhang: 18 });
+    } else if (shape === 'multi-block') {
+      // Two or more detached landside terminal buildings serve separate
+      // concourse groups. This creates a real multi-terminal footprint rather
+      // than attaching every concourse to one long block.
+      const groups = [];
+      for (let i = 0; i < modules.length; i += 2) groups.push(modules.slice(i, i + 2));
+      for (let i = 0; i < groups.length; i++) {
+        const group = groups[i];
+        const centerU = group.reduce((sum, module) => sum + module.centerU, 0) / group.length;
+        const width = Math.max(190, group.reduce((sum, module) => sum + module.width, 0) + 90);
+        addBlock(centerU, coreFront, coreDepth + 28, width, h + 5,
+          `terminal-${ap.id}-terminal-block-${i + 1}`, { overhang: 18 });
+        for (const module of group) {
+          const rearLinkV = module.backV + 4;
+          const connectorDepth = Math.max(10, coreFront - rearLinkV);
+          const connector = new THREE.Mesh(
+            new THREE.BoxGeometry(connectorDepth, 5.4, 14),
+            this.mats.glass
+          );
+          connector.position.set(rearLinkV + connectorDepth / 2, 9.5, -module.centerU);
+          connector.name = `terminal-${ap.id}-block-link-${module.sectionId + 1}`;
+          root.add(connector);
+          const roof = new THREE.Mesh(
+            new THREE.BoxGeometry(connectorDepth + 3, 0.8, 17),
+            this.mats.roof
+          );
+          roof.position.set(rearLinkV + connectorDepth / 2, 12.4, -module.centerU);
+          root.add(roof);
+        }
+      }
+    } else {
+      // Conventional linear and Midway-like piers retain a short spine.
+      for (const module of modules) {
+        const rearLinkV = module.backV + 2;
+        const connectorDepth = Math.max(8, spineFront - rearLinkV);
+        const connector = new THREE.Mesh(
+          new THREE.BoxGeometry(connectorDepth, 6.2, 20),
+          this.mats.glass
+        );
+        connector.position.set(rearLinkV + connectorDepth / 2, 7.2, -module.centerU);
+        connector.name = `terminal-${ap.id}-concourse-link-${module.sectionId + 1}`;
+        root.add(connector);
+        const connectorRoof = new THREE.Mesh(
+          new THREE.BoxGeometry(connectorDepth + 3, 0.8, 23),
+          this.mats.roof
+        );
+        connectorRoof.position.set(rearLinkV + connectorDepth / 2, 10.6, -module.centerU);
+        root.add(connectorRoof);
+      }
+      addBlock(terminalCenterU, coreFront, coreDepth, coreWidth, h + 4,
+        `terminal-${ap.id}-central-hall`, { overhang: 16 });
     }
 
-    const coreWidth = shape === 'cube' ? 260 : shape === 'midway' ? 236 : shape === 'cross' ? 270 : shape === 'satellite' ? 210 : 190;
-    const coreDepth = shape === 'cube' ? 190 : shape === 'midway' ? 132 : shape === 'cross' ? 112 : 96;
-    const coreFront = spineFront + spineDepth + 22;
-    addBlock(terminalCenterU, coreFront, coreDepth, coreWidth, h + 4, `terminal-${ap.id}-central-hall`, { overhang: 16 });
+    if (shape === 'ring') {
+      // A Miami-inspired ring of distinct terminal wings around a central
+      // landscaped/atrium courtyard, with open breaks between each block.
+      const sideOffset = coreWidth / 2 + 58;
+      addBlock(terminalCenterU - sideOffset, coreFront + 8, 142, 96, h + 2,
+        `terminal-${ap.id}-ring-west`, { overhang: 12 });
+      addBlock(terminalCenterU + sideOffset, coreFront + 8, 142, 96, h + 2,
+        `terminal-${ap.id}-ring-east`, { overhang: 12 });
+      addBlock(terminalCenterU, coreFront - 118, 72, coreWidth + 130, h + 2,
+        `terminal-${ap.id}-ring-north`, { overhang: 12 });
+      addBlock(terminalCenterU, coreFront + 148, 72, coreWidth + 130, h + 2,
+        `terminal-${ap.id}-ring-south`, { overhang: 12 });
+    }
     const coreLink = new THREE.Mesh(new THREE.BoxGeometry(24, 7, 26), this.mats.glass);
     coreLink.position.set(coreFront - 12, 7.5, -terminalCenterU);
     root.add(coreLink);
