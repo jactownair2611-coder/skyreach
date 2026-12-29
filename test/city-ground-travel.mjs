@@ -39,6 +39,13 @@ assert.match(drive, /window\.__skyreachCityDrivingCamera = this\.driveCamera/,
   'the independent driving camera is selected while driving');
 assert.match(drive, /camera\.lookAt\(target\)/,
   'the independent car camera follows and looks toward the vehicle');
+assert.match(drive, /pointerdown/);
+assert.match(drive, /pointermove/);
+assert.match(drive, /this\._driveCameraYaw =/);
+assert.match(drive, /this\._driveCameraPitch = clamp/);
+assert.match(drive, /event\.code === 'KeyX'/);
+assert.match(drive, /resetDrivingView\(\)/,
+  'X resets the driving camera to its chase view');
 assert.match(drive, /playerVisual\.root\.visible = false/,
   'the aircraft is hidden only after the car has a valid spawn');
 assert.match(drive, /start\.onclick = \(\) => this\.start\(\)/,
@@ -56,7 +63,7 @@ assert.match(drive, /this\.deactivateDrivingCamera\(\)/,
 assert.match(drive, /captureAircraftCameraState\(\)/, 'city driving saves the aircraft camera state before taking over the renderer');
 assert.match(drive, /restoreAircraftCameraState\(\)/, 'parking the car reattaches and restores the original aircraft camera');
 assert.match(drive, /cameraStateBeforeDrive = null/, 'camera handoff snapshots are cleared after restoration or arrival transfer');
-assert.ok(loader.includes('city-civilian-pedestrians-stage5-02'), 'runtime loader refreshes the camera restoration module');
+assert.ok(loader.includes('city-camera-orbit-stage5-01'), 'runtime loader refreshes the camera restoration module');
 
 assert.match(drive, /findNearbyRoadSpawn\(\)/,
   'driving can use a nearby valid street when a generated home spawn is not ready');
@@ -78,6 +85,8 @@ assert.match(drive, /function nearestRoad/,
   'player vehicle is constrained to the existing road graph');
 assert.match(drive, /this\.collisions\(nx, nz\)/,
   'player vehicle checks building, traffic and pedestrian collisions');
+assert.match(drive, /insideBox\(nx, nz, box, 0\.35\)/,
+  'building collision padding stays close to visible footprints instead of creating broad invisible walls');
 assert.match(drive, /surfaceAt\(nx, nz\)/,
   'player vehicle samples world terrain height');
 assert.match(drive, /cityObstacleGrid\?\.get\(this\.cityId\)/,
