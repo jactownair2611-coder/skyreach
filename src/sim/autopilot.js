@@ -281,7 +281,7 @@ export class Autopilot {
       // re-arm the glide-slope capture loop and restart pitch hunting.
       this.gErrI = lerp(this.gErrI || 0, 0, clamp(dt * 2, 0, 1));
       const flareTarget = -(0.75 + clamp(agl, 0, 50) * 0.035);
-      vsT = Math.max(flareTarget, o.vs - 1.0);
+      vsT = Math.min(0, Math.max(flareTarget, o.vs - 1.0));
       if (agl < 30 && this.mcp.at) this.thr = 'RETARD';
       phiT = 0;
       if (fm.onGround && fm.wow[1] && fm.wow[2]) { this.ver = 'ROLLOUT'; this.lat = 'ROLLOUT'; this.rollout = true; }
