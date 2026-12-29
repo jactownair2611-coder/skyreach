@@ -153,6 +153,7 @@ export class Weather {
     const fx = clamp((x - X0) / CELL - 0.5, 0, CX - 1.001), fz = clamp((z - Z0) / CELL - 0.5, 0, CZ - 1.001);
     const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j;
     const c00 = this.cells[j * CX + i].cur, c10 = this.cells[j * CX + i + 1].cur, c01 = this.cells[(j + 1) * CX + i].cur, c11 = this.cells[(j + 1) * CX + i + 1].cur;
+    const bl = (k) => lerp(lerp(c00[k], c10[k], tx), lerp(c01[k], c11[k], tx), tz);
     const cell = this.cellAt(x, z);
     let cover = bl('cover'), precip = bl('precip'), vis = bl('vis');
     let base = bl('base'), thick = bl('thick'), turb = bl('turb');
@@ -175,8 +176,8 @@ export class Weather {
       const field = hurricaneBandField(x - hurricane.x, z - hurricane.z, hurricane.radius, hurricane.phase);
       if (field.radius > 1.34 || hurricane.fade <= 0.01) continue;
       const influence = smoothstep(1.34, 0.82, field.radius) * hurricane.fade;
-      const targetCover = lerp(0.26, 0.98, field.coverage);
-      const targetRain = 0.035 + field.coverage * 0.82;
+      const targetCover = lerp(0.08, 0.98, field.coverage);
+      const targetRain = 0.02 + field.coverage * 0.82;
       cover = lerp(cover, targetCover, influence * 0.94);
       precip = lerp(precip, targetRain, influence * 0.94);
       vis = Math.min(vis, lerp(26000, 4200, field.coverage) * (1 - influence * 0.18));
@@ -274,7 +275,7 @@ export class Weather {
       speed: 2.5 + this.r() * 3.2,
       rotation: this.r() < 0.5 ? -1 : 1,
       phase: this.r() * Math.PI * 2,
-      intensity: 0.28, radius: 18000, fade: 1,
+      intensity: 0.28, radius: 18000, fade: 1, landDecay: 1,
     });
   }
 
@@ -338,8 +339,8 @@ export class Weather {
       hurricane.phase += sdt * 0.0011;
       const development = smoothstep(180, 3600, hurricane.age);
       const overLand = heightAt(hurricane.x, hurricane.z) > 2;
-      const landFade = overLand ? 0.985 : 1;
-      hurricane.intensity = Math.max(0.18, (0.30 + development * 0.62) * landFade);
+      if (overLand) hurricane.landDecay *= Math.exp(-sdt / 1800);
+      hurricane.intensity = Math.max(0.12, (0.30 + development * 0.62) * hurricane.landDecay);
       hurricane.radius = lerp(18000, 44000, development);
       hurricane.fade = hurricane.age > hurricane.life
         ? Math.max(0, 1 - (hurricane.age - hurricane.life) / 1800)
@@ -544,7 +545,7 @@ export class Weather {
     }
     const candidates = [];
     for (const cloud of this.nearClusters) {
-      const ground = heightAt(cloud.x, cloud.z);
+      const ground = Math.max(0, heightAt(cloud.x, cloud.z));
       const altitude = (cloud.y0 + cloud.y1) * 0.5 - ground;
       if (altitude < 180 || altitude > 8200) continue;
       const shade = clamp((cloud.dark || 0) * 0.72 + (1 - cloud.vis) * 0.12, 0, 0.42);
@@ -560,7 +561,7 @@ export class Weather {
     const dummy = this.shadowDummy, color = this.shadowColor;
     for (let i = 0; i < count; i++) {
       const cloud = candidates[i];
-      const ground = heightAt(cloud.x, cloud.z);
+      const ground = Math.max(0, heightAt(cloud.x, cloud.z));
       dummy.position.set(cloud.x, ground + 2.2, cloud.z);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(cloud.sx * 2.05, cloud.sz * 2.05, 1);
@@ -587,7 +588,7 @@ export class Weather {
     if (!tornado) { this.tornadoVisual.visible = false; return; }
     const distance = Math.hypot(tornado.x - camPos.x, tornado.z - camPos.z);
     if (distance > 105000) { this.tornadoVisual.visible = false; return; }
-    const ground = heightAt(tornado.x, tornado.z);
+    const ground = Math.max(0, heightAt(tornado.x, tornado.z));
     this.tornadoVisual.position.set(tornado.x, ground, tornado.z);
     this.tornadoVisual.rotation.y = tornado.age * (tornado.rotation || 1) * 0.42;
     const size = 0.62 + tornado.intensity * 0.58;
