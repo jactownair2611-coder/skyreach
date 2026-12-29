@@ -39,6 +39,7 @@ jobs:
           node --check src/world/weather.js
           node --check src/world/severeWeather.js
           node --check src/world/surfaceConditions.js
+          node --check src/world/surfacePhysics.js
           node --check src/world/lighting.js
           node --check src/aircraft/model.js
           node --check src/world/cities.js
