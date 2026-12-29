@@ -86,8 +86,10 @@ export class ATC {
   setStandby(freq, refresh = true) {
     const n = Number(freq);
     if (!Number.isFinite(n)) return false;
-    const tuned = clamp(118 + Math.round((n - 118) / 0.025) * 0.025, 118, 136.975);
-    this.stby = tuned.toFixed(3);
+    const channels = Math.round((136.975 - 118) / 0.025) + 1;
+    let index = Math.round((n - 118) / 0.025);
+    index = (index % channels + channels) % channels;
+    this.stby = (118 + index * 0.025).toFixed(3);
     if (refresh) this.renderPanel(true);
     return true;
   }
@@ -113,9 +115,10 @@ export class ATC {
     const ready = !!(this.P && this.flight);
     const stations = ready ? this.nearbyFacilities().filter((fc) => fc.freq !== this.active) : [];
     const unique = new Map(stations.map((fc) => [fc.freq, fc]));
-    select.innerHTML = '<option value="">Select nearby station for standby…</option>' +
+    const optionsHTML = '<option value="">Select nearby station for standby…</option>' +
       [...unique.values()].map((fc) => '<option value="' + fc.freq + '">' + fc.name + ' · ' + fmtFreq(fc.freq) + '</option>').join('');
-    select.value = [...unique.keys()].includes(this.stby) ? this.stby : '';
+    if (select.innerHTML !== optionsHTML) select.innerHTML = optionsHTML;
+    if (document.activeElement !== select) select.value = [...unique.keys()].includes(this.stby) ? this.stby : '';
     select.disabled = !ready || unique.size === 0;
     select.onchange = () => { if (select.value) this.setStandby(select.value); };
     swap.disabled = !ready;
