@@ -24,7 +24,7 @@ export class FlightMapUI {
     this.focusZ = (WORLD.z0 + WORLD.z1) * 0.5;
     this.terrainReady = false;
     this.lastSummary = '';
-    this.weatherEnabled = false;
+    this.weatherEnabled = true;
     this.root = null;
     if (typeof document === 'undefined' || typeof window === 'undefined') return;
 
@@ -45,7 +45,7 @@ export class FlightMapUI {
         <div data-map-status style="opacity:.82;flex:1;min-width:170px">Waiting for flight data…</div>
         <button type="button" data-map-zoom-out style="border:1px solid #6f8798;border-radius:8px;padding:6px 11px;background:#263b4c;color:#f4f8fb;font-weight:700;cursor:pointer">−</button>
         <button type="button" data-map-zoom-in style="border:1px solid #6f8798;border-radius:8px;padding:6px 11px;background:#263b4c;color:#f4f8fb;font-weight:700;cursor:pointer">+</button>
-        <button type="button" data-map-weather aria-pressed="false" style="border:1px solid #6f8798;border-radius:8px;padding:6px 11px;background:#263b4c;color:#f4f8fb;font-weight:700;cursor:pointer">Weather: Off</button>
+        <button type="button" data-map-weather aria-pressed="true" style="border:1px solid #6f8798;border-radius:8px;padding:6px 11px;background:#263b4c;color:#f4f8fb;font-weight:700;cursor:pointer">Weather: On</button>
         <button type="button" data-map-close style="border:1px solid #6f8798;border-radius:8px;padding:6px 11px;background:#263b4c;color:#f4f8fb;font-weight:700;cursor:pointer">Hide · N</button>
       </div>
       <canvas data-map-canvas width="1600" height="400" style="display:block;width:100%;height:auto;aspect-ratio:4/1;border:1px solid #456174;border-radius:8px;background:#082237"></canvas>
@@ -248,13 +248,13 @@ export class FlightMapUI {
       if (center.x + radiusX < 0 || center.x - radiusX > this.mapWidth
         || center.y + radiusY < 0 || center.y - radiusY > this.mapHeight) continue;
       // Weather is painted as feathered radar/cloud fields, not square cell blocks.
-      const gradient = ctx.createRadialGradient(center.x, center.y, 0, center.x, center.y, 1);
-      gradient.addColorStop(0, `rgba(${r},${g},${b},${Math.min(0.58, alpha * 1.55).toFixed(3)})`);
-      gradient.addColorStop(0.42, `rgba(${r},${g},${b},${alpha.toFixed(3)})`);
-      gradient.addColorStop(1, `rgba(${r},${g},${b},0)`);
       ctx.save();
       ctx.translate(center.x, center.y);
       ctx.scale(radiusX, radiusY);
+      const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      gradient.addColorStop(0, `rgba(${r},${g},${b},${Math.min(0.58, alpha * 1.55).toFixed(3)})`);
+      gradient.addColorStop(0.42, `rgba(${r},${g},${b},${alpha.toFixed(3)})`);
+      gradient.addColorStop(1, `rgba(${r},${g},${b},0)`);
       ctx.fillStyle = gradient;
       ctx.beginPath(); ctx.arc(0, 0, 1, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
