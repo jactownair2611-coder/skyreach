@@ -261,28 +261,113 @@ export class CityPedestrians {
     const skin = [0xb77752, 0x9b684d, 0xe0b58e, 0x704c3e, 0xc58e70].map((color) =>
       new THREE.MeshStandardMaterial({ color, roughness: 0.92 })
     );
-    const clothing = [0x334c70,0x69734c,0x8b3b35,0x51465e,0x9b875e,0x41484d,0xc4c7c3].map((color) =>
+    const tops = [0x334c70, 0x69734c, 0x8b3b35, 0x51465e, 0x9b875e, 0x41484d, 0xc4c7c3, 0x385f63, 0x8e644e].map((color) =>
       new THREE.MeshStandardMaterial({ color, roughness: 0.94 })
     );
-    const headGeo = new THREE.SphereGeometry(0.13, 8, 6);
-    const bodyGeo = new THREE.CapsuleGeometry(0.16, 0.48, 3, 6);
-    const limbGeo = new THREE.CapsuleGeometry(0.055, 0.34, 2, 5);
+    const trousers = [0x252d3a, 0x303d52, 0x55483c, 0x6b706e, 0x394b3c, 0x786b58].map((color) =>
+      new THREE.MeshStandardMaterial({ color, roughness: 0.96 })
+    );
+    const hair = [0x211b18, 0x493027, 0x80583b, 0x2f3031, 0x9a7650].map((color) =>
+      new THREE.MeshStandardMaterial({ color, roughness: 0.98 })
+    );
+    const shoes = [0x202326, 0x3e3029, 0x5a5148].map((color) =>
+      new THREE.MeshStandardMaterial({ color, roughness: 0.88 })
+    );
+    const bagMats = [0x263d50, 0x6b4933, 0x4b5744, 0x5b5364].map((color) =>
+      new THREE.MeshStandardMaterial({ color, roughness: 0.92 })
+    );
+    const hatMats = [0x344452, 0x66513d, 0x8a3d34].map((color) =>
+      new THREE.MeshStandardMaterial({ color, roughness: 0.93 })
+    );
+    // Civilian proportions and separate joints deliberately differ from the
+    // apron-worker rig: no reflective vest, headset, work gloves or safety boots.
+    const civilianGeo = {
+      torso: new THREE.CapsuleGeometry(0.165, 0.36, 3, 8),
+      pelvis: new THREE.CapsuleGeometry(0.145, 0.13, 3, 7),
+      neck: new THREE.CylinderGeometry(0.065, 0.075, 0.13, 8),
+      head: new THREE.SphereGeometry(0.14, 10, 8),
+      hairCap: new THREE.SphereGeometry(0.148, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      upperArm: new THREE.CapsuleGeometry(0.061, 0.22, 2, 7),
+      forearm: new THREE.CapsuleGeometry(0.052, 0.2, 2, 7),
+      hand: new THREE.SphereGeometry(0.054, 7, 6),
+      thigh: new THREE.CapsuleGeometry(0.076, 0.22, 2, 7),
+      shin: new THREE.CapsuleGeometry(0.061, 0.23, 2, 7),
+      shoe: new THREE.BoxGeometry(0.14, 0.09, 0.25),
+      eye: new THREE.SphereGeometry(0.018, 6, 5),
+      bag: new THREE.BoxGeometry(0.29, 0.34, 0.13),
+      strap: new THREE.BoxGeometry(0.055, 0.42, 0.045),
+      cap: new THREE.CylinderGeometry(0.145, 0.15, 0.08, 10),
+    };
     for (let i = 0; i < Math.min(count, valid.length * 2); i++) {
       const path = walkable[Math.floor(R() * walkable.length)];
       const walker = new THREE.Group();
-      walker.name = 'sidewalk-pedestrian';
-      const body = new THREE.Mesh(bodyGeo, clothing[Math.floor(R() * clothing.length)]);
-      body.position.y = 0.82; walker.add(body);
-      const head = new THREE.Mesh(headGeo, skin[Math.floor(R() * skin.length)]);
-      head.position.set(0, 1.23, 0); walker.add(head);
+      walker.name = 'city-civilian-pedestrian';
+      walker.userData.civilianPedestrian = true;
+      const topMat = tops[Math.floor(R() * tops.length)];
+      const pantMat = trousers[Math.floor(R() * trousers.length)];
+      const skinMat = skin[Math.floor(R() * skin.length)];
+      const shoeMat = shoes[Math.floor(R() * shoes.length)];
+      const add = (geometry, material, parent, x, y, z, scale = null) => {
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.set(x, y, z);
+        if (scale) mesh.scale.set(scale[0], scale[1], scale[2]);
+        mesh.castShadow = false; mesh.receiveShadow = false;
+        parent.add(mesh);
+        return mesh;
+      };
+
+      const pelvis = add(civilianGeo.pelvis, pantMat, walker, 0, 0.79, 0, [1.05, 1, 0.92]);
+      const torso = add(civilianGeo.torso, topMat, walker, 0, 1.08, 0, [1.0, 1.05, 0.9]);
+      add(civilianGeo.neck, skinMat, walker, 0, 1.37, 0);
+      const head = add(civilianGeo.head, skinMat, walker, 0, 1.53, 0, [0.94, 1.08, 0.94]);
+      const hairMat = hair[Math.floor(R() * hair.length)];
+      add(civilianGeo.hairCap, hairMat, walker, 0, 1.61, -0.005);
+      // Small face details make these read as people rather than uniform capsules.
+      for (const side of [-1, 1]) add(civilianGeo.eye,
+        new THREE.MeshBasicMaterial({ color: 0x171717 }), walker, side * 0.045, 1.55, 0.126);
+      if (R() < 0.22) {
+        add(civilianGeo.cap, hatMats[Math.floor(R() * hatMats.length)], walker, 0, 1.68, 0.01);
+        add(new THREE.BoxGeometry(0.22, 0.025, 0.13), hatMats[hatMats.length - 1], walker, 0, 1.65, 0.11);
+      }
+
       const arms = [], legs = [];
       for (const side of [-1, 1]) {
-        const arm = new THREE.Mesh(limbGeo, body.material);
-        arm.position.set(side * 0.22, 0.87, 0); walker.add(arm); arms.push(arm);
-        const leg = new THREE.Mesh(limbGeo, clothing[Math.floor(R() * clothing.length)]);
-        leg.position.set(side * 0.105, 0.36, 0); walker.add(leg); legs.push(leg);
+        const arm = new THREE.Group();
+        arm.position.set(side * 0.205, 1.23, 0);
+        walker.add(arm);
+        add(civilianGeo.upperArm, topMat, arm, 0, -0.145, 0);
+        const elbow = new THREE.Group();
+        elbow.position.y = -0.285;
+        arm.add(elbow);
+        add(civilianGeo.forearm, topMat, elbow, 0, -0.115, 0);
+        add(civilianGeo.hand, skinMat, elbow, 0, -0.245, 0.008);
+        arms.push(arm);
+
+        const leg = new THREE.Group();
+        leg.position.set(side * 0.095, 0.69, 0);
+        walker.add(leg);
+        add(civilianGeo.thigh, pantMat, leg, 0, -0.14, 0);
+        const knee = new THREE.Group();
+        knee.position.y = -0.29;
+        leg.add(knee);
+        add(civilianGeo.shin, pantMat, knee, 0, -0.13, 0);
+        add(civilianGeo.shoe, shoeMat, knee, 0, -0.3, 0.055);
+        legs.push(leg);
       }
-      const n = path.cum.length;
+      // A few everyday accessories break up the repeated silhouettes.
+      if (R() < 0.34) {
+        const bagMat = bagMats[Math.floor(R() * bagMats.length)];
+        add(civilianGeo.bag, bagMat, walker, 0, 1.04, -0.155);
+        for (const side of [-1, 1]) add(civilianGeo.strap, bagMat, walker, side * 0.17, 1.13, -0.1);
+      } else if (R() < 0.16) {
+        add(civilianGeo.bag, bagMats[Math.floor(R() * bagMats.length)], walker, 0.23, 0.76, 0.08, [0.78, 0.82, 0.7]);
+      }
+      // A plain centre seam and waistband add clothing structure without apron PPE.
+      add(new THREE.BoxGeometry(0.018, 0.34, 0.012),
+        new THREE.MeshStandardMaterial({ color: 0x22272b, roughness: 0.9 }), walker, 0, 1.08, 0.151);
+      add(new THREE.BoxGeometry(0.31, 0.045, 0.025),
+        new THREE.MeshStandardMaterial({ color: 0x272b30, roughness: 0.9 }), walker, 0, 0.88, 0.126);
+
       const distance = R() * Math.max(1, path.len - 8);
       this.walkers.push({
         group: walker, path, s: distance, dir: R() < 0.5 ? 1 : -1,
@@ -313,9 +398,9 @@ export class CityPedestrians {
       const z = pts[i * 3 + 2] + (pts[i * 3 + 5] - pts[i * 3 + 2]) * t;
       const dx = (pts[i * 3 + 3] - pts[i * 3]) * walker.dir;
       const dz = (pts[i * 3 + 5] - pts[i * 3 + 2]) * walker.dir;
-      walker.group.position.set(x, y + 0.05, z);
-      walker.group.rotation.y = headingToRotY(vecHeading(dx, dz));
       walker.phase += dt * (2.8 + walker.speed);
+      walker.group.position.set(x, y + 0.05 + Math.abs(Math.sin(walker.phase)) * 0.014, z);
+      walker.group.rotation.y = headingToRotY(vecHeading(dx, dz));
       const swing = Math.sin(walker.phase) * 0.38;
       walker.legs[0].rotation.z = swing;
       walker.legs[1].rotation.z = -swing;

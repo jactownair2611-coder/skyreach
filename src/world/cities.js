@@ -6,7 +6,7 @@ import { CITIES, AIRPORTS, heightAt, inAirportBounds, surfaceAt } from './geogra
 import { rng, clamp, smoothstep } from '../core/math.js';
 import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed, buildRoadTurnConnector, buildHighwayInterchangeRamp, isHighwayMergeBlocked, chooseRoadLink, citySignalPhase, citySignalAllows, citySignalStopOffset, cityTrafficTimeFactor, cityBusStopApproachSpeed, classifyRoadTurn, cityLaneFraction } from './roadTraffic.js?v=city-three-lane-turns-stage5-35';
 import { createGroundPoolMesh } from './lightPools.js';
-import { CityDrive, CityPedestrians } from './cityDrive.js?v=city-ground-camera-03';
+import { CityDrive, CityPedestrians } from './cityDrive.js?v=city-civilian-pedestrians-stage5-01';
 import { applyWetSurfaceMaterial } from './surfaceConditions.js?v=surface-conditions-01';
 
 const yieldCityFrame = () => new Promise((resolve) => {
@@ -419,7 +419,10 @@ export class Cities {
       c.hi.count = Math.floor(c.count * this.density);
       c.lo.count = Math.floor(c.count * this.density);
     }
-    if (this.cars && this.q) this.cars.setLimit(Math.floor(this.q.cars * this.density));
+    if (this.cars && this.q) {
+      const trafficScale = 0.65 + 0.7 * this.density; // the normal 0.5 city density keeps the preset's full traffic budget
+      this.cars.setLimit(Math.floor(this.q.cars * trafficScale));
+    }
     for (const item of this.lightMeshes || []) {
       item.mesh.geometry.setDrawRange(0, Math.floor(item.count * this.density));
     }
@@ -1750,6 +1753,7 @@ export class CityCars {
     this.cars = [];
     this.near = [];
     this.nearSet = new Set();
+    this.spawnFocusS = new Map();
     this.nearT = 99;
     this.nearAt = null;
     this.m = new THREE.Matrix4();
@@ -1840,13 +1844,23 @@ export class CityCars {
     if (this.cars.length > this.limit) this.cars.length = this.limit;
   }
   refreshNear(cam) {
-    const RAD = 7000;
+    const RAD = 5200;
     this.near = this.paths.filter((p) => Number.isFinite(p.len) && p.len > 1
       && Math.hypot(p.cx - cam.x, p.cz - cam.z) - p.rad < RAD);
     this.nearSet = new Set(this.near);
+    this.spawnFocusS = new Map();
     this.nearCum = [];
     let length = 0;
-    for (const p of this.near) { length += p.len; this.nearCum.push(length); }
+    for (const p of this.near) {
+      length += p.len; this.nearCum.push(length);
+      let nearest = Infinity, focusS = p.len * 0.5;
+      for (let i = 0; i < p.cum.length; i++) {
+        const dx = p.pts[i * 3] - cam.x, dz = p.pts[i * 3 + 2] - cam.z;
+        const distanceSq = dx * dx + dz * dz;
+        if (distanceSq < nearest) { nearest = distanceSq; focusS = p.cum[i]; }
+      }
+      if (nearest < (RAD + p.rad) * (RAD + p.rad)) this.spawnFocusS.set(p, focusS);
+    }
     this.nearLen = length;
     this.nearAt = { x: cam.x, z: cam.z };
     this.nearT = 0;
@@ -2261,7 +2275,7 @@ export class CityCars {
   spawn(car) {
     const cum = this.nearCum;
     if (!car || !this.near.length || !cum?.length || !(this.nearLen > 1)) return false;
-    for (let attempt = 0; attempt < 9; attempt++) {
+    for (let attempt = 0; attempt < 32; attempt++) {
       const pick = this.R() * this.nearLen;
       let lo = 0, hi = cum.length - 1;
       while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < pick) lo = mid + 1; else hi = mid; }
@@ -2269,7 +2283,7 @@ export class CityCars {
       if (!path || !Number.isFinite(path.len) || path.len <= 1) return false;
       const type = chooseCityVehicle(path, this.R);
       if (type.bus && type.id !== 'schoolBus' && !path.hw && path.w < 14) continue;
-      const position = this.R() * path.len;
+      const direction = path.oneWay ? 1 : (this.R() < 0.5 ? 1 : -1);
       const direction = path.oneWay ? 1 : (this.R() < 0.5 ? 1 : -1);
       const clearance = type.length * 0.5 + 8;
       const occupied = this.cars.some((other) => other !== car && other.p === path
@@ -2354,7 +2368,7 @@ export class CityCars {
     // Populate roads at a higher but capped density. Vehicle type weights are
     // biased toward buses in town and articulated freight on highways.
     const trafficFactor = cityTrafficTimeFactor(night);
-    const wanted = cityTrafficDemand(this.nearLen, this.limit, 56 / trafficFactor);
+    const wanted = cityTrafficDemand(this.nearLen, this.limit, 28 / trafficFactor);
     while (this.cars.length < wanted) {
       const car = {};
       if (!this.spawn(car)) break;

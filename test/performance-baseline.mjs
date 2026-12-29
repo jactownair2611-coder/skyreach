@@ -17,6 +17,8 @@ assert.equal(QUALITY[0].pr, 0.55);
 assert.equal(QUALITY[0].prMin, 0.35);
 assert.equal(QUALITY[0].shadows, false);
 assert.equal(QUALITY[0].aiMaxFlights?.[0], 0);
+assert.deepEqual(QUALITY.map((preset) => preset.cars), [220, 480, 900, 1200],
+  'city traffic budgets increase across presets while keeping a laptop-safe first tier');
 
 function withDevice(gpu, userAgent = 'Windows', deviceMemory = 16, hardwareConcurrency = 8) {
   Object.defineProperty(globalThis, 'navigator', {

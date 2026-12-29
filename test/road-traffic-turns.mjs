@@ -106,6 +106,8 @@ assert.ok(
   cityTrafficDemand(24000, 650, 56) > cityTrafficDemand(24000, 420, 72),
   'new traffic cap and spacing create a denser road network'
 );
+assert.ok(cityTrafficDemand(12000, 260, 28) > cityTrafficDemand(12000, 75, 56) * 3,
+  'the laptop traffic pool and tighter spacing materially increase active traffic');
 
 const highwayPath = road([0, 5, 0, 400, 5, 0], 11.2, 28);
 const localStreet = road([-100, 2, 180, 0, 2, 180], 12, 12);
@@ -173,6 +175,7 @@ assert.ok(residentialMix.schoolBus > arterialMix.schoolBus,
   'school buses are more common on neighbourhood streets');
 
 const citySource = readFileSync(new URL('../src/world/cities.js', import.meta.url), 'utf8');
+const pedestrianSource = readFileSync(new URL('../src/world/cityDrive.js', import.meta.url), 'utf8');
 assert.ok(citySource.includes('divided-highway-eastbound') && citySource.includes('divided-highway-westbound'),
   'highways build separate direction-specific carriageway paths');
 assert.ok(citySource.includes('const direction = path.oneWay ? 1 :'),
@@ -211,4 +214,21 @@ assert.ok(citySource.includes('city-three-lane-turns-stage5-35')
   && citySource.includes('laneFractionOut = cityLaneFraction(other.path'),
   'turn connectors preserve the outbound lane centre and reload the updated traffic module');
 
-console.log('Road traffic turn-connector and density checks passed.');
+assert.ok(citySource.includes('const RAD = 5200') && citySource.includes('this.spawnFocusS.set(p, focusS)'),
+  'traffic roads are selected around the camera and cache their nearest spawn position');
+assert.ok(citySource.includes('const spread = Math.min(path.len, 2200)')
+  && citySource.includes('for (let attempt = 0; attempt < 32; attempt++)'),
+  'car spawns are clustered on nearby road segments with enough placement retries');
+assert.ok(citySource.includes('cityTrafficDemand(this.nearLen, this.limit, 28 / trafficFactor)'),
+  'nearby roads use a shorter target spacing for much denser traffic');
+assert.ok(citySource.includes('const trafficScale = 0.65 + 0.7 * this.density'),
+  'city density continues to scale traffic without halving the normal preset budget');
+assert.ok(pedestrianSource.includes("walker.name = 'city-civilian-pedestrian'")
+  && pedestrianSource.includes('civilianPedestrian: true')
+  && pedestrianSource.includes('const trousers =')
+  && pedestrianSource.includes('const hair ='),
+  'sidewalk pedestrians use their own civilian models and clothing rather than ground handlers');
+assert.ok(!pedestrianSource.includes('makeWorker('),
+  'the city pedestrian system does not instantiate the apron ground-worker rig');
+
+console.log('Road traffic turns, density and civilian pedestrian checks passed.');
