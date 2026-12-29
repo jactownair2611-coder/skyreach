@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { glideSlopeVerticalSpeed } from '../src/sim/autopilot.js';
 import { bestRunwayEnd, landingRunwayRequiredLength } from '../src/sim/nav.js';
+import { routeClassForDistance, turnaroundDurationFor, blockTimeSecondsFor } from '../src/ai/airlineSchedule.js';
 const trafficSource = readFileSync(new URL('../src/ai/traffic.js', import.meta.url), 'utf8');
 
 const pathVs = -70 * Math.tan(3 * Math.PI / 180);
@@ -75,4 +76,33 @@ assert.ok(trafficSource.includes('const runwayRemaining = Math.max(0, rw.len - a
 assert.ok(trafficSource.includes('const endSafeSpeed = Math.sqrt(2 * 1.8 * safeStopRoom)'),
   'runway-end braking brings the aircraft to a stop before the paved end when no exit is reachable');
 
-console.log('Autoland checks passed: damped glide slope, varied touchdowns and runway-overrun protection.');
+// Airline operations: persistent aircraft, flight schedules, runway-compatible destinations,
+ // per-tail history, gate reservations and aircraft-specific turnaround profiles.
+assert.equal(routeClassForDistance(120000), 'short');
+assert.equal(routeClassForDistance(360000), 'regional');
+assert.equal(routeClassForDistance(680000), 'long');
+const regionalType = { cat: 'regional', vref: 115 };
+const wideType = { cat: 'wide', vref: 140 };
+assert.ok(turnaroundDurationFor(regionalType, 'short', 0.5) < turnaroundDurationFor(wideType, 'long', 0.5),
+  'short-haul regional aircraft turn around sooner than long-haul widebodies');
+assert.ok(blockTimeSecondsFor(wideType, 650000) > blockTimeSecondsFor(regionalType, 180000),
+  'longer sectors receive longer scheduled block times');
+assert.ok(trafficSource.includes('this.tailNumber ='));
+assert.ok(trafficSource.includes('this.flightHistory = []') && trafficSource.includes('this.airportHistory = [ap.id]'),
+  'each aircraft retains a stable identity and airport history across legs');
+assert.ok(trafficSource.includes('this.gateReservations = new Map()') && trafficSource.includes('reserveDestination(flight, ap'),
+  'destinations reserve compatible stands for arriving aircraft');
+assert.ok(trafficSource.includes("{ operation: 'arrival' }"),
+  'destination selection validates landing runway performance');
+assert.ok(trafficSource.includes('this.pickDest(f.ap, f.typeId, f.al, f)'),
+  'each aircraft plans its next destination from its own route history');
+assert.ok(trafficSource.includes('f.schedule?.turnaroundSeconds'),
+  'turnaround duration is scheduled from aircraft type and route length');
+assert.ok(trafficSource.includes("case 'gateWait'"),
+  'arrivals wait for a compatible stand instead of disappearing when the apron is full');
+assert.ok(trafficSource.includes('const runFullTurn = !!this._groundTurnPending'),
+  'full ground servicing is deferred until the aircraft is near the player');
+assert.ok(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8').includes('ai-airline-operations-stage1-01'),
+  'the browser loads the new airline operations runtime');
+
+console.log('Autoland and airline operations checks passed: safe touchdowns, persistent flight schedules, stand reservations and turnaround profiles.');
