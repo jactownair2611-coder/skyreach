@@ -479,7 +479,12 @@ export class CityDrive {
         return;
       }
       if (event.code === 'KeyC') { this.toggleDrivingCamera(); return; }
-      if (event.code === 'KeyM') { window.__skyreachFlightMap?.toggle(); return; }
+      if (event.code === 'KeyM' || event.code === 'KeyN') {
+        const flightMap = window.__skyreachFlightMap;
+        if (flightMap) flightMap.setVisible(!flightMap.visible);
+        else console.warn('[Skyreach] Flight map is not initialized yet.');
+        return;
+      }
       this.keys.add(event.code);
     };
     this._onKeyUp = (event) => this.keys.delete(event.code);
@@ -508,7 +513,7 @@ export class CityDrive {
       this._lookPointerId = null;
     };
     if (typeof window !== 'undefined') {
-      window.addEventListener('keydown', this._onKeyDown, { passive: false });
+      window.addEventListener('keydown', this._onKeyDown, { passive: false, capture: true });
       window.addEventListener('keyup', this._onKeyUp);
       window.addEventListener('blur', this._onBlur);
       window.addEventListener('pointerdown', this._onPointerDown, { passive: false });
@@ -594,7 +599,12 @@ export class CityDrive {
     const cameraMode = panel.querySelector('[data-drive-camera]');
     const mapButton = panel.querySelector('[data-drive-map]');
     if (cameraMode) cameraMode.onclick = () => this.toggleDrivingCamera();
-    if (mapButton) mapButton.onclick = () => window.__skyreachFlightMap?.toggle();
+    if (mapButton) mapButton.onclick = () => {
+      const flightMap = window.__skyreachFlightMap;
+      if (!flightMap) { this.updateUI('Flight tracker is still loading. Please try again in a moment.'); return; }
+      flightMap.setVisible(true);
+      flightMap.root?.style.setProperty('z-index', '12050');
+    };
     if (start) start.onclick = () => this.start();
     if (exit) exit.onclick = () => this.stop();
     if (arrive) arrive.onclick = () => this.requestAircraftTransfer();
@@ -1407,7 +1417,7 @@ export class CityDrive {
   dispose() {
     this.stop();
     if (typeof window !== 'undefined') {
-      window.removeEventListener('keydown', this._onKeyDown);
+      window.removeEventListener('keydown', this._onKeyDown, true);
       window.removeEventListener('keyup', this._onKeyUp);
       window.removeEventListener('blur', this._onBlur);
       window.removeEventListener('pointerdown', this._onPointerDown);
