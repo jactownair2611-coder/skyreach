@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   buildRoadTurnConnector,
+  chooseCityVehicle,
   buildHighwayInterchangeRamp,
   chooseRoadLink,
   isHighwayMergeBlocked,
@@ -86,6 +87,31 @@ const selectedLink = chooseRoadLink(eastbound, 1, [
 assert.notEqual(selectedLink.path, reverseExit,
   'traffic avoids an immediate reverse turn when a forward route is available');
 
+
+function sampleTraffic(path, seed) {
+  let state = seed >>> 0;
+  const random = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+  const counts = { bus: 0, heavy: 0, schoolBus: 0 };
+  for (let i = 0; i < 3000; i++) {
+    const vehicle = chooseCityVehicle(path, random);
+    if (vehicle.bus) counts.bus++;
+    if (vehicle.heavy) counts.heavy++;
+    if (vehicle.id === 'schoolBus') counts.schoolBus++;
+  }
+  return counts;
+}
+const residentialMix = sampleTraffic({ w: 9, hw: false }, 31);
+const arterialMix = sampleTraffic({ w: 16, hw: false }, 31);
+assert.ok(arterialMix.bus > residentialMix.bus,
+  'urban arterials carry more scheduled buses than residential streets');
+assert.ok(arterialMix.heavy > residentialMix.heavy,
+  'arterials carry more heavy freight and service vehicles than residential streets');
+assert.ok(residentialMix.schoolBus > arterialMix.schoolBus,
+  'school buses are more common on neighbourhood streets');
+
 const citySource = readFileSync(new URL('../src/world/cities.js', import.meta.url), 'utf8');
 assert.ok(citySource.includes('divided-highway-eastbound') && citySource.includes('divided-highway-westbound'),
   'highways build separate direction-specific carriageway paths');
@@ -102,5 +128,9 @@ assert.ok(citySource.includes('curved-highway-entry-ramp') && citySource.include
   'highway interchanges build separate directional entry and exit ramps');
 assert.ok(citySource.includes('isHighwayMergeBlocked') && citySource.includes('chooseRoadLink'),
   'traffic yields at highway merges and avoids unnecessary reverse turns');
+assert.ok(citySource.includes('city-avenue-double-yellow-centerlines')
+  && citySource.includes('city-crosswalk-and-avenue-markings')
+  && citySource.includes('addUrbanCrosswalks'),
+  'Stage 5.3 adds arterial lane markings, stop lines and zebra crossings');
 
 console.log('Road traffic turn-connector and density checks passed.');
