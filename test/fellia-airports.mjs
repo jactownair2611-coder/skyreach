@@ -36,8 +36,18 @@ assert.equal(spec('SPMI').terminalLayout, 'miami', 'Port Meridian uses a Miami-s
 assert.equal(spec('SPMI').terminalShape, 'ring', 'Port Meridian uses a multi-block ring terminal footprint');
 assert.equal(spec('SHBY').terminalLayout, 'satellite', 'Halcyon Bay uses detached satellite concourses');
 assert.equal(spec('SHBY').terminalShape, 'satellite');
+assert.equal(spec('SHBY').runwayLayout, 'terminal-between-parallel', 'Halcyon Bay places its terminal between parallel runways');
+assert.equal(airport('SHBY').runways.length, 2);
+assert.ok(airport('SHBY').runways[0].v > 0 && airport('SHBY').runways[1].v < 0,
+  'Halcyon Bay runways flank the central terminal apron');
+assert.ok(airport('SHBY').runways.every((rw) => rw.twyNodes.every((node) => node.v * rw.v > 0)),
+  'each Halcyon Bay runway taxiway faces inward toward the terminal');
+assert.ok(airport('SHBY').validation.connected, 'both runway systems connect to the shared apron taxi network');
 assert.equal(spec('SNGT').terminalLayout, 'mega-hub', 'Northgate uses a large multi-terminal hub plan');
 assert.equal(spec('SNGT').terminalShape, 'multi-block');
+assert.equal(spec('SNGT').runwayLayout, 'terminal-between-parallel');
+assert.equal(airport('SNGT').runways.length, 2);
+assert.ok(airport('SNGT').validation.connected && airport('SNGT').validation.invalidEdges === 0);
 assert.equal(airport('SPLC').terminal.style, 'island', 'island airports use compact Caribbean terminal architecture');
 assert.equal(spec('FLAZ').hdg, 44);
 assert.deepEqual(azure.runways.map((rw) => Math.round(rw.len)), [1964, 1680, 1988, 1176]);
