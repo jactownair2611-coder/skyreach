@@ -136,6 +136,23 @@ assert.ok(groundSource.includes('surfaceAt(this.pos.x, this.pos.z).h + 0.09'),
 assert.ok(groundSource.includes('surfaceAt(parkedPose.x, parkedPose.z).h + 0.09'),
   'AI ground equipment shares the parked aircraft local ground datum');
 
+// Global airport regression sweep: every generated field must retain a
+// connected taxi graph, valid gate nodes and non-overlapping runway/terminal
+// and terminal/taxiway footprints.
+for (const ap of AIRPORTS) {
+  assert.ok(ap.validation.connected, `${ap.id} taxi graph is connected`);
+  assert.equal(ap.validation.invalidEdges, 0, `${ap.id} has no invalid taxi edges`);
+  assert.ok(ap.validation.gateNodesValid, `${ap.id} has valid gate lane and stand nodes`);
+  assert.ok(ap.validation.runwayTerminalClearanceOK, `${ap.id} runways clear the terminal footprint`);
+  assert.ok(ap.validation.terminalTaxiwayClearanceOK, `${ap.id} taxiways clear the terminal footprint`);
+  assert.ok(ap.validation.gateSpawnClearanceOK, `${ap.id} gate spawn points clear runway pavements`);
+}
+assert.equal(spec('SLKS').runwayLayout, 'parallel',
+  'Lakeside Municipal uses a parallel secondary runway clear of the terminal');
+assert.equal(airport('SLKS').runways.length, 2);
+assert.ok(airport('SLKS').validation.runwayTerminalClearanceOK,
+  'both Lakeside runways clear the terminal building');
+
 const sarlo = spec('SARL');
 assert.equal(sarlo.runwayLayout, 'parallel', 'Sarlo has its restored side-by-side runway pair');
 assert.equal(sarlo.quickExits, true, 'Sarlo retains its older rapid-exit layout');
