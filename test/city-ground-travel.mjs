@@ -105,6 +105,8 @@ assert.match(drive, /1\.65 \+ halfWidth/,
   'player car uses a realistic side clearance instead of oversized traffic collision walls');
 assert.match(drive, /insideBox\(nx, nz, box, 0\.35\)/,
   'building collision padding stays close to visible footprints instead of creating broad invisible walls');
+assert.match(drive, /road\.path\.airportId \? 12 : 7/,
+  'airport access roads receive enough lateral driving clearance for the player car');
 assert.match(drive, /surfaceAt\(nx, nz\)/,
   'player vehicle samples world terrain height');
 assert.match(drive, /cityObstacleGrid\?\.get\(this\.cityId\)/,
