@@ -101,7 +101,7 @@ assert.ok(weather.includes('this._updateTornadoVisual(camPos, dt)'));
 assert.ok(weather.includes('this.hurricanes') && weather.includes('this.tornadoes'));
 assert.ok(weather.includes('hurricaneBandField(') && weather.includes('rotationalWind('),
   'severe systems alter regional weather and wind fields');
-assert.ok(weather.includes('spiral high cloud bands orbit a rare tropical cyclone'));
+assert.ok(weather.includes('Spiral high cloud bands orbit a rare tropical cyclone'));
 assert.ok(weather.includes('tornadoBirthRate(storm.shear)'),
   'tornadoes require a mature storm and favourable wind shear');
 assert.ok(weather.includes('this.r() < STRONG_TORNADO_CHANCE'),
