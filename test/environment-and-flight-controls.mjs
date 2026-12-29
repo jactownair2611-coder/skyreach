@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { cloudSunTransmission, cloudDiffuseTransmission, lunarPhase, lunarIllumination, SYNODIC_MONTH_DAYS, utcDayOfYear } from '../src/world/lighting.js';
 import { isTropicalOcean, hurricaneBandField, rotationalWind, tornadoBirthRate, STRONG_TORNADO_CHANCE } from '../src/world/severeWeather.js';
-import { advanceSurfaceWetness, advanceSurfaceWaterMm, surfaceWaterDepthMm, calculateSurfaceGrip } from '../src/world/surfaceConditions.js';
+import { advanceSurfaceWetness, advanceSurfaceWaterMm, surfaceWaterDepthMm, calculateSurfaceGrip } from '../src/world/surfacePhysics.js';
 
 const drySurface = advanceSurfaceWetness(0.6, 0, 12, 120);
 const lightRainSurface = advanceSurfaceWetness(0, 0.22, 8, 120);
