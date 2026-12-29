@@ -190,6 +190,9 @@ assert.ok(cities.includes('cityTrafficTimeFactor') && cities.includes('busStopUn
 assert.ok(cities.includes('city-multilevel-parking-garage')
   && cities.includes('directionSignBoardMesh'),
   'Stage 5.3.4 adds parking and directional road infrastructure');
+assert.ok(cities.includes('city-traffic-signal-ground-light-spill')
+  && cities.includes('this.signalGroundLights.visible = !far && night > 0.15'),
+  'traffic signals add low-cost colored light spill and pavement reflections at night');
 assert.ok(cities.includes('addUrbanTurnLaneArrows') && cities.includes('cityLaneFraction'),
   'Stage 5.3.3 links arterial lane markings to vehicle turn selection');
 
