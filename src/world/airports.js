@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AIRPORTS, surfaceAt, heightAt } from './geography.js';
 import { headingVec, DEG, rng, clamp, wrap360 } from '../core/math.js';
+import { applyWetSurfaceMaterial } from './surfaceConditions.js?v=surface-conditions-01';
 
 const yieldAirportFrame = () => new Promise((resolve) => {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve());
@@ -269,6 +270,9 @@ export class Airports {
       asphalt: 0.055, taxi: 0.16, concrete: 0.34, roof: 0.82,
       hangar: 0.24, wall: 0.075, metal: 0.045,
     })) addSeasonalSnow(this.mats[key], strength);
+    applyWetSurfaceMaterial(this.mats.asphalt, { darken: 0.18, roughness: 0.84, puddles: 0.24 });
+    applyWetSurfaceMaterial(this.mats.taxi, { darken: 0.16, roughness: 0.82, puddles: 0.22 });
+    applyWetSurfaceMaterial(this.mats.concrete, { darken: 0.12, roughness: 0.72, puddles: 0.19 });
     this.lightMat = makeGlowPointsMaterial(1.75);
     this.lightMat.vertexShader = this.lightMat.vertexShader.replace('attribute vec3 color;', 'attribute vec3 color; attribute float aFlash; varying float vF;').replace('vC = color;', 'vC = color; vF = aFlash;');
     this.lightMat.fragmentShader = this.lightMat.fragmentShader
