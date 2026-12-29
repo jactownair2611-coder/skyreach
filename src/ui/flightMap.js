@@ -190,7 +190,7 @@ export class FlightMapUI {
   }
 
   drawRoute(player) {
-    const route = player?.ap?.route;
+    const route = mapPlayer?.ap?.route;
     const legs = route?.legs;
     const fm = player?.fm;
     if (!Array.isArray(legs) || !legs.length || !fm?.pos) return;
@@ -324,8 +324,7 @@ export class FlightMapUI {
     }
     for (const airport of AIRPORTS) this.drawAirport(airport);
 
-    const player = G?.player;
-    this.drawRoute(player);
+    this.drawRoute(mapPlayer);
     const flights = G?.traffic?.flights || [];
     let airborne = 0, onGround = 0;
     for (const f of flights) {
@@ -334,14 +333,14 @@ export class FlightMapUI {
       if (parked) onGround++; else airborne++;
       this.drawPlane(f.x, f.z, f.hdg, parked ? '#ffc36d' : '#71c9f4', 3.2, parked);
     }
-    if (player?.fm?.pos) {
-      this.drawPlane(player.fm.pos.x, player.fm.pos.z, player.fm.heading, '#75e0a4', 6.1, false);
+    if (mapPlayer?.fm?.pos) {
+      this.drawPlane(mapPlayer.fm.pos.x, mapPlayer.fm.pos.z, mapPlayer.fm.heading, '#75e0a4', 6.1, false);
     }
     if (drive?.active) this.drawPlane(drive.x, drive.z, drive.heading, '#ffb36b', 5.2, false);
 
     const route = player?.ap?.route;
-    const destination = route?.dest || player?.dest?.id || 'NO ACTIVE ROUTE';
-    const title = player ? `${player.callsign || 'PLAYER'} · ${player.typeId || ''} · DEST ${destination}` : 'No player aircraft selected';
+    const destination = route?.dest || mapPlayer?.dest?.id || 'NO ACTIVE ROUTE';
+    const title = mapPlayer ? `${mapPlayer.callsign || 'PLAYER'} · ${mapPlayer.typeId || ''} · DEST ${destination}` : 'No player aircraft selected';
     this.lastSummary = `AI ${flights.length} · ${airborne} airborne · ${onGround} ground · ${title}`;
     if (this.status) this.status.textContent = this.lastSummary;
   }
