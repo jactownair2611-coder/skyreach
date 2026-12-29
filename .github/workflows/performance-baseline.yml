@@ -31,6 +31,8 @@ jobs:
           node --check src/world/biomes.js
           node --check src/aircraft/types.js
           node --check src/sim/flight.js
+          node --check src/sim/autopilot.js
+          node --check src/ui/flightMap.js
           node --check src/cockpit/cockpit.js
           node --check src/world/sky.js
           node --check src/world/weather.js
@@ -46,6 +48,10 @@ jobs:
         run: node test/road-traffic-turns.mjs
       - name: Verify city ground travel, sidewalks and collision integration
         run: node test/city-ground-travel.mjs
+      - name: Verify full-world flight map, AI traffic and heading orientation
+        run: node test/world-flight-map.mjs
+      - name: Verify ILS and autoland vertical guidance stability
+        run: node test/autoland-guidance.mjs
       - name: Verify weather, cockpit and ground handling
         run: node test/environment-and-flight-controls.mjs
       - name: Validate mirrored A321neo Sharklet frames
