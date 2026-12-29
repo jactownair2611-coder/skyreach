@@ -287,6 +287,141 @@ export class Weather {
     this.cloudCenter = null;
     this.sortTimer = 0;
   }
+
+  // One batched decal layer projects soft, wind-shifted cloud shadows onto nearby
+  // terrain. It is visual-only and never allocates per-cloud shadow lights.
+  buildCloudShadows() {
+    const size = 96, data = new Uint8Array(size * size * 4);
+    const noise = makeNoise(12041);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const u = (x + 0.5 - size * 0.5) / (size * 0.5);
+      const v = (y + 0.5 - size * 0.5) / (size * 0.5);
+      const radius = Math.sqrt(u * u + v * v);
+      const breakup = noise.fbm(x / 17, y / 17, 3) * 0.5 + 0.5;
+      const edge = smoothstep(1.16, 0.54, radius + (breakup - 0.5) * 0.18);
+      const alpha = clamp(edge * (0.68 + breakup * 0.26), 0, 1);
+      const k = (y * size + x) * 4;
+      data[k] = data[k + 1] = data[k + 2] = 255;
+      data[k + 3] = Math.round(alpha * 255);
+    }
+    this.cloudShadowTexture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+    this.cloudShadowTexture.colorSpace = THREE.NoColorSpace;
+    this.cloudShadowTexture.magFilter = THREE.LinearFilter;
+    this.cloudShadowTexture.minFilter = THREE.LinearMipmapLinearFilter;
+    this.cloudShadowTexture.generateMipmaps = true;
+    this.cloudShadowTexture.needsUpdate = true;
+    const geometry = new THREE.PlaneGeometry(1, 1);
+    geometry.rotateX(-Math.PI / 2);
+    const material = new THREE.MeshBasicMaterial({
+      color: 0xffffff, map: this.cloudShadowTexture, transparent: true,
+      opacity: 0.34, depthWrite: false, depthTest: true,
+      blending: THREE.MultiplyBlending, side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    });
+    this.shadowLimit = 128;
+    this.cloudShadowMesh = new THREE.InstancedMesh(geometry, material, this.shadowLimit);
+    this.cloudShadowMesh.name = 'Regional Cloud Shadows';
+    this.cloudShadowMesh.count = 0;
+    this.cloudShadowMesh.frustumCulled = false;
+    this.cloudShadowMesh.renderOrder = 2.7;
+    this.cloudShadowMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.scene.add(this.cloudShadowMesh);
+    this.shadowDummy = new THREE.Object3D();
+    this.shadowColor = new THREE.Color();
+  }
+
+  buildSevereWeatherVisuals() {
+    this.tornadoVisual = new THREE.Group();
+    this.tornadoVisual.name = 'Regional Tornado Funnel';
+    const outer = new THREE.Mesh(
+      new THREE.CylinderGeometry(310, 46, 2350, 22, 18, true),
+      new THREE.MeshBasicMaterial({ color: 0x77818a, transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide })
+    );
+    outer.position.y = 1175;
+    const inner = new THREE.Mesh(
+      new THREE.CylinderGeometry(178, 18, 2050, 18, 16, true),
+      new THREE.MeshBasicMaterial({ color: 0x39434d, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide })
+    );
+    inner.position.y = 1060;
+    const dust = new THREE.Mesh(
+      new THREE.TorusGeometry(190, 42, 8, 34),
+      new THREE.MeshBasicMaterial({ color: 0x817b70, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide })
+    );
+    dust.rotation.x = Math.PI / 2; dust.position.y = 55;
+    this.tornadoVisual.add(outer, inner, dust);
+    this.tornadoVisual.visible = false;
+    this.tornadoVisual.renderOrder = 5.8;
+    this.scene.add(this.tornadoVisual);
+  }
+
+  _updateCloudShadows(camPos, sky, dt) {
+    if (!this.cloudShadowMesh) return;
+    this.cloudShadowTimer -= Math.max(0, dt || 0);
+    if (this.cloudShadowTimer > 0) return;
+    this.cloudShadowTimer = 0.48;
+    const sun = sky?.sunDir;
+    if (!sun || sun.y < 0.14 || (sky.sun?.intensity || 0) < 0.08 || !this.nearClusters?.length) {
+      this.cloudShadowMesh.count = 0;
+      this.cloudShadowMesh.visible = false;
+      return;
+    }
+    const candidates = [];
+    for (const cloud of this.nearClusters) {
+      const ground = heightAt(cloud.x, cloud.z);
+      const altitude = (cloud.y0 + cloud.y1) * 0.5 - ground;
+      if (altitude < 180 || altitude > 8200) continue;
+      const shade = clamp((cloud.dark || 0) * 0.72 + (1 - cloud.vis) * 0.12, 0, 0.42);
+      if (shade < 0.055) continue;
+      const x = cloud.x - (sun.x / Math.max(0.14, sun.y)) * altitude * 0.88;
+      const z = cloud.z - (sun.z / Math.max(0.14, sun.y)) * altitude * 0.88;
+      const distance = Math.hypot(x - camPos.x, z - camPos.z);
+      if (distance > 59000) continue;
+      candidates.push({ x, z, shade, sx: cloud.sx, sz: cloud.sz, score: shade / (1 + distance / 24000) });
+    }
+    candidates.sort((a, b) => b.score - a.score);
+    const count = Math.min(this.shadowLimit, candidates.length);
+    const dummy = this.shadowDummy, color = this.shadowColor;
+    for (let i = 0; i < count; i++) {
+      const cloud = candidates[i];
+      const ground = heightAt(cloud.x, cloud.z);
+      dummy.position.set(cloud.x, ground + 2.2, cloud.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(cloud.sx * 2.05, cloud.sz * 2.05, 1);
+      dummy.updateMatrix();
+      this.cloudShadowMesh.setMatrixAt(i, dummy.matrix);
+      const darken = clamp(cloud.shade * 0.58, 0.025, 0.24);
+      color.setRGB(1 - darken, 1 - darken * 0.92, 1 - darken * 0.78);
+      this.cloudShadowMesh.setColorAt(i, color);
+    }
+    this.cloudShadowMesh.count = count;
+    this.cloudShadowMesh.visible = count > 0;
+    if (count) {
+      this.cloudShadowMesh.instanceMatrix.needsUpdate = true;
+      if (this.cloudShadowMesh.instanceColor) this.cloudShadowMesh.instanceColor.needsUpdate = true;
+    }
+  }
+
+  _updateTornadoVisual(camPos, dt) {
+    const tornado = this.tornadoes.length
+      ? this.tornadoes.reduce((best, item) =>
+        Math.hypot(item.x - camPos.x, item.z - camPos.z) <
+        Math.hypot(best.x - camPos.x, best.z - camPos.z) ? item : best, this.tornadoes[0])
+      : null;
+    if (!tornado) { this.tornadoVisual.visible = false; return; }
+    const distance = Math.hypot(tornado.x - camPos.x, tornado.z - camPos.z);
+    if (distance > 105000) { this.tornadoVisual.visible = false; return; }
+    const ground = heightAt(tornado.x, tornado.z);
+    this.tornadoVisual.position.set(tornado.x, ground, tornado.z);
+    this.tornadoVisual.rotation.y = tornado.age * (tornado.rotation || 1) * 0.42;
+    const size = 0.62 + tornado.intensity * 0.58;
+    this.tornadoVisual.scale.set(size, 0.82 + tornado.intensity * 0.34, size);
+    const fade = 1 - smoothstep(72000, 105000, distance);
+    this.tornadoVisual.children[0].material.opacity = (0.22 + tornado.intensity * 0.23) * fade;
+    this.tornadoVisual.children[1].material.opacity = (0.12 + tornado.intensity * 0.16) * fade;
+    this.tornadoVisual.children[2].material.opacity = (0.16 + tornado.intensity * 0.2) * fade;
+    this.tornadoVisual.visible = fade > 0.01;
+  }
+
   // Close-range wisps are separate from the distant cloud billboards. They are
   // real world-space particles advected by wind, so the aircraft naturally flies
   // through them instead of carrying a white overlay attached to the camera.
