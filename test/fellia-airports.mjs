@@ -59,6 +59,13 @@ for (const id of ['SHBY', 'SNGT']) {
     `${id} remote apron connectors sit completely beyond the parked-aircraft row`);
   assert.ok(ap.validation.terminalTaxiwayClearanceOK,
     `${id} taxiway centerlines do not cut through the terminal footprint`);
+  for (const runway of ap.runways) {
+    for (const node of runway.twyNodes) {
+      const globalV = runway.v + node.v;
+      assert.ok(globalV > ap.terminal.v1 + 100 || globalV < ap.terminal.v0 - 100,
+        `${id} inward runway taxi lane clears the full concourse depth`);
+    }
+  }
   const remoteLaneIds = new Set(remote.map((gate) => gate.laneNode));
   assert.ok(!ap.edges.some((edge) =>
     edge.kind === 'conn' && (remoteLaneIds.has(edge.a) || remoteLaneIds.has(edge.b))
