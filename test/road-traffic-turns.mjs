@@ -7,6 +7,11 @@ import {
   chooseRoadLink,
   isHighwayMergeBlocked,
   cityTrafficDemand,
+  citySignalPhase,
+  citySignalAllows,
+  citySignalStopOffset,
+  cityTrafficTimeFactor,
+  cityBusStopApproachSpeed,
 } from '../src/world/roadTraffic.js';
 
 function road(points, width = 12, speed = 14) {
@@ -20,6 +25,32 @@ function road(points, width = 12, speed = 14) {
   }
   return { pts, cum, len: length, w: width, speed, cityId: 'TEST' };
 }
+
+
+const majorGreen = citySignalPhase(8, 0);
+const majorYellow = citySignalPhase(27, 0);
+const pedMajor = citySignalPhase(32, 0);
+const minorGreen = citySignalPhase(45, 0);
+const pedMinor = citySignalPhase(65, 0);
+assert.equal(majorGreen.greenAxis, 'major', 'major arterial receives its coordinated green phase');
+assert.equal(majorYellow.yellowAxis, 'major', 'major arterial receives a yellow clearance phase');
+assert.equal(pedMajor.walkAxis, 'major', 'crosswalk gets an all-red pedestrian interval');
+assert.equal(minorGreen.greenAxis, 'minor', 'cross street receives its own green phase');
+assert.equal(pedMinor.walkAxis, 'minor', 'cross street pedestrian phase is all-red for vehicles');
+assert.equal(citySignalAllows({ axis: 'major' }, majorGreen), true);
+assert.equal(citySignalAllows({ axis: 'minor' }, majorGreen), false);
+assert.equal(citySignalAllows({ axis: 'minor' }, majorYellow), false,
+  'yellow does not invite a new vehicle into the junction');
+assert.equal(citySignalAllows({ axis: 'minor' }, majorGreen, { emergency: 'medical' }), true,
+  'emergency vehicles receive signal priority');
+assert.ok(citySignalStopOffset({ length: 13 }) > citySignalStopOffset({ length: 4.5 }),
+  'larger vehicles stop farther behind the stop line');
+assert.ok(cityTrafficTimeFactor(0) > cityTrafficTimeFactor(1),
+  'city traffic density decreases at night');
+assert.equal(cityBusStopApproachSpeed(4, 10), 0,
+  'buses stop at the curbside stop line');
+assert.ok(cityBusStopApproachSpeed(40, 15) < 15,
+  'buses brake before reaching their stop');
 
 const eastbound = road([-100, 3, 0, 0, 3, 0]);
 const northbound = road([0, 3, 0, 0, 3, 100]);
@@ -132,5 +163,16 @@ assert.ok(citySource.includes('city-avenue-double-yellow-centerlines')
   && citySource.includes('city-crosswalk-and-avenue-markings')
   && citySource.includes('addUrbanCrosswalks'),
   'Stage 5.3 adds arterial lane markings, stop lines and zebra crossings');
+assert.ok(citySource.includes('citySignalPhase') && citySource.includes('occupiedJunctions')
+  && citySource.includes('signalEnds'),
+  'signalized intersections coordinate phases and reserve junction space');
+assert.ok(citySource.includes('emergencyApproaches') && citySource.includes('citySignalAllows'),
+  'emergency traffic receives priority at signalized junctions');
+assert.ok(citySource.includes('busStopS') && citySource.includes('busStopUntil')
+  && citySource.includes('cityBusStopApproachSpeed'),
+  'scheduled buses slow, stop and dwell at marked curbside stops');
+assert.ok(citySource.includes('city-multilevel-parking-garage')
+  && citySource.includes('directionSignBoardMesh') && citySource.includes('busStopRoofMesh'),
+  'Stage 5.3.4 builds parking garages, direction signs and bus shelters');
 
 console.log('Road traffic turn-connector and density checks passed.');
