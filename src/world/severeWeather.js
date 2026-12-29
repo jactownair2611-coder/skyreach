@@ -6,12 +6,13 @@ const smoothstep = (a, b, x) => {
   return t * t * (3 - 2 * t);
 };
 
-// Aerisia's island chain and Solaria are the warm tropical-ocean belt.
-// Systems only form over actual ocean cells, never over airports or cities.
+// The island chain, Solaria and Fellia's coastal waters form the warm
+// tropical-ocean belt. Systems only form over actual ocean cells.
 export function isTropicalOcean(x, z, groundHeight) {
+  const tropicalLongitude = (x > 110000 && x < 530000) || (x >= 530000 && x < 760000);
   return Number.isFinite(groundHeight) &&
     groundHeight < -4 &&
-    x > 110000 && x < 530000 &&
+    tropicalLongitude &&
     Math.abs(z) < 106000;
 }
 
