@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { cloudSunTransmission, cloudDiffuseTransmission, lunarPhase, lunarIllumination, SYNODIC_MONTH_DAYS } from '../src/world/lighting.js';
+import { cloudSunTransmission, cloudDiffuseTransmission, lunarPhase, lunarIllumination, SYNODIC_MONTH_DAYS, utcDayOfYear } from '../src/world/lighting.js';
 
 const clear = cloudSunTransmission(0, 0, 0);
 const scattered = cloudSunTransmission(0.38, 0, 0);
@@ -17,6 +17,9 @@ assert.ok(rain < overcast, 'heavy precipitation reduces direct sunlight further'
 assert.ok(inCloud < clear, 'the aircraft receives reduced direct light inside a cloud');
 assert.ok(cloudDiffuseTransmission(0.95) < cloudDiffuseTransmission(0.1),
   'diffuse sky illumination is softened under a solid cloud deck');
+
+assert.equal(utcDayOfYear(new Date('2026-12-28T12:00:00Z')), 362,
+  'calendar date converts to the correct day of year');
 
 const newMoonDay = 6 + (18 * 60 + 14) / 1440;
 const firstQuarter = lunarPhase(newMoonDay + SYNODIC_MONTH_DAYS * 0.25, 2000);
