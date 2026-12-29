@@ -33,7 +33,7 @@ async function start() {
     code = code.replace("import * as THREE from 'three';",
       "import * as THREE from 'three';\nimport { FlightMapUI } from './ui/flightMap.js?v=world-flight-map-01';");
     // Force the updated A321neo geometry module to bypass any cached pre-fix copy.
-    code = code.replace(/(\.\/aircraft\/model\.js\?v=)[^'"]+/, (match, prefix) => prefix + 'model-ground-transfer-01');
+    code = code.replace(/(\.\/aircraft\/model\.js\?v=)[^'"]+/, (match, prefix) => prefix + 'fleet-pooled-beams-01');
     // Refresh the airline registry so the picker sees newly added carriers.
     code = code.replace(/(\.\/aircraft\/types\.js)(?:\?v=[^'\"]*)?/g, '$1?v=fellia-airlines-02');
 
@@ -46,9 +46,9 @@ async function start() {
     code = code.replace(/(\.\/ground\/ground\.js)(?:\?v=[^'"]*)?/g, '$1?v=local-jetbridge-ground-01');
     code = code.replace(/(\.\/world\/biomes\.js)(?:\?v=[^'"]*)?/g, '$1?v=fellia-biomes-01');
     code = code.replace(/(\.\/ai\/traffic\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-finger-pier-taxi-01');
-    code = code.replace(/(\.\/cockpit\/cockpit\.js)(?:\?v=[^'"]*)?/g, '$1?v=cockpit-ground-transfer-01');
+    code = code.replace(/(\.\/cockpit\/cockpit\.js)(?:\?v=[^'"]*)?/g, '$1?v=cockpit-windshield-rain-01');
     code = code.replace(/(\.\/sim\/flight\.js)(?:\?v=[^'"]*)?/g, '$1?v=flight-ground-transfer-01');
-    code = code.replace(/(\.\/world\/sky\.js)(?:\?v=[^'"]*)?/g, '$1?v=cloud-lighting-01');
+    code = code.replace(/(\.\/world\/sky\.js)(?:\?v=[^'"]*)?/g, '$1?v=sun-moon-weather-lighting-01');
     code = code.replace(/(\.\/world\/weather\.js)(?:\?v=[^'"]*)?/g, '$1?v=cloud-lighting-01');
     code = code.replace(/(\.\/core\/quality\.js)(?:\?v=[^'"]*)?/g, '$1?v=road-traffic-density-01');
     code = code.replace(/(\.\/sim\/autopilot\.js)(?:\?v=[^'"]*)?/g, '$1?v=autoland-stable-glideslope-03');
