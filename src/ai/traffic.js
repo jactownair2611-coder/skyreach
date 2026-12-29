@@ -542,19 +542,30 @@ export class Traffic {
     f.state = 'descent'; f.ap = ap;
     this.arrivalSetup(f, approachRunway);
     if (!terrainApproach) {
-      // Seed the opening traffic bank already established on a stable, straight-in
-      // final so the airport is active immediately after the player spawns.
+      // Seed a straight-in final only when the sampled terrain under that
+      // spawn point is compatible with the runway glide path. Otherwise keep
+      // the aircraft on its planned arrival and let it intercept from a safe
+      // altitude instead of creating an already-underground final.
       const u = f.rwU, end = approachRunway.end;
       const along = Math.max(14500, Math.min(approachDistance, 21000));
-      f.x = end.thr.x + u.x * along;
-      f.z = end.thr.z + u.z * along;
-      f.y = ap.elev + Math.tan(3 * DEG) * along + 15;
-      f.hdg = end.hdg;
-      f.v = this.t2vapp(f) * KT;
-      f.vs = -f.v * Math.tan(3 * DEG);
-      f.onGround = false; f.gear = 1; f.flaps = 0.65;
-      f.state = 'final'; f.gsCap = true; f.wpi = (f.wps || []).length;
-      f.distThr = along;
+      const finalX = end.thr.x + u.x * along;
+      const finalZ = end.thr.z + u.z * along;
+      const pathAltitude = Math.max(ap.elev, groundY(end.thr.x, end.thr.z))
+        + Math.tan(3 * DEG) * along + 15;
+      const terrainAltitude = groundY(finalX, finalZ) + f.gearH + 180;
+      if (terrainAltitude <= pathAltitude + 120) {
+        f.x = finalX;
+        f.z = finalZ;
+        f.y = Math.max(pathAltitude, terrainAltitude);
+        f.hdg = end.hdg;
+        f.v = this.t2vapp(f) * KT;
+        f.vs = -f.v * Math.tan(3 * DEG);
+        f.onGround = false; f.gear = 1; f.flaps = 0.65;
+        f.state = 'final'; f.gsCap = true; f.wpi = (f.wps || []).length;
+        f.distThr = along;
+      } else {
+        f.y = Math.max(f.y, groundY(f.x, f.z) + f.gearH + 1200 * FT);
+      }
     }
     this.setLights(f, 'air');
     return f;
@@ -1625,11 +1636,17 @@ export class Traffic {
       // airport metadata. A local terrain floor prevents a bad elevation datum
       // from pulling an aircraft below rising ground on short final.
       const thresholdElev = Math.max(ap.elev, groundY(e.thr.x, e.thr.z));
-      const terrainFloor = groundY(f.x, f.z) + f.gearH + 45;
-      const gsAlt = Math.max(
-        thresholdElev + Math.max(0, along) * Math.tan(3 * DEG) + 15,
-        along > 450 ? terrainFloor : thresholdElev + 15
-      );
+      const nominalGsAlt = thresholdElev + Math.max(0, along) * Math.tan(3 * DEG) + 15;
+      // Do not bend the glide path upward over a ridge and then descend behind
+      // it: that terrain-following behaviour can outrun the vertical controller.
+      // If terrain intrudes into the protected 3-degree path, discontinue early.
+      const terrainFloor = groundY(f.x, f.z) + f.gearH + 90;
+      if (along > 1200 && terrainFloor > nominalGsAlt + 35) {
+        f.goAroundReason = 'terrain obstructs the approach path';
+        this.goAround(f);
+        return;
+      }
+      const gsAlt = Math.max(nominalGsAlt, along > 450 ? terrainFloor : thresholdElev + 15);
       if (!f.gsCap && f.y >= gsAlt - 15) { f.gsCap = true; f.gear = 1; }
       const vapp = this.t2vapp(f) * KT;
       const wx = this.G.weather?.sample(f.x, f.z);
@@ -1757,6 +1774,20 @@ export class Traffic {
     tgtSpd = Math.min(tgtSpd, (f.t.vmo || 340) * 0.92 * KT, f.y < 10000 * FT ? 250 * KT : 1e9);
     if (f.t.cat === 'ga' && f.state !== 'final' && f.state !== 'flare') tgtSpd = Math.min(tgtSpd, (f.state === 'arrive' || f.state === 'hold' || f.state === 'goAround' ? f.t.vref * 1.6 : f.t.vmo * 0.85) * KT);
     this.flyKinematics(f, dt, { tgtHdg, tgtAlt, tgtSpd, vsUp, vsDn, maxBank });
+    // Last-resort terrain protection for every airborne AI phase. A bad
+    // elevation datum or a late terrain sample must never let an aircraft
+    // continue below the local surface.
+    if (!f.onGround && !['rollout', 'exit'].includes(f.state)) {
+      const terrainLimit = groundY(f.x, f.z) + f.gearH + 35;
+      if (f.y < terrainLimit) {
+        f.y = terrainLimit;
+        f.vs = Math.max(0, f.vs);
+        if (f.state !== 'goAround') {
+          f.goAroundReason = 'terrain clearance protection';
+          this.goAround(f);
+        }
+      }
+    }
   }
   flyKinematics(f, dt, { tgtHdg, tgtAlt, tgtSpd, vsUp, vsDn, maxBank }) {
     // Lightweight airborne deconfliction. Only the higher sequence-numbered
