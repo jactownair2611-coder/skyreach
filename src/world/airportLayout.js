@@ -634,18 +634,18 @@ export function buildLayout(spec) {
             rwy: rw.id, terminalEndConnector: true,
           });
         if (branch !== nearest) {
-          link(nearest, branch, \`\${rw.twyName}\${sign < 0 ? 'W' : 'E'}\`, 'twy', 30);
+          link(nearest, branch, rw.twyName + (sign < 0 ? 'W' : 'E'), 'twy', 30);
         }
         const steps = Math.max(8, Math.ceil(Math.abs(branchV - twyOff) / 90));
         let previous = branch;
         for (let step = 1; step < steps; step++) {
           const v = branchV + (twyOff - branchV) * step / steps;
           const node = addNode(u, v, 'conn', { terminalEndConnector: true, rwy: rw.id });
-          link(previous, node, \`\${rw.twyName}\${sign < 0 ? 'W' : 'E'}-APRON\`, 'conn', 30);
+          link(previous, node, rw.twyName + (sign < 0 ? 'W' : 'E') + '-APRON', 'conn', 30);
           previous = node;
         }
         const apronNode = addNode(u, twyOff, 'twy', { terminalApronSpine: true });
-        link(previous, apronNode, \`\${rw.twyName}\${sign < 0 ? 'W' : 'E'}-APRON\`, 'conn', 30);
+        link(previous, apronNode, rw.twyName + (sign < 0 ? 'W' : 'E') + '-APRON', 'conn', 30);
         twyA.push(apronNode);
       }
     }
