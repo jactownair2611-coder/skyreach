@@ -63,7 +63,19 @@ assert.match(drive, /this\.deactivateDrivingCamera\(\)/,
 assert.match(drive, /captureAircraftCameraState\(\)/, 'city driving saves the aircraft camera state before taking over the renderer');
 assert.match(drive, /restoreAircraftCameraState\(\)/, 'parking the car reattaches and restores the original aircraft camera');
 assert.match(drive, /cameraStateBeforeDrive = null/, 'camera handoff snapshots are cleared after restoration or arrival transfer');
-assert.ok(loader.includes('city-camera-orbit-stage5-01'), 'runtime loader refreshes the camera restoration module');
+assert.ok(loader.includes('city-sarlo-spawn-cockpit-transfer-01'), 'runtime loader refreshes the camera restoration module');
+
+
+assert.match(drive, /candidate !== this\.driveCamera/,
+  'cockpit handoff never mistakes the driving chase camera for the aircraft camera');
+assert.match(drive, /findAirportAccessSpawn\(\)/,
+  'airport terminal access road provides a fallback when a city has no usable home spawn');
+assert.match(drive, /path\.airportId === airport\.id && path\.name === 'airport-access-road'/,
+  'airport fallback is restricted to the selected city airport access road');
+assert.match(drive, /&& !gate\.occupied/,
+  'cockpit transfer only reserves an unoccupied compatible passenger stand');
+assert.match(drive, /Cockpit transfer failed safely/,
+  'failed cockpit transfer rolls back and leaves the car-driving session active');
 
 assert.match(drive, /findNearbyRoadSpawn\(\)/,
   'driving can use a nearby valid street when a generated home spawn is not ready');
