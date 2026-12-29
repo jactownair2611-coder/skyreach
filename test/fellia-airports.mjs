@@ -50,12 +50,16 @@ assert.deepEqual(spec('FLSB').allowedAircraftCategories, ['ga']);
 assert.equal(TYPES.DHC6.cat, 'turboprop');
 assert.equal(TYPES.C172.cat, 'ga');
 const trafficSource = readFileSync(new URL('../src/ai/traffic.js', import.meta.url), 'utf8');
+const layoutSource = readFileSync(new URL('../src/world/airportLayout.js', import.meta.url), 'utf8');
 const groundSource = readFileSync(new URL('../src/ground/ground.js', import.meta.url), 'utf8');
 assert.ok(trafficSource.includes('const idAllowed = ap.allowedAircraftIds?.includes(typeId) || false;')
   && trafficSource.includes('const categoryAllowed = ap.allowedAircraftCategories?.includes(t.cat) || false;')
   && trafficSource.includes('if (!idAllowed && !categoryAllowed) return false;'),
   'Saba strip accepts the Twin Otter or GA aircraft rather than requiring both restrictions at once');
 assert.match(trafficSource, /BEACH-FAF/, 'Beachport has a dedicated coastal final approach');
+assert.ok(layoutSource.includes('const curveSteps = Math.max(12, Math.ceil(firstLength / 12))')
+  && trafficSource.includes('if (n.noFillet) p.noFillet = true'),
+  'AI quick-exit path reuses the rendered curved pavement samples');
 
 assert.ok(groundSource.includes('surfaceAt(this.pos.x, this.pos.z).h + 0.09'),
   'each jetbridge foundation follows the pavement elevation at its own apron position');
@@ -68,6 +72,19 @@ assert.equal(sarlo.quickExits, true, 'Sarlo retains its older rapid-exit layout'
 assert.deepEqual(airport('SARL').runways.map((rw) => Math.round(rw.len)), [1964, 1680]);
 assert.equal(Math.abs(airport('SARL').runways[1].v), 420, 'Sarlo runway centerlines remain close together');
 assert.ok(airport('SARL').runways.every((rw) => rw.rapidExitNodes.length > 0), 'both Sarlo runways have quick exits');
+for (const rw of [...airport('SARL').runways, ...quickExitAirports.flatMap((id) => airport(id).runways)]) {
+  for (const exit of rw.rapidExitNodes) {
+    assert.ok(exit.pathNodes?.length >= 8, 'quick exits use a sampled curved pavement centerline');
+    assert.equal(exit.pathNodes[0].id, exit.runwayNode.id, 'curved exit begins at its runway node');
+    assert.equal(exit.pathNodes.at(-1).id, exit.taxiNode.id, 'curved exit ends at its taxiway node');
+    assert.ok(exit.pathNodes.every((node) => node.noFillet),
+      'AI follows paved quick-exit curve points without adding an off-pavement fillet');
+    assert.ok(exit.pathNodes.some((node) => Number.isFinite(node.r)),
+      'quick-exit curve stores turn radius for safe taxi speed control');
+  }
+}
+assert.ok(airport('SARL').edges.some((edge) => edge.kind === 'exit' && edge.width >= 28),
+  'quick-exit curve geometry uses a wide paved turnoff');
 assert.ok(airport('SARL').validation.connected && airport('SARL').validation.gateNodesValid);
 assert.ok(airport('SARL').validation.runwayTerminalClearanceOK && airport('SARL').validation.gateSpawnClearanceOK);
 assert.equal(sarlo.maxAircraftSpan, 51.92);
