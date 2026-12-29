@@ -9,7 +9,7 @@ import { TYPES, AIRLINES, liveriesFor, aircraftIdFor } from '../aircraft/types.j
 import { AIRPORTS, surfaceAt, cityInfluence } from '../world/geography.js';
 import { taxiPath, holdNodeForEnd, runwayEntryPath } from '../world/airportLayout.js';
 import { runwayFrame, runwayPoint, inboundApproachPoint } from './arrivalGeometry.js';
-import { bestRunwayEnd } from '../sim/nav.js?takeoff-performance-runway-selection-01';
+import { bestRunwayEnd } from '../sim/nav.js?landing-runway-length-guard-01';
 import { DEG, RAD, KT, FT, NM, clamp, lerp, wrap360, angDiff, headingVec, vecHeading, headingToRotY, rng } from '../core/math.js';
 
 const R = rng(7771);
@@ -249,8 +249,13 @@ class AIFlight {
     this.takeoffPerf = 0.92 + R() * 0.16;
     // A broader, bounded VR spread creates different rotation points for consecutive same-type departures.
     this.rotateVariation = (R() - 0.5) * 8.0;
-    this.flareHeight = 6.2 + R() * 2.8;
-    this.touchdownSink = 0.75 + R() * 0.55;
+    const landingRoll = R();
+    this.landingStyle = landingRoll < 0.22 ? 'firm' : landingRoll < 0.44 ? 'soft' : 'normal';
+    this.flareHeight = this.landingStyle === 'firm' ? 5.2 + R() * 2.5
+      : this.landingStyle === 'soft' ? 8.4 + R() * 2.7 : 6.2 + R() * 3.4;
+    this.touchdownSink = this.landingStyle === 'firm' ? 1.3 + R() * 0.35
+      : this.landingStyle === 'soft' ? 0.52 + R() * 0.28 : 0.78 + R() * 0.42;
+    this.touchdownDistance = null;
     this._stepAcc = 0;
     this._visualAcc = 0;
   }
@@ -1052,7 +1057,15 @@ export class Traffic {
           const rem = alongOf(f.exitN.runwayNode) - along;
           vt = Math.min(23, Math.max(10, Math.sqrt(Math.max(0, 100 + 2 * 1.8 * (rem - 85)))));
         }
-        const dec = f.v > 25 ? 2.4 : 1.8;
+        const runwayRemaining = Math.max(0, rw.len + along);
+        const wxRollout = this.G.weather?.sample?.(f.x, f.z);
+        const wetPenalty = clamp((wxRollout?.precip || 0) * 0.55, 0, 0.55);
+        // Use the low-speed braking figure for the runway-end safety envelope;
+        // actual high-speed braking is stronger, so this remains conservative.
+        const safeStopRoom = Math.max(0, runwayRemaining - 55);
+        const endSafeSpeed = Math.sqrt(2 * 1.8 * safeStopRoom);
+        vt = Math.min(vt, endSafeSpeed);
+        const dec = f.v > 25 ? 2.4 - wetPenalty * 0.8 : 1.8 - wetPenalty * 0.45;
         f.v = f.v > vt ? Math.max(vt, f.v - dec * dt) : Math.min(vt, f.v + 0.6 * dt);
         f.hdg = wrap360(e.hdg - clamp(cross * 0.6, -3, 3));
         const h = headingVec(f.hdg); f.x += h.x * f.v * dt; f.z += h.z * f.v * dt; f.y = groundY(f.x, f.z) + f.gearH - 0.18;
@@ -1207,6 +1220,10 @@ export class Traffic {
     const end = rw.ends[endIdx];
     f.arrRw = { rw, end, endIdx }; f.rw = rw;
     f.rwU = { x: (end.far.x - end.thr.x) / rw.len, z: (end.far.z - end.thr.z) / rw.len };
+    // Per-flight touchdown zones vary across the first quarter of the runway.
+    // The flare controller aims for this zone but can tighten the sink profile
+    // when the available rollout room requires an earlier touchdown.
+    f.touchdownDistance = clamp(rw.len * (0.14 + R() * 0.11), 230, Math.min(560, rw.len * 0.28));
     const terrainApproach = ['mountain', 'cliff', 'mesa', 'valley'].includes(ap.approachFeature);
     const patternFt = terrainApproach ? 5200 : ap.size === 'hub' ? 3000 : ap.size === 'small' ? 2000 : 2500;
     f.patAlt = ap.elev + patternFt * FT;
@@ -1507,10 +1524,16 @@ export class Traffic {
         const flareTurb = rawFlareTurb * flareResponse;
         const flareClock = this.G.t || f.timer || 0;
         const flareSeed = Number.parseInt(String(f.id).replace(/\D/g, ''), 10) || 1;
-        const flareGust = Math.sin(flareClock * 3.7 + flareSeed * 0.41) * flareTurb * 0.55;
-        f.vs = lerp(f.vs, -(f.touchdownSink || 0.85) + flareGust, k);
+        const flareGust = Math.sin(flareClock * 3.7 + flareSeed * 0.41) * flareTurb * 0.42;
+        const flareAlong = this.rwFrame(f, f.x, f.z).along;
+        const toTouchdownZone = Math.max(45, flareAlong + (f.touchdownDistance || 320));
+        const sinkNeeded = Math.max(0, hRw) * Math.max(35, f.v) / toTouchdownZone;
+        const profileMix = f.landingStyle === 'firm' ? 0.38 : f.landingStyle === 'soft' ? 0.34 : 0.28;
+        const sinkTarget = clamp(sinkNeeded * (1 - profileMix)
+          + (f.touchdownSink || 0.9) * profileMix, 0.48, 1.72);
+        f.vs = lerp(f.vs, -sinkTarget + flareGust, k);
         f.roll = clamp(f.roll + Math.sin(flareClock * 2.6 + flareSeed) * flareTurb * 0.35 * dt, -7, 7);
-        if (f.timer > 6) f.vs = Math.min(f.vs, -1.0);
+        if (f.timer > 8) f.vs = Math.min(f.vs, -0.75);
         f.pitch = lerp(f.pitch, Math.min(f.flarePitch + 3.2, 7.5), 1 - Math.exp(-dt * 1.2));
         f.roll = lerp(f.roll, 0, 1 - Math.exp(-dt * 2));
         f.v = Math.max(f.v - 0.7 * dt, vapp - 12 * KT);
@@ -1535,6 +1558,21 @@ export class Traffic {
         f.x -= -u.z * cross * Math.min(1, dt * 0.4); f.z -= u.x * cross * Math.min(1, dt * 0.4);
         const gy2 = groundY(f.x, f.z) + f.gearH - 0.18;
         if (f.y <= gy2) {
+          const touchdownFrame = this.rwFrame(f, f.x, f.z);
+          const runwayRemaining = f.arrRw.rw.len + touchdownFrame.along;
+          const wxAtTouchdown = this.G.weather?.sample?.(f.x, f.z);
+          const wetPenalty = clamp((wxAtTouchdown?.precip || 0) * 0.55, 0, 0.55);
+          const braking = 2.4 - wetPenalty * 0.8;
+          const stoppingDistance = f.v * f.v / (2 * braking) + 65;
+          // A touchdown before the threshold or without enough remaining paved
+          // distance is rejected. Climb away instead of entering an unsafe rollout.
+          if (touchdownFrame.along > 25 || runwayRemaining < stoppingDistance + 45) {
+            f.y = gy2 + 1.8;
+            this.goAround(f);
+            return;
+          }
+          f.tdAlong = touchdownFrame.along;
+          f.tdRunwayRemaining = runwayRemaining;
           f.tdVs = f.vs; f.y = gy2; f.onGround = true; f.state = 'rollout'; f.vs = 0; f.timer = 0; f.say('touchdown');
           f.spoilers = 1;
         }
