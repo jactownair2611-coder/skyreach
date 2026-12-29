@@ -31,11 +31,13 @@ jobs:
           node --check src/world/biomes.js
           node --check src/aircraft/types.js
           node --check src/sim/flight.js
+          node --check src/sim/visualSync.js
           node --check src/sim/autopilot.js
           node --check src/ui/flightMap.js
           node --check src/cockpit/cockpit.js
           node --check src/world/sky.js
           node --check src/world/weather.js
+          node --check src/world/severeWeather.js
           node --check src/world/lighting.js
           node --check src/aircraft/model.js
           node --check src/world/cities.js
