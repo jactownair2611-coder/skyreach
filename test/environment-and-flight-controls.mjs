@@ -176,8 +176,9 @@ assert.ok(cities.includes('divided-highway-eastbound') && cities.includes('divid
   'Stage 5 highways have separate one-way carriageways');
 assert.ok(cities.includes('addHighwayBarrier') && cities.includes('divided-highway-central-barriers'),
   'divided highway has a visible central barrier');
-assert.ok(cities.includes('curved-highway-interchange-ramp') && cities.includes('highwayRamp'),
-  'city highways connect through curved traffic ramps');
+assert.ok(cities.includes('curved-highway-entry-ramp') && cities.includes('curved-highway-exit-ramp')
+  && cities.includes('highwayRamp'),
+  'city highways connect through separate directional traffic ramps');
 
 assert.ok(flight.includes('const pedalSteer = clamp(ctl.rud, -1, 1)'),
   'rudder pedals also command nose-wheel steering at low speed');
