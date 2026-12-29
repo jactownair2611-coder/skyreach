@@ -68,6 +68,7 @@ const cockpit = readFileSync(new URL('../src/cockpit/cockpit.js', import.meta.ur
 const flight = readFileSync(new URL('../src/sim/flight.js', import.meta.url), 'utf8');
 const cities = readFileSync(new URL('../src/world/cities.js', import.meta.url), 'utf8');
 const model = readFileSync(new URL('../src/aircraft/model.js', import.meta.url), 'utf8');
+const visualSync = readFileSync(new URL('../src/sim/visualSync.js', import.meta.url), 'utf8');
 
 
 assert.ok(sky.includes('cloudSunTransmission(cover, precip, inCloud)'));
@@ -88,6 +89,8 @@ assert.ok(cockpit.includes('const top = gs - 0.035, bottom = -0.84;'));
 assert.ok(cockpit.includes('window.__skyreachWeatherSystem'));
 assert.ok(cockpit.includes('this._updateWindshieldRain(dt, fm, ws)'));
 assert.ok(cockpit.includes('Finish the current sweep and park'));
+assert.ok(visualSync.includes('cloudCondensation * (0.42 + highAoA * 0.72)'),
+  'wing condensation strengthens as the aircraft flies through cloud moisture');
 assert.ok(weather.includes('window.__skyreachWeatherSystem = this'));
 assert.ok(weather.includes('const MAX_CONVECTIVE_SYSTEMS = 18;'),
   'regional supercells have a bounded global count');
