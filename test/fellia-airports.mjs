@@ -59,6 +59,9 @@ for (const id of ['SHBY', 'SNGT']) {
     `${id} remote apron connectors sit completely beyond the parked-aircraft row`);
   assert.ok(ap.validation.terminalTaxiwayClearanceOK,
     `${id} taxiway centerlines do not cut through the terminal footprint`);
+  assert.ok(ap.terminal.v1 >= Math.max(...ap.gates.filter((gate) => gate.apron === 'terminal')
+    .map((gate) => gate.pierFrontV + gate.pierLength)) + 20,
+    `${id} terminal bounds include the complete generated concourse rear edge`);
   for (const runway of ap.runways) {
     for (const node of runway.twyNodes) {
       const globalV = runway.v + node.v;
