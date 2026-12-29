@@ -58,8 +58,10 @@ export function buildLayout(spec) {
     return n;
   };
   const addNode = (u, v, kind, extra = {}) => addNodeAt(u, v, W(u, v), kind, extra);
-  const link = (a, b, name, kind = 'twy') => {
-    edges.push({ a: a.id, b: b.id, name, kind, len: Math.hypot(a.x - b.x, a.z - b.z) });
+  const link = (a, b, name, kind = 'twy', width = 0) => {
+    const edge = { a: a.id, b: b.id, name, kind, len: Math.hypot(a.x - b.x, a.z - b.z) };
+    if (Number.isFinite(width) && width > 0) edge.width = width;
+    edges.push(edge);
   };
 
   const runways = [];
@@ -177,24 +179,104 @@ export function buildLayout(spec) {
     const rapidExitEligible = spec.quickExits === true
       && !['intersecting', 'four-intersecting', 'midway'].includes(spec.runwayLayout);
     if (rapidExitEligible) {
+      // Pave the same sampled curve the AI will follow. A short two-point
+      // diagonal plus a tight runtime fillet let wide aircraft cut over grass.
+      const curveRadius = (a, b, c) => {
+        const ab = Math.hypot(b.u - a.u, b.v - a.v);
+        const bc = Math.hypot(c.u - b.u, c.v - b.v);
+        const ca = Math.hypot(a.u - c.u, a.v - c.v);
+        const twiceArea = Math.abs(
+          (b.u - a.u) * (c.v - a.v) - (b.v - a.v) * (c.u - a.u)
+        );
+        return twiceArea > 1e-4 ? (ab * bc * ca) / (2 * twiceArea) : Infinity;
+      };
+      const cubicPoint = (p0, p1, p2, p3, t) => {
+        const q = 1 - t;
+        return {
+          u: q*q*q*p0.u + 3*q*q*t*p1.u + 3*q*t*t*p2.u + t*t*t*p3.u,
+          v: q*q*q*p0.v + 3*q*q*t*p1.v + 3*q*t*t*p2.v + t*t*t*p3.v,
+        };
+      };
       for (const rn of rw.nodes.slice(1, -1)) {
         for (const direction of [-1, 1]) {
           const lateral = sideSign * (rd.w / 2 + 48);
           const exitU = rn.u + direction * 145;
-          const exitNode = addNodeAt(exitU, lateral, point(exitU, lateral), 'exit', {
-            rwy: rw.id, station: rn.station, direction,
-          });
           const taxiU = rn.u + direction * 265;
           const taxiV = sideSign * (rd.w / 2 + 165);
+          const start = { u: rn.u, v: 0 };
+          const exit = { u: exitU, v: lateral };
+          const taxi = { u: taxiU, v: taxiV };
+          const joinLength = Math.hypot(taxi.u - exit.u, taxi.v - exit.v) || 1;
+          const joinDir = {
+            u: (taxi.u - exit.u) / joinLength,
+            v: (taxi.v - exit.v) / joinLength,
+          };
+          const firstLength = Math.hypot(exit.u - start.u, exit.v - start.v);
+          const handleA = Math.max(52, Math.min(92, firstLength * 0.52));
+          const handleB = Math.max(42, Math.min(82, firstLength * 0.43));
+          const p1 = { u: start.u + direction * handleA, v: 0 };
+          const p2 = { u: exit.u - joinDir.u * handleB, v: exit.v - joinDir.v * handleB };
+          const curveSteps = Math.max(12, Math.ceil(firstLength / 12));
+          const curveSamples = [];
+          for (let sample = 0; sample <= curveSteps; sample++) {
+            curveSamples.push(cubicPoint(start, p1, p2, exit, sample / curveSteps));
+          }
+
+          const pathNodes = [{ ...rn, noFillet: true }];
+          let previous = rn;
+          const makeCurveNode = (uv, radius, kind = 'exit') => {
+            const node = addNodeAt(uv.u, uv.v, point(uv.u, uv.v), kind, {
+              rwy: rw.id, rapidExit: true, station: rn.station, direction,
+              noFillet: true,
+              ...(Number.isFinite(radius) && radius > 1 ? { r: radius } : {}),
+            });
+            return node;
+          };
+          for (let sample = 1; sample < curveSteps; sample++) {
+            const node = makeCurveNode(
+              curveSamples[sample],
+              curveRadius(curveSamples[sample - 1], curveSamples[sample], curveSamples[sample + 1])
+            );
+            link(previous, node, rd.twy + 'X' + rn.station, 'exit', 28);
+            pathNodes.push(node);
+            previous = node;
+          }
+          const exitRadius = curveRadius(
+            curveSamples[curveSteps - 2], curveSamples[curveSteps - 1],
+            { u: exit.u + joinDir.u * 12, v: exit.v + joinDir.v * 12 }
+          );
+          const exitNode = makeCurveNode(exit, exitRadius);
+          link(previous, exitNode, rd.twy + 'X' + rn.station, 'exit', 28);
+          pathNodes.push(exitNode);
+          previous = exitNode;
+
+          // Continue the same tangent out to the parallel taxiway. Sampling
+          // keeps both the visible pavement and the AI centerline coincident.
+          const taxiSteps = Math.max(8, Math.ceil(joinLength / 15));
+          for (let sample = 1; sample < taxiSteps; sample++) {
+            const t = sample / taxiSteps;
+            const uv = {
+              u: exit.u + (taxi.u - exit.u) * t,
+              v: exit.v + (taxi.v - exit.v) * t,
+            };
+            const node = makeCurveNode(uv, Infinity);
+            link(previous, node, rd.twy + 'X' + rn.station, 'conn', 28);
+            pathNodes.push(node);
+            previous = node;
+          }
           const taxiNode = addNodeAt(taxiU, taxiV, point(taxiU, taxiV), 'twy', {
             rwy: rw.id, rapidExit: true, station: rn.station,
+            noFillet: true,
           });
-          link(rn, exitNode, rd.twy + 'X' + rn.station, 'exit');
-          link(exitNode, taxiNode, rd.twy + 'X' + rn.station, 'conn');
-          const rapidExit = { runwayNode: rn, exitNode, taxiNode, direction, rapid: true };
+          link(previous, taxiNode, rd.twy + 'X' + rn.station, 'conn', 28);
+          pathNodes.push(taxiNode);
+          twyNodes.push(taxiNode);
+          const rapidExit = {
+            runwayNode: rn, exitNode, taxiNode, direction, rapid: true,
+            pathNodes,
+          };
           rw.exitNodes.push(rapidExit);
           rw.rapidExitNodes.push(rapidExit);
-          twyNodes.push(taxiNode);
         }
       }
     }
