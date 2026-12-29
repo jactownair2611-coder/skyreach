@@ -34,9 +34,12 @@ export function syncVisual(ac, fm, sys, { night = 0, humidity = 0.5, turbulenceY
   const coldMoisture = smoothstep(10, -12, tempC);
   const highAoA = smoothstep(6.5, 13, a) * smoothstep(55, 85, ias);
   const highLoad = smoothstep(1.15, 1.8, g) * 0.7;
-  const vap = (highAoA + highLoad) * humidity * (0.48 + coldMoisture * 0.52);
+  const localCloud = clamp(cloudDensity || getCloudDensity() || 0, 0, 1);
+  const cloudCondensation = smoothstep(0.16, 0.78, localCloud) * 0.14;
+  const vap = (highAoA + highLoad) * humidity * (0.48 + coldMoisture * 0.52) +
+    cloudCondensation * (0.42 + highAoA * 0.72);
   const alt = fm.pos.y;
-  st.vapor += (clamp(vap * (alt < 6000 ? 0.68 : 0.5), 0, 0.62) - st.vapor) * Math.min(1, dt * 3.5);
+  st.vapor += (clamp(vap * (alt < 6000 ? 0.72 : 0.54), 0, 0.68) - st.vapor) * Math.min(1, dt * 3.5);
 
   const wingElasticity =
     t.cat === 'wide' || t.cat === 'jumbo' ? 0.048 :
@@ -53,7 +56,7 @@ export function syncVisual(ac, fm, sys, { night = 0, humidity = 0.5, turbulenceY
   const flexTarget = t.span * wingElasticity * clamp(flightLoad + gustLoad, -0.6, 3.6);
   st.wingFlex += (flexTarget - (st.wingFlex || 0)) * (1 - Math.exp(-dt * 4.8));
 
-  const dens = cloudDensity || getCloudDensity() || 0;
+  const dens = localCloud;
   st.cloudFlowSpeed = Math.max(0, fm.out.tas || 0, fm.out.ias || 0, fm.out.gs || 0);
   const targetFade = clamp(dens * 1.1, 0, 1);
   st.cloudFade = (st.cloudFade || 0) + (targetFade - (st.cloudFade || 0)) * (1 - Math.exp(-dt * 2.5));
