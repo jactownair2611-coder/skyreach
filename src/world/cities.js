@@ -2062,7 +2062,13 @@ export class CityCars {
     // A small multi-level garage and surface lot give each streamed city tile a
     // recognizable parking destination without adding thousands of individual cars.
     const cityIds = [...new Set(this.paths.map((path) => path.cityId).filter((id) => id != null))];
-    for (const group of this.roadPropGroups.values()) group.removeFromParent();
+    for (const group of this.roadPropGroups.values()) {
+      group.traverse((object) => {
+        object.geometry?.dispose?.();
+        if (object.material) for (const material of Array.isArray(object.material) ? object.material : [object.material]) material?.dispose?.();
+      });
+      group.removeFromParent();
+    }
     this.roadPropGroups.clear();
     for (const cityId of cityIds) {
       const candidates = this.paths.filter((path) => path.cityId === cityId && !path.hw
@@ -2202,6 +2208,7 @@ export class CityCars {
       car.pendingLink = null;
       car.busStopPath = null;
       car.busStopUntil = 0;
+      car.busStopServedPath = null;
       car.color = new THREE.Color(type.palette[Math.floor(this.R() * type.palette.length)]);
       return true;
     }
@@ -2322,7 +2329,7 @@ export class CityCars {
     for (const car of this.cars) {
       const previousState = {
         p: car.p, s: car.s, dir: car.dir, i: car.i, turnNext: car.turnNext, pendingLink: car.pendingLink,
-        busStopPath: car.busStopPath, busStopUntil: car.busStopUntil,
+        busStopPath: car.busStopPath, busStopUntil: car.busStopUntil, busStopServedPath: car.busStopServedPath,
       };
       let path = car.p;
       const approachEnd = car.dir > 0 ? 1 : 0;
@@ -2358,7 +2365,8 @@ export class CityCars {
       // Scheduled buses brake and dwell at marked curbside stops on arterial roads.
       if (car.type?.bus && car.type.id !== 'schoolBus' && path.busStopS != null) {
         const busDistance = car.dir > 0 ? path.busStopS - car.s : car.s - path.busStopS;
-        if (car.busStopPath !== path && busDistance > -2 && busDistance < 48) {
+        if (car.busStopServedPath !== path && car.busStopPath !== path
+          && busDistance > -2 && busDistance < 48) {
           car.targetV = Math.min(car.targetV, cityBusStopApproachSpeed(busDistance, car.v));
           if (busDistance <= 1.1) {
             car.s = path.busStopS;
@@ -2373,6 +2381,7 @@ export class CityCars {
           car.v = 0;
           car.targetV = 0;
         } else if (car.busStopPath === path) {
+          car.busStopServedPath = path;
           car.busStopPath = null;
           car.busStopUntil = 0;
         }
@@ -2424,6 +2433,7 @@ export class CityCars {
           }
           car.busStopPath = null;
           car.busStopUntil = 0;
+          car.busStopServedPath = null;
         } else {
           car.s = end ? path.len - 0.01 : 0.01;
           if (path.oneWay) {
@@ -2477,6 +2487,7 @@ export class CityCars {
         car.pendingLink = previousState.pendingLink;
         car.busStopPath = previousState.busStopPath;
         car.busStopUntil = previousState.busStopUntil;
+        car.busStopServedPath = previousState.busStopServedPath;
         car.v = 0; car.targetV = 0;
         continue;
       }
