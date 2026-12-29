@@ -1045,7 +1045,7 @@ export class Cockpit {
     const airspeed = Math.max(0, fm.out?.tas || fm.out?.ias || 0);
     const flow = clamp(airspeed / 180, 0.2, 1.8);
     const phase = this.wiperPhase % 1;
-    const sweep = 0.5 + 0.46 * Math.sin(phase * Math.PI * 2);
+    const sweep = Math.sin(phase * Math.PI);
     const wipeAngle = lerp(rain.minA, rain.maxA, sweep);
     for (let i = 0; i < rain.drops.length; i++) {
       const drop = rain.drops[i];
@@ -1055,7 +1055,7 @@ export class Cockpit {
         rain.drops[i] = this._newWindshieldDrop(rain);
         continue;
       }
-      const inWiperPath = wiperSetting > 0 && Math.abs(drop.a - wipeAngle) < 5.2 &&
+      const inWiperPath = (wiperSetting > 0 || this.wiperPhase > 0) && Math.abs(drop.a - wipeAngle) < 5.2 &&
         drop.s > rain.minS + (rain.maxS - rain.minS) * 0.12;
       if (inWiperPath) drop.alpha = Math.max(0, drop.alpha - step * 3.8);
       else drop.alpha = Math.min(0.62, drop.alpha + step * (0.12 + rain.intensity * 0.28));
