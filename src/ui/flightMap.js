@@ -286,7 +286,12 @@ export class FlightMapUI {
       this.focusZ = focus.z;
     }
     ctx.clearRect(0, 0, this.mapWidth, this.mapHeight);
-    ctx.drawImage(this.terrainCanvas, 0, 0, this.mapWidth, this.mapHeight);
+    const worldW = WORLD.x1 - WORLD.x0, worldH = WORLD.z1 - WORLD.z0;
+    const sourceX = Math.max(0, Math.min(240, (this.focusX - worldW / this.zoom * 0.5 - WORLD.x0) / worldW * 240));
+    const sourceY = Math.max(0, Math.min(60, (this.focusZ - worldH / this.zoom * 0.5 - WORLD.z0) / worldH * 60));
+    const sourceW = Math.min(240 - sourceX, 240 / this.zoom);
+    const sourceH = Math.min(60 - sourceY, 60 / this.zoom);
+    if (sourceW > 0 && sourceH > 0) ctx.drawImage(this.terrainCanvas, sourceX, sourceY, sourceW, sourceH, 0, 0, this.mapWidth, this.mapHeight);
     const weather = G?.weather || (typeof window !== 'undefined' ? window.__skyreachWeatherSystem : null);
     this.drawWeatherLayer(weather);
 
