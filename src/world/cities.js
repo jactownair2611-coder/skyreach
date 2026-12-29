@@ -771,6 +771,8 @@ export class Cities {
         const dx = b.x - a.x, dz = b.z - a.z;
         const length = Math.hypot(dx, dz);
         if (length < 0.1) continue;
+        const midX = (a.x + b.x) * 0.5, midZ = (a.z + b.z) * 0.5;
+        if (inAirportBounds(midX, midZ, 120)) { travelled += length; continue; }
         const nx = -dz / length, nz = dx / length;
         for (const side of [-1, 1]) {
           const offset = side * (laneWidth * 0.5 - 0.22);
