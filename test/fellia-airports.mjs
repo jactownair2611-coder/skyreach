@@ -21,8 +21,8 @@ assert.equal(airport('FLBP').runways.length, 1, 'Beachport is a single-runway co
 assert.equal(airport('FLAZ').runways.length, 4, 'Azure Range has four intersecting runways');
 const azure = airport('FLAZ');
 const airportModels = readFileSync(new URL('../src/world/airports.js', import.meta.url), 'utf8');
-assert.ok(airportModels.includes('terminal-satellite-transit-')
-  && airportModels.includes('terminal-block-link-'),
+assert.ok(airportModels.includes('terminal-${ap.id}-satellite-transit-')
+  && airportModels.includes('terminal-${ap.id}-block-link-'),
   'satellite and multi-block hubs use separate concourses with dedicated connectors');
 assert.ok(airportModels.includes('terminal-${ap.id}-ring-west')
   && airportModels.includes('terminal-${ap.id}-ring-east')
