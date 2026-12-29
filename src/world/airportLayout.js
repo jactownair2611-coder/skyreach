@@ -23,6 +23,7 @@ export function buildLayout(spec) {
   // without inheriting a hub terminal or hub traffic volume.
   const largeAircraft = hub || !!spec.superHeavyCapable;
   const terminalStyle = spec.terminalStyle || (spec.island ? 'island' : spec.solaria ? 'tropical' : hub ? 'hub' : (spec.cargo || 0) >= 4 ? 'cargo' : regional ? 'regional' : 'field');
+  const terminalLayout = spec.terminalLayout || (spec.island ? 'caribbean' : hub ? 'hub' : regional ? 'regional' : 'field');
   const terminalHash = String(spec.id || spec.name || 'airport').split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
   const majorTerminalShapes = { SPMI: 'satellite', SHBY: 'pier', SNGT: 'arc', SOLM: 'cross' };
   const terminalShape = spec.terminalShape || majorTerminalShapes[spec.id] || (
@@ -47,7 +48,10 @@ export function buildLayout(spec) {
   // taxiing aircraft's wingtip envelope stays clear of parked fuselages.
   // Parallel taxi lanes need aircraft-width separation, not just pavement-width separation.
   const laneOff = twyOff + (largeAircraft ? 115 : regional ? 75 : 65);
-  const faceOff = laneOff + (largeAircraft ? 190 : regional ? 155 : 125);
+  // Bring the stand noses closer to the apron taxilane while preserving a
+  // full tail-clearance buffer. The previous 190 m hub gap created a broad,
+  // visibly unused strip of pavement between parked aircraft and taxi lanes.
+  const faceOff = laneOff + (largeAircraft ? 145 : regional ? 115 : 95);
   const noseOff = faceOff - (hub ? 14 : 12);
 
   const nodes = [];
@@ -296,13 +300,24 @@ export function buildLayout(spec) {
   // Larger airports receive multiple parallel concourse rows rather than one
   // continuous line of stands. Each row has its own apron taxilane and gate set.
   const terminalConcourseCount = nG > 0
-    ? (nG >= 3 ? Math.min(4, Math.max(2, Math.ceil(nG / 4))) : 1)
+    ? terminalLayout === 'midway' ? Math.min(3, Math.max(1, nG))
+      : terminalLayout === 'miami' ? Math.min(3, Math.max(1, nG))
+        : terminalLayout === 'narita' ? Math.min(2, Math.max(1, nG))
+          : terminalLayout === 'mega-hub' ? Math.min(4, Math.max(3, Math.ceil(nG / 4)))
+            : terminalLayout === 'caribbean' ? (nG >= 7 ? 2 : 1)
+              : terminalLayout === 'linear' ? 1
+                : nG >= 3 ? Math.min(4, Math.max(2, Math.ceil(nG / 4))) : 1
     : 0;
   const terminalConcourseSizes = Array.from({ length: terminalConcourseCount }, (_, i) =>
     Math.floor(nG / terminalConcourseCount) + (i < nG % terminalConcourseCount ? 1 : 0)
   );
   const maxConcourseGateCount = terminalConcourseSizes.length ? Math.max(...terminalConcourseSizes) : 0;
-  const terminalPierWidth = hub ? 48 : regional ? 38 : 30;
+  const terminalPierWidth = terminalLayout === 'midway' ? 42
+    : terminalLayout === 'miami' ? 54
+      : terminalLayout === 'narita' ? 50
+        : terminalLayout === 'mega-hub' ? 58
+          : terminalLayout === 'caribbean' ? 28
+            : hub ? 48 : regional ? 38 : 30;
   const terminalConcourseDepthBase = terminalShape === 'cube' ? 190
     : terminalShape === 'midway' ? 148
       : terminalShape === 'pier' ? 152
@@ -326,7 +341,11 @@ export function buildLayout(spec) {
   // Each concourse is a narrow finger pier. Gate stands run along BOTH
   // long sides; pier length is along V and the piers are spaced across U.
   const termLen = terminalPierWidth;
-  const concoursePitch = terminalPierWidth + (hub ? 440 : 360);
+  const concoursePitch = terminalPierWidth + (terminalLayout === 'mega-hub' ? 520
+    : terminalLayout === 'miami' ? 470
+      : terminalLayout === 'narita' ? 500
+        : terminalLayout === 'midway' ? 390
+          : terminalLayout === 'caribbean' ? 270 : hub ? 440 : 360);
   const terminalTotalWidth = terminalConcourseCount
     ? terminalConcourseCount * terminalPierWidth + (terminalConcourseCount - 1) * (concoursePitch - terminalPierWidth)
     : terminalPierWidth;
