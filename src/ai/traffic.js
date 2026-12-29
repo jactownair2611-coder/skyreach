@@ -845,7 +845,11 @@ export class Traffic {
   nodesToPts(ap, nodes) {
     const pts = [];
     for (let i = 0; i < nodes.length; i++) {
-      const n = nodes[i]; const p = { x: n.x, z: n.z, id: n.id, kind: n.kind };
+      const n = nodes[i];
+      const p = { x: n.x, z: n.z, id: n.id, kind: n.kind };
+      if (n.noFillet) p.noFillet = true;
+      if (Number.isFinite(n.r)) p.r = n.r;
+      if (Number.isFinite(n.slow)) p.slow = n.slow;
       if (n.kind === 'runway' && i > 0 && nodes[i - 1].kind !== 'runway') {
         p.rwyEnter = ap.runways.find((r) => r.id === n.rwy);
         if (nodes[i - 1].kind === 'hold') p.holdNodeId = nodes[i - 1].id;
@@ -1061,11 +1065,13 @@ export class Traffic {
           const exitNode = selected.exitNode, taxiNode = selected.taxiNode;
           // Track the runway centreline until the aircraft reaches the exit junction.
           // Starting directly at exitNode caused the follower to cut across the shoulder.
-          f.path = [
-            { x: selected.runwayNode.x, z: selected.runwayNode.z, slow: 18 },
-            { x: exitNode.x, z: exitNode.z, slow: 14 },
-            { x: taxiNode.x, z: taxiNode.z, slow: 10 },
-          ];
+          f.path = selected.pathNodes?.length
+            ? this.nodesToPts(f.ap, selected.pathNodes)
+            : [
+                { x: selected.runwayNode.x, z: selected.runwayNode.z, slow: 18 },
+                { x: exitNode.x, z: exitNode.z, slow: 14 },
+                { x: taxiNode.x, z: taxiNode.z, slow: 10 },
+              ];
           f.pi = 0; f._filleted = null; f.state = 'exit'; f.rev = 0;
           f.exitHold = taxiNode; f.noStop = true;
         } else if (f.exitN && exitRemaining < -35) {
