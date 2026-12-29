@@ -58,6 +58,10 @@ assert.ok(cockpit.includes('window.__skyreachWeatherSystem'));
 assert.ok(cockpit.includes('this._updateWindshieldRain(dt, fm, ws)'));
 assert.ok(cockpit.includes('Finish the current sweep and park'));
 assert.ok(weather.includes('window.__skyreachWeatherSystem = this'));
+assert.ok(model.includes('slot.light.parent !== visual.root || slot.target.parent !== visual.root'),
+  'pooled spotlights are only reparented when assigned to a different aircraft');
+assert.ok(model.includes('slot.light.parent === this.root'),
+  'disposed aircraft release any spotlight still attached to their root');
 assert.ok(model.includes('const AIRCRAFT_BEAM_LIMIT = 12;'),
   'actual aircraft forward beams are capped and shared by nearby traffic');
 assert.ok(model.includes('this.flashLights = info.lights.filter'),
