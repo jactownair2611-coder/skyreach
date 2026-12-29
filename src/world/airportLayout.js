@@ -644,9 +644,14 @@ export function buildLayout(spec) {
           link(previous, node, rw.twyName + (sign < 0 ? 'W' : 'E') + '-APRON', 'conn', 30);
           previous = node;
         }
-        const apronNode = addNode(u, twyOff, 'twy', { terminalApronSpine: true });
+        let apronNode = twyA.find((node) =>
+          Math.abs(node.u - u) < 0.01 && Math.abs(node.v - twyOff) < 0.01
+        );
+        if (!apronNode) {
+          apronNode = addNode(u, twyOff, 'twy', { terminalApronSpine: true });
+          twyA.push(apronNode);
+        }
         link(previous, apronNode, rw.twyName + (sign < 0 ? 'W' : 'E') + '-APRON', 'conn', 30);
-        twyA.push(apronNode);
       }
     }
     // The first runway's own taxiway nodes are not part of the apron spine.
