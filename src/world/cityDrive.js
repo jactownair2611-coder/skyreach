@@ -341,6 +341,7 @@ export class CityDrive {
     this.destination = null;
     this.arrivalReady = false;
     this.camera = null; // Aircraft camera, retained only for cockpit handoff.
+    this.cameraStateBeforeDrive = null;
     this.driveCamera = new THREE.PerspectiveCamera(65,
       typeof window !== 'undefined' ? window.innerWidth / Math.max(1, window.innerHeight) : 1,
       0.1, 30000);
@@ -456,6 +457,54 @@ export class CityDrive {
     }
     if (this.camera && typeof window !== 'undefined') window.__skyreachCamera = this.camera;
     return this.camera;
+  }
+  captureAircraftCameraState() {
+    const camera = this.findCamera();
+    if (!camera || this.cameraStateBeforeDrive) return false;
+    this.cameraStateBeforeDrive = {
+      camera,
+      parent: camera.parent,
+      position: camera.position.clone(),
+      quaternion: camera.quaternion.clone(),
+      scale: camera.scale.clone(),
+      up: camera.up.clone(),
+      rotationOrder: camera.rotation.order,
+      aspect: camera.aspect,
+      fov: camera.fov,
+      near: camera.near,
+      far: camera.far,
+      zoom: camera.zoom,
+    };
+    return true;
+  }
+  restoreAircraftCameraState() {
+    const state = this.cameraStateBeforeDrive;
+    const runtime = typeof window !== 'undefined' ? window : null;
+    const camera = state?.camera?.isCamera ? state.camera : this.findCamera();
+    if (!camera) return false;
+    const fallbackParent = runtime?.__skyreachAircraftVisual?.root;
+    const parent = state?.parent?.isObject3D ? state.parent : fallbackParent;
+    if (parent?.isObject3D && camera.parent !== parent) parent.add(camera);
+    if (state?.position) camera.position.copy(state.position);
+    if (state?.quaternion) camera.quaternion.copy(state.quaternion);
+    if (state?.scale) camera.scale.copy(state.scale);
+    if (state?.up) camera.up.copy(state.up);
+    if (state?.rotationOrder) camera.rotation.order = state.rotationOrder;
+    if (Number.isFinite(state?.aspect) && state.aspect > 0) camera.aspect = state.aspect;
+    if (Number.isFinite(state?.fov)) camera.fov = state.fov;
+    if (Number.isFinite(state?.near)) camera.near = state.near;
+    if (Number.isFinite(state?.far)) camera.far = state.far;
+    if (Number.isFinite(state?.zoom)) camera.zoom = state.zoom;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld(true);
+    if (runtime) {
+      runtime.__skyreachCamera = camera;
+      runtime.__skyreachCityDriving = false;
+      runtime.__skyreachCityCameraActive = false;
+    }
+    this.camera = camera;
+    this.cameraStateBeforeDrive = null;
+    return true;
   }
   activateDrivingCamera() {
     if (!this.driveCamera) return;
@@ -597,6 +646,8 @@ export class CityDrive {
     this.pendingStart = false;
     this.cityId = spawn.cityId;
     this.destination = AIRPORTS.find((airport) => airport.id === spawn.airportId) || null;
+    this.cameraStateBeforeDrive = null;
+    this.captureAircraftCameraState();
     this.roadRoute = buildAirportRoadRoute(this.cities.cars?.paths || [], spawn.x, spawn.z, this.cityId, this.destination);
     this._roadRouteAt = { x: spawn.x, z: spawn.z };
     this._roadRouteAge = 0;
@@ -613,6 +664,7 @@ export class CityDrive {
     this.car.visible = true;
     this.car.updateMatrixWorld(true);
     this.group.visible = true;
+    this.driveCamera.visible = true;
     this.active = true;
     this.inCockpit = false;
     this.activateDrivingCamera();
@@ -631,20 +683,38 @@ export class CityDrive {
     return true;
   }
   stop() {
-    this.active = false; this.speed = 0; this.keys.clear();
+    const wasInCockpit = this.inCockpit;
+    this.active = false;
+    this.speed = 0;
+    this.arrivalReady = false;
+    this.keys.clear();
     this.deactivateDrivingCamera();
-    if (typeof window !== 'undefined') {
-      window.__skyreachCityDriving = false;
-    }
     if (this.car) this.car.visible = false;
-    if (!this.inCockpit && typeof window !== 'undefined') {
+    this.group.visible = false;
+    if (!wasInCockpit && typeof window !== 'undefined') {
       const visual = window.__skyreachAircraftVisual;
       if (visual?.root && this.savedAircraftVisible !== null) {
         visual.root.visible = this.savedAircraftVisible;
       }
-      this.savedAircraftVisible = null;
+      if (visual?.root && this.cameraStateBeforeDrive?.parent?.isObject3D
+        && !visual.root.visible && this.savedAircraftVisible !== false) {
+        visual.root.visible = true;
+      }
     }
-    this.updateUI('Parked. Flight simulation controls are available again.');
+    // Explicitly return the renderer to the original aircraft camera. Merely
+    // switching the selected render camera leaves the car chase transform on
+    // the wrong camera if the cockpit handoff reparented it during driving.
+    this.restoreAircraftCameraState();
+    this.savedAircraftVisible = null;
+    this.inCockpit = false;
+    this.driveCamera.visible = false;
+    if (typeof window !== 'undefined') {
+      window.__skyreachCityDriving = false;
+      window.__skyreachCityCameraActive = false;
+    }
+    this.updateUI(wasInCockpit
+      ? 'Exited cockpit handoff. Aircraft view restored.'
+      : 'Parked. Aircraft camera and flight controls restored.');
     const arrive = this.panel?.querySelector('[data-drive-arrive]');
     if (arrive) arrive.style.display = 'none';
   }
@@ -829,6 +899,9 @@ export class CityDrive {
     this.active = false;
     this.inCockpit = true;
     this.speed = 0;
+    this.group.visible = false;
+    this.driveCamera.visible = false;
+    this.cameraStateBeforeDrive = null;
     this.keys.clear();
     this.car.visible = false;
     runtime.__skyreachCityDriving = false;
