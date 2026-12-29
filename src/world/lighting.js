@@ -21,9 +21,15 @@ export function cloudDiffuseTransmission(cover = 0) {
 // the resulting phase wraps continuously through new, waxing, full and waning.
 export const SYNODIC_MONTH_DAYS = 29.530588853;
 const DAY_MS = 86400000;
+
+export function utcDayOfYear(date = new Date()) {
+  const year = date.getUTCFullYear();
+  return Math.floor((Date.UTC(year, date.getUTCMonth(), date.getUTCDate()) - Date.UTC(year, 0, 1)) / DAY_MS) + 1;
+}
+
 const NEW_MOON_EPOCH_DAY = Date.UTC(2000, 0, 6, 18, 14) / DAY_MS;
 
-export function lunarPhase(dayOfYear = 172, year = new Date().getUTCFullYear()) {
+export function lunarPhase(dayOfYear = utcDayOfYear(), year = new Date().getUTCFullYear()) {
   const safeYear = Number.isFinite(Number(year)) ? Math.floor(Number(year)) : 2000;
   const safeDay = clamp(Number(dayOfYear), 1, (new Date(Date.UTC(safeYear + 1, 0, 1)) - new Date(Date.UTC(safeYear, 0, 1))) / DAY_MS);
   const absoluteDay = Date.UTC(safeYear, 0, 1) / DAY_MS + safeDay - 1;
