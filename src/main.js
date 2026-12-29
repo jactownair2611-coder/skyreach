@@ -48,7 +48,7 @@ async function start() {
     code = code.replace(/(\.\/ai\/traffic\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-finger-pier-taxi-01');
     code = code.replace(/(\.\/cockpit\/cockpit\.js)(?:\?v=[^'"]*)?/g, '$1?v=cockpit-windshield-rain-01');
     code = code.replace(/(\.\/sim\/flight\.js)(?:\?v=[^'"]*)?/g, '$1?v=flight-ground-transfer-01');
-    code = code.replace(/(\.\/world\/sky\.js)(?:\?v=[^'"]*)?/g, '$1?v=sun-moon-weather-lighting-03');
+    code = code.replace(/(\.\/world\/sky\.js)(?:\?v=[^'"]*)?/g, '$1?v=sun-moon-weather-lighting-04');
     code = code.replace(/(\.\/world\/weather\.js)(?:\?v=[^'"]*)?/g, '$1?v=cloud-lighting-01');
     code = code.replace(/(\.\/core\/quality\.js)(?:\?v=[^'"]*)?/g, '$1?v=road-traffic-density-01');
     code = code.replace(/(\.\/sim\/autopilot\.js)(?:\?v=[^'"]*)?/g, '$1?v=autoland-stable-glideslope-03');
