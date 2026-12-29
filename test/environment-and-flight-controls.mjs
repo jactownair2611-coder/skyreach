@@ -182,6 +182,14 @@ assert.ok(cities.includes('curved-highway-entry-ramp') && cities.includes('curve
 assert.ok(cities.includes('city-crosswalk-and-avenue-markings')
   && cities.includes('city-avenue-double-yellow-centerlines'),
   'Stage 5.3 adds painted city arterial markings and pedestrian crossings');
+assert.ok(cities.includes('citySignalPhase') && cities.includes('citySignalAllows')
+  && cities.includes('occupiedJunctions'),
+  'Stage 5.3.2 runs coordinated traffic signals and protects occupied junctions');
+assert.ok(cities.includes('cityTrafficTimeFactor') && cities.includes('busStopUntil'),
+  'Stage 5.3.3 varies traffic by day/night and schedules bus-stop dwell');
+assert.ok(cities.includes('city-multilevel-parking-garage')
+  && cities.includes('directionSignBoardMesh'),
+  'Stage 5.3.4 adds parking and directional road infrastructure');
 
 assert.ok(flight.includes('const pedalSteer = clamp(ctl.rud, -1, 1)'),
   'rudder pedals also command nose-wheel steering at low speed');
