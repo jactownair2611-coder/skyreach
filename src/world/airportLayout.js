@@ -465,12 +465,36 @@ export function buildLayout(spec) {
         }
         link(taxiNode, laneEnd, `K${String.fromCharCode(65 + concourseIndex)}${end.side}`, 'conn');
       }
+    } else if (kind === 'remote') {
+      // Remote stands must not be connected by perpendicular shortcuts through
+      // the parked-aircraft row. Route both ends beyond the stand envelope first,
+      // then turn back to the shared apron spine outside the remote stand group.
+      const minU = laneNodes[0].u, maxU = laneNodes[laneNodes.length - 1].u;
+      const endMargin = Math.max(190, standSpacing / 2 + 115,
+        Math.max(...groupGates.map((gate) => gate.maxSpan)) / 2 + 95);
+      for (const end of [
+        { u: minU - endMargin, node: laneNodes[0], side: 'W' },
+        { u: maxU + endMargin, node: laneNodes[laneNodes.length - 1], side: 'E' },
+      ]) {
+        const laneEnd = addNode(end.u, laneV, 'lane', {
+          apron: 'remote', remoteApronEnd: true,
+        });
+        link(laneEnd, end.node, 'R' + end.side, 'lane');
+        const apronPoint = W(end.u, twyOff);
+        let taxiNode = twyA.find((existing) =>
+          Math.hypot(existing.x - apronPoint.x, existing.z - apronPoint.z) < 0.5
+        );
+        if (!taxiNode) {
+          taxiNode = addNode(end.u, twyOff, 'twy', { apron: 'remote', remoteApronEnd: true });
+          twyA.push(taxiNode);
+        }
+        link(taxiNode, laneEnd, 'R' + end.side + '-APRON', 'conn');
+      }
     } else {
       const uValues = laneNodes.map((n) => n.u);
-      const minU = Math.min(...uValues), maxU = Math.max(...uValues);
       const connectU = laneNodes.length >= 3
-        ? [minU, (minU + maxU) / 2, maxU]
-        : laneNodes.length === 2 ? [minU, maxU] : [uValues[0]];
+        ? [uValues[0], uValues.at(-1)]
+        : uValues;
       const prefix = kind === 'remote' ? 'R' : 'F';
       connectU.forEach((u, ci) => {
         const p = W(u, twyOff);
