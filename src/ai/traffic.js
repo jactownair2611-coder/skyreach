@@ -323,12 +323,12 @@ export class Traffic {
     // seeding parked departures. On lower graphics tiers the parked-gate pass
     // can otherwise fill maxFlights completely, causing every initial
     // spawnInbound() call to return before a single landing is scheduled.
-    const nArr = this.level;
+    const nArr = Math.min(this.level + 1, 4);
     for (let i = 0; i < nArr; i++) this.spawnInbound(P.dep, 36000 + i * 7000 + R() * 2500);
     if (P.dest && P.dest !== P.dep) {
       for (let i = 0; i < Math.max(1, nArr - 1); i++) this.spawnInbound(P.dest, 38000 + i * 8000);
     }
-    for (let i = 0; i < this.level * 2; i++) this.spawnEnroute();
+    for (let i = 0; i < this.level * 3; i++) this.spawnEnroute();
 
     // Populate the departure airport last so it uses only the capacity left
     // after the initial arrival bank has reserved its gates.
@@ -465,7 +465,7 @@ export class Traffic {
   populate(ap, initial = false) {
     if (this.populated.has(ap.id)) return;
     this.populated.add(ap.id);
-    const frac = [0, 0.42, 0.68, 0.86][this.level] || 0.58;
+    const frac = [0, 0.58, 0.78, 0.94][this.level] || 0.68;
     const gates = ap.gates.filter((g) => !g.occupied && !this.gateReservations.has(ap.id + ':' + g.id));
     let n = 0;
     for (const g of gates) {
@@ -682,7 +682,7 @@ export class Traffic {
     // Occasionally spawn more traffic to keep the sky alive.
     this._spawnT -= dt;
     if (this._spawnT <= 0) {
-      this._spawnT = 90 + R() * 120;
+      this._spawnT = 35 + R() * 55;
       const near = AIRPORTS.filter((a) => apDist(a, P.fm.pos) < 40000);
       if (near.length && R() < 0.7) this.spawnInbound(pick(near), 40000 + R() * 15000);
       else this.spawnEnroute();
