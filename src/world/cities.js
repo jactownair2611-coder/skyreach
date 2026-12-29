@@ -6,7 +6,7 @@ import { CITIES, AIRPORTS, heightAt, inAirportBounds, surfaceAt } from './geogra
 import { rng, clamp, smoothstep } from '../core/math.js';
 import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed, buildRoadTurnConnector, buildHighwayInterchangeRamp, isHighwayMergeBlocked, chooseRoadLink, citySignalPhase, citySignalAllows, citySignalStopOffset, cityTrafficTimeFactor, cityBusStopApproachSpeed, classifyRoadTurn, cityLaneFraction } from './roadTraffic.js?v=city-three-lane-turns-stage5-35';
 import { createGroundPoolMesh } from './lightPools.js';
-import { CityDrive, CityPedestrians } from './cityDrive.js?v=city-civilian-pedestrians-stage5-01';
+import { CityDrive, CityPedestrians } from './cityDrive.js?v=city-civilian-pedestrians-stage5-02';
 import { applyWetSurfaceMaterial } from './surfaceConditions.js?v=surface-conditions-01';
 
 const yieldCityFrame = () => new Promise((resolve) => {
