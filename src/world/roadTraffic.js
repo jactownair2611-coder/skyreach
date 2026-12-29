@@ -92,13 +92,24 @@ const fleetIds = new Set(CITY_TRAFFIC_FLEET.map((vehicle) => vehicle.id));
 if (fleetIds.size !== CITY_TRAFFIC_FLEET.length) throw new Error('City traffic vehicle IDs must be unique');
 
 export function chooseCityVehicle(path, random = Math.random) {
-  const highway = !!path?.hw || Number(path?.w) > 20;
-  const weighted = CITY_TRAFFIC_FLEET.map((vehicle) => ({
-    vehicle,
-    weight: vehicle.weight * (highway
-      ? vehicle.heavy ? 1.85 : vehicle.bus ? 0.8 : 1
-      : vehicle.heavy ? 0.62 : vehicle.bus ? 1.35 : 1),
-  }));
+  const width = Number(path?.w) || 0;
+  const highway = !!path?.hw || width > 20;
+  const arterial = !highway && width >= 14;
+  const weighted = CITY_TRAFFIC_FLEET.map((vehicle) => {
+    let factor = 1;
+    if (highway) {
+      factor = vehicle.heavy ? 1.85 : vehicle.bus ? 0.8 : 1;
+    } else if (arterial) {
+      factor = vehicle.heavy ? 1.12 : vehicle.bus ? 1.55 : 1;
+    } else {
+      // Residential streets see school buses and local service vehicles,
+      // while the heaviest freight is biased toward arterial roads.
+      factor = vehicle.id === 'schoolBus' ? 2.0
+        : vehicle.heavy ? 0.52
+          : vehicle.bus ? 1.08 : 1;
+    }
+    return { vehicle, weight: vehicle.weight * factor };
+  });
   const total = weighted.reduce((sum, item) => sum + item.weight, 0);
   let value = Math.max(0, Math.min(0.999999999, Number(random()) || 0)) * total;
   for (const item of weighted) {
@@ -107,7 +118,6 @@ export function chooseCityVehicle(path, random = Math.random) {
   }
   return weighted[weighted.length - 1].vehicle;
 }
-
 export function cityTrafficDemand(nearRoadLength, limit, spacing = 72) {
   const length = Math.max(0, Number(nearRoadLength) || 0);
   const cap = Math.max(0, Math.floor(Number(limit) || 0));
