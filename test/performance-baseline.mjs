@@ -344,8 +344,12 @@ assert.match(trafficSource, /eligibleAirlinesFor/);
 assert.ok(trafficSource.includes('function pickTrafficType'), 'AI widebody selection must be weighted');
 assert.ok(trafficSource.includes('seedA380') && trafficSource.includes('gate.superHeavy'),
   'AI must seed A380s on Code-F stands');
-assert.ok(trafficSource.includes('a.gates.some((g) => !g.occupied && fitsGate(g, a, typeId))'),
-  'AI routes must target airports with compatible free gates');
+assert.ok(trafficSource.includes('const gates = this.freeGates(candidate, typeId, flight?.id || null);')
+  && trafficSource.includes('if (!gates.length) continue;')
+  && trafficSource.includes('fitsGate(g, ap, typeId)'),
+  'AI routes must target airports with compatible, unreserved free gates');
+assert.ok(trafficSource.includes("bestRunwayEnd(candidate, wx.windDir, wx.windSpd, t, { operation: 'arrival' })"),
+  'AI routes must only target airports with a compatible landing runway');
 assert.ok(trafficSource.includes('inboundApproachPoint(approachRunway.end, approachDistance)'), 'AI inbound flights should start on the selected runway extended centreline');
 assert.ok(trafficSource.includes('this.arrivalSetup(f, approachRunway)'), 'spawned arrivals should plan against the runway they were positioned for');
 assert.ok(trafficSource.includes('const directable = along > 6500'), 'AI short-final arrivals should remain eligible for a forward centreline intercept');
