@@ -19,6 +19,46 @@ export function dirFromAltAz(alt, az, out = new THREE.Vector3()) {
   // world: x east, -z north
   return out.set(Math.sin(az) * Math.cos(alt), Math.sin(alt), -Math.cos(az) * Math.cos(alt));
 }
+function wrapAngle(angle) { return Math.atan2(Math.sin(angle), Math.cos(angle)); }
+
+function eclipticToEquatorial(longitude, latitude = 0) {
+  const obliquity = 23.439291 * DEG;
+  const ra = Math.atan2(
+    Math.sin(longitude) * Math.cos(obliquity) - Math.tan(latitude) * Math.sin(obliquity),
+    Math.cos(longitude)
+  );
+  const dec = Math.asin(clamp(
+    Math.sin(latitude) * Math.cos(obliquity) +
+    Math.cos(latitude) * Math.sin(obliquity) * Math.sin(longitude),
+    -1, 1
+  ));
+  return { ra, dec };
+}
+
+// Date-driven low-order lunar orbit. The synodic phase controls elongation
+// from the sun; the inclined orbit gives the moon a changing declination.
+export function moonPosition(hours, dayOfYear = utcDayOfYear(), year = new Date().getUTCFullYear()) {
+  const phase = lunarPhase(dayOfYear, year);
+  const solarLongitude = ((dayOfYear - 80) / 365.2422) * Math.PI * 2;
+  const lunarLongitude = solarLongitude + phase * Math.PI * 2;
+  const absoluteDay = Date.UTC(year, 0, 1) / 86400000 + dayOfYear - 1;
+  const epochDay = Date.UTC(2000, 0, 1) / 86400000;
+  const ascendingNode = (125.08 - 0.0529538 * (absoluteDay - epochDay)) * DEG;
+  const lunarLatitude = Math.asin(Math.sin(5.145 * DEG) * Math.sin(lunarLongitude - ascendingNode));
+  const sunEq = eclipticToEquatorial(solarLongitude);
+  const moonEq = eclipticToEquatorial(lunarLongitude, lunarLatitude);
+  const localSidereal = sunEq.ra + (hours - 12) * 15 * DEG;
+  const hourAngle = wrapAngle(localSidereal - moonEq.ra);
+  const sinAlt = Math.sin(LAT) * Math.sin(moonEq.dec) +
+    Math.cos(LAT) * Math.cos(moonEq.dec) * Math.cos(hourAngle);
+  const alt = Math.asin(clamp(sinAlt, -1, 1));
+  const az = Math.atan2(
+    Math.sin(hourAngle),
+    Math.cos(hourAngle) * Math.sin(LAT) - Math.tan(moonEq.dec) * Math.cos(LAT)
+  ) + Math.PI;
+  return { alt, az, phase, illumination: lunarIllumination(phase), waxing: phase < 0.5 };
+}
+
 
 export class SkySystem {
   constructor(scene, renderer) {
