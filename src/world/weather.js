@@ -153,14 +153,45 @@ export class Weather {
     const fx = clamp((x - X0) / CELL - 0.5, 0, CX - 1.001), fz = clamp((z - Z0) / CELL - 0.5, 0, CZ - 1.001);
     const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j;
     const c00 = this.cells[j * CX + i].cur, c10 = this.cells[j * CX + i + 1].cur, c01 = this.cells[(j + 1) * CX + i].cur, c11 = this.cells[(j + 1) * CX + i + 1].cur;
-    const bl = (k) => lerp(lerp(c00[k], c10[k], tx), lerp(c01[k], c11[k], tx), tz);
     const cell = this.cellAt(x, z);
-    // wind: interpolate as vector
+    let cover = bl('cover'), precip = bl('precip'), vis = bl('vis');
+    let base = bl('base'), thick = bl('thick'), turb = bl('turb');
+    let severe = null, severeStrength = 0;
+    // Convective cells are finite-lived, moving weather systems, not fixed
+    // decorative storm meshes. Their footprint changes the local met conditions.
+    for (const storm of this.convectiveCells) {
+      const distance = Math.hypot(x - storm.x, z - storm.z);
+      if (distance > 19000) continue;
+      const influence = (1 - distance / 19000) * storm.fade;
+      if (influence <= 0.01) continue;
+      cover = Math.max(cover, 0.72 + influence * 0.27);
+      precip = Math.max(precip, 0.24 + influence * 0.66);
+      vis = Math.min(vis, lerp(15000, 2600, influence));
+      turb = Math.max(turb, 0.48 + influence * 0.48);
+      severe = 'SUPERCELL'; severeStrength = Math.max(severeStrength, influence);
+    }
+    // Tropical cyclones have spiral rain bands, an eyewall and a calmer eye.
+    for (const hurricane of this.hurricanes) {
+      const field = hurricaneBandField(x - hurricane.x, z - hurricane.z, hurricane.radius, hurricane.phase);
+      if (field.radius > 1.34 || hurricane.fade <= 0.01) continue;
+      const influence = smoothstep(1.34, 0.82, field.radius) * hurricane.fade;
+      const targetCover = lerp(0.26, 0.98, field.coverage);
+      const targetRain = 0.035 + field.coverage * 0.82;
+      cover = lerp(cover, targetCover, influence * 0.94);
+      precip = lerp(precip, targetRain, influence * 0.94);
+      vis = Math.min(vis, lerp(26000, 4200, field.coverage) * (1 - influence * 0.18));
+      base = lerp(base, 850 + field.coverage * 520, influence * 0.7);
+      thick = Math.max(thick, 3200 + field.coverage * 5200);
+      turb = Math.max(turb, 0.22 + field.eyewall * 0.42 + field.coverage * 0.28);
+      severe = 'HURRICANE';
+      severeStrength = Math.max(severeStrength, influence * hurricane.intensity);
+    }
+    // wind: interpolate the background field as a vector
     const wv = (c) => [Math.sin(c.windDir * DEG) * c.windSpd, Math.cos(c.windDir * DEG) * c.windSpd];
     const w00 = wv(this.cells[j * CX + i]), w10 = wv(this.cells[j * CX + i + 1]), w01 = wv(this.cells[(j + 1) * CX + i]), w11 = wv(this.cells[(j + 1) * CX + i + 1]);
-    const wx = lerp(lerp(w00[0], w10[0], tx), lerp(w01[0], w11[0], tx), tz), wz = lerp(lerp(w00[1], w10[1], tx), lerp(w01[1], w11[1], tx), tz);
+    const wx = lerp(lerp(w00[0], w10[0], tx), lerp(w01[0], w11[0], tx), tz), wz = lerp(lerp(w00[1], w10[1], tz), lerp(w01[1], w11[1], tz), tz);
     let dir = Math.atan2(wx, wz) / DEG; if (dir < 0) dir += 360;
-    return { cover: bl('cover'), precip: bl('precip'), vis: bl('vis'), base: bl('base'), thick: bl('thick'), turb: bl('turb'), type: cell.type, windDir: dir, windSpd: Math.hypot(wx, wz) };
+    return { cover, precip, vis, base, thick, turb, type: cell.type, severe, severeStrength, windDir: dir, windSpd: Math.hypot(wx, wz) };
   }
   // wind vector (m/s, direction wind is blowing TOWARD) at position/alt
   windAt(x, y, z, out = new THREE.Vector3()) {
@@ -174,6 +205,21 @@ export class Weather {
     const gustX = Math.sin(phase) * gustAmp + Math.sin(phase * 1.73 + 1.4) * gustAmp * 0.32;
     const gustZ = Math.cos(phase * 0.91 + 0.7) * gustAmp + Math.sin(phase * 1.37) * gustAmp * 0.28;
     out.set(Math.sin(toDir) * spd + gustX, 0, -Math.cos(toDir) * spd + gustZ);
+    // Add finite-radius rotating winds from active convective and tropical systems.
+    for (const storm of this.convectiveCells) {
+      const vortex = rotationalWind(x - storm.x, z - storm.z, 2300, 18500, 0.62 * storm.fade, 21, storm.rotation);
+      out.x += vortex.x; out.z += vortex.z;
+    }
+    for (const tornado of this.tornadoes) {
+      const vortex = rotationalWind(x - tornado.x, z - tornado.z, tornado.radius * 0.28,
+        tornado.radius * 1.9, tornado.intensity, tornado.maxWind, tornado.rotation);
+      out.x += vortex.x; out.z += vortex.z;
+    }
+    for (const hurricane of this.hurricanes) {
+      const vortex = rotationalWind(x - hurricane.x, z - hurricane.z, hurricane.radius * 0.24,
+        hurricane.radius * 1.32, hurricane.intensity * hurricane.fade, 48, hurricane.rotation);
+      out.x += vortex.x; out.z += vortex.z;
+    }
     return out;
   }
   windShearAt(x, y, z) {
@@ -300,7 +346,6 @@ export class Weather {
         : 1;
     }
     this.hurricanes = this.hurricanes.filter((hurricane) => hurricane.fade > 0.015);
-    this._updateTornadoVisual({ x: this._lastCameraX || 0, z: this._lastCameraZ || 0 }, sdt);
   }
 
   update(dt, timeScale = 1) {
@@ -851,6 +896,15 @@ export class Weather {
     // Rain bands are bumpier than smooth overcast; thunderstorms remain the strongest region.
     if (insideWeatherLayer && s.precip > 0.2) t += s.precip * 0.16;
     if (s.type === 'STORM' && insideWeatherLayer) t += 0.72;
+    for (const storm of this.convectiveCells) {
+      const d = Math.hypot(p.x - storm.x, p.z - storm.z);
+      if (d < 19000) t += (0.22 + (1 - d / 19000) * 0.46) * storm.fade;
+    }
+    for (const tornado of this.tornadoes) {
+      const d = Math.hypot(p.x - tornado.x, p.z - tornado.z);
+      if (d < tornado.radius * 3.2) t += tornado.intensity * (1 - d / (tornado.radius * 3.2)) * 1.1;
+    }
+    if (s.severe === 'HURRICANE') t += s.severeStrength * 0.54;
     // Shared scale feeds player flight dynamics, autopilot sensing and AI traffic.
     return clamp(t * (clamp(this.turbulenceIntensity || 35, 1, 100) / 35), 0, 3.0);
   }
