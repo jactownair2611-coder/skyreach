@@ -1057,7 +1057,7 @@ export class Traffic {
           const rem = alongOf(f.exitN.runwayNode) - along;
           vt = Math.min(23, Math.max(10, Math.sqrt(Math.max(0, 100 + 2 * 1.8 * (rem - 85)))));
         }
-        const runwayRemaining = Math.max(0, rw.len + along);
+        const runwayRemaining = Math.max(0, rw.len - along);
         const wxRollout = this.G.weather?.sample?.(f.x, f.z);
         const wetPenalty = clamp((wxRollout?.precip || 0) * 0.55, 0, 0.55);
         // Use the low-speed braking figure for the runway-end safety envelope;
