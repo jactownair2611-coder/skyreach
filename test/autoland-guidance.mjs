@@ -105,7 +105,7 @@ assert.ok(trafficSource.includes("case 'gateWait'"),
   'arrivals wait for a compatible stand instead of disappearing when the apron is full');
 assert.ok(trafficSource.includes('const runFullTurn = !!this._groundTurnPending'),
   'full ground servicing is deferred until the aircraft is near the player');
-assert.ok(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8').includes('ai-airline-operations-stage1-01'),
+assert.ok(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8').includes('ai-airline-operations-stage2-runway-screening-01'),
   'the browser loads the new airline operations runtime');
 
 console.log('Autoland and airline operations checks passed: safe touchdowns, persistent flight schedules, stand reservations and turnaround profiles.');
