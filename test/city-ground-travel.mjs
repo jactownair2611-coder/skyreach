@@ -53,6 +53,10 @@ assert.match(drive, /window\.__skyreachCityCameraActive = true/,
   'driving marks its independent camera mode as active');
 assert.match(drive, /this\.deactivateDrivingCamera\(\)/,
   'exiting or handing off restores the aircraft camera');
+assert.match(drive, /captureAircraftCameraState\(\)/, 'city driving saves the aircraft camera state before taking over the renderer');
+assert.match(drive, /restoreAircraftCameraState\(\)/, 'parking the car reattaches and restores the original aircraft camera');
+assert.match(drive, /cameraStateBeforeDrive = null/, 'camera handoff snapshots are cleared after restoration or arrival transfer');
+assert.ok(loader.includes('city-drive-camera-return-stage5-01'), 'runtime loader refreshes the camera restoration module');
 
 assert.match(drive, /findNearbyRoadSpawn\(\)/,
   'driving can use a nearby valid street when a generated home spawn is not ready');
