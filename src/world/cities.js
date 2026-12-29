@@ -7,6 +7,7 @@ import { rng, clamp, smoothstep } from '../core/math.js';
 import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed, buildRoadTurnConnector } from './roadTraffic.js?v=city-turns-01';
 import { createGroundPoolMesh } from './lightPools.js';
 import { CityDrive, CityPedestrians } from './cityDrive.js?v=city-ground-camera-03';
+import { applyWetSurfaceMaterial } from './surfaceConditions.js?v=surface-conditions-01';
 
 const yieldCityFrame = () => new Promise((resolve) => {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve());
@@ -142,6 +143,7 @@ function makeCivicComplex(spec) {
     color: hospital ? 0x64796b : 0x64834e, roughness: 1,
   });
   const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x343a3d, roughness: 0.94 });
+  applyWetSurfaceMaterial(asphaltMat, { darken: 0.14, roughness: 0.7, puddles: 0.13 });
   const whiteMat = new THREE.MeshStandardMaterial({ color: 0xe7e8df, roughness: 0.8 });
   const accentMat = new THREE.MeshStandardMaterial({
     color: hospital ? 0xc43d3d : 0x3d719a, roughness: 0.62,
@@ -970,6 +972,7 @@ export class Cities {
     }
     const roadMat = new THREE.MeshStandardMaterial({ color: 0x3b3c3e, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide });
     addSeasonalRoadSnow(roadMat, this.winterU);
+    applyWetSurfaceMaterial(roadMat, { darken: 0.16, roughness: 0.78, puddles: 0.20 });
     const roadMesh = new THREE.Mesh(rg, roadMat);
     roadMesh.userData.earthGeographicGeometry = true;
     roadMesh.receiveShadow = true;
