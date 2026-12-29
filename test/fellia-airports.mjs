@@ -34,73 +34,40 @@ assert.equal(spec('FLAZ').terminalShape, 'midway');
 assert.equal(spec('SARL').terminalLayout, undefined, 'Sarlo keeps its original terminal profile');
 assert.equal(spec('SPMI').terminalLayout, 'miami', 'Port Meridian uses a Miami-style terminal plan');
 assert.equal(spec('SPMI').terminalShape, 'ring', 'Port Meridian uses a multi-block ring terminal footprint');
-assert.equal(spec('SHBY').terminalLayout, 'satellite', 'Halcyon Bay uses detached satellite concourses');
-assert.equal(spec('SHBY').terminalShape, 'satellite');
-assert.equal(spec('SHBY').runwayLayout, 'terminal-between-parallel', 'Halcyon Bay places its terminal between parallel runways');
-assert.equal(airport('SHBY').runways.length, 2);
-assert.ok(airport('SHBY').runways[0].v > 0 && airport('SHBY').runways[1].v < 0,
-  'Halcyon Bay runways flank the central terminal apron');
-assert.ok(airport('SHBY').runways.every((rw) => rw.twyNodes.every((node) => node.v * rw.v < 0)),
-  'each Halcyon Bay runway taxiway faces inward toward the terminal');
-assert.ok(Math.abs(airport('SHBY').runways[0].v) <= 810,
-  'Halcyon Bay runways sit close to the central terminal complex');
-assert.ok(Math.abs(airport('SNGT').runways[0].v) <= 835,
-  'Northgate runways sit close to the central terminal complex');
-for (const id of ['SHBY', 'SNGT']) {
-  const ap = airport(id);
-  const remote = ap.gates.filter((gate) => gate.remote);
-  assert.ok(remote.length > 0, `${id} retains remote stands`);
-  const remoteEnds = ap.nodes.filter((node) => node.remoteApronEnd);
-  assert.equal(remoteEnds.length, 2,
-    `${id} remote apron has two end-only taxi connectors`);
-  const remoteMinU = Math.min(...remote.map((gate) => gate.u - (gate.maxSpan || 36) / 2));
-  const remoteMaxU = Math.max(...remote.map((gate) => gate.u + (gate.maxSpan || 36) / 2));
-  assert.ok(remoteEnds.every((node) => node.u < remoteMinU - 100 || node.u > remoteMaxU + 100),
-    `${id} remote apron connectors sit completely beyond the parked-aircraft row`);
-  assert.ok(ap.validation.terminalTaxiwayClearanceOK,
-    `${id} taxiway centerlines do not cut through the terminal footprint`);
-  assert.ok(ap.terminal.v1 >= Math.max(...ap.gates.filter((gate) => gate.apron === 'terminal')
-    .map((gate) => gate.pierFrontV + gate.pierLength)) + 20,
-    `${id} terminal bounds include the complete generated concourse rear edge`);
-  for (const runway of ap.runways) {
-    for (const node of runway.twyNodes) {
-      const globalV = runway.v + node.v;
-      assert.ok(globalV > ap.terminal.v1 + 100 || globalV < ap.terminal.v0 - 100,
-        `${id} inward runway taxi lane clears the full concourse depth`);
-    }
-  }
-  const remoteLaneIds = new Set(remote.map((gate) => gate.laneNode));
-  assert.ok(!ap.edges.some((edge) =>
-    edge.kind === 'conn' && (remoteLaneIds.has(edge.a) || remoteLaneIds.has(edge.b))
-  ), `${id} remote stand lanes do not have direct connector shortcuts through parked stands`);
-}
-assert.ok(airport('SHBY').validation.connected, 'both runway systems connect to the shared apron taxi network');
-assert.ok(airport('SHBY').validation.runwayTerminalClearanceOK
-  && airport('SHBY').validation.terminalTaxiwayClearanceOK
-  && airport('SHBY').validation.gateSpawnClearanceOK,
-  'Halcyon Bay runways, terminal, taxiways and gate spawns remain clear');
-const shbyGate = airport('SHBY').gates.find((gate) => !gate.cargo);
-for (const runway of airport('SHBY').runways) {
-  const hold = holdNodeForEnd(airport('SHBY'), runway, 0);
-  assert.ok(hold && taxiPath(airport('SHBY'), shbyGate.laneNode, hold.id),
-    'Halcyon Bay gate apron has a taxi route to each runway');
-}
 assert.equal(spec('SNGT').terminalLayout, 'mega-hub', 'Northgate uses a large multi-terminal hub plan');
 assert.equal(spec('SNGT').terminalShape, 'multi-block');
-assert.equal(spec('SNGT').runwayLayout, 'terminal-between-parallel');
-assert.equal(airport('SNGT').runways.length, 2);
-assert.ok(airport('SNGT').validation.connected, 'Northgate taxi graph is fully connected');
-assert.equal(airport('SNGT').validation.invalidEdges, 0, 'Northgate has no zero-length or invalid taxi edges');
-assert.ok(airport('SNGT').validation.runwayTerminalClearanceOK
-  && airport('SNGT').validation.terminalTaxiwayClearanceOK
-  && airport('SNGT').validation.gateSpawnClearanceOK,
+assert.equal(spec('SNGT').runwayLayout, 'parallel', 'Northgate parallel runways sit outside the concourse footprint');
+assert.equal(spec('SNGT').parallelOffset, -620, 'Northgate secondary runway is brought closer to the primary runway');
+assert.ok(!AIRPORT_SPECS.some((entry) => entry.id === 'SHBY'), 'Halcyon Bay International is removed from the airport roster');
+const northgate = airport('SNGT');
+assert.equal(northgate.runways.length, 2);
+assert.deepEqual(northgate.runways.map((rw) => Math.round(rw.v)).sort((a, b) => a - b), [-620, 0]);
+assert.ok(northgate.validation.connected, 'Northgate taxi graph is fully connected');
+assert.equal(northgate.validation.invalidEdges, 0, 'Northgate has no zero-length or invalid taxi edges');
+assert.ok(northgate.validation.runwayTerminalClearanceOK
+  && northgate.validation.terminalTaxiwayClearanceOK
+  && northgate.validation.gateSpawnClearanceOK,
   'Northgate runways, terminal, taxiways and gate spawns remain clear');
-const sngtGate = airport('SNGT').gates.find((gate) => !gate.cargo);
-for (const runway of airport('SNGT').runways) {
-  const hold = holdNodeForEnd(airport('SNGT'), runway, 0);
-  assert.ok(hold && taxiPath(airport('SNGT'), sngtGate.laneNode, hold.id),
+const sngtGate = northgate.gates.find((gate) => !gate.cargo);
+for (const runway of northgate.runways) {
+  const hold = holdNodeForEnd(northgate, runway, 0);
+  assert.ok(hold && taxiPath(northgate, sngtGate.laneNode, hold.id),
     'Northgate gate apron has a taxi route to each runway');
 }
+const remote = northgate.gates.filter((gate) => gate.remote);
+assert.ok(remote.length > 0, 'Northgate retains remote stands');
+const remoteEnds = northgate.nodes.filter((node) => node.remoteApronEnd);
+assert.equal(remoteEnds.length, 2, 'Northgate remote apron has two end-only taxi connectors');
+const remoteMinU = Math.min(...remote.map((gate) => gate.u - (gate.maxSpan || 36) / 2));
+const remoteMaxU = Math.max(...remote.map((gate) => gate.u + (gate.maxSpan || 36) / 2));
+assert.ok(remoteEnds.every((node) => node.u < remoteMinU - 100 || node.u > remoteMaxU + 100),
+  'Northgate remote apron connectors sit beyond the parked-aircraft row');
+assert.ok(northgate.terminal.v1 >= Math.max(...northgate.gates.filter((gate) => gate.apron === 'terminal')
+  .map((gate) => gate.pierFrontV + gate.pierLength)) + 20,
+  'Northgate terminal bounds include the complete generated concourse rear edge');
+assert.ok(!northgate.edges.some((edge) =>
+  edge.kind === 'conn' && remote.some((gate) => gate.laneNode === edge.a || gate.laneNode === edge.b)
+), 'Northgate remote stand lanes do not have direct connector shortcuts through parked stands');
 assert.equal(airport('SPLC').terminal.style, 'island', 'island airports use compact Caribbean terminal architecture');
 assert.equal(spec('FLAZ').hdg, 44);
 assert.deepEqual(azure.runways.map((rw) => Math.round(rw.len)), [1964, 1680, 1988, 1176]);
@@ -169,7 +136,7 @@ assert.equal(sarlo.quickExits, true, 'Sarlo retains its older rapid-exit layout'
 assert.deepEqual(airport('SARL').runways.map((rw) => Math.round(rw.len)), [1964, 1680]);
 assert.equal(Math.abs(airport('SARL').runways[1].v), 420, 'Sarlo runway centerlines remain close together');
 assert.ok(airport('SARL').runways.every((rw) => rw.rapidExitNodes.length > 0), 'both Sarlo runways have quick exits');
-const quickExitAirports = ['SPMI', 'SHBY', 'SNGT', 'SOLM', 'FLCH'];
+const quickExitAirports = ['SPMI', 'SNGT', 'SOLM', 'FLCH'];
 for (const rw of [...airport('SARL').runways, ...quickExitAirports.flatMap((id) => airport(id).runways)]) {
   for (const exit of rw.rapidExitNodes) {
     assert.ok(exit.pathNodes?.length >= 8, 'quick exits use a sampled curved pavement centerline');
