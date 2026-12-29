@@ -43,15 +43,12 @@ export function buildLayout(spec) {
   // Previously this varied by airport size while runway connectors used
   // runwayWidth / 2 + 165, creating long diagonal links and zig-zag taxi lanes.
   const twyOff = rwW / 2 + 165;
-  // Keep the apron taxilane close to its runway-parallel taxiway, not beneath
-  // parked aircraft tails. Stand noses sit farther out on a deep apron so a
-  // taxiing aircraft's wingtip envelope stays clear of parked fuselages.
-  // Parallel taxi lanes need aircraft-width separation, not just pavement-width separation.
-  const laneOff = twyOff + (largeAircraft ? 115 : regional ? 75 : 65);
-  // Bring the stand noses closer to the apron taxilane while preserving a
-  // full tail-clearance buffer. The previous 190 m hub gap created a broad,
-  // visibly unused strip of pavement between parked aircraft and taxi lanes.
-  const faceOff = laneOff + (largeAircraft ? 145 : regional ? 115 : 95);
+  // The terminal-between-runways hubs use a compact apron section: keep the
+  // concourse service lane close to the runway-side taxiway without placing
+  // it beneath parked aircraft. Other airports retain their existing spacing.
+  const betweenRunways = spec.runwayLayout === 'terminal-between-parallel';
+  const laneOff = twyOff + (betweenRunways ? 75 : largeAircraft ? 115 : regional ? 75 : 65);
+  const faceOff = laneOff + (betweenRunways ? 95 : largeAircraft ? 145 : regional ? 115 : 95);
   const noseOff = faceOff - (hub ? 14 : 12);
 
   const nodes = [];
@@ -74,7 +71,7 @@ export function buildLayout(spec) {
   // terminal/apron coordinate system.
   const rwyDefs = [{ v: 0, u: 0, hdg: H, len: L, w: rwW, twy: 'A', twyV: twyOff }];
   if (spec.runwayLayout === 'terminal-between-parallel') {
-    const separation = Math.max(1450, Number(spec.parallelSeparation) || 1500);
+    const separation = Math.max(760, Number(spec.parallelSeparation) || 820);
     rwyDefs[0] = { u: 0, v: separation, hdg: H, len: L, w: rwW, twy: 'A' };
     rwyDefs.push({ u: 0, v: -separation, hdg: H,
       len: Number(spec.parallelLengths?.[0]) || Math.round(L * 0.92),
@@ -643,7 +640,14 @@ export function buildLayout(spec) {
     // Keep the two runway-parallel taxiways independent along their length.
     // Each joins the shared terminal-side apron spine only beyond a terminal
     // end, so aircraft do not cut through the terminal or gate stands.
-    const endU = Math.abs(terminalCenterU) + (terminalTotalWidth + 78) / 2 + 230;
+    // End connectors must clear both the terminal concourses and the remote
+    // stand row. The old terminal-only offset could place a connector inside
+    // the remote stand envelope, producing a taxiway through parked aircraft.
+    const terminalConnectorExtent = Math.abs(terminalCenterU) + (terminalTotalWidth + 78) / 2;
+    const remoteConnectorExtent = remoteN
+      ? Math.abs(remoteCenterU) + ((remoteN - 1) * remoteSpacing) / 2 + 90
+      : 0;
+    const endU = Math.max(terminalConnectorExtent, remoteConnectorExtent) + 260;
     for (let ri = 0; ri < runways.length; ri++) {
       const rw = runways[ri];
       for (const sign of [-1, 1]) {
@@ -871,7 +875,9 @@ export function buildLayout(spec) {
   bounds.vmin = Math.min(bounds.vmin, spottingV - spottingArea.depth / 2 - 12);
   const hasConcourseTerminal = terminalConcourseCount > 0;
   const terminalSpineExtra = hasConcourseTerminal ? 78 : 0;
-  const terminalBackExtent = hasConcourseTerminal ? 520 : 45;
+  const terminalBackExtent = hasConcourseTerminal
+    ? (spec.runwayLayout === 'terminal-between-parallel' ? 180 : 520)
+    : 45;
   const terminal = {
     u0: terminalCenterU - (terminalTotalWidth + terminalSpineExtra) / 2,
     u1: terminalCenterU + (terminalTotalWidth + terminalSpineExtra) / 2,
