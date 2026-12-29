@@ -47,7 +47,9 @@ assert.equal(spec('SNGT').terminalLayout, 'mega-hub', 'Northgate uses a large mu
 assert.equal(spec('SNGT').terminalShape, 'multi-block');
 assert.equal(spec('SNGT').runwayLayout, 'terminal-between-parallel');
 assert.equal(airport('SNGT').runways.length, 2);
-assert.ok(airport('SNGT').validation.connected && airport('SNGT').validation.invalidEdges === 0);
+console.log('SNGT airport validation', airport('SNGT').validation);
+assert.ok(airport('SNGT').validation.connected, 'Northgate taxi graph is fully connected');
+assert.equal(airport('SNGT').validation.invalidEdges, 0, 'Northgate has no zero-length or invalid taxi edges');
 assert.equal(airport('SPLC').terminal.style, 'island', 'island airports use compact Caribbean terminal architecture');
 assert.equal(spec('FLAZ').hdg, 44);
 assert.deepEqual(azure.runways.map((rw) => Math.round(rw.len)), [1964, 1680, 1988, 1176]);
