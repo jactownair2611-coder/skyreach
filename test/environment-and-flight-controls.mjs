@@ -101,6 +101,9 @@ const surfacePhysics = readFileSync(new URL('../src/world/surfacePhysics.js', im
 const terrain = readFileSync(new URL('../src/world/terrain.js', import.meta.url), 'utf8');
 const airportRenderer = readFileSync(new URL('../src/world/airports.js', import.meta.url), 'utf8');
 const cityRenderer = readFileSync(new URL('../src/world/cities.js', import.meta.url), 'utf8');
+const cityDrive = readFileSync(new URL('../src/world/cityDrive.js', import.meta.url), 'utf8');
+const atc = readFileSync(new URL('../src/atc/atc.js', import.meta.url), 'utf8');
+const flightMap = readFileSync(new URL('../src/ui/flightMap.js', import.meta.url), 'utf8');
 
 
 assert.ok(sky.includes('cloudSunTransmission(cover, precip, inCloud)'));
@@ -161,6 +164,20 @@ assert.ok(terrain.includes('applyWetSurfaceMaterial'), 'terrain material receive
 assert.ok(airportRenderer.includes('applyWetSurfaceMaterial(this.mats.asphalt') && airportRenderer.includes('this.mats.taxi'),
   'runway, taxiway and apron materials receive wet surface shading');
 assert.ok(cityRenderer.includes('applyWetSurfaceMaterial(roadMat'), 'city roads receive wet surface shading');
+assert.ok(atc.includes('ensurePlayer()') && atc.includes('Start or select an aircraft to open its ATC services'),
+  'ATC rebinds to a live player aircraft and never leaves the panel blank');
+assert.ok(cityDrive.includes('captureAircraftCameraState()') && cityDrive.includes('restoreAircraftCameraState()'),
+  'car exit restores the saved aircraft camera parent and transform');
+assert.ok(weather.includes('a *= 1.0 - smoothstep(0.76, 0.995, radial)'),
+  'cloud billboard alpha fades to zero before the rectangular quad edge');
+assert.ok(flightMap.includes('weatherEnabled') && flightMap.includes('drawWeatherLayer(weather)'),
+  'world flight map offers a switchable regional weather overlay');
+assert.ok(cities.includes('divided-highway-eastbound') && cities.includes('divided-highway-westbound'),
+  'Stage 5 highways have separate one-way carriageways');
+assert.ok(cities.includes('addHighwayBarrier') && cities.includes('divided-highway-central-barriers'),
+  'divided highway has a visible central barrier');
+assert.ok(cities.includes('curved-highway-interchange-ramp') && cities.includes('highwayRamp'),
+  'city highways connect through curved traffic ramps');
 
 assert.ok(flight.includes('const pedalSteer = clamp(ctl.rud, -1, 1)'),
   'rudder pedals also command nose-wheel steering at low speed');
