@@ -278,7 +278,13 @@ export function classifyRoadTurn(fromPath, fromEnd, toPath, toEnd) {
 // turns, the outer lane serves through/right movements. Local streets remain
 // single-lane each way.
 export function cityLaneFraction(path, turn = 'straight') {
-  if (!path || path.hw || Number(path.w) < 14) return 0.25;
+  const width = Number(path?.w) || 0;
+  if (!path || path.hw || width < 14) return 0.25;
+  if (width >= 19.5) {
+    if (turn === 'left') return 1 / 12;
+    if (turn === 'right') return 5 / 12;
+    return 0.25;
+  }
   if (turn === 'left') return 0.125;
   return 0.375;
 }
@@ -318,7 +324,7 @@ export function chooseRoadLink(path, end, links, previousPath, random = Math.ran
   return weighted[weighted.length - 1].link;
 }
 
-export function buildRoadTurnConnector(fromPath, fromEnd, toPath, toEnd, laneFraction = 0.25, segments = 12) {
+export function buildRoadTurnConnector(fromPath, fromEnd, toPath, toEnd, laneFraction = 0.25, segments = 12, laneFractionOut = laneFraction) {
   if (!fromPath?.pts || !toPath?.pts || fromEnd === toEnd && fromPath === toPath) return null;
   const read = (path, index) => [
     Number(path.pts[index * 3]) || 0,
@@ -344,7 +350,7 @@ export function buildRoadTurnConnector(fromPath, fromEnd, toPath, toEnd, laneFra
   const outDir = normalizeXZ(bOut[0] - b[0], bOut[2] - b[2]);
   if (!inDir || !outDir) return null;
   const offsetIn = Math.max(0, Number(fromPath.w) || 12) * laneFraction;
-  const offsetOut = Math.max(0, Number(toPath.w) || 12) * laneFraction;
+  const offsetOut = Math.max(0, Number(toPath.w) || 12) * laneFractionOut;
   const p0 = [
     a[0] - inDir[1] * offsetIn,
     a[1],
