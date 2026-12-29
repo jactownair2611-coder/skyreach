@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { cloudSunTransmission, cloudDiffuseTransmission, lunarPhase, lunarIllumination, SYNODIC_MONTH_DAYS, utcDayOfYear } from '../src/world/lighting.js';
 import { isTropicalOcean, hurricaneBandField, rotationalWind, tornadoBirthRate, STRONG_TORNADO_CHANCE } from '../src/world/severeWeather.js';
-import { advanceSurfaceWetness, surfaceWaterDepthMm, calculateSurfaceGrip } from '../src/world/surfaceConditions.js';
+import { advanceSurfaceWetness, advanceSurfaceWaterMm, surfaceWaterDepthMm, calculateSurfaceGrip } from '../src/world/surfaceConditions.js';
 
 const drySurface = advanceSurfaceWetness(0.6, 0, 12, 120);
 const lightRainSurface = advanceSurfaceWetness(0, 0.22, 8, 120);
@@ -11,6 +11,12 @@ assert.ok(drySurface < 0.6, 'wind and daylight gradually dry an exposed surface'
 assert.ok(lightRainSurface > 0 && heavyRainSurface > lightRainSurface,
   'heavy rain wets the surface faster than light rain');
 assert.equal(surfaceWaterDepthMm(0, 0), 0, 'a dry surface has no standing water');
+const standingWater = advanceSurfaceWaterMm(0, 1, 8, 120);
+const drainingWater = advanceSurfaceWaterMm(standingWater, 0, 8, 120);
+assert.ok(standingWater > 1.5 && drainingWater > 0 && drainingWater < standingWater,
+  'standing water accumulates during heavy rain and drains gradually after it stops');
+assert.equal(surfaceWaterDepthMm(0.2, 0, 3.5), 3.5,
+  'the visual and tire models can read persistent measured standing-water depth');
 assert.ok(surfaceWaterDepthMm(0.96, 1) > 4,
   'saturated pavement can develop several millimetres of standing water');
 const dryGrip = calculateSurfaceGrip('paved', 0, 0, 32).mu;
