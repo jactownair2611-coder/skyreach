@@ -30,6 +30,8 @@ async function start() {
     if (typeof DecompressionStream === 'undefined') throw new Error('Browser too old (no DecompressionStream)');
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
     let code = await new Response(stream).text();
+    code = code.replace("import * as THREE from 'three';",
+      "import * as THREE from 'three';\nimport { FlightMapUI } from './ui/flightMap.js?v=world-flight-map-01';");
     // Force the updated A321neo geometry module to bypass any cached pre-fix copy.
     code = code.replace(/(\.\/aircraft\/model\.js\?v=)[^'"]+/, (match, prefix) => prefix + 'model-ground-transfer-01');
     // Refresh the airline registry so the picker sees newly added carriers.
@@ -49,6 +51,15 @@ async function start() {
     code = code.replace(/(\.\/world\/sky\.js)(?:\?v=[^'"]*)?/g, '$1?v=cloud-lighting-01');
     code = code.replace(/(\.\/world\/weather\.js)(?:\?v=[^'"]*)?/g, '$1?v=cloud-lighting-01');
     code = code.replace(/(\.\/core\/quality\.js)(?:\?v=[^'"]*)?/g, '$1?v=road-traffic-density-01');
+    code = code.replace(/(\.\/sim\/autopilot\.js)(?:\?v=[^'"]*)?/g, '$1?v=autoland-stable-glideslope-01');
+    // Inject and update the full-world traffic and flight-plan map.
+    code = code.replace("};\n\n// ------------------------------------------------------------------ renderer / scene",
+      "};\nwindow.__skyreachFlightMap = new FlightMapUI();\n\n// ------------------------------------------------------------------ renderer / scene");
+    // N toggles the map; Shift+N retains the original navigation-light shortcut.
+    code = code.replace("case 'KeyN': { const L = sys.sw.lights; L.nav = !L.nav; L.logo = L.nav; } break;",
+      "case 'KeyN': { if (k.shift) { const L = sys.sw.lights; L.nav = !L.nav; L.logo = L.nav; } else window.__skyreachFlightMap?.toggle(); } break;");
+    code = code.replace("function frame(dt) {",
+      "function frame(dt) {\n  window.__skyreachFlightMap?.update(G, dt);");
     const base = new URL('./', import.meta.url).href;
     // Choose the driving camera at the actual render call. The normal aircraft
     // camera remains untouched for flight logic, HUD and camera controls.
@@ -58,8 +69,8 @@ async function start() {
     // the car rather than the aircraft which is temporarily left behind.
     code = code.replace("const cp = camera.position;", "const cp = (typeof window !== 'undefined' && window.__skyreachCityDrive?.active && window.__skyreachCityDrive.driveCamera?.position) ? window.__skyreachCityDrive.driveCamera.position : camera.position;");
     code = code.replace("const focus = P ? P.fm.pos : cp;", "const focus = (typeof window !== 'undefined' && window.__skyreachCityDrive?.active && window.__skyreachCityDrive.driveCamera?.position) ? window.__skyreachCityDrive.driveCamera.position : (P ? P.fm.pos : cp);");
-    code = code.replaceAll("./world/cities.js?v=city-ground-camera-03", "./world/cities.js?v=city-drive-start-live-05");
-    code = code.replace(/(\.\/world\/cityDrive\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-drive-start-live-05');
+    code = code.replaceAll("./world/cities.js?v=city-ground-camera-03", "./world/cities.js?v=city-drive-map-route-01");
+    code = code.replace(/(\.\/world\/cityDrive\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-drive-map-route-01');
     // Blob modules have no directory of their own. Resolve every relative static and dynamic
     // import against the real application URL before importing the generated module.
     code = code.replace(/(from\s*|import\s*\(\s*|import\s+)(['"])(\.{1,2}\/[^'"]+)\2/g,
