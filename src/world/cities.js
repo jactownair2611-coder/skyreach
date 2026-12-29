@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITIES, AIRPORTS, heightAt, inAirportBounds, surfaceAt } from './geography.js';
 import { rng, clamp, smoothstep } from '../core/math.js';
-import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed, buildRoadTurnConnector, buildHighwayInterchangeRamp, isHighwayMergeBlocked, chooseRoadLink } from './roadTraffic.js?v=city-interchanges-02';
+import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed, buildRoadTurnConnector, buildHighwayInterchangeRamp, isHighwayMergeBlocked, chooseRoadLink } from './roadTraffic.js?v=city-streets-stage5-03';
 import { createGroundPoolMesh } from './lightPools.js';
 import { CityDrive, CityPedestrians } from './cityDrive.js?v=city-ground-camera-03';
 import { applyWetSurfaceMaterial } from './surfaceConditions.js?v=surface-conditions-01';
@@ -646,6 +646,7 @@ export class Cities {
     // surface, keeping curb height consistent on slopes and uneven city blocks.
     const pos = [], idx = [], sidewalkPos = [], sidewalkIdx = [];
     const highwayMarkPos = [], highwayMarkIdx = [], highwayMedianPos = [], highwayMedianIdx = [];
+    const urbanWhitePos = [], urbanWhiteIdx = [], urbanYellowPos = [], urbanYellowIdx = [];
     const highwayBarrierPos = [], highwayBarrierIdx = [];
     const addRibbon = (a, b, w, step = 60, lift = 0.35, cityId = activeCityId, recordPath = true, allowAirportAccess = false) => {
       let path = null;
@@ -785,6 +786,87 @@ export class Cities {
         travelled += length;
       }
     };
+    const addUrbanCrosswalks = (center, road, cross, tx, tz) => {
+      const nx = -tz, nz = tx;
+      const half = Math.max(3.2, road.w * 0.5 - 0.9);
+      for (const side of [-1, 1]) {
+        // Five broad zebra bars on each approach, followed by a stop line.
+        for (let stripe = 0; stripe < 5; stripe++) {
+          const along = side * (cross.w * 0.5 + 2.8 + stripe * 1.05);
+          const cx = center.x + tx * along, cz = center.z + tz * along;
+          const a = { x: cx - nx * half, z: cz - nz * half };
+          const b = { x: cx + nx * half, z: cz + nz * half };
+          const sa = surfaceAt(a.x, a.z), sb = surfaceAt(b.x, b.z);
+          if (sa.water || sb.water || inAirportBounds(a.x, a.z, 20) || inAirportBounds(b.x, b.z, 20)) continue;
+          addHighwayStrip(
+            urbanWhitePos, urbanWhiteIdx,
+            { x: a.x, y: sa.h + 0.37, z: a.z },
+            { x: b.x, y: sb.h + 0.37, z: b.z },
+            0.62, 0.1
+          );
+        }
+        const stopAlong = side * (cross.w * 0.5 + 9.0);
+        const sx = center.x + tx * stopAlong, sz = center.z + tz * stopAlong;
+        const a = { x: sx - nx * half, z: sz - nz * half };
+        const b = { x: sx + nx * half, z: sz + nz * half };
+        const sa = surfaceAt(a.x, a.z), sb = surfaceAt(b.x, b.z);
+        if (!sa.water && !sb.water && !inAirportBounds(a.x, a.z, 20) && !inAirportBounds(b.x, b.z, 20)) {
+          addHighwayStrip(
+            urbanWhitePos, urbanWhiteIdx,
+            { x: a.x, y: sa.h + 0.37, z: a.z },
+            { x: b.x, y: sb.h + 0.37, z: b.z },
+            0.42, 0.1
+          );
+        }
+      }
+    };
+    const addUrbanAvenueMarkings = (a, b, road) => {
+      if (road.w < 14) return;
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const length = Math.hypot(dx, dz);
+      if (length < 2) return;
+      const tx = dx / length, tz = dz / length;
+      const nx = -tz, nz = tx;
+      const edgeOffset = road.w * 0.5 - 0.38;
+      for (const side of [-1, 1]) {
+        const p0 = { x: a.x + nx * side * edgeOffset, z: a.z + nz * side * edgeOffset };
+        const p1 = { x: b.x + nx * side * edgeOffset, z: b.z + nz * side * edgeOffset };
+        const s0 = surfaceAt(p0.x, p0.z), s1 = surfaceAt(p1.x, p1.z);
+        if (!s0.water && !s1.water) addHighwayStrip(
+          urbanWhitePos, urbanWhiteIdx,
+          { x: p0.x, y: s0.h + 0.37, z: p0.z },
+          { x: p1.x, y: s1.h + 0.37, z: p1.z },
+          0.16, 0.1
+        );
+        // Dashed lane divider for the two lanes on each side of the median.
+        const laneOffset = side * road.w * 0.25;
+        for (let d = 18; d < length - 6; d += 26) {
+          const start = d, end = Math.min(length - 2, d + 9);
+          const q0 = { x: a.x + tx * start + nx * laneOffset, z: a.z + tz * start + nz * laneOffset };
+          const q1 = { x: a.x + tx * end + nx * laneOffset, z: a.z + tz * end + nz * laneOffset };
+          const t0 = surfaceAt(q0.x, q0.z), t1 = surfaceAt(q1.x, q1.z);
+          if (!t0.water && !t1.water) addHighwayStrip(
+            urbanWhitePos, urbanWhiteIdx,
+            { x: q0.x, y: t0.h + 0.37, z: q0.z },
+            { x: q1.x, y: t1.h + 0.37, z: q1.z },
+            0.15, 0.1
+          );
+        }
+      }
+      // Double-yellow centerline separates opposing traffic.
+      for (const side of [-1, 1]) {
+        const offset = side * 0.17;
+        const p0 = { x: a.x + nx * offset, z: a.z + nz * offset };
+        const p1 = { x: b.x + nx * offset, z: b.z + nz * offset };
+        const s0 = surfaceAt(p0.x, p0.z), s1 = surfaceAt(p1.x, p1.z);
+        if (!s0.water && !s1.water) addHighwayStrip(
+          urbanYellowPos, urbanYellowIdx,
+          { x: p0.x, y: s0.h + 0.37, z: p0.z },
+          { x: p1.x, y: s1.h + 0.37, z: p1.z },
+          0.17, 0.1
+        );
+      }
+    };
     let roadBuildCount = 0;
     for (const rd of roads) {
       // clip to city radius
@@ -797,16 +879,24 @@ export class Cities {
       const k = Math.min(1, lim / half);
       const a = { x: mid.x + (rd.a.x - mid.x) * k, z: mid.z + (rd.a.z - mid.z) * k };
       const b = { x: mid.x + (rd.b.x - mid.x) * k, z: mid.z + (rd.b.z - mid.z) * k };
-      // Split traffic paths at perpendicular street crossings. The road
-      // surface remains continuous, while cars can select a branch at each junction.
+      // Mark arterial approaches and pedestrian crossings before splitting
+      // the traffic graph. All marking endpoints are terrain-sampled.
+      addUrbanAvenueMarkings(a, b, rd);
       const cuts = [0, 1];
+      const roadLengthSq = Math.max(1, (b.x - a.x) ** 2 + (b.z - a.z) ** 2);
+      const tx = (b.x - a.x) / Math.sqrt(roadLengthSq);
+      const tz = (b.z - a.z) / Math.sqrt(roadLengthSq);
       for (const cross of roads) {
         if (cross === rd || cross.ci !== rd.ci || cross.axis === rd.axis) continue;
         const u = rd.axis === 'u' ? rd.axisU : cross.axisU;
         const v = rd.axis === 'v' ? rd.axisV : cross.axisV;
         const p = { x: c.x + u * Math.cos(rd.rot) - v * Math.sin(rd.rot), z: c.z + u * Math.sin(rd.rot) + v * Math.cos(rd.rot) };
-        const along = ((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / Math.max(1, (b.x - a.x) ** 2 + (b.z - a.z) ** 2);
-        if (along > 0.015 && along < 0.985) cuts.push(along);
+        const along = ((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / roadLengthSq;
+        if (along > 0.015 && along < 0.985) {
+          cuts.push(along);
+          const sf = surfaceAt(p.x, p.z);
+          if (!sf.water && !inAirportBounds(p.x, p.z, 25)) addUrbanCrosswalks(p, rd, cross, tx, tz);
+        }
       }
       cuts.sort((x, y) => x - y);
       const uniqueCuts = cuts.filter((value, index) => index === 0 || value - cuts[index - 1] > 0.012);
@@ -1214,6 +1304,20 @@ export class Cities {
       new THREE.MeshBasicMaterial({
         color: 0xe6e7df, side: THREE.DoubleSide,
         polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+      })
+    );
+    addRoadDetail(
+      urbanYellowPos, urbanYellowIdx, 'city-avenue-double-yellow-centerlines',
+      new THREE.MeshBasicMaterial({
+        color: 0xf0c84b, side: THREE.DoubleSide,
+        polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+      })
+    );
+    addRoadDetail(
+      urbanWhitePos, urbanWhiteIdx, 'city-crosswalk-and-avenue-markings',
+      new THREE.MeshBasicMaterial({
+        color: 0xf0f0e8, side: THREE.DoubleSide,
+        polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5,
       })
     );
 
