@@ -42,6 +42,21 @@ assert.ok(airport('SHBY').runways[0].v > 0 && airport('SHBY').runways[1].v < 0,
   'Halcyon Bay runways flank the central terminal apron');
 assert.ok(airport('SHBY').runways.every((rw) => rw.twyNodes.every((node) => node.v * rw.v < 0)),
   'each Halcyon Bay runway taxiway faces inward toward the terminal');
+assert.ok(Math.abs(airport('SHBY').runways[0].v) <= 1100,
+  'Halcyon Bay runways sit closer to the central terminal complex');
+assert.ok(Math.abs(airport('SNGT').runways[0].v) <= 1150,
+  'Northgate runways sit closer to the central terminal complex');
+for (const id of ['SHBY', 'SNGT']) {
+  const ap = airport(id);
+  const remote = ap.gates.filter((gate) => gate.remote);
+  assert.ok(remote.length > 0, `${id} retains remote stands`);
+  assert.equal(ap.nodes.filter((node) => node.remoteApronEnd).length, 2,
+    `${id} remote apron has two end-only taxi connectors`);
+  const remoteLaneIds = new Set(remote.map((gate) => gate.laneNode));
+  assert.ok(!ap.edges.some((edge) =>
+    edge.kind === 'conn' && (remoteLaneIds.has(edge.a) || remoteLaneIds.has(edge.b))
+  ), `${id} remote stand lanes do not have direct connector shortcuts through parked stands`);
+}
 assert.ok(airport('SHBY').validation.connected, 'both runway systems connect to the shared apron taxi network');
 assert.ok(airport('SHBY').validation.runwayTerminalClearanceOK
   && airport('SHBY').validation.terminalTaxiwayClearanceOK
