@@ -7,7 +7,7 @@ import { CITIES, AIRPORTS, surfaceAt } from './geography.js';
 import { clamp, headingToRotY, headingVec, vecHeading, wrap360 } from '../core/math.js';
 
 const _v3 = new THREE.Vector3();
-const DRIVE_KEYS = new Set(['KeyW','KeyA','KeyS','KeyD','KeyE','KeyC','KeyX','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space']);
+const DRIVE_KEYS = new Set(['KeyW','KeyA','KeyS','KeyD','KeyE','KeyC','KeyM','KeyX','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space']);
 
 function nearestRoad(paths, x, z, cityId) {
   let best = null;
@@ -478,6 +478,8 @@ export class CityDrive {
         this.resetDrivingView();
         return;
       }
+      if (event.code === 'KeyC') { this.toggleDrivingCamera(); return; }
+      if (event.code === 'KeyM') { window.__skyreachFlightMap?.toggle(); return; }
       this.keys.add(event.code);
     };
     this._onKeyUp = (event) => this.keys.delete(event.code);
@@ -571,8 +573,10 @@ export class CityDrive {
         <div data-drive-status>Nearby home spawn will appear when a city finishes loading.</div>
         <canvas data-drive-map width="440" height="235" style="display:block;width:100%;height:auto;border:1px solid #455d70;border-radius:8px;background:#0b1c2a"></canvas>
         <div data-drive-route-status style="font-size:12px;line-height:1.35;color:#b9d5e4">Airport road route will appear after spawning.</div>
-        <div style="opacity:.78;font-size:12px">W / S accelerate and brake · A / D steer · Drag with the left mouse button to look around · X reset view · Space handbrake · E request arrival</div>
+        <div style="opacity:.78;font-size:12px">W / S accelerate and brake · A / D steer · Drag to look · C switch external / driver camera · X reset view · M flight map · Space handbrake · E request arrival</div>
         <div style="display:flex;gap:7px;flex-wrap:wrap">
+          <button data-drive-camera style="padding:7px 10px;border-radius:7px;border:1px solid #66798c;background:#263747;color:white;cursor:pointer">Driver view</button>
+          <button data-drive-map style="padding:7px 10px;border-radius:7px;border:1px solid #66798c;background:#263747;color:white;cursor:pointer">Flight map</button>
           <button data-drive-start style="padding:7px 10px;border-radius:7px;border:0;background:#4c789d;color:white;font-weight:700;cursor:pointer">Start at home</button>
           <button data-drive-exit style="padding:7px 10px;border-radius:7px;border:1px solid #66798c;background:#263747;color:white;cursor:pointer">Exit car</button>
           <button data-drive-arrive style="padding:7px 10px;border-radius:7px;border:0;background:#3b896d;color:white;font-weight:700;cursor:pointer;display:none">Request cockpit transfer</button>
@@ -587,6 +591,10 @@ export class CityDrive {
     const exit = panel.querySelector('[data-drive-exit]');
     const arrive = panel.querySelector('[data-drive-arrive]');
     const collapse = panel.querySelector('[data-drive-collapse]');
+    const cameraMode = panel.querySelector('[data-drive-camera]');
+    const mapButton = panel.querySelector('[data-drive-map]');
+    if (cameraMode) cameraMode.onclick = () => this.toggleDrivingCamera();
+    if (mapButton) mapButton.onclick = () => window.__skyreachFlightMap?.toggle();
     if (start) start.onclick = () => this.start();
     if (exit) exit.onclick = () => this.stop();
     if (arrive) arrive.onclick = () => this.requestAircraftTransfer();
@@ -703,7 +711,19 @@ export class CityDrive {
       window.__skyreachCityCameraActive = false;
     }
   }
+  toggleDrivingCamera() {
+    this._driveCameraMode = this._driveCameraMode === 'driver' ? 'external' : 'driver';
+    this._driveCameraYaw = 0;
+    this._driveCameraPitch = 0;
+    this.updateDrivingCamera(0, true);
+    const button = this.panel?.querySelector('[data-drive-camera]');
+    if (button) button.textContent = this._driveCameraMode === 'driver' ? 'External view' : 'Driver view';
+    return this._driveCameraMode;
+  }
   resetDrivingView() {
+    this._driveCameraMode = 'external';
+    const button = this.panel?.querySelector('[data-drive-camera]');
+    if (button) button.textContent = 'Driver view';
     this._driveCameraYaw = 0;
     this._driveCameraPitch = 24;
     this._lookDragging = false;
@@ -721,6 +741,13 @@ export class CityDrive {
     }
     const lookHeading = this.heading + this._driveCameraYaw;
     const forward = headingVec(lookHeading);
+    if (this._driveCameraMode === 'driver') {
+      camera.position.set(this.x + forward.x * 0.62, this.y + 1.32, this.z + forward.z * 0.62);
+      camera.up.set(0, 1, 0);
+      camera.lookAt(this.x + forward.x * 42, this.y + 1.15, this.z + forward.z * 42);
+      camera.updateMatrixWorld(true);
+      return;
+    }
     const pitch = this._driveCameraPitch * Math.PI / 180;
     const target = new THREE.Vector3(this.x + forward.x * 3.2, this.y + 1.45, this.z + forward.z * 3.2);
     const orbitRadius = 13.5;
