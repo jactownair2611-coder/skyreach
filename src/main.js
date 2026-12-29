@@ -51,7 +51,7 @@ async function start() {
     code = code.replace(/(\.\/world\/sky\.js)(?:\?v=[^'"]*)?/g, '$1?v=cloud-lighting-01');
     code = code.replace(/(\.\/world\/weather\.js)(?:\?v=[^'"]*)?/g, '$1?v=cloud-lighting-01');
     code = code.replace(/(\.\/core\/quality\.js)(?:\?v=[^'"]*)?/g, '$1?v=road-traffic-density-01');
-    code = code.replace(/(\.\/sim\/autopilot\.js)(?:\?v=[^'"]*)?/g, '$1?v=autoland-stable-glideslope-02');
+    code = code.replace(/(\.\/sim\/autopilot\.js)(?:\?v=[^'"]*)?/g, '$1?v=autoland-stable-glideslope-03');
     // Inject and update the full-world traffic and flight-plan map.
     code = code.replace(/(const G = window\.G = \{[\s\S]*?\n\};)/,
       "$1\nwindow.__skyreachFlightMap = new FlightMapUI();");
