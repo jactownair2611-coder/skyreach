@@ -742,9 +742,11 @@ export class CityDrive {
     const lookHeading = this.heading + this._driveCameraYaw;
     const forward = headingVec(lookHeading);
     if (this._driveCameraMode === 'driver') {
+      const headPitch = this._driveCameraPitch * Math.PI / 180;
+      const horizontalLook = Math.cos(headPitch) * 42;
       camera.position.set(this.x + forward.x * 0.62, this.y + 1.32, this.z + forward.z * 0.62);
       camera.up.set(0, 1, 0);
-      camera.lookAt(this.x + forward.x * 42, this.y + 1.15, this.z + forward.z * 42);
+      camera.lookAt(this.x + forward.x * horizontalLook, this.y + 1.32 + Math.sin(headPitch) * 42, this.z + forward.z * horizontalLook);
       camera.updateMatrixWorld(true);
       return;
     }
