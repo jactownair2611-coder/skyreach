@@ -17,10 +17,10 @@ export function glideSlopeVerticalSpeed(groundSpeed, deviationDots, distance, ac
   const angleError = dots * 0.35 * DEG;
   const heightError = Math.tan(angleError) * range;
   const rateError = (Number(actualVs) || 0) - pathVs;
-  const correction = clamp(heightError * 0.018 - rateError * 0.10, -2.2, 2.2);
+  const correction = clamp(heightError * 0.010 - rateError * 0.16, -2.0, 2.0);
   const rawTarget = clamp(pathVs + correction, -20, 1.5);
   const previous = Number.isFinite(previousCommand) ? previousCommand : pathVs;
-  const maxStep = 1.8 * Math.max(0, Number(dt) || 0);
+  const maxStep = 1.5 * Math.max(0, Number(dt) || 0);
   return previous + clamp(rawTarget - previous, -maxStep, maxStep);
 }
 export class Autopilot {
