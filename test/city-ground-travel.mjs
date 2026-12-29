@@ -63,7 +63,7 @@ assert.match(drive, /this\.deactivateDrivingCamera\(\)/,
 assert.match(drive, /captureAircraftCameraState\(\)/, 'city driving saves the aircraft camera state before taking over the renderer');
 assert.match(drive, /restoreAircraftCameraState\(\)/, 'parking the car reattaches and restores the original aircraft camera');
 assert.match(drive, /cameraStateBeforeDrive = null/, 'camera handoff snapshots are cleared after restoration or arrival transfer');
-assert.ok(loader.includes('city-sarlo-spawn-cockpit-transfer-01'), 'runtime loader refreshes the camera restoration module');
+assert.ok(loader.includes('city-night-drive-headlights-02'), 'runtime loader refreshes the camera restoration module');
 
 
 assert.match(drive, /candidate !== this\.driveCamera/,
@@ -97,6 +97,12 @@ assert.match(drive, /function nearestRoad/,
   'player vehicle is constrained to the existing road graph');
 assert.match(drive, /this\.collisions\(nx, nz\)/,
   'player vehicle checks building, traffic and pedestrian collisions');
+assert.match(drive, /new THREE\.SpotLight\(0xffedc5, 125, 82/,
+  'player car has forward-cast headlights for night driving');
+assert.match(drive, /const headlightsOn = night > 0\.12/,
+  'player headlights switch on with the night lighting level');
+assert.match(drive, /1\.65 \+ halfWidth/,
+  'player car uses a realistic side clearance instead of oversized traffic collision walls');
 assert.match(drive, /insideBox\(nx, nz, box, 0\.35\)/,
   'building collision padding stays close to visible footprints instead of creating broad invisible walls');
 assert.match(drive, /surfaceAt\(nx, nz\)/,
