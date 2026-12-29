@@ -43,12 +43,32 @@ assert.ok(airport('SHBY').runways[0].v > 0 && airport('SHBY').runways[1].v < 0,
 assert.ok(airport('SHBY').runways.every((rw) => rw.twyNodes.every((node) => node.v * rw.v < 0)),
   'each Halcyon Bay runway taxiway faces inward toward the terminal');
 assert.ok(airport('SHBY').validation.connected, 'both runway systems connect to the shared apron taxi network');
+assert.ok(airport('SHBY').validation.runwayTerminalClearanceOK
+  && airport('SHBY').validation.terminalTaxiwayClearanceOK
+  && airport('SHBY').validation.gateSpawnClearanceOK,
+  'Halcyon Bay runways, terminal, taxiways and gate spawns remain clear');
+const shbyGate = airport('SHBY').gates.find((gate) => !gate.cargo);
+for (const runway of airport('SHBY').runways) {
+  const hold = holdNodeForEnd(airport('SHBY'), runway, 0);
+  assert.ok(hold && taxiPath(airport('SHBY'), shbyGate.laneNode, hold.id),
+    'Halcyon Bay gate apron has a taxi route to each runway');
+}
 assert.equal(spec('SNGT').terminalLayout, 'mega-hub', 'Northgate uses a large multi-terminal hub plan');
 assert.equal(spec('SNGT').terminalShape, 'multi-block');
 assert.equal(spec('SNGT').runwayLayout, 'terminal-between-parallel');
 assert.equal(airport('SNGT').runways.length, 2);
 assert.ok(airport('SNGT').validation.connected, 'Northgate taxi graph is fully connected');
 assert.equal(airport('SNGT').validation.invalidEdges, 0, 'Northgate has no zero-length or invalid taxi edges');
+assert.ok(airport('SNGT').validation.runwayTerminalClearanceOK
+  && airport('SNGT').validation.terminalTaxiwayClearanceOK
+  && airport('SNGT').validation.gateSpawnClearanceOK,
+  'Northgate runways, terminal, taxiways and gate spawns remain clear');
+const sngtGate = airport('SNGT').gates.find((gate) => !gate.cargo);
+for (const runway of airport('SNGT').runways) {
+  const hold = holdNodeForEnd(airport('SNGT'), runway, 0);
+  assert.ok(hold && taxiPath(airport('SNGT'), sngtGate.laneNode, hold.id),
+    'Northgate gate apron has a taxi route to each runway');
+}
 assert.equal(airport('SPLC').terminal.style, 'island', 'island airports use compact Caribbean terminal architecture');
 assert.equal(spec('FLAZ').hdg, 44);
 assert.deepEqual(azure.runways.map((rw) => Math.round(rw.len)), [1964, 1680, 1988, 1176]);
