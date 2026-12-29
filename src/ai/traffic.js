@@ -1329,35 +1329,89 @@ export class Traffic {
     const e = f.arrRw.end, u = f.rwU;
     return { x: e.thr.x - u.x * along - u.z * cross, z: e.thr.z - u.z * along + u.x * cross };
   }
-  // pick the arrival runway (wind) and build a pattern that always joins the localizer from below the glideslope
+  // Choose the side of the arrival pattern with the clearest terrain corridor.
+  // Airport specs can explicitly set approachSide; otherwise sample both sides of
+  // the runway and prefer the lower surrounding terrain, retaining current-side bias on ties.
+  chooseApproachSide(f, cross = 0) {
+    const ap = f.ap;
+    if (ap.approachSide === 1 || ap.approachSide === -1) return ap.approachSide;
+    const offsets = ap.approachFeature === 'mountain' || ap.approachFeature === 'cliff' || ap.approachFeature === 'mesa'
+      ? [9000, 8200, 6800, 5200, 3600] : ap.size === 'small' ? [4200, 5200, 4200] : [6500, 7600, 6500];
+    const stations = offsets.length === 5 ? [30000, 22000, 15000, 9000, 5000] : [22000, 16500, 11500];
+    const score = (side) => {
+      let total = 0;
+      for (let i = 0; i < stations.length; i++) {
+        const p = this.rwPoint(f, stations[i], side * offsets[i]);
+        const terrain = groundY(p.x, p.z);
+        total += Math.max(0, terrain - ap.elev - 80);
+        // Prefer a side with a broad, continuously descending corridor, not just
+        // one low point close to the airport.
+        if (i > 0) {
+          const prev = this.rwPoint(f, stations[i - 1], side * offsets[i - 1]);
+          total += Math.max(0, terrain - groundY(prev.x, prev.z) - 180) * 1.8;
+        }
+      }
+      return total / stations.length;
+    };
+    const left = score(-1), right = score(1);
+    if (Math.abs(left - right) < 35) return Math.abs(cross) > 1200 ? Math.sign(cross) : 1;
+    return left < right ? -1 : 1;
+  }
+
+  // Select the runway from wind, aircraft performance and traffic, then build
+  // an arrival that resembles a managed STAR -> downwind/base -> final sequence.
   arrivalSetup(f, selectedRunway = null) {
     const ap = f.ap;
-    const r = selectedRunway || bestRunwayEnd(ap, this.wind(ap));
-    // parallel operations at hubs: arrivals use the second runway in the same direction when available
-    let rw = r.rw, endIdx = r.endIdx;
-    if (!selectedRunway && ap.runways.length > 1) { rw = ap.runways[1]; endIdx = rw.ends.reduce((bi, e, i) => (Math.abs(angDiff(e.hdg, r.end.hdg)) < Math.abs(angDiff(rw.ends[bi].hdg, r.end.hdg)) ? i : bi), 0); }
+    const r = selectedRunway || this.selectRunway(ap, f.t, 'arrival', f);
+    if (!r) { f.dead = true; return; }
+    const rw = r.rw, endIdx = r.endIdx;
     const end = rw.ends[endIdx];
     f.arrRw = { rw, end, endIdx }; f.rw = rw;
     f.rwU = { x: (end.far.x - end.thr.x) / rw.len, z: (end.far.z - end.thr.z) / rw.len };
-    f.patAlt = ap.elev + 2500 * FT; // stable pattern altitude from the original flight-cycle controller
-    f.touchdownDistance = f.touchdownDistance || clamp(rw.len * 0.19, 230, Math.min(560, rw.len * 0.28));
+    const terrainApproach = ['mountain', 'cliff', 'mesa', 'valley'].includes(ap.approachFeature);
+    const patternFt = terrainApproach ? 5200 : ap.size === 'hub' ? 3000 : ap.size === 'small' ? 2000 : 2500;
+    f.patAlt = ap.elev + patternFt * FT;
+    f.approachSide = this.chooseApproachSide(f, this.rwFrame(f, f.x, f.z).cross);
     f.approachProfile = ap.approachFeature || 'standard';
     this.planPattern(f);
   }
   planPattern(f) {
     const { along, cross } = this.rwFrame(f, f.x, f.z);
-    const s = cross >= 0 ? 1 : -1;
+    const side = this.chooseApproachSide(f, cross);
+    f.approachSide = side;
+    const mountainProfile = ['mountain', 'cliff', 'mesa', 'valley'].includes(f.approachProfile);
+    const routeSpread = f.routeSpread || (f.routeSpread = 0.88 + Math.random() * 0.24);
+    const offset = (mountainProfile ? (isHeavy(f.t) ? 10500 : 8200) : f.ap.size === 'small' ? 4800 : isHeavy(f.t) ? 8200 : 6800) * routeSpread;
     const wps = [];
-    if (along > 20000 && Math.abs(cross) < along * 0.45) {
-      // straight-in: a point on the extended centreline, then the localizer
-      wps.push({ ...this.rwPoint(f, Math.min(30000, along - 3000), cross * 0.25), name: 'IF' });
-    } else {
-      // downwind on the side we are already on, then a base leg onto a 30-40 degree intercept
-      if (along < 16000) wps.push({ ...this.rwPoint(f, Math.max(-4000, along - 2000), s * 7000), name: 'DW' });
-      wps.push({ ...this.rwPoint(f, 21000, s * 7000), name: 'BS' });
-      wps.push({ ...this.rwPoint(f, 23500, s * 2600), name: 'BI' });
+    if (mountainProfile) {
+      // Terrain-aware arrival: stay high and wide around the ridge, then make
+      // a deliberate base-to-final turn only after reaching the clear side.
+      wps.push({ ...this.rwPoint(f, 30000, side * offset), name: 'RIDGE-IAF' });
+      wps.push({ ...this.rwPoint(f, 20500, side * offset * 0.92), name: 'RIDGE-DOWNWIND' });
+      wps.push({ ...this.rwPoint(f, 11200, side * offset * 0.78), name: 'MOUNTAIN-BASE' });
+      wps.push({ ...this.rwPoint(f, 6200, side * 2600), name: 'LATE-INTERCEPT' });
+      wps.push({ ...this.rwPoint(f, 3300, 0), name: 'FAF' });
+      f.wps = wps; f.wpi = 0; return;
     }
-    f.wps = wps; f.wpi = 0;
+
+    // Long, well-aligned arrivals use an extended centreline transition.
+    if (along > 30000 && Math.abs(cross) < Math.max(9000, along * 0.34)) {
+      const iafAlong = clamp(along - (7600 + Math.random() * 4200), 20000, 44000);
+      wps.push({ ...this.rwPoint(f, iafAlong, clamp(cross * 0.25, -3000, 3000)), name: 'IAF' });
+      wps.push({ ...this.rwPoint(f, 16000, 0), name: 'IF' });
+      wps.push({ ...this.rwPoint(f, 8500, 0), name: 'FAF' });
+    } else {
+      // Build a predictable arrival-side sequence. The first fix is moved ahead
+      // of the aircraft if it is already near the field (e.g. after a go-around).
+      const iafAlong = clamp(Math.max(along + 2600 + Math.random() * 2200, 23000 + Math.random() * 5000), 20000, 40000);
+      wps.push({ ...this.rwPoint(f, iafAlong, side * offset), name: 'IAF' });
+      wps.push({ ...this.rwPoint(f, 22000, side * offset), name: 'DOWNWIND' });
+      wps.push({ ...this.rwPoint(f, 16000, side * offset * 0.68), name: 'BASE' });
+      wps.push({ ...this.rwPoint(f, 11200, side * offset * 0.25), name: 'INTERCEPT' });
+      wps.push({ ...this.rwPoint(f, 7500, 0), name: 'FAF' });
+    }
+    f.wps = wps;
+    f.wpi = 0;
   }
   distToGo(f) {
     if (!f.wps) return apDist(f, f.ap);
@@ -1372,22 +1426,25 @@ export class Traffic {
     while (w) {
       const d = Math.hypot(w.x - f.x, w.z - f.z);
       const brg = vecHeading(w.x - f.x, w.z - f.z);
-      // turn anticipation: sequence when inside the turn radius for the next leg, or once the point is behind us
+      // Turn anticipation uses an aircraft-specific bank limit and groundspeed,
+      // rather than one fixed turn radius for every airframe.
       const next = f.wps[f.wpi + 1];
       const nextBrg = next ? vecHeading(next.x - w.x, next.z - w.z) : f.arrRw.end.hdg;
-      const R = (f.v * f.v) / (9.81 * Math.tan(25 * DEG));
-      const lead = clamp(R * Math.tan(Math.min(80, Math.abs(angDiff(brg, nextBrg))) * DEG / 2), 600, 5000);
-      if (d < lead || (d < 4000 && Math.abs(angDiff(f.hdg, brg)) > 100)) { f.wpi++; w = f.wps[f.wpi]; continue; }
+      const turnBank = isHeavy(f.t) ? 20 : f.t.cat === 'ga' ? 22 : f.t.cat === 'turboprop' ? 24 : 27;
+      const radius = (f.v * f.v) / (9.81 * Math.tan(turnBank * DEG));
+      const lead = clamp(radius * Math.tan(Math.min(80, Math.abs(angDiff(brg, nextBrg))) * DEG / 2), 450, 6200);
+      if (d < lead || (d < 3200 && Math.abs(angDiff(f.hdg, brg)) > 105)) { f.wpi++; w = f.wps[f.wpi]; continue; }
       return { hdg: brg, done: false };
     }
-    return { hdg: f.hdg, done: true };
+    return { hdg: f.arrRw.end.hdg, done: true };
   }
   stepAir(f, dt) {
     f.onGround = false;
     const ap = f.ap;
     let tgtHdg = f.hdg, tgtAlt = f.y, tgtSpd = f.v, vsUp = 12, vsDn = 9, maxBank = 25;
     const apAgl = f.y - ap.elev;
-    const isTP = f.t.cat === 'turboprop';
+    const isTP = f.t.cat === 'turboprop' || f.t.cat === 'ga';
+    const ga = f.t.cat === 'ga' ? (f.t.vmo < 210 ? 0.3 : 0.55) : 1; // GA climbs and descends gently
     f.timer += dt;
     if (f.state === 'climb' || f.state === 'cruise') {
       if (f.ap !== f.dest || !f.arrRw) { f.ap = f.dest; this.arrivalSetup(f); }
@@ -1397,9 +1454,12 @@ export class Traffic {
       if (f.depRw && agl < 1500 * FT) { tgtHdg = f.depRw.end.hdg; maxBank = 5; } else tgtHdg = this.navWps(f).hdg;
       tgtAlt = f.cruiseAlt || 20000 * FT;
       tgtSpd = (f.y < 10000 * FT ? 250 : 290) * KT; if (isTP) tgtSpd = Math.min(tgtSpd, 230 * KT);
-      if (agl < 1000 * FT) tgtSpd = Math.min(tgtSpd, f.vr + 25 * KT);
+      const initialClimbMargin = f.t.cat === 'ga' ? 18 : f.t.cat === 'turboprop' ? 22 : isHeavy(f.t) ? 28 : 25;
+      if (agl < 1000 * FT) tgtSpd = Math.min(tgtSpd, f.vr + initialClimbMargin * KT);
       else if (agl < 3000 * FT) tgtSpd = Math.min(tgtSpd, 210 * KT);
-      vsUp = (f.y < 10000 * FT ? 12.5 : f.y < 25000 * FT ? 9 : 6) * (isTP ? 0.7 : 1);
+      // Climb rate scales with airframe class, available thrust and altitude.
+      vsUp = climbCapability(f, f.y) * ga;
+      if (isTP) vsUp = Math.min(vsUp, f.t.cat === 'ga' ? 4.8 : 7.8);
       if (agl > 50 * FT) f.gear = 0;
       if (agl > 1200 * FT) f.flaps = Math.max(0, f.flaps - 0.05 * dt);
       if (f.lock && (f.timer > 14 || agl > 400 * FT)) { this.unlock(f); f.say('departure'); } // runway free once we're airborne and clear
@@ -1414,35 +1474,89 @@ export class Traffic {
       const nav = this.navWps(f);
       tgtHdg = nav.hdg;
       const dTogo = this.distToGo(f);
-      // vertical profile: 3 degrees to pattern altitude ~12 km before the threshold
+      // Follow a managed three-degree path to the pattern altitude, then reduce
+      // speed according to aircraft class rather than sending every aircraft to 180 kt.
       const prof = f.patAlt + Math.max(0, dTogo - 16000) * Math.tan(3 * DEG);
       tgtAlt = Math.min(f.y + 50, prof);
-      tgtSpd = (f.y > 10500 * FT ? 280 : dTogo > 35000 ? 250 : dTogo > 24000 ? 210 : 185) * KT; if (isTP) tgtSpd = Math.min(tgtSpd, 220 * KT);
-      vsDn = f.y - prof > 300 ? 17 : 12;
+      const vref = this.t2vapp(f) * KT;
+      const approachCruiseKt = f.t.cat === 'ga' ? Math.min(125, f.t.vref + 45)
+        : f.t.cat === 'turboprop' ? Math.min(185, f.t.vref + 65)
+          : isHeavy(f.t) ? 215 : f.t.cat === 'bizjet' ? 205 : 220;
+      const approachCruise = Math.max(vref + 12 * KT, approachCruiseKt * KT);
+      tgtSpd = f.y > 10500 * FT ? Math.min(280 * KT, approachCruise + 55 * KT)
+        : dTogo > 35000 ? approachCruise + 35 * KT
+          : dTogo > 24000 ? approachCruise + 12 * KT : approachCruise;
+      if (isTP) tgtSpd = Math.min(tgtSpd, 205 * KT);
+      vsDn = (f.y - prof > 300 ? 17 : 12) * Math.max(0.5, ga);
       f.spoilers = f.y - prof > 450 ? 0.6 : 0;
       if (f.state === 'descent' && dTogo < 45000) { f.state = 'arrive'; f.say('approach'); }
       if (dTogo < 30000) f.flaps = Math.max(f.flaps, 0.2);
-      if (f.wps[f.wpi] && f.wps[f.wpi].name === 'BI') f.flaps = Math.max(f.flaps, 0.4);
+      if (f.wps[f.wpi] && ['BASE', 'INTERCEPT'].includes(f.wps[f.wpi].name)) f.flaps = Math.max(f.flaps, 0.4);
+
       const { along, cross } = this.rwFrame(f, f.x, f.z);
-      const onIntercept = along > 9000 && along < 32000 && Math.abs(cross) < 3500 && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 70;
-      if (nav.done || (onIntercept && f.wpi >= f.wps.length - 1)) {
-        if (f.y - (ap.elev + along * Math.tan(3 * DEG)) > 350) { this.orbit(f, 'high'); }
-        else if (this.arrivalClose(ap, f.rw, 12)) { this.orbit(f, 'traffic'); f.say('hold'); }
-        else { f.state = 'final'; f.gsCap = false; f.timer = 0; f.say('final', { rw: f.arrRw.end.name }); }
+      // Capture the localizer while there is still distance to correct the
+      // vertical path; being high at the FAF alone should not force a full orbit.
+      const localizerCapture = along > 6500 && along < 24000
+        && Math.abs(cross) < Math.max(1800, f.arrRw.rw.width * 3.2)
+        && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 55;
+      if (nav.done || localizerCapture) {
+        const aligned = along > 3000 && along < 24000
+          && Math.abs(cross) < Math.max(1100, f.arrRw.rw.width * 2.0)
+          && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 48;
+        // Only aircraft ahead on this runway can delay this arrival.
+        const trafficGap = this.gapAhead(f, along);
+        if (trafficGap < 4200 && along > 6500) {
+          this.orbit(f, 'traffic'); f.say('hold');
+        } else if (!aligned && along < 3500) {
+          this.goAround(f);
+          return;
+        } else if (!aligned) {
+          // Continue a controlled localizer intercept rather than declaring final
+          // while still significantly displaced from the runway course.
+          tgtHdg = wrap360(f.arrRw.end.hdg - clamp(Math.atan2(cross, Math.max(2500, along)) * RAD * 1.35, -28, 28));
+        } else {
+          f.state = 'final'; f.gsCap = false; f.timer = 0; f.say('final', { rw: f.arrRw.end.name });
+        }
       }
       this.setLights(f, 'air');
     } else if (f.state === 'hold') {
-      // orbit: a steady rate-one turn while losing height / waiting for spacing, then re-plan the pattern
-      f.holdT -= dt; tgtHdg = wrap360(f.hdg + f.holdDir * 40); tgtSpd = 200 * KT;
-      tgtAlt = Math.max(f.patAlt, f.y - 600 * dt); vsDn = 15; f.spoilers = f.y - f.patAlt > 200 ? 0.6 : 0;
-      if (f.holdT <= 0 && f.y - f.patAlt < 150) { f.state = 'arrive'; this.planPattern(f); f.spoilers = 0; }
+      // Hold only for a bounded interval. Once the delay expires, rebuild the
+      // arrival from the aircraft's present position instead of orbiting forever
+      // while waiting to reach the original pattern altitude.
+      f.holdT -= dt;
+      tgtHdg = wrap360(f.hdg + f.holdDir * 40);
+      tgtSpd = Math.max(this.t2vapp(f) * 1.55 * KT, 160 * KT);
+      tgtAlt = Math.max(f.patAlt, f.y - 600 * dt);
+      vsDn = 15;
+      f.spoilers = f.y - f.patAlt > 200 ? 0.6 : 0;
+      if (f.holdT <= 0) {
+        const holdAlong = this.rwFrame(f, f.x, f.z).along;
+        const trafficStillClose = this.gapAhead(f, holdAlong) < 4200;
+        if (!trafficStillClose || f.holdT < -25) {
+          // Step the pattern altitude down in manageable increments if the
+          // aircraft entered the hold high, preventing repeated high-orbit loops.
+          f.patAlt = Math.min(f.patAlt, Math.max(ap.elev + 1800 * FT, f.y - 1800 * FT));
+          f.state = 'arrive';
+          this.planPattern(f);
+          f.spoilers = 0;
+          f.holdT = 0;
+        }
+      }
     } else if (f.state === 'goAround') {
       const e = f.arrRw.end;
-      tgtHdg = apAgl < 1500 * FT ? e.hdg : f.hdg; tgtAlt = ap.elev + 3000 * FT; tgtSpd = Math.max(f.v, f.vref + 25 * KT);
+      const missedSide = f.approachSide || 1;
+      const missedHeading = wrap360(e.hdg + missedSide * 18);
+      tgtHdg = apAgl < 1500 * FT ? e.hdg : missedHeading;
+      tgtAlt = ap.elev + 3000 * FT;
+      tgtSpd = Math.max(f.v, f.vref + 25 * KT);
       vsUp = 10; maxBank = apAgl < 400 * FT ? 3 : 25; f.spoilers = 0; f.rev = 0;
       if (apAgl > 200 * FT) f.gear = 0;
       if (apAgl > 800 * FT) f.flaps = Math.max(0.4, f.flaps - 0.1 * dt);
-      if (f.y > ap.elev + 2700 * FT) { f.state = 'arrive'; f.patAlt = ap.elev + 3000 * FT; this.planPattern(f); f.patAlt = ap.elev + 2500 * FT; }
+      if (f.y > ap.elev + 2700 * FT) {
+        f.state = 'arrive';
+        f.patAlt = Math.max(f.patAlt || ap.elev, ap.elev + 3000 * FT);
+        this.planPattern(f);
+      }
       this.setLights(f, 'air');
     } else if (f.state === 'final' || f.state === 'flare') {
       const e = f.arrRw.end; const u = f.rwU;
@@ -1450,14 +1564,36 @@ export class Traffic {
       f.distThr = along;
       const gy = groundY(f.x, f.z) + f.gearH - 0.18;
       const hRw = f.y - gy;
-      // localizer: intercept angle proportional to cross-track (max 35 deg), tightening near the runway
-      tgtHdg = wrap360(e.hdg - clamp(cross * (along < 3000 ? 0.05 : 0.025), -35, 35));
+      // Localizer capture is based on the angular displacement to the centreline.
+      // This avoids very aggressive heading swings when the aircraft is still far out.
+      const interceptAngle = Math.atan2(cross, Math.max(900, along)) * RAD;
+      tgtHdg = wrap360(e.hdg - clamp(interceptAngle * (along < 3000 ? 1.45 : 1.25), -28, 28));
       maxBank = hRw < 60 ? 4 : hRw < 300 ? 12 : 25;
       // glideslope: 3 degrees to a 50 ft threshold crossing; captured from below
       const gsAlt = ap.elev + Math.max(0, along) * Math.tan(3 * DEG) + 15;
       if (!f.gsCap && f.y >= gsAlt - 15) { f.gsCap = true; f.gear = 1; }
       const vapp = this.t2vapp(f) * KT;
-      tgtSpd = along > 12000 ? 180 * KT : along > 7000 ? lerp(vapp + 10 * KT, 180 * KT, (along - 7000) / 5000) : vapp;
+      const wx = this.G.weather?.sample(f.x, f.z);
+      const windNow = this.G.weather?.windAt ? this.G.weather.windAt(f.x, f.y, f.z, this._wind) : this._wind.set(0, 0, 0);
+      const runwayTrack = headingVec(e.hdg);
+      const crosswindKt = Math.abs(windNow.x * -runwayTrack.z + windNow.z * runwayTrack.x) / KT;
+      const crosswindLimit = f.t.cat === 'ga' ? 12 : f.t.cat === 'turboprop' ? 20 : f.t.cat === 'regional' ? 25 : isHeavy(f.t) ? 35 : f.t.cat === 'wide' ? 32 : 30;
+      const shear = this.G.weather?.windShearAt ? this.G.weather.windShearAt(f.x, f.y, f.z) : 0;
+      const visMinimum = f.arrRw.end.ils ? 550 : 1500;
+      const lowVisAtMinimums = wx && wx.vis < visMinimum && hRw < 1000 * FT;
+      const excessiveCrosswind = crosswindKt > crosswindLimit;
+      const severeShear = shear > (f.t.cat === 'ga' ? 9 : 13);
+      if (f.state === 'final' && (lowVisAtMinimums || excessiveCrosswind || (severeShear && hRw < 1500 * FT))) {
+        f.goAroundReason = lowVisAtMinimums ? 'visibility below approach minimums' : excessiveCrosswind ? 'crosswind exceeds aircraft limit' : 'wind shear';
+        this.goAround(f); return;
+      }
+      const finalAddKt = f.t.cat === 'ga' ? 18
+        : f.t.cat === 'turboprop' ? 30
+          : isHeavy(f.t) ? 48 : f.t.cat === 'bizjet' ? 38 : 42;
+      const finalFast = Math.max(vapp + 8 * KT, Math.min(vapp + finalAddKt * KT, 215 * KT));
+      tgtSpd = along > 12000 ? finalFast
+        : along > 7000 ? lerp(vapp + 8 * KT, finalFast, (along - 7000) / 5000)
+          : vapp;
       if (along < 13000) f.gear = 1;
       f.flaps = Math.max(f.flaps, along < 7000 ? 1 : f.gsCap ? 0.65 : 0.4);
       f.spoilers = 0;
@@ -1476,21 +1612,51 @@ export class Traffic {
           tgtAlt = gsAlt; f.vsCmd = -f.v * Math.tan(3 * DEG) + clamp((gsAlt - f.y) * 0.25, -3, 3);
         } else { tgtAlt = Math.min(f.patAlt, gsAlt); f.vsCmd = null; }
         // unstable: too high or not aligned close in -> go around (smoothly, no jumps)
-        if ((along < 3000 && (Math.abs(cross) > 60 || f.y - gsAlt > 60)) || along < -300 || (along < 400 && !f.lock)) { this.goAround(f); return; }
-        if (hRw < (isHeavy(f.t) ? 9.5 : 7.5)) { f.state = 'flare'; f.timer = 0; f.flareVs0 = f.vs; f.flarePitch = f.pitch; f.say('flare'); }
+        const stableCrossTrack = Math.max(75, f.arrRw.rw.width * 1.4);
+        const stableAltitudeError = Math.max(90, Math.min(180, along * 0.035));
+        const unstableFinal = along < 3000 && (
+          Math.abs(cross) > stableCrossTrack ||
+          f.y - gsAlt > stableAltitudeError ||
+          f.vs < -11.8 ||
+          f.v > vapp + 42 * KT
+        );
+        if (unstableFinal || along < -300 || (along < 400 && !f.lock)) { this.goAround(f); return; }
+        const flareGate = f.flareHeight || (isHeavy(f.t) ? 9.5 : 7.5);
+        if (hRw < flareGate) { f.state = 'flare'; f.timer = 0; f.flareVs0 = f.vs; f.flarePitch = f.pitch; f.say('flare'); }
       }
       if (f.state === 'flare') {
         // flare: idle thrust, raise the nose ~3 degrees and arrest the sink to a gentle touchdown on the mains
         f.n1T = 22;
         const k = 1 - Math.exp(-dt * 0.95);
-        f.vs = lerp(f.vs, -0.85, k);
+        const rawFlareTurb = this.G.weather?.turbulenceAt ? this.G.weather.turbulenceAt(f, Math.max(0, f.y - groundY(f.x, f.z))) : 0;
+        const flareResponse = f.t.cat === 'ga' ? 1.7 : f.t.cat === 'turboprop' ? 1.3 : f.t.cat === 'regional' ? 1.12 : isHeavy(f.t) ? 0.68 : f.t.cat === 'wide' ? 0.78 : 0.95;
+        const flareTurb = rawFlareTurb * flareResponse;
+        const flareClock = this.G.t || f.timer || 0;
+        const flareSeed = Number.parseInt(String(f.id).replace(/\D/g, ''), 10) || 1;
+        const flareGust = Math.sin(flareClock * 3.7 + flareSeed * 0.41) * flareTurb * 0.55;
+        f.vs = lerp(f.vs, -(f.touchdownSink || 0.85) + flareGust, k);
+        f.roll = clamp(f.roll + Math.sin(flareClock * 2.6 + flareSeed) * flareTurb * 0.35 * dt, -7, 7);
         if (f.timer > 6) f.vs = Math.min(f.vs, -1.0);
         f.pitch = lerp(f.pitch, Math.min(f.flarePitch + 3.2, 7.5), 1 - Math.exp(-dt * 1.2));
         f.roll = lerp(f.roll, 0, 1 - Math.exp(-dt * 2));
         f.v = Math.max(f.v - 0.7 * dt, vapp - 12 * KT);
-        f.hdg = wrap360(f.hdg + clamp(angDiff(f.hdg, wrap360(e.hdg - clamp(cross * 0.08, -2, 2))), -2, 2) * dt);
+        const flareCourse = wrap360(e.hdg - clamp(cross * 0.08, -2, 2));
+        const flareWind = this.G.weather?.windAt
+          ? this.G.weather.windAt(f.x, f.y, f.z, this._wind)
+          : this._wind.set(0, 0, 0);
+        const flareTrack = headingVec(e.hdg);
+        const flareCrosswind = flareWind.x * -flareTrack.z + flareWind.z * flareTrack.x;
+        const crab = Math.asin(clamp(-flareCrosswind / Math.max(30, f.v), -0.45, 0.45)) * RAD;
+        // De-crab smoothly during the flare; keep a small into-wind bank to arrest drift.
+        const decrab = 1 - Math.exp(-Math.max(0, f.timer) / 1.8);
+        const flareHeading = wrap360(flareCourse + crab * (1 - decrab));
+        f.hdg = wrap360(f.hdg + clamp(angDiff(f.hdg, flareHeading), -2.8, 2.8) * dt);
+        const driftBank = clamp(-flareCrosswind / Math.max(35, f.v) * 7, -5, 5) * decrab;
+        f.roll = lerp(f.roll, driftBank, 1 - Math.exp(-dt * 1.4));
         f.y += f.vs * dt;
-        const h = headingVec(f.hdg); f.x += h.x * f.v * dt; f.z += h.z * f.v * dt;
+        const h = headingVec(f.hdg);
+        f.x += (h.x * f.v + flareWind.x) * dt;
+        f.z += (h.z * f.v + flareWind.z) * dt;
         // gently snap the last metres of centreline error
         f.x -= -u.z * cross * Math.min(1, dt * 0.4); f.z -= u.x * cross * Math.min(1, dt * 0.4);
         const gy2 = groundY(f.x, f.z) + f.gearH - 0.18;
@@ -1501,30 +1667,137 @@ export class Traffic {
         return;
       }
     }
+    tgtSpd = Math.min(tgtSpd, (f.t.vmo || 340) * 0.92 * KT, f.y < 10000 * FT ? 250 * KT : 1e9);
+    if (f.t.cat === 'ga' && f.state !== 'final' && f.state !== 'flare') tgtSpd = Math.min(tgtSpd, (f.state === 'arrive' || f.state === 'hold' || f.state === 'goAround' ? f.t.vref * 1.6 : f.t.vmo * 0.85) * KT);
     this.flyKinematics(f, dt, { tgtHdg, tgtAlt, tgtSpd, vsUp, vsDn, maxBank });
   }
   flyKinematics(f, dt, { tgtHdg, tgtAlt, tgtSpd, vsUp, vsDn, maxBank }) {
-    // terrain: never fly a target below 1,000 ft over the terrain ahead (smoothly - no position jumps)
-    if (f.state !== 'final' && f.state !== 'flare' && f.state !== 'goAround' && !(f.state === 'climb' && f.y - (f.depAp ? f.depAp.elev : 0) < 1500 * FT)) {
-      const h = headingVec(f.hdg); let ter = 0;
-      for (const d of [0, 2500, 5000]) ter = Math.max(ter, groundY(f.x + h.x * d, f.z + h.z * d));
-      tgtAlt = Math.max(tgtAlt, ter + 300);
+    // Lightweight airborne deconfliction. Only the higher sequence-numbered
+    // aircraft yields, preventing both aircraft from making the same evasive turn.
+    if (!['final', 'flare', 'goAround'].includes(f.state)) {
+      const now = this.G.t || f.timer || 0;
+      for (const o of this.flights) {
+        if (o === f || o.onGround || ['final', 'flare', 'goAround', 'rollout', 'exit'].includes(o.state)) continue;
+        const ownSeq = Number(String(f.id).replace(/\D/g, '')) || 0;
+        const otherSeq = Number(String(o.id).replace(/\D/g, '')) || 0;
+        if (ownSeq < otherSeq) continue;
+        const rx = o.x - f.x, rz = o.z - f.z;
+        const ov = headingVec(o.hdg), fv = headingVec(f.hdg);
+        const rvx = ov.x * o.v - fv.x * f.v, rvz = ov.z * o.v - fv.z * f.v;
+        const vv = rvx * rvx + rvz * rvz;
+        const tCpa = vv > 1 ? clamp(-(rx * rvx + rz * rvz) / vv, 0, 90) : 0;
+        const cpa = Math.hypot(rx + rvx * tCpa, rz + rvz * tCpa);
+        const verticalNow = o.y - f.y;
+        const verticalCpa = verticalNow + (o.vs - f.vs) * tCpa;
+        if (cpa < 4200 && Math.abs(verticalCpa) < 1000 * FT && tCpa < 85) {
+          const bearing = vecHeading(rx, rz);
+          const relative = wrap360(bearing - f.hdg);
+          const turn = relative < 180 ? -22 : 22;
+          f._trafficAvoidUntil = now + 75;
+          f._trafficAvoidHeading = wrap360(f.hdg + turn);
+          f._trafficAvoidAlt = f.y + (verticalCpa >= 0 ? -1000 : 1000) * FT;
+          break;
+        }
+      }
+      if (f._trafficAvoidUntil > now) {
+        tgtHdg = f._trafficAvoidHeading;
+        tgtAlt = f._trafficAvoidAlt;
+        maxBank = Math.min(maxBank, 22);
+      }
     }
-    const err = angDiff(f.hdg, tgtHdg);
-    const bankT = clamp(err * 1.4, -maxBank, maxBank);
+    // Predictive obstacle clearance: sample the terrain well ahead, compare
+    // both sides of a ridge, and climb/route around it instead of only reacting
+    // when the aircraft is already close to the slope.
+    if (!['final', 'flare', 'goAround', 'descent', 'arrive', 'hold'].includes(f.state) && !(f.state === 'climb' && f.y - (f.depAp ? f.depAp.elev : 0) < 1500 * FT)) {
+      const h = headingVec(tgtHdg), right = { x: -h.z, z: h.x };
+      let ter = groundY(f.x, f.z), ridge = 0, ridgeAt = 0;
+      for (const d of [1800, 3600, 5400, 7200, 9000, 12000, 15000]) {
+        const eh = groundY(f.x + h.x * d, f.z + h.z * d);
+        if (eh > ter) { ter = eh; ridge = Math.max(ridge, eh); ridgeAt = d; }
+      }
+      const city = cityInfluence(f.x + h.x * 5000, f.z + h.z * 5000);
+      tgtAlt = Math.max(tgtAlt, ter + 430 + city * 190);
+      const predictedClearance = f.y + f.vs * Math.max(0, ridgeAt) / Math.max(60, f.v) - ridge;
+      if (ridgeAt > 0 && predictedClearance < 520) {
+        let left = 0, rightScore = 0;
+        for (const d of [2500, 5000, 8000, 11000]) {
+          left += groundY(f.x + h.x * d - right.x * 3200, f.z + h.z * d - right.z * 3200);
+          rightScore += groundY(f.x + h.x * d + right.x * 3200, f.z + h.z * d + right.z * 3200);
+        }
+        const side = left <= rightScore ? -1 : 1;
+        tgtHdg = wrap360(tgtHdg + side * (ridgeAt < 6500 ? 24 : 16));
+        f._terrainAvoidUntil = (this.G.t || f.timer || 0) + 45;
+        f._terrainAvoidSide = side;
+      } else if (f._terrainAvoidUntil > (this.G.t || f.timer || 0)) {
+        tgtHdg = wrap360(tgtHdg + (f._terrainAvoidSide || 1) * 12);
+      }
+    }
+    // Weather-aware routing: detour around nearby convective cells instead of
+    // threading directly through heavy precipitation and strong turbulence.
+    if (!['final', 'flare', 'goAround', 'descent', 'arrive', 'hold'].includes(f.state) && this.G.weather?.sample) {
+      const h = headingVec(tgtHdg), sideVec = { x: -h.z, z: h.x };
+      let stormAhead = false;
+      for (const d of [4500, 9000, 14000]) {
+        const x = f.x + h.x * d, z = f.z + h.z * d;
+        const wx = this.G.weather.sample(x, z);
+        const cloud = this.G.weather.cloudDensityAt?.({ x, y: f.y, z }) || 0;
+        if (wx.type === 'STORM' || (wx.precip > 0.72 && wx.turb > 0.55) || (cloud > 0.68 && wx.turb > 0.5)) { stormAhead = true; break; }
+      }
+      if (stormAhead) {
+        const now = this.G.t || f.timer || 0;
+        if (!(f._wxAvoidUntil > now)) {
+          const left = this.G.weather.sample(f.x + h.x * 7000 - sideVec.x * 5000, f.z + h.z * 7000 - sideVec.z * 5000);
+          const right = this.G.weather.sample(f.x + h.x * 7000 + sideVec.x * 5000, f.z + h.z * 7000 + sideVec.z * 5000);
+          const leftRisk = left.precip * 1.2 + left.turb + (left.type === 'STORM' ? 1 : 0);
+          const rightRisk = right.precip * 1.2 + right.turb + (right.type === 'STORM' ? 1 : 0);
+          f._wxAvoidSide = leftRisk <= rightRisk ? -1 : 1;
+          f._wxAvoidUntil = now + 32;
+        }
+        tgtHdg = wrap360(tgtHdg + (f._wxAvoidSide || 1) * 18);
+      } else if (f._wxAvoidUntil > (this.G.t || f.timer || 0)) {
+        tgtHdg = wrap360(tgtHdg + (f._wxAvoidSide || 1) * 12);
+      }
+    }
+    // Use an air-relative heading that cancels the local crosswind while holding the requested ground track.
+    const wind = this.G.weather?.windAt
+      ? this.G.weather.windAt(f.x, f.y, f.z, this._wind)
+      : this._wind.set(0, 0, 0);
+    const track = headingVec(tgtHdg);
+    const crossWind = wind.x * -track.z + wind.z * track.x;
+    const crabAngle = Math.asin(clamp(-crossWind / Math.max(60, f.v), -0.45, 0.45)) * RAD;
+    const correctedHeading = wrap360(tgtHdg + crabAngle);
+    const err = angDiff(f.hdg, correctedHeading);
+
+    // Low-amplitude gust inputs make AI aircraft ride through the same cloud turbulence as the player.
+    const weather = this.G.weather;
+    const agl = Math.max(0, f.y - groundY(f.x, f.z));
+    const baseTurb = weather?.turbulenceAt ? weather.turbulenceAt(f, agl) : 0;
+    const response = f.t.cat === 'ga' ? 1.75 : f.t.cat === 'turboprop' ? 1.35 : f.t.cat === 'regional' ? 1.15 : isHeavy(f.t) ? 0.68 : f.t.cat === 'wide' ? 0.78 : 0.95;
+    const massDamping = clamp(Math.sqrt(78000 / Math.max(900, f.t.mass?.mtow || 78000)), 0.55, 1.8);
+    const shear = weather?.windShearAt ? weather.windShearAt(f.x, f.y, f.z) : 0;
+    const turb = baseTurb * response * massDamping + clamp(shear / 12, 0, 1.5) * 0.35;
+    const clock = this.G.t || f.timer || 0;
+    const idSeed = Number.parseInt(String(f.id).replace(/\D/g, ''), 10) || 1;
+    const gustBank = Math.sin(clock * 2.1 + idSeed * 0.71) * turb * 1.55;
+    const gustVertical = Math.sin(clock * 3.4 + idSeed * 0.37) * turb * 0.9;
+    const gustPitch = Math.sin(clock * 2.75 + idSeed * 0.53) * turb * 0.55;
+    const gustSide = Math.sin(clock * 4.1 + idSeed * 0.29) * turb * 0.7;
+    const bankT = clamp(err * (1.4 + Math.min(0.45, turb * 0.12)) + gustBank, -maxBank, maxBank);
     f.roll += clamp(bankT - f.roll, -5 * dt, 5 * dt);
     const turnRate = (9.81 * Math.tan(f.roll * DEG)) / Math.max(50, f.v) / DEG;
     f.hdg = wrap360(f.hdg + turnRate * dt);
     f.v += clamp(tgtSpd - f.v, -0.9 * dt, 1.4 * dt);
-    const vsT = f.vsCmd != null && f.state === 'final' ? f.vsCmd : clamp((tgtAlt - f.y) * 0.09, -vsDn, vsUp);
+    const vsBase = f.vsCmd != null && f.state === 'final' ? f.vsCmd : clamp((tgtAlt - f.y) * 0.09, -vsDn, vsUp);
+    const vsT = clamp(vsBase + gustVertical, -vsDn, vsUp);
     f.vs += clamp(vsT - f.vs, -1.3 * dt, 1.3 * dt);
     f.y += f.vs * dt;
     const gamma = Math.atan2(f.vs, Math.max(40, f.v)) / DEG;
     const vref = this.t2vapp(f) * KT;
     const aoa = clamp(1.5 + 5 * (vref / Math.max(40, f.v)) ** 2 - f.flaps * 0.8, 1, 9.5);
-    f.pitch = lerp(f.pitch, gamma + aoa, 1 - Math.exp(-dt * 1.5));
-    const h = headingVec(f.hdg); const hs = f.v * Math.cos(gamma * DEG);
-    f.x += h.x * hs * dt; f.z += h.z * hs * dt;
+    f.pitch = lerp(f.pitch, gamma + aoa + gustPitch, 1 - Math.exp(-dt * 1.5));
+    const h = headingVec(f.hdg), side = { x: -h.z, z: h.x }; const hs = f.v * Math.cos(gamma * DEG);
+    f.x += (h.x * hs + wind.x + side.x * gustSide) * dt;
+    f.z += (h.z * hs + wind.z + side.z * gustSide) * dt;
     const climbing = f.state === 'climb' || f.state === 'goAround';
     f.n1T = climbing && f.vs > 2 ? 90 : clamp(52 + (tgtSpd - f.v) * 2.5 + f.vs * 3 + f.flaps * 8 + (f.gear ? 5 : 0), 24, 96);
     if (Math.abs(f.x) > 140000 || Math.abs(f.z) > 140000) f.dead = true;
@@ -1539,7 +1812,7 @@ export class Traffic {
     }
     return g;
   }
-  orbit(f, why) { f.state = 'hold'; f.holdT = why === 'traffic' ? 120 : 60; f.holdDir = this.rwFrame(f, f.x, f.z).cross >= 0 ? 1 : -1; f.vsCmd = null; }
+  orbit(f, why) { f.state = 'hold'; f.holdT = why === 'traffic' ? 45 : 35; f.holdDir = this.rwFrame(f, f.x, f.z).cross >= 0 ? 1 : -1; f.vsCmd = null; }
   t2vapp(f) { return f.t.vref + 5; }
   goAround(f) {
     this.unlock(f); f.state = 'goAround'; f.timer = 0; f.vsCmd = null; f.spoilers = 0; f.rev = 0; f.flaps = Math.min(f.flaps, 0.65);
