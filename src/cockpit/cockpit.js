@@ -218,7 +218,42 @@ export class Cockpit {
     this.group.add(shell);
     const glassMat = this.mat.glass.clone(); glassMat.alphaMap = tex(cg); glassMat.opacity = 0.09;
     const glass = new THREE.Mesh(g, glassMat); glass.scale.set(1, 1.004, 1.004); glass.renderOrder = 20; glass.userData.noShadow = true; this.group.add(glass);
+
     this.glass = glass;
+    // Transparent droplets are mapped with the same fuselage UVs and window
+    // alpha mask as the windshield, so they remain aligned for every airframe.
+    const rainCanvas = mk(), rainCtx = rainCanvas.getContext('2d');
+    const rainTexture = tex(rainCanvas, true);
+    const rainMaterial = new THREE.MeshBasicMaterial({
+      color: 0xdceeff, map: rainTexture, alphaMap: glassMat.alphaMap,
+      transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide,
+      toneMapped: false
+    });
+    const rainGlass = new THREE.Mesh(g, rainMaterial);
+    rainGlass.scale.set(1, 1.009, 1.009);
+    rainGlass.renderOrder = 22; rainGlass.userData.noShadow = true;
+    this.group.add(rainGlass);
+    const windshieldPoly = this.polys[0];
+    const minS = Math.min(...windshieldPoly.map((point) => point[0]));
+    const maxS = Math.max(...windshieldPoly.map((point) => point[0]));
+    const minA = Math.min(...windshieldPoly.map((point) => point[1]));
+    const maxA = Math.max(...windshieldPoly.map((point) => point[1]));
+    const makeDrop = () => {
+      for (let tries = 0; tries < 32; tries++) {
+        const ds = minS + Math.random() * (maxS - minS);
+        const da = minA + Math.random() * (maxA - minA);
+        if (pointInPoly(ds, da, windshieldPoly)) {
+          return { s: ds, a: da, alpha: 0.18 + Math.random() * 0.34, size: 0.7 + Math.random() * 1.4 };
+        }
+      }
+      return { s: (minS + maxS) * 0.5, a: (minA + maxA) * 0.5, alpha: 0.2, size: 1 };
+    };
+    this.windshieldRainMesh = rainGlass;
+    this.windshieldRain = {
+      canvas: rainCanvas, ctx: rainCtx, texture: rainTexture, poly: windshieldPoly,
+      minS, maxS, minA, maxA, s0, s1, W, H,
+      drops: Array.from({ length: 150 }, makeDrop), intensity: 0, acc: 0
+    };
     // rear bulkhead with flight deck door
     const xr = this.xN - s1;
     const pr = this.prof(s1);
@@ -963,10 +998,94 @@ export class Cockpit {
     if (this.trimWheels.length) { const tr = fm.ctl.trim; const dtr = tr - (this._lastTrim ?? tr); this._lastTrim = tr; for (const tw of this.trimWheels) tw.rotateY(dtr * 30); }
     // wipers
     const ws = sys.sw.wipers;
-    if (ws > 0 || this.wiperPhase % 1 > 0.01) this.wiperPhase += dt * (ws === 2 ? 1.4 : 0.8);
-    const wa = Math.sin((this.wiperPhase % 1) * Math.PI) * 1.4;
+    if (ws > 0) {
+      this.wiperPhase = (this.wiperPhase + dt * (ws === 2 ? 1.4 : 0.8)) % 1;
+    } else if (this.wiperPhase > 0) {
+      // Finish the current sweep and park instead of looping forever after OFF.
+      this.wiperPhase += dt * 0.9;
+      if (this.wiperPhase >= 1) this.wiperPhase = 0;
+    }
+    const wa = Math.sin(this.wiperPhase * Math.PI) * 1.4;
     for (const w of this.wipers) { w.quaternion.copy(w.userData.q0); w.rotateZ(-w.userData.side * wa); }
+    this._updateWindshieldRain(dt, fm, ws);
   }
+
+  _updateWindshieldRain(dt, fm, wiperSetting) {
+    const rain = this.windshieldRain;
+    if (!rain || !this.windshieldRainMesh) return;
+    const weather = typeof window !== 'undefined' ? window.__skyreachWeatherSystem : null;
+    const position = fm.pos;
+    const sample = weather && position ? weather.sample(position.x, position.z) : null;
+    const precipitation = clamp(sample?.precip || 0, 0, 1);
+    const frameDt = clamp(dt || 0, 0, 0.12);
+    rain.intensity += (precipitation - rain.intensity) * (1 - Math.exp(-frameDt * 2.8));
+    this.windshieldRainMesh.visible = rain.intensity > 0.012;
+    this.windshieldRainMesh.material.opacity = clamp(rain.intensity * 0.78, 0, 0.66);
+    if (!this.windshieldRainMesh.visible) {
+      rain.ctx.clearRect(0, 0, rain.W, rain.H);
+      rain.texture.needsUpdate = true;
+      return;
+    }
+
+    rain.acc += frameDt;
+    if (rain.acc < 0.045) return;
+    const step = rain.acc; rain.acc = 0;
+    const ctx = rain.ctx;
+    const px = (station) => ((station - rain.s0) / (rain.s1 - rain.s0)) * rain.W;
+    const py = (angle) => (angle / 180) * rain.H;
+    ctx.clearRect(0, 0, rain.W, rain.H);
+    ctx.save();
+    ctx.beginPath();
+    rain.poly.forEach(([station, angle], index) => {
+      const x = px(station), y = py(angle);
+      if (index) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    });
+    ctx.closePath(); ctx.clip();
+
+    const airspeed = Math.max(0, fm.out?.tas || fm.out?.ias || 0);
+    const flow = clamp(airspeed / 180, 0.2, 1.8);
+    const phase = this.wiperPhase % 1;
+    const sweep = 0.5 + 0.46 * Math.sin(phase * Math.PI * 2);
+    const wipeAngle = lerp(rain.minA, rain.maxA, sweep);
+    for (let i = 0; i < rain.drops.length; i++) {
+      const drop = rain.drops[i];
+      drop.s += step * (0.18 + flow * 0.82) * (0.35 + rain.intensity);
+      drop.a += step * (0.45 + rain.intensity * 3.2);
+      if (drop.s > rain.maxS || drop.a > rain.maxA + 2 || !pointInPoly(drop.s, drop.a, rain.poly)) {
+        rain.drops[i] = this._newWindshieldDrop(rain);
+        continue;
+      }
+      const inWiperPath = wiperSetting > 0 && Math.abs(drop.a - wipeAngle) < 5.2 &&
+        drop.s > rain.minS + (rain.maxS - rain.minS) * 0.12;
+      if (inWiperPath) drop.alpha = Math.max(0, drop.alpha - step * 3.8);
+      else drop.alpha = Math.min(0.62, drop.alpha + step * (0.12 + rain.intensity * 0.28));
+      if (drop.alpha < 0.025) {
+        rain.drops[i] = this._newWindshieldDrop(rain);
+        continue;
+      }
+      const x = px(drop.s), y = py(drop.a);
+      const length = (2.4 + flow * 5.5) * (0.55 + rain.intensity);
+      ctx.strokeStyle = `rgba(210,235,250,${drop.alpha})`;
+      ctx.lineWidth = drop.size * 1.05; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + length, y + length * 0.12); ctx.stroke();
+      ctx.fillStyle = `rgba(245,250,255,${drop.alpha * 0.64})`;
+      ctx.beginPath(); ctx.ellipse(x, y, drop.size * 1.15, drop.size * 2.0, -0.15, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    rain.texture.needsUpdate = true;
+  }
+
+  _newWindshieldDrop(rain) {
+    for (let tries = 0; tries < 32; tries++) {
+      const s = rain.minS + Math.random() * (rain.maxS - rain.minS);
+      const a = rain.minA + Math.random() * (rain.maxA - rain.minA);
+      if (pointInPoly(s, a, rain.poly)) {
+        return { s, a, alpha: 0.16 + Math.random() * 0.4, size: 0.7 + Math.random() * 1.4 };
+      }
+    }
+    return { s: (rain.minS + rain.maxS) * 0.5, a: (rain.minA + rain.maxA) * 0.5, alpha: 0.2, size: 1 };
+  }
+
   // ray pick; returns control or null
   pick(raycaster) {
     if (!this.group.visible) return null;
