@@ -619,7 +619,7 @@ export function buildLayout(spec) {
     // Keep the two runway-parallel taxiways independent along their length.
     // Each joins the shared terminal-side apron spine only beyond a terminal
     // end, so aircraft do not cut through the terminal or gate stands.
-    const endU = Math.max(Math.abs(terminal.u0), Math.abs(terminal.u1)) + 230;
+    const endU = Math.abs(terminalCenterU) + (terminalTotalWidth + 78) / 2 + 230;
     for (let ri = 0; ri < runways.length; ri++) {
       const rw = runways[ri];
       for (const sign of [-1, 1]) {
