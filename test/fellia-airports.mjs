@@ -72,6 +72,7 @@ assert.equal(sarlo.quickExits, true, 'Sarlo retains its older rapid-exit layout'
 assert.deepEqual(airport('SARL').runways.map((rw) => Math.round(rw.len)), [1964, 1680]);
 assert.equal(Math.abs(airport('SARL').runways[1].v), 420, 'Sarlo runway centerlines remain close together');
 assert.ok(airport('SARL').runways.every((rw) => rw.rapidExitNodes.length > 0), 'both Sarlo runways have quick exits');
+const quickExitAirports = ['SPMI', 'SHBY', 'SNGT', 'SOLM', 'FLCH'];
 for (const rw of [...airport('SARL').runways, ...quickExitAirports.flatMap((id) => airport(id).runways)]) {
   for (const exit of rw.rapidExitNodes) {
     assert.ok(exit.pathNodes?.length >= 8, 'quick exits use a sampled curved pavement centerline');
@@ -97,7 +98,6 @@ assert.equal(airport('SARL').gates.filter((gate) => gate.maxSpan >= TYPES.B764.s
 assert.ok(TYPES.B77W.span > sarlo.maxAircraftSpan, '777-300ER is too large for Sarlo');
 assert.ok(TYPES.A333.span > sarlo.maxAircraftSpan, 'A330-300 is too large for Sarlo');
 
-const quickExitAirports = ['SPMI', 'SHBY', 'SNGT', 'SOLM', 'FLCH'];
 for (const id of quickExitAirports) {
   assert.ok(airport(id).runways.some((rw) => rw.rapidExitNodes.length > 0), `${id} retains major-hub rapid exits`);
 }
