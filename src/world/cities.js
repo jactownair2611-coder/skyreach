@@ -1784,6 +1784,10 @@ export class CityCars {
       mesh.userData.earthAnchor = this.renderAnchor;
       group.add(mesh);
     }
+    this.signalGroundLights = createGroundPoolMesh(this.signalCapacity, 'city-traffic-signal-ground-light-spill');
+    this.signalGroundLights.count = 0;
+    this.signalGroundLights.userData.earthAnchor = this.renderAnchor;
+    group.add(this.signalGroundLights);
     this.busStopCapacity = 2048;
     const shelterMat = new THREE.MeshStandardMaterial({ color: 0x65777c, roughness: 0.78, metalness: 0.1 });
     const shelterSignMat = new THREE.MeshStandardMaterial({ color: 0x1c6281, roughness: 0.65 });
@@ -1975,6 +1979,9 @@ export class CityCars {
       mesh.count = this.signalHeads.length;
       mesh.instanceMatrix.needsUpdate = true;
     }
+    this.signalGroundLights.count = this.signalHeads.length;
+    this.signalGroundLights.instanceMatrix.needsUpdate = true;
+    this.signalGroundLights.instanceColor && (this.signalGroundLights.instanceColor.needsUpdate = true);
     this.updateSignalVisuals();
     this.rebuildRoadInfrastructure();
     this.nearT = 99;
@@ -2015,7 +2022,13 @@ export class CityCars {
     set(this.signalGreenMesh, lens(4.38), { x: 1, y: 1, z: 1 });
     set(this.pedStopMesh, lens(3.6, -0.62), { x: 0.9, y: 0.9, z: 0.9 });
     set(this.pedWalkMesh, lens(3.6, 0.62), { x: 0.9, y: 0.9, z: 0.9 });
-    this.signalHeads.push({ index, approach });
+    const stopOffset = citySignalStopOffset({ length: path.w >= 14 ? 5.5 : 4.5 });
+    this.signalDummy.position.set(x - dx * stopOffset, y + 0.06, z - dz * stopOffset);
+    this.signalDummy.rotation.set(0, Math.atan2(-dx, -dz), 0);
+    this.signalDummy.scale.set(5.4, 13, 1);
+    this.signalDummy.updateMatrix();
+    this.signalGroundLights.setMatrixAt(index, this.signalDummy.matrix);
+    this.signalHeads.push({ index, approach, path, end });
   }
   pathSample(path, distance) {
     const points = path.pts, cumulative = path.cum;
@@ -2209,8 +2222,14 @@ export class CityCars {
       setColor(this.signalGreenMesh, i, green ? [0.025, 1.0, 0.12] : [0.02, 0.12, 0.035]);
       setColor(this.pedStopMesh, i, walk ? [0.10, 0.04, 0.025] : [1.0, 0.025, 0.018]);
       setColor(this.pedWalkMesh, i, walk ? [0.05, 1.0, 0.22] : [0.02, 0.11, 0.035]);
+      const spill = green ? [0.02, 0.24, 0.06]
+        : yellow ? [0.28, 0.12, 0.015] : [0.24, 0.025, 0.012];
+      this.signalGroundLights.setColorAt(i, this.poolColor.setRGB(
+        spill[0] * (this.currentNight || 0), spill[1] * (this.currentNight || 0),
+        spill[2] * (this.currentNight || 0)
+      ));
     }
-    for (const mesh of [this.signalRedMesh, this.signalYellowMesh, this.signalGreenMesh, this.pedStopMesh, this.pedWalkMesh]) {
+    for (const mesh of [this.signalRedMesh, this.signalYellowMesh, this.signalGreenMesh, this.pedStopMesh, this.pedWalkMesh, this.signalGroundLights]) {
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
   }
@@ -2282,6 +2301,8 @@ export class CityCars {
       mesh.userData.earthAnchor = this.renderAnchor;
       mesh.instanceMatrix.needsUpdate = true;
     });
+    this.signalGroundLights.userData.earthAnchor = this.renderAnchor;
+    this.currentNight = night;
     for (const mesh of [...this.busStopMeshes, ...this.directionSignMeshes]) {
       mesh.userData.earthAnchor = this.renderAnchor;
     }
@@ -2293,6 +2314,7 @@ export class CityCars {
     const far = cam.y > 4500 || this.limit <= 0;
     for (const mesh of this.meshes.values()) mesh.visible = !far;
     for (const mesh of this.signalMeshes) mesh.visible = !far;
+    this.signalGroundLights.visible = !far && night > 0.15;
     for (const mesh of [...this.busStopMeshes, ...this.directionSignMeshes]) mesh.visible = !far;
     for (const group of this.roadPropGroups.values()) group.visible = !far;
     this.lights.visible = !far && night > 0.15;
