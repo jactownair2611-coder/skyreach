@@ -2709,6 +2709,7 @@ export class CityCars {
       car.blockedSince = null;
       car.deadEndSince = null;
       if (!this.spawn(car)) { car.v = 0; car.targetV = 0; }
+      else car.world = null;
     }
 
     for (const spec of CITY_TRAFFIC_FLEET) {
