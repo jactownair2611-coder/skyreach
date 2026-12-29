@@ -181,12 +181,135 @@ export class Weather {
     const high = this.windAt(x, y + 300, z, new THREE.Vector3());
     return Math.hypot(high.x - low.x, high.z - low.z);
   }
+
+  _createConvectiveCell(cell) {
+    const x = X0 + (cell.i + 0.5) * CELL;
+    const z = Z0 + (cell.j + 0.5) * CELL;
+    const ground = heightAt(x, z);
+    const measuredShear = this.windShearAt(x, ground + 900, z);
+    const shear = Math.max(measuredShear, cell.windSpd * 0.15 + cell.cur.turb * 2.3);
+    const puffs = Array.from({ length: 46 }, () => {
+      const height = this.r();
+      const angle = this.r() * Math.PI * 2;
+      const radius = height > 0.82
+        ? 4200 + this.r() * 4700
+        : 350 + height * 4100;
+      return {
+        x: Math.cos(angle) * radius,
+        z: Math.sin(angle) * radius,
+        h: height,
+        size: height > 0.82 ? 1700 + this.r() * 1800 : 820 + this.r() * 1500,
+        rot: this.r() * Math.PI * 2,
+      };
+    });
+    const storm = {
+      cell, x, z, age: 0, life: 1500 + this.r() * 1200,
+      heading: (cell.windDir + 180) * DEG,
+      speed: 5 + cell.windSpd * 0.42,
+      rotation: this.r() < 0.5 ? -1 : 1,
+      shear, fade: 1, tornadoCheck: 0, tornadoAttempted: false,
+      puffs,
+    };
+    cell.convective = storm;
+    cell.convectiveCooldown = 0;
+    this.convectiveCells.push(storm);
+    return storm;
+  }
+
+  _maybeCreateHurricane(cell) {
+    if (this.hurricanes.length || cell.cur.precip < 0.55) return;
+    const x = X0 + (cell.i + 0.5) * CELL, z = Z0 + (cell.j + 0.5) * CELL;
+    const ground = heightAt(x, z);
+    if (!isTropicalOcean(x, z, ground) || this.r() > 0.00072) return;
+    this.hurricanes.push({
+      kind: 'HURRICANE', x, z, age: 0,
+      life: 12000 + this.r() * 9000,
+      heading: (cell.windDir + 180) * DEG,
+      speed: 2.5 + this.r() * 3.2,
+      rotation: this.r() < 0.5 ? -1 : 1,
+      phase: this.r() * Math.PI * 2,
+      intensity: 0.28, radius: 18000, fade: 1,
+    });
+  }
+
+  _updateSevereSystems(sdt) {
+    for (const cell of this.cells) {
+      if (cell.convectiveCooldown > 0) cell.convectiveCooldown = Math.max(0, cell.convectiveCooldown - sdt);
+      if (cell.type === 'STORM' && !cell.convective && cell.convectiveCooldown <= 0) {
+        this._createConvectiveCell(cell);
+      }
+      if (cell.type !== 'STORM' && cell.convective) {
+        cell.convective.fade = Math.max(0, cell.convective.fade - sdt / 150);
+      }
+      if (cell.convective) {
+        const storm = cell.convective;
+        storm.age += sdt;
+        storm.x += Math.sin(storm.heading) * storm.speed * sdt * 0.52;
+        storm.z -= Math.cos(storm.heading) * storm.speed * sdt * 0.52;
+        storm.heading += Math.sin(storm.age * 0.00023 + cell.i) * sdt * 0.000012;
+        if (storm.age > storm.life) storm.fade = Math.max(0, storm.fade - sdt / 180);
+        if (storm.fade <= 0) {
+          cell.convective = null;
+          cell.convectiveCooldown = 420 + this.r() * 480;
+        } else if (!storm.tornadoAttempted && storm.age > 260 && storm.age < storm.life * 0.86) {
+          storm.tornadoCheck += sdt;
+          if (storm.tornadoCheck >= 30) {
+            storm.tornadoCheck = 0;
+            const rate = tornadoBirthRate(storm.shear);
+            if (this.tornadoes.length === 0 && rate > 0 && this.r() < 1 - Math.exp(-rate * 30)) {
+              const strong = this.r() < STRONG_TORNADO_CHANCE;
+              const intensity = strong ? 0.92 + this.r() * 0.22 : 0.38 + this.r() * 0.30;
+              this.tornadoes.push({
+                kind: 'TORNADO',
+                x: storm.x + (this.r() - 0.5) * 1700,
+                z: storm.z + (this.r() - 0.5) * 1700,
+                age: 0, life: strong ? 105 + this.r() * 100 : 145 + this.r() * 150,
+                radius: strong ? 950 + this.r() * 650 : 420 + this.r() * 520,
+                intensity, maxWind: strong ? 104 : 72,
+                heading: storm.heading + (this.r() - 0.5) * 0.9,
+                speed: 8 + this.r() * 12,
+                rotation: storm.rotation,
+                strong,
+              });
+              storm.tornadoAttempted = true;
+            }
+          }
+        }
+      }
+    }
+    this.convectiveCells = this.convectiveCells.filter((storm) => storm.fade > 0 && storm.cell.convective === storm);
+    for (const tornado of this.tornadoes) {
+      tornado.age += sdt;
+      tornado.x += Math.sin(tornado.heading) * tornado.speed * sdt;
+      tornado.z -= Math.cos(tornado.heading) * tornado.speed * sdt;
+    }
+    this.tornadoes = this.tornadoes.filter((tornado) => tornado.age < tornado.life);
+
+    for (const hurricane of this.hurricanes) {
+      hurricane.age += sdt;
+      hurricane.x += Math.sin(hurricane.heading) * hurricane.speed * sdt;
+      hurricane.z -= Math.cos(hurricane.heading) * hurricane.speed * sdt;
+      hurricane.phase += sdt * 0.0011;
+      const development = smoothstep(180, 3600, hurricane.age);
+      const overLand = heightAt(hurricane.x, hurricane.z) > 2;
+      const landFade = overLand ? 0.985 : 1;
+      hurricane.intensity = Math.max(0.18, (0.30 + development * 0.62) * landFade);
+      hurricane.radius = lerp(18000, 44000, development);
+      hurricane.fade = hurricane.age > hurricane.life
+        ? Math.max(0, 1 - (hurricane.age - hurricane.life) / 1800)
+        : 1;
+    }
+    this.hurricanes = this.hurricanes.filter((hurricane) => hurricane.fade > 0.015);
+    this._updateTornadoVisual({ x: this._lastCameraX || 0, z: this._lastCameraZ || 0 }, sdt);
+  }
+
   update(dt, timeScale = 1) {
     this.time += dt;
     const sdt = dt * timeScale;
     for (const c of this.cells) {
       c.timer -= sdt;
       if (c.timer <= 0 && !this.lockGlobal) {
+        const previousType = c.type;
         const opts = TRANS[c.type];
         let tot = 0; for (const k in opts) tot += opts[k];
         let r = this.r() * tot;
@@ -195,11 +318,13 @@ export class Weather {
         c.timer = 900 + this.r() * 3600;
         c.windSpd = clamp(c.windSpd + (this.r() - 0.5) * 4 + (c.type === 'STORM' ? 6 : 0), 1, 22);
         c.windDir = (c.windDir + (this.r() - 0.5) * 40 + 360) % 360;
+        if (c.type === 'STORM' && previousType !== 'STORM') this._maybeCreateHurricane(c);
       }
       const tgt = WX_TYPES[c.type];
       const k = 1 - Math.exp(-sdt / 400);
       for (const p in tgt) c.cur[p] = lerp(c.cur[p], tgt[p], k);
     }
+    this._updateSevereSystems(sdt);
     // A short, uneven flash lights the cloud shader and the surrounding scene.
     this.lightningLife = Math.max(0, this.lightningLife - dt);
     const flashFade = this.lightningLife > 0
