@@ -19,6 +19,9 @@ export class FlightMapUI {
     this.drawAcc = 0;
     this.mapWidth = 1600;
     this.mapHeight = 400;
+    this.zoom = 1;
+    this.focusX = (WORLD.x0 + WORLD.x1) * 0.5;
+    this.focusZ = (WORLD.z0 + WORLD.z1) * 0.5;
     this.terrainReady = false;
     this.lastSummary = '';
     this.weatherEnabled = false;
@@ -40,6 +43,8 @@ export class FlightMapUI {
       <div style="display:flex;align-items:center;gap:14px;margin-bottom:10px;flex-wrap:wrap">
         <div style="font-size:15px;font-weight:800;letter-spacing:.09em">WORLD FLIGHT MAP</div>
         <div data-map-status style="opacity:.82;flex:1;min-width:170px">Waiting for flight data…</div>
+        <button type="button" data-map-zoom-out style="border:1px solid #6f8798;border-radius:8px;padding:6px 11px;background:#263b4c;color:#f4f8fb;font-weight:700;cursor:pointer">−</button>
+        <button type="button" data-map-zoom-in style="border:1px solid #6f8798;border-radius:8px;padding:6px 11px;background:#263b4c;color:#f4f8fb;font-weight:700;cursor:pointer">+</button>
         <button type="button" data-map-weather aria-pressed="false" style="border:1px solid #6f8798;border-radius:8px;padding:6px 11px;background:#263b4c;color:#f4f8fb;font-weight:700;cursor:pointer">Weather: Off</button>
         <button type="button" data-map-close style="border:1px solid #6f8798;border-radius:8px;padding:6px 11px;background:#263b4c;color:#f4f8fb;font-weight:700;cursor:pointer">Hide · N</button>
       </div>
@@ -66,6 +71,12 @@ export class FlightMapUI {
       this.drawAcc = 1;
     });
     root.querySelector('[data-map-close]')?.addEventListener('click', () => this.setVisible(false));
+    root.querySelector('[data-map-zoom-in]')?.addEventListener('click', () => this.setZoom(this.zoom * 1.5));
+    root.querySelector('[data-map-zoom-out]')?.addEventListener('click', () => this.setZoom(this.zoom / 1.5));
+    this.canvas?.addEventListener('wheel', (event) => {
+      event.preventDefault();
+      this.setZoom(this.zoom * (event.deltaY < 0 ? 1.18 : 1 / 1.18));
+    }, { passive: false });
     window.addEventListener('resize', () => { this.drawAcc = 1; });
     window.__skyreachFlightMap = this;
   }
@@ -80,6 +91,11 @@ export class FlightMapUI {
   }
 
   toggle() { this.setVisible(!this.visible); }
+
+  setZoom(value) {
+    this.zoom = Math.max(1, Math.min(32, Number(value) || 1));
+    this.drawAcc = 1;
+  }
 
   buildTerrain() {
     if (this.terrainReady || !this.ctx) return;
@@ -112,9 +128,13 @@ export class FlightMapUI {
   }
 
   point(x, z) {
+    const spanX = (WORLD.x1 - WORLD.x0) / this.zoom;
+    const spanZ = (WORLD.z1 - WORLD.z0) / this.zoom;
+    const left = this.focusX - spanX * 0.5;
+    const top = this.focusZ - spanZ * 0.5;
     return {
-      x: (x - WORLD.x0) / (WORLD.x1 - WORLD.x0) * this.mapWidth,
-      y: (z - WORLD.z0) / (WORLD.z1 - WORLD.z0) * this.mapHeight,
+      x: (x - left) / spanX * this.mapWidth,
+      y: (z - top) / spanZ * this.mapHeight,
     };
   }
 
@@ -202,8 +222,10 @@ export class FlightMapUI {
     const cells = weather?.cells;
     if (!this.weatherEnabled || !ctx || !Array.isArray(cells)) return;
     const cellSize = 20000;
-    const xScale = this.mapWidth / (WORLD.x1 - WORLD.x0);
-    const yScale = this.mapHeight / (WORLD.z1 - WORLD.z0);
+    const spanX = (WORLD.x1 - WORLD.x0) / this.zoom;
+    const spanZ = (WORLD.z1 - WORLD.z0) / this.zoom;
+    const xScale = this.mapWidth / spanX;
+    const yScale = this.mapHeight / spanZ;
     ctx.save();
     for (const cell of cells) {
       const cover = clamp01(cell.cur?.cover || 0);
@@ -220,10 +242,10 @@ export class FlightMapUI {
       const alpha = Math.min(0.48, 0.08 + strength * 0.31 + (convective ? 0.12 : 0));
       const wx0 = WORLD.x0 + cell.i * cellSize;
       const wz0 = WORLD.z0 + cell.j * cellSize;
-      const left = (wx0 - WORLD.x0) * xScale;
-      const top = (wz0 - WORLD.z0) * yScale;
-      const width = Math.max(0, Math.min(WORLD.x1, wx0 + cellSize) - wx0) * xScale;
-      const height = Math.max(0, Math.min(WORLD.z1, wz0 + cellSize) - wz0) * yScale;
+      const left = (wx0 - (this.focusX - spanX * 0.5)) * xScale;
+      const top = (wz0 - (this.focusZ - spanZ * 0.5)) * yScale;
+      const width = Math.max(0, Math.min(this.focusX + spanX * 0.5, wx0 + cellSize) - Math.max(this.focusX - spanX * 0.5, wx0)) * xScale;
+      const height = Math.max(0, Math.min(this.focusZ + spanZ * 0.5, wz0 + cellSize) - Math.max(this.focusZ - spanZ * 0.5, wz0)) * yScale;
       if (width <= 0 || height <= 0) continue;
       ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
       ctx.fillRect(left, top, width + 0.5, height + 0.5);
@@ -253,6 +275,16 @@ export class FlightMapUI {
   draw(G) {
     const ctx = this.ctx;
     if (!ctx || !this.terrainCanvas) return;
+    const drive = typeof window !== 'undefined' ? window.__skyreachCityDrive : null;
+    const player = G?.player;
+    const focus = drive?.active ? drive : player?.fm?.pos;
+    if (this.zoom <= 1.001) {
+      this.focusX = (WORLD.x0 + WORLD.x1) * 0.5;
+      this.focusZ = (WORLD.z0 + WORLD.z1) * 0.5;
+    } else if (finite(focus?.x) && finite(focus?.z)) {
+      this.focusX = focus.x;
+      this.focusZ = focus.z;
+    }
     ctx.clearRect(0, 0, this.mapWidth, this.mapHeight);
     ctx.drawImage(this.terrainCanvas, 0, 0, this.mapWidth, this.mapHeight);
     const weather = G?.weather || (typeof window !== 'undefined' ? window.__skyreachWeatherSystem : null);
@@ -291,7 +323,6 @@ export class FlightMapUI {
     if (player?.fm?.pos) {
       this.drawPlane(player.fm.pos.x, player.fm.pos.z, player.fm.heading, '#75e0a4', 6.1, false);
     }
-    const drive = typeof window !== 'undefined' ? window.__skyreachCityDrive : null;
     if (drive?.active) this.drawPlane(drive.x, drive.z, drive.heading, '#ffb36b', 5.2, false);
 
     const route = player?.ap?.route;
