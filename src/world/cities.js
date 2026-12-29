@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITIES, AIRPORTS, heightAt, inAirportBounds, surfaceAt } from './geography.js';
 import { rng, clamp, smoothstep } from '../core/math.js';
-import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed, buildRoadTurnConnector, buildHighwayInterchangeRamp, isHighwayMergeBlocked, chooseRoadLink } from './roadTraffic.js?v=city-streets-stage5-03';
+import { CITY_TRAFFIC_FLEET, chooseCityVehicle, cityTrafficDemand, cityTrafficSpeed, buildRoadTurnConnector, buildHighwayInterchangeRamp, isHighwayMergeBlocked, chooseRoadLink, citySignalPhase, citySignalAllows, citySignalStopOffset, cityTrafficTimeFactor, cityBusStopApproachSpeed } from './roadTraffic.js?v=city-signals-stage5-32';
 import { createGroundPoolMesh } from './lightPools.js';
 import { CityDrive, CityPedestrians } from './cityDrive.js?v=city-ground-camera-03';
 import { applyWetSurfaceMaterial } from './surfaceConditions.js?v=surface-conditions-01';
@@ -1597,8 +1597,11 @@ export class CityCars {
   constructor(group, paths) {
     const R = rng(77);
     this.R = R;
+    this.group = group;
     this.paths = [];
-    this.addPaths(paths);
+    this.intersections = new Map();
+    this.signalHeads = [];
+    this.signalCapacity = 4096;
     this.max = 1400;
     this.limit = 650;
     this.clock = 0;
@@ -1697,6 +1700,38 @@ export class CityCars {
     this.poolDummy = new THREE.Object3D();
     this.poolColor = new THREE.Color();
     this.renderAnchor = { x: 0, y: 0, z: 0 };
+    this.signalDummy = new THREE.Object3D();
+    const signalCapacity = this.signalCapacity;
+    this.signalPoleMesh = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.13, 0.17, 5.8, 7),
+      new THREE.MeshStandardMaterial({ color: 0x4a5258, roughness: 0.82 }),
+      signalCapacity
+    );
+    this.signalHousingMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.95, 2.35, 0.58),
+      new THREE.MeshStandardMaterial({ color: 0x20262b, roughness: 0.68 }),
+      signalCapacity
+    );
+    const signalLensGeo = new THREE.SphereGeometry(0.235, 10, 8);
+    const signalLensMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+    this.signalRedMesh = new THREE.InstancedMesh(signalLensGeo, signalLensMat, signalCapacity);
+    this.signalYellowMesh = new THREE.InstancedMesh(signalLensGeo, signalLensMat, signalCapacity);
+    this.signalGreenMesh = new THREE.InstancedMesh(signalLensGeo, signalLensMat, signalCapacity);
+    const pedLensGeo = new THREE.SphereGeometry(0.14, 8, 6);
+    this.pedStopMesh = new THREE.InstancedMesh(pedLensGeo, signalLensMat, signalCapacity);
+    this.pedWalkMesh = new THREE.InstancedMesh(pedLensGeo, signalLensMat, signalCapacity);
+    this.signalMeshes = [
+      this.signalPoleMesh, this.signalHousingMesh,
+      this.signalRedMesh, this.signalYellowMesh, this.signalGreenMesh,
+      this.pedStopMesh, this.pedWalkMesh,
+    ];
+    for (const mesh of this.signalMeshes) {
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      mesh.userData.earthAnchor = this.renderAnchor;
+      group.add(mesh);
+    }
+    this.addPaths(paths);
   }
   setLimit(n) {
     this.limit = Math.max(0, Math.min(this.max, Math.floor(Number(n) || 0)));
@@ -1715,47 +1750,118 @@ export class CityCars {
     this.nearT = 0;
   }
   addPaths(paths) {
-    for (const p of paths || []) {
-      if (!p?.pts || p.pts.length < 6 || this.paths.includes(p)) continue;
-      const n = p.pts.length / 3, a = p.pts;
-      p.cum = new Float32Array(n);
+    for (const path of paths || []) {
+      if (!path?.pts || path.pts.length < 6 || this.paths.includes(path)) continue;
+      const count = path.pts.length / 3, points = path.pts;
+      path.cum = new Float32Array(count);
       let length = 0;
-      for (let i = 1; i < n; i++) {
-        length += Math.hypot(a[i * 3] - a[i * 3 - 3], a[i * 3 + 2] - a[i * 3 - 1]);
-        p.cum[i] = length;
+      for (let i = 1; i < count; i++) {
+        length += Math.hypot(
+          points[i * 3] - points[i * 3 - 3],
+          points[i * 3 + 2] - points[i * 3 - 1]
+        );
+        path.cum[i] = length;
       }
-      p.len = length;
-      p.cx = (a[0] + a[(n - 1) * 3]) / 2;
-      p.cz = (a[2] + a[(n - 1) * 3 + 2]) / 2;
-      p.rad = length / 2;
-      p.speed = p.highwayRamp ? (p.rampRole === 'entry' ? 19 + this.R() * 2 : 17 + this.R() * 2) : p.hw ? 26 + this.R() * 6 : p.w > 12 ? 15 + this.R() * 3 : 10 + this.R() * 3;
-      if (Number.isFinite(p.len) && p.len > 1) this.paths.push(p);
+      path.len = length;
+      path.cx = (points[0] + points[(count - 1) * 3]) / 2;
+      path.cz = (points[2] + points[(count - 1) * 3 + 2]) / 2;
+      path.rad = length / 2;
+      path.speed = path.highwayRamp
+        ? (path.rampRole === 'entry' ? 19 + this.R() * 2 : 17 + this.R() * 2)
+        : path.hw ? 26 + this.R() * 6
+          : path.w > 12 ? 15 + this.R() * 3 : 10 + this.R() * 3;
+      if (Number.isFinite(path.len) && path.len > 1) this.paths.push(path);
     }
-    // Create endpoint connections for the split road segments. A vehicle can
-    // continue straight or take a perpendicular street at any grid junction.
+
     const endpoints = new Map();
     for (const path of this.paths) {
       path.links = [[], []];
+      path.signalEnds = [null, null];
       const count = path.pts.length / 3;
       for (let end = 0; end < 2; end++) {
-        const i = end ? count - 1 : 0;
-        const key = `${Math.round(path.pts[i * 3] / 3)}:${Math.round(path.pts[i * 3 + 2] / 3)}`;
+        const index = end ? count - 1 : 0;
+        const key = `${Math.round(path.pts[index * 3] / 3)}:${Math.round(path.pts[index * 3 + 2] / 3)}`;
         const bucket = endpoints.get(key) || [];
-        bucket.push({ path, end });
+        bucket.push({ path, end, key });
         endpoints.set(key, bucket);
       }
     }
+
+    // Install signals only where two arterial axes meet. Minor local street
+    // junctions remain uncontrolled, matching a mixed urban road hierarchy.
+    this.intersections.clear();
+    this.signalHeads.length = 0;
+    for (const mesh of this.signalMeshes || []) mesh.count = 0;
+    for (const [key, bucket] of endpoints) {
+      if (bucket.length < 4) continue;
+      const streetItems = bucket.filter((item) => {
+        const path = item.path;
+        return !path.hw && !path.highwayRamp && !path.isConnector
+          && !path.oneWay && path.w > 5 && path.w <= 16.5;
+      });
+      if (streetItems.length < 4) continue;
+      const reference = streetItems.find((item) => item.path.w >= 14) || streetItems[0];
+      const refCount = reference.path.pts.length / 3;
+      const refEndIndex = reference.end ? refCount - 1 : 0;
+      const refInsideIndex = reference.end ? refCount - 2 : 1;
+      const refDx = reference.path.pts[refEndIndex * 3] - reference.path.pts[refInsideIndex * 3];
+      const refDz = reference.path.pts[refEndIndex * 3 + 2] - reference.path.pts[refInsideIndex * 3 + 2];
+      const refLength = Math.hypot(refDx, refDz) || 1;
+      const axisX = refDx / refLength, axisZ = refDz / refLength;
+      const majorItems = [], minorItems = [];
+      for (const item of streetItems) {
+        const count = item.path.pts.length / 3;
+        const endIndex = item.end ? count - 1 : 0;
+        const insideIndex = item.end ? count - 2 : 1;
+        const dx = item.path.pts[endIndex * 3] - item.path.pts[insideIndex * 3];
+        const dz = item.path.pts[endIndex * 3 + 2] - item.path.pts[insideIndex * 3 + 2];
+        const length = Math.hypot(dx, dz) || 1;
+        const alignment = Math.abs((dx * axisX + dz * axisZ) / length);
+        (alignment >= 0.72 ? majorItems : minorItems).push({ ...item, dx: dx / length, dz: dz / length });
+      }
+      if (majorItems.length < 2 || minorItems.length < 2
+        || !majorItems.some((item) => item.path.w >= 14)
+        || !minorItems.some((item) => item.path.w >= 14)) continue;
+      const first = streetItems[0];
+      const pointCount = first.path.pts.length / 3;
+      const pointIndex = first.end ? pointCount - 1 : 0;
+      const x = first.path.pts[pointIndex * 3], y = first.path.pts[pointIndex * 3 + 1];
+      const z = first.path.pts[pointIndex * 3 + 2];
+      const phaseOffset = Math.abs(
+        Math.round(x / 31) * 7 + Math.round(z / 43) * 11 + (Number(first.path.cityId) || 0) * 13
+      ) % 69;
+      const intersection = { key, x, y, z, axisX, axisZ, phaseOffset, cityId: first.path.cityId };
+      this.intersections.set(key, intersection);
+      for (const item of [...majorItems, ...minorItems]) {
+        const approach = {
+          intersection,
+          axis: majorItems.includes(item) ? 'major' : 'minor',
+          dx: item.dx, dz: item.dz, end: item.end,
+        };
+        item.path.signalEnds[item.end] = approach;
+        this.addSignalHead(approach, item.path, item.end);
+      }
+    }
+
+    // Connect endpoints through lane-shifted cubic turns. Signal metadata is
+    // attached to the connector so one vehicle at a time occupies the box.
     for (const bucket of endpoints.values()) if (bucket.length > 1) {
       for (const item of bucket) {
-        // One-way carriageways may only be exited at their downstream end.
         if (item.path.oneWay && item.end === 0) continue;
         for (const other of bucket) {
           if (other.path === item.path) continue;
-          // Traffic may enter a one-way path only at its upstream endpoint.
           if (other.path.oneWay && other.end === 1) continue;
+          const approach = item.path.signalEnds[item.end];
+          const turnPath = buildRoadTurnConnector(item.path, item.end, other.path, other.end, 0.25, 12);
+          if (turnPath) {
+            turnPath.junctionKey = approach?.intersection.key || null;
+            turnPath.cityId = item.path.cityId ?? other.path.cityId;
+          }
           item.path.links[item.end].push({
             ...other,
-            turnPath: buildRoadTurnConnector(item.path, item.end, other.path, other.end, 0.25, 12),
+            signal: approach || null,
+            junctionKey: approach?.intersection.key || null,
+            turnPath,
           });
         }
       }
@@ -1763,34 +1869,68 @@ export class CityCars {
     this.nearT = 99;
     this.nearAt = null;
   }
+  addSignalHead(approach, path, end) {
+    const index = this.signalHeads.length;
+    if (index >= this.signalCapacity) return;
+    const count = path.pts.length / 3;
+    const endpointIndex = end ? count - 1 : 0;
+    const insideIndex = end ? count - 2 : 1;
+    const x = path.pts[endpointIndex * 3], y = path.pts[endpointIndex * 3 + 1];
+    const z = path.pts[endpointIndex * 3 + 2];
+    const dx = approach.dx, dz = approach.dz;
+    const rightX = -dz, rightZ = dx;
+    const px = x - dx * 8 + rightX * 5.6;
+    const pz = z - dz * 8 + rightZ * 5.6;
+    const yaw = Math.atan2(-dx, -dz);
+    const dummy = this.signalDummy;
+    const set = (mesh, position, scale, rotation = yaw) => {
+      dummy.position.set(position.x, position.y, position.z);
+      dummy.rotation.set(0, rotation, 0);
+      dummy.scale.set(scale.x, scale.y, scale.z);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(index, dummy.matrix);
+    };
+    const base = { x: px, y, z: pz };
+    set(this.signalPoleMesh, { x: px, y: y + 2.9, z: pz }, { x: 1, y: 1, z: 1 }, 0);
+    set(this.signalHousingMesh, { x: px, y: y + 5.05, z: pz }, { x: 1, y: 1, z: 1 });
+    const faceX = Math.sin(yaw), faceZ = Math.cos(yaw);
+    const lens = (vertical, lateral = 0) => ({
+      x: px + faceX * 0.36 + rightX * lateral,
+      y: y + vertical,
+      z: pz + faceZ * 0.36 + rightZ * lateral,
+    });
+    set(this.signalRedMesh, lens(5.72), { x: 1, y: 1, z: 1 });
+    set(this.signalYellowMesh, lens(5.05), { x: 1, y: 1, z: 1 });
+    set(this.signalGreenMesh, lens(4.38), { x: 1, y: 1, z: 1 });
+    set(this.pedStopMesh, lens(3.6, -0.62), { x: 0.9, y: 0.9, z: 0.9 });
+    set(this.pedWalkMesh, lens(3.6, 0.62), { x: 0.9, y: 0.9, z: 0.9 });
+    this.signalHeads.push({ index, approach });
+  }
+  updateSignalVisuals() {
+    const setColor = (mesh, index, rgb) => {
+      if (!mesh.instanceColor) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.signalCapacity * 3), 3);
+      mesh.setColorAt(index, this.poolColor.setRGB(rgb[0], rgb[1], rgb[2]));
+    };
+    for (const head of this.signalHeads) {
+      const phase = citySignalPhase(this.clock, head.approach.intersection.phaseOffset);
+      const green = phase.greenAxis === head.approach.axis;
+      const yellow = phase.yellowAxis === head.approach.axis;
+      const walk = phase.walkAxis === head.approach.axis;
+      const i = head.index;
+      setColor(this.signalRedMesh, i, green ? [0.10, 0.025, 0.018] : [1.0, 0.035, 0.018]);
+      setColor(this.signalYellowMesh, i, yellow ? [1.0, 0.48, 0.025] : [0.12, 0.055, 0.018]);
+      setColor(this.signalGreenMesh, i, green ? [0.025, 1.0, 0.12] : [0.02, 0.12, 0.035]);
+      setColor(this.pedStopMesh, i, walk ? [0.10, 0.04, 0.025] : [1.0, 0.025, 0.018]);
+      setColor(this.pedWalkMesh, i, walk ? [0.05, 1.0, 0.22] : [0.02, 0.11, 0.035]);
+    }
+    for (const mesh of [this.signalRedMesh, this.signalYellowMesh, this.signalGreenMesh, this.pedStopMesh, this.pedWalkMesh]) {
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+  }
   removePathsForCity(cityId) {
     this.paths = this.paths.filter((path) => path.cityId !== cityId);
     this.cars = this.cars.filter((car) => car.p?.cityId !== cityId);
-    const endpoints = new Map();
-    for (const path of this.paths) {
-      path.links = [[], []];
-      const n = path.pts.length / 3;
-      for (let end = 0; end < 2; end++) {
-        const i = end ? n - 1 : 0;
-        const key = `${Math.round(path.pts[i * 3] / 3)}:${Math.round(path.pts[i * 3 + 2] / 3)}`;
-        const bucket = endpoints.get(key) || []; bucket.push({ path, end }); endpoints.set(key, bucket);
-      }
-    }
-    for (const bucket of endpoints.values()) if (bucket.length > 1) {
-      for (const item of bucket) {
-        // One-way carriageways may only be exited at their downstream end.
-        if (item.path.oneWay && item.end === 0) continue;
-        for (const other of bucket) {
-          if (other.path === item.path) continue;
-          // Traffic may enter a one-way path only at its upstream endpoint.
-          if (other.path.oneWay && other.end === 1) continue;
-          item.path.links[item.end].push({
-            ...other,
-            turnPath: buildRoadTurnConnector(item.path, item.end, other.path, other.end, 0.25, 12),
-          });
-        }
-      }
-    }
+    this.addPaths([]);
     this.near = [];
     this.nearSet.clear();
     this.nearCum = new Float64Array(0);
@@ -1816,6 +1956,7 @@ export class CityCars {
       const path = this.near[lo];
       if (!path || !Number.isFinite(path.len) || path.len <= 1) return false;
       const type = chooseCityVehicle(path, this.R);
+      if (type.bus && type.id !== 'schoolBus' && !path.hw && path.w < 14) continue;
       const position = this.R() * path.len;
       const direction = path.oneWay ? 1 : (this.R() < 0.5 ? 1 : -1);
       const clearance = type.length * 0.5 + 8;
@@ -1825,6 +1966,9 @@ export class CityCars {
       car.p = path; car.type = type; car.s = position; car.dir = direction; car.i = 0;
       car.v = path.speed * type.speed * (0.9 + this.R() * 0.2);
       car.targetV = car.v;
+      car.pendingLink = null;
+      car.busStopPath = null;
+      car.busStopUntil = 0;
       car.color = new THREE.Color(type.palette[Math.floor(this.R() * type.palette.length)]);
       return true;
     }
@@ -1839,12 +1983,22 @@ export class CityCars {
     this.renderAnchor.x = cam.x; this.renderAnchor.y = 0; this.renderAnchor.z = cam.z;
     for (const mesh of this.meshes.values()) mesh.userData.earthAnchor = this.renderAnchor;
     this.lights.userData.earthAnchor = this.renderAnchor;
+    for (const mesh of this.signalMeshes) mesh.userData.earthAnchor = this.renderAnchor;
     this.emergencyLights.userData.earthAnchor = this.renderAnchor;
     this.groundLights.userData.earthAnchor = this.renderAnchor;
     this.emergencyGroundLights.userData.earthAnchor = this.renderAnchor;
 
+    this.signalMeshes.forEach((mesh) => {
+      mesh.userData.earthAnchor = this.renderAnchor;
+      mesh.instanceMatrix.needsUpdate = true;
+    });
+    if ((this.signalVisualAcc = (this.signalVisualAcc || 0) + dt) >= 0.2) {
+      this.signalVisualAcc = 0;
+      this.updateSignalVisuals();
+    }
     const far = cam.y > 4500 || this.limit <= 0;
     for (const mesh of this.meshes.values()) mesh.visible = !far;
+    for (const mesh of this.signalMeshes) mesh.visible = !far;
     this.lights.visible = !far && night > 0.15;
     this.emergencyLights.visible = !far;
     this.groundLights.visible = !far && night > 0.15;
@@ -1875,7 +2029,8 @@ export class CityCars {
 
     // Populate roads at a higher but capped density. Vehicle type weights are
     // biased toward buses in town and articulated freight on highways.
-    const wanted = cityTrafficDemand(this.nearLen, this.limit, 56);
+    const trafficFactor = cityTrafficTimeFactor(night);
+    const wanted = cityTrafficDemand(this.nearLen, this.limit, 56 / trafficFactor);
     while (this.cars.length < wanted) {
       const car = {};
       if (!this.spawn(car)) break;
@@ -1899,8 +2054,25 @@ export class CityCars {
           const leader = car.dir > 0 ? lane[i + 1] : lane[i - 1];
           const gap = leader ? Math.abs(leader.s - car.s) - (leader.type.length + car.type.length) * 0.5 : Infinity;
           car.targetV = cityTrafficSpeed(car.type, car.p.speed, gap);
+          if (car.type.bus && car.type.id !== 'schoolBus' && car.p.w < 14 && !car.p.hw) {
+            car.targetV = Math.min(car.targetV, 0.001);
+          }
         }
       }
+    }
+
+    const occupiedJunctions = new Set(
+      this.cars.filter((car) => car.p?.isConnector && car.p.junctionKey)
+        .map((car) => car.p.junctionKey)
+    );
+    const emergencyApproaches = new Set();
+    for (const car of this.cars) {
+      if (!car.type?.emergency || car.p?.isConnector) continue;
+      const end = car.dir > 0 ? 1 : 0;
+      const approach = car.p?.signalEnds?.[end];
+      if (!approach) continue;
+      const distance = end ? car.p.len - car.s : car.s;
+      if (distance < 85) emergencyApproaches.add(approach.intersection.key);
     }
 
     const headTail = this.lp, emergency = this.ep;
@@ -1910,9 +2082,62 @@ export class CityCars {
     let emergencyCount = 0, trafficIndex = 0, groundPoolCount = 0, emergencyPoolCount = 0;
     for (const car of this.cars) {
       const previousState = {
-        p: car.p, s: car.s, dir: car.dir, i: car.i, turnNext: car.turnNext,
+        p: car.p, s: car.s, dir: car.dir, i: car.i, turnNext: car.turnNext, pendingLink: car.pendingLink,
+        busStopPath: car.busStopPath, busStopUntil: car.busStopUntil,
       };
       let path = car.p;
+      const approachEnd = car.dir > 0 ? 1 : 0;
+      const approach = path.signalEnds?.[approachEnd];
+      let stopForSignal = false;
+      let stopOffset = 0;
+      if (approach) {
+        const distance = approachEnd ? path.len - car.s : car.s;
+        const phase = citySignalPhase(this.clock, approach.intersection.phaseOffset);
+        const emergencyYield = emergencyApproaches.has(approach.intersection.key) && !car.type?.emergency;
+        const junctionBusy = occupiedJunctions.has(approach.intersection.key);
+        stopForSignal = !citySignalAllows(approach, phase, car.type) || emergencyYield || junctionBusy;
+        if (stopForSignal) {
+          stopOffset = citySignalStopOffset(car.type);
+          if (distance <= stopOffset + 0.3) {
+            car.s = approachEnd ? Math.max(0, path.len - stopOffset) : Math.min(path.len, stopOffset);
+            car.v = 0;
+            car.targetV = 0;
+          } else {
+            const freeDistance = Math.max(0, distance - stopOffset);
+            car.targetV = Math.min(car.targetV, Math.sqrt(2 * 4.8 * freeDistance));
+          }
+        }
+      }
+      // Select the next movement before reaching the stop line. This avoids a
+      // last-frame random turn and gives the queued vehicle a stable approach.
+      const distanceToEnd = car.dir > 0 ? path.len - car.s : car.s;
+      if (!car.pendingLink && distanceToEnd < 70) {
+        const end = car.dir > 0 ? 1 : 0;
+        const links = path.links?.[end] || [];
+        if (links.length) car.pendingLink = chooseRoadLink(path, end, links, car.lastPath, this.R);
+      }
+      // Scheduled buses brake and dwell at marked curbside stops on arterial roads.
+      if (car.type?.bus && car.type.id !== 'schoolBus' && path.busStopS != null) {
+        const busDistance = car.dir > 0 ? path.busStopS - car.s : car.s - path.busStopS;
+        if (car.busStopPath !== path && busDistance > -2 && busDistance < 48) {
+          car.targetV = Math.min(car.targetV, cityBusStopApproachSpeed(busDistance, car.v));
+          if (busDistance <= 1.1) {
+            car.s = path.busStopS;
+            car.v = 0;
+            car.targetV = 0;
+            car.busStopPath = path;
+            car.busStopUntil = this.clock + 4.2;
+          }
+        }
+        if (car.busStopPath === path && this.clock < (car.busStopUntil || 0)) {
+          car.s = path.busStopS;
+          car.v = 0;
+          car.targetV = 0;
+        } else if (car.busStopPath === path) {
+          car.busStopPath = null;
+          car.busStopUntil = 0;
+        }
+      }
       car.v += clamp(car.targetV - car.v, -5 * dt, 2.2 * dt);
       car.s += car.dir * car.v * dt;
       if (path.isConnector && car.turnNext && car.s >= path.len) {
@@ -1936,7 +2161,8 @@ export class CityCars {
         const end = car.s >= path.len ? 1 : 0;
         const overrun = end ? Math.max(0, car.s - path.len) : Math.max(0, -car.s);
         const links = path.links?.[end] || [];
-        const next = chooseRoadLink(path, end, links, car.lastPath, this.R);
+        const next = car.pendingLink || chooseRoadLink(path, end, links, car.lastPath, this.R);
+        car.pendingLink = null;
         if (next) {
           car.lastPath = path;
           if (next.turnPath && next.turnPath.len > 0.5) {
@@ -1947,6 +2173,7 @@ export class CityCars {
             car.s = Math.min(car.p.len - 0.02, overrun);
             car.i = 0;
             car.turnNext = { path: next.path, end: next.end };
+            if (next.junctionKey) occupiedJunctions.add(next.junctionKey);
             car.targetV = car.p.speed * car.type.speed;
             car.v = Math.min(car.v, car.targetV);
           } else {
@@ -1956,6 +2183,8 @@ export class CityCars {
             car.i = next.end === 0 ? 0 : car.p.cum.length - 2;
             car.turnNext = null;
           }
+          car.busStopPath = null;
+          car.busStopUntil = 0;
         } else {
           car.s = end ? path.len - 0.01 : 0.01;
           if (path.oneWay) {
@@ -2006,6 +2235,9 @@ export class CityCars {
         car.p = previousState.p; car.s = previousState.s;
         car.dir = previousState.dir; car.i = previousState.i;
         car.turnNext = previousState.turnNext;
+        car.pendingLink = previousState.pendingLink;
+        car.busStopPath = previousState.busStopPath;
+        car.busStopUntil = previousState.busStopUntil;
         car.v = 0; car.targetV = 0;
         continue;
       }
