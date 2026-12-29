@@ -74,46 +74,41 @@ export function landingRunwayRequiredLength(aircraft) {
   return Math.ceil(groundRoll * 1.18 + classReserve + weightReserve + 90);
 }
 
+export function departureRunwayRequiredLength(aircraft) {
+  const type = aircraft?.t || aircraft;
+  if (!type) return 0;
+  const category = type.cat || '';
+  let requiredLength = category === 'jumbo' ? 3300
+    : category === 'wide' ? 2750
+      : category === 'narrow' ? 2100
+        : category === 'regional' ? 1550
+          : category === 'turboprop' ? 1050
+            : category === 'bizjet' ? 1250 : 750;
+  const mtow = type.mass?.mtow || 0;
+  if (mtow >= 300000) requiredLength = Math.max(requiredLength, 3300);
+  else if (mtow >= 200000) requiredLength = Math.max(requiredLength, 2800);
+  const engineCount = Math.max(1, Number(type.engines?.n) || (type.prop ? 1 : 2));
+  const thrust = Math.max(8000, Number(type.thrust) || 30000) * engineCount;
+  const weight = Math.max(1800, Number(mtow) || 18000);
+  const categoryFactor = category === 'ga' ? 1.08 : category === 'turboprop' ? 0.92
+    : category === 'wide' || category === 'jumbo' ? 0.86 : 1;
+  const acceleration = clamp((thrust / weight) * 0.88 * categoryFactor * 0.94, 0.72, 2.8);
+  const drag = category === 'wide' || category === 'jumbo' ? 0.0032 : 0.0038;
+  const vr = (Number(type.vr) || (Number(type.vref) || 110) + 5) + 8;
+  const targetSpeed = vr * 0.514444;
+  const groundRoll = targetSpeed * drag < acceleration
+    ? (acceleration / (drag * drag)) * -Math.log(1 - drag * targetSpeed / acceleration) - targetSpeed / drag
+    : targetSpeed * targetSpeed / (2 * acceleration);
+  return Math.ceil(Math.max(requiredLength, groundRoll * 1.12 + 300));
+}
+
 export function bestRunwayEnd(ap, windDir = 270, windSpd = 0, aircraft = null, options = {}) {
   const type = aircraft?.t || aircraft;
   const category = type?.cat || '';
   const operation = options.operation || 'departure';
-  let requiredLength = 0;
-
-  if (type) {
-    if (category === 'jumbo') requiredLength = 3300;
-    else if (category === 'wide') requiredLength = 2750;
-    else if (category === 'narrow') requiredLength = 2100;
-    else if (category === 'regional') requiredLength = 1550;
-    else if (category === 'turboprop') requiredLength = 1050;
-    else if (category === 'bizjet') requiredLength = 1250;
-    else requiredLength = 750;
-
-    const mtow = type.mass?.mtow || 0;
-    if (mtow >= 300000) requiredLength = Math.max(requiredLength, 3300);
-    else if (mtow >= 200000) requiredLength = Math.max(requiredLength, 2800);
-
-    if (operation === 'departure') {
-      // Estimate takeoff distance from rated thrust across all engines. The
-      // aircraft database stores thrust per engine, not aircraft-wide thrust.
-      // Include a conservative low-performance case and clear runway margins.
-      const engineCount = Math.max(1, Number(type.engines?.n) || (type.prop ? 1 : 2));
-      const thrust = Math.max(8000, Number(type.thrust) || 30000) * engineCount;
-      const weight = Math.max(1800, Number(mtow) || 18000);
-      const categoryFactor = category === 'ga' ? 1.08 : category === 'turboprop' ? 0.92
-        : category === 'wide' || category === 'jumbo' ? 0.86 : 1;
-      const acceleration = clamp((thrust / weight) * 0.88 * categoryFactor * 0.94, 0.72, 2.8);
-      const drag = category === 'wide' || category === 'jumbo' ? 0.0032 : 0.0038;
-      const vr = (Number(type.vr) || (Number(type.vref) || 110) + 5) + 8;
-      const targetSpeed = vr * 0.514444;
-      const groundRoll = targetSpeed * drag < acceleration
-        ? (acceleration / (drag * drag)) * -Math.log(1 - drag * targetSpeed / acceleration) - targetSpeed / drag
-        : targetSpeed * targetSpeed / (2 * acceleration);
-      requiredLength = Math.max(requiredLength, groundRoll * 1.12 + 300);
-    } else {
-      requiredLength = landingRunwayRequiredLength(type);
-    }
-  }
+  const requiredLength = type
+    ? operation === 'departure' ? departureRunwayRequiredLength(type) : landingRunwayRequiredLength(type)
+    : 0;
 
   const minWidth = category === 'jumbo' ? 55 : category === 'wide' ? 45 : 30;
   const candidates = [];
