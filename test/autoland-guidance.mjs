@@ -78,6 +78,18 @@ assert.ok(trafficSource.includes('const runwayRemaining = Math.max(0, rw.len - a
 assert.ok(trafficSource.includes('const endSafeSpeed = Math.sqrt(2 * 1.8 * safeStopRoom)'),
   'runway-end braking brings the aircraft to a stop before the paved end when no exit is reachable');
 
+// Startup must reserve initial arrival/enroute slots before parked traffic
+// consumes the graphics-tier AI flight budget.
+const trafficReset = trafficSource.slice(
+  trafficSource.indexOf('  reset(level, P)'),
+  trafficSource.indexOf('  maxFlights()')
+);
+assert.ok(trafficReset.indexOf('this.spawnInbound(P.dep') >= 0
+  && trafficReset.indexOf('this.spawnInbound(P.dep') < trafficReset.indexOf('this.populate(P.dep, true)'),
+  'initial arrivals are seeded before parked departures can fill the traffic cap');
+assert.ok(trafficReset.indexOf('this.spawnEnroute()') < trafficReset.indexOf('this.populate(P.dep, true)'),
+  'enroute traffic receives its initial capacity before parked gate population');
+
 // Airline operations: persistent aircraft, flight schedules, runway-compatible destinations,
  // per-tail history, gate reservations and aircraft-specific turnaround profiles.
 assert.equal(routeClassForDistance(120000), 'short');
@@ -105,7 +117,7 @@ assert.ok(trafficSource.includes("case 'gateWait'"),
   'arrivals wait for a compatible stand instead of disappearing when the apron is full');
 assert.ok(trafficSource.includes('const runFullTurn = !!this._groundTurnPending'),
   'full ground servicing is deferred until the aircraft is near the player');
-assert.ok(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8').includes('ai-airline-operations-stage2-runway-screening-01'),
+assert.ok(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8').includes('ai-arrival-capacity-reserve-01'),
   'the browser loads the new airline operations runtime');
 
 console.log('Autoland and airline operations checks passed: safe touchdowns, persistent flight schedules, stand reservations and turnaround profiles.');
