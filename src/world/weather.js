@@ -119,6 +119,7 @@ export class Weather {
     this.buildFlyThroughClouds();
     this.buildRain();
     this.buildLightning();
+    if (typeof window !== 'undefined') window.__skyreachWeatherSystem = this;
   }
   setQuality(q) {
     const oldClusters = this.cloudClusterCount;
@@ -456,8 +457,8 @@ export class Weather {
     const U = this.cloudU;
     const day = sky.dayFactor;
     const localWeather = this.sample(camPos.x, camPos.z);
-    const directSun = clamp((sky.sun?.intensity || 0) / 3.4, 0, 1);
-    const diffuseSky = clamp((sky.hemi?.intensity || 0) / 1.18, 0, 1);
+    const directSun = clamp((sky.sun?.intensity || 0) / 3.6, 0, 1);
+    const diffuseSky = clamp((sky.hemi?.intensity || 0) / 1.24, 0, 1);
     U.sunDir.value.copy(sky.sunDir);
     // Cloud tops receive the same cloud-attenuated direct light as the terrain;
     // diffuse sky fill remains soft so overcast decks are shaded, not black.
