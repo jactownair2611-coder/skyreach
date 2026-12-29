@@ -475,12 +475,15 @@ export class Weather {
           #include <logdepthbuf_fragment>
           vec4 t = texture2D(map, vUv);
           float a = t.a * vData.x;
+          // Fade every billboard to zero alpha before its quad boundary. The
+          // texture's noisy lobes must never leave a visible rectangular edge.
+          vec2 q = vUv - 0.5;
+          float radial = length(q) * 2.0;
+          a *= 1.0 - smoothstep(0.76, 0.995, radial);
           // soften near camera to avoid hard sprite edges when flying through
           a *= smoothstep(8.0, 120.0, vFogDepth);
           if (a < 0.004) discard;
           float h = vData.y; // 0 bottom .. 1 top of cluster
-          vec2 q = vUv - 0.5;
-          float radial = length(q) * 2.0;
           float edge = 1.0 - smoothstep(0.48, 1.0, radial);
           float sunUp = clamp(sunDir.y * 2.0 + 0.2, 0.0, 1.0);
           float fwd = pow(clamp(dot(vView, sunDir), 0.0, 1.0), 6.0);
