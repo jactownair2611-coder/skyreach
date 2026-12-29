@@ -1539,9 +1539,27 @@ export class Traffic {
       tgtHdg = wrap360(e.hdg - clamp(cross * (along < 3000 ? 0.05 : 0.025), -35, 35));
       maxBank = hRw < 60 ? 4 : hRw < 300 ? 12 : 25;
       // glideslope: 3 degrees to a 50 ft threshold crossing; captured from below
-      const gsAlt = ap.elev + Math.max(0, along) * Math.tan(3 * DEG) + 15;
+      const thresholdElev = Math.max(ap.elev, groundY(e.thr.x, e.thr.z));
+      const gsAlt = thresholdElev + Math.max(0, along) * Math.tan(3 * DEG) + 15;
+      const terrainFloor = groundY(f.x, f.z) + f.gearH + 90;
+      if (along > 1200 && terrainFloor > gsAlt + 120) {
+        f.goAroundReason = 'terrain obstructs the approach path';
+        this.goAround(f); return;
+      }
       if (!f.gsCap && f.y >= gsAlt - 15) { f.gsCap = true; f.gear = 1; }
       const vapp = this.t2vapp(f) * KT;
+      const wx = this.G.weather?.sample(f.x, f.z);
+      const windNow = this.G.weather?.windAt ? this.G.weather.windAt(f.x, f.y, f.z, this._wind) : this._wind.set(0, 0, 0);
+      const runwayTrack = headingVec(e.hdg);
+      const crosswindKt = Math.abs(windNow.x * -runwayTrack.z + windNow.z * runwayTrack.x) / KT;
+      const crosswindLimit = f.t.cat === 'ga' ? 12 : f.t.cat === 'turboprop' ? 20 : f.t.cat === 'regional' ? 25 : isHeavy(f.t) ? 35 : f.t.cat === 'wide' ? 32 : 30;
+      const shear = this.G.weather?.windShearAt ? this.G.weather.windShearAt(f.x, f.y, f.z) : 0;
+      const visMinimum = f.arrRw.end.ils ? 550 : 1500;
+      if (f.state === 'final' && ((wx && wx.vis < visMinimum && hRw < 1000 * FT)
+        || crosswindKt > crosswindLimit || (shear > (f.t.cat === 'ga' ? 9 : 13) && hRw < 1500 * FT))) {
+        f.goAroundReason = 'weather or wind outside approach limits';
+        this.goAround(f); return;
+      }
       tgtSpd = along > 12000 ? 180 * KT : along > 7000 ? lerp(vapp + 10 * KT, 180 * KT, (along - 7000) / 5000) : vapp;
       if (along < 13000) f.gear = 1;
       f.flaps = Math.max(f.flaps, along < 7000 ? 1 : f.gsCap ? 0.65 : 0.4);
@@ -1568,8 +1586,21 @@ export class Traffic {
         // flare: idle thrust, raise the nose ~3 degrees and arrest the sink to a gentle touchdown on the mains
         f.n1T = 22;
         const k = 1 - Math.exp(-dt * 0.95);
-        f.vs = lerp(f.vs, -0.85, k);
-        if (f.timer > 6) f.vs = Math.min(f.vs, -1.0);
+        const rawFlareTurb = this.G.weather?.turbulenceAt ? this.G.weather.turbulenceAt(f, Math.max(0, f.y - groundY(f.x, f.z))) : 0;
+        const flareResponse = f.t.cat === 'ga' ? 1.7 : f.t.cat === 'turboprop' ? 1.3 : f.t.cat === 'regional' ? 1.12 : isHeavy(f.t) ? 0.68 : f.t.cat === 'wide' ? 0.78 : 0.95;
+        const flareTurb = rawFlareTurb * flareResponse;
+        const flareClock = this.G.t || f.timer || 0;
+        const flareSeed = Number.parseInt(String(f.id).replace(/\D/g, ''), 10) || 1;
+        const flareGust = Math.sin(flareClock * 3.7 + flareSeed * 0.41) * flareTurb * 0.42;
+        const flareAlong = this.rwFrame(f, f.x, f.z).along;
+        const toTouchdownZone = Math.max(45, flareAlong + (f.touchdownDistance || 320));
+        const sinkNeeded = Math.max(0, hRw) * Math.max(35, f.v) / toTouchdownZone;
+        const profileMix = f.landingStyle === 'firm' ? 0.58 : f.landingStyle === 'soft' ? 0.56 : 0.28;
+        const sinkTarget = clamp(sinkNeeded * (1 - profileMix)
+          + (f.touchdownSink || 0.9) * profileMix, 0.48, 1.72);
+        f.vs = lerp(f.vs, -sinkTarget + flareGust, k);
+        f.roll = clamp(f.roll + Math.sin(flareClock * 2.6 + flareSeed) * flareTurb * 0.35 * dt, -7, 7);
+        if (f.timer > 8) f.vs = Math.min(f.vs, -0.75);
         f.pitch = lerp(f.pitch, Math.min(f.flarePitch + 3.2, 7.5), 1 - Math.exp(-dt * 1.2));
         f.roll = lerp(f.roll, 0, 1 - Math.exp(-dt * 2));
         f.v = Math.max(f.v - 0.7 * dt, vapp - 12 * KT);
@@ -1577,11 +1608,15 @@ export class Traffic {
         const flareWind = this.G.weather?.windAt
           ? this.G.weather.windAt(f.x, f.y, f.z, this._wind)
           : this._wind.set(0, 0, 0);
-        const flareTrack = headingVec(flareCourse);
+        const flareTrack = headingVec(e.hdg);
         const flareCrosswind = flareWind.x * -flareTrack.z + flareWind.z * flareTrack.x;
-        const flareCrab = Math.asin(clamp(-flareCrosswind / Math.max(30, f.v), -0.45, 0.45)) * RAD;
-        const flareHeading = wrap360(flareCourse + flareCrab);
-        f.hdg = wrap360(f.hdg + clamp(angDiff(f.hdg, flareHeading), -2, 2) * dt);
+        const crab = Math.asin(clamp(-flareCrosswind / Math.max(30, f.v), -0.45, 0.45)) * RAD;
+        // De-crab smoothly during the flare; keep a small into-wind bank to arrest drift.
+        const decrab = 1 - Math.exp(-Math.max(0, f.timer) / 1.8);
+        const flareHeading = wrap360(flareCourse + crab * (1 - decrab));
+        f.hdg = wrap360(f.hdg + clamp(angDiff(f.hdg, flareHeading), -2.8, 2.8) * dt);
+        const driftBank = clamp(-flareCrosswind / Math.max(35, f.v) * 7, -5, 5) * decrab;
+        f.roll = lerp(f.roll, driftBank, 1 - Math.exp(-dt * 1.4));
         f.y += f.vs * dt;
         const h = headingVec(f.hdg);
         f.x += (h.x * f.v + flareWind.x) * dt;
@@ -1596,6 +1631,8 @@ export class Traffic {
           const wetPenalty = clamp((wxAtTouchdown?.precip || 0) * 0.55, 0, 0.55);
           const braking = 2.4 - wetPenalty * 0.8;
           const stoppingDistance = f.v * f.v / (2 * braking) + 65;
+          // A touchdown before the threshold or without enough remaining paved
+          // distance is rejected. Climb away instead of entering an unsafe rollout.
           if (touchdownFrame.along > 25 || runwayRemaining < stoppingDistance + 45) {
             f.y = gy2 + 1.8;
             this.goAround(f);
@@ -1612,6 +1649,17 @@ export class Traffic {
     tgtSpd = Math.min(tgtSpd, (f.t.vmo || 340) * 0.92 * KT, f.y < 10000 * FT ? 250 * KT : 1e9);
     if (f.t.cat === 'ga' && f.state !== 'final' && f.state !== 'flare') tgtSpd = Math.min(tgtSpd, (f.state === 'arrive' || f.state === 'hold' || f.state === 'goAround' ? f.t.vref * 1.6 : f.t.vmo * 0.85) * KT);
     this.flyKinematics(f, dt, { tgtHdg, tgtAlt, tgtSpd, vsUp, vsDn, maxBank });
+    if (!f.onGround && !['rollout', 'exit'].includes(f.state)) {
+      const terrainLimit = groundY(f.x, f.z) + f.gearH + 35;
+      if (f.y < terrainLimit) {
+        f.y = terrainLimit;
+        f.vs = Math.max(0, f.vs);
+        if (f.state !== 'goAround') {
+          f.goAroundReason = 'terrain clearance protection';
+          this.goAround(f);
+        }
+      }
+    }
   }
   flyKinematics(f, dt, { tgtHdg, tgtAlt, tgtSpd, vsUp, vsDn, maxBank }) {
     // Lightweight airborne deconfliction. Only the higher sequence-numbered
