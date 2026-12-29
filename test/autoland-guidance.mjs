@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { glideSlopeVerticalSpeed } from '../src/sim/autopilot.js';
+import { bestRunwayEnd, landingRunwayRequiredLength } from '../src/sim/nav.js';
+const trafficSource = readFileSync(new URL('../src/ai/traffic.js', import.meta.url), 'utf8');
 
 const pathVs = -70 * Math.tan(3 * Math.PI / 180);
 const dt = 1 / 30;
@@ -47,4 +49,30 @@ assert.ok(source.includes('vsT = Math.min(0, Math.max(flareTarget, o.vs - 1.0));
 assert.ok(source.includes('const precisionApproach = this.ver === \'GS\' || this.ver === \'FLARE\';'),
   'precision approach pitch integrator uses a bounded low-gain setting');
 
-console.log('Autoland guidance checks passed: glide-slope capture is damped, slew-limited and flare is one-way.');
+const sampleNarrowbody = { cat: 'narrow', vref: 135, mass: { mtow: 78000 } };
+const sampleRequired = landingRunwayRequiredLength(sampleNarrowbody);
+assert.ok(sampleRequired > 1400 && sampleRequired < 2200,
+  'landing runway requirement includes a realistic rollout and safety reserve');
+const runway = (len) => ({
+  len, width: 45, ends: [{ hdg: 90, name: '09' }, { hdg: 270, name: '27' }],
+});
+const shortField = { runways: [runway(950)], approachEnd: 0, approachFeature: 'standard' };
+const adequateField = { runways: [runway(2600)], approachEnd: 0, approachFeature: 'standard' };
+assert.equal(bestRunwayEnd(shortField, 270, 0, sampleNarrowbody, { operation: 'arrival' }), null,
+  'AI refuses an arrival runway that cannot support its landing distance');
+assert.ok(bestRunwayEnd(adequateField, 270, 0, sampleNarrowbody, { operation: 'arrival' }),
+  'AI can select a runway with adequate landing distance');
+assert.ok(trafficSource.includes("this.landingStyle = landingRoll < 0.22 ? 'firm'"),
+  'AI landings use distinct firm, soft and normal touchdown styles');
+assert.ok(trafficSource.includes('f.touchdownDistance = clamp(rw.len * (0.14 + R() * 0.11)'),
+  'AI aircraft receive individually varied touchdown zones');
+assert.ok(trafficSource.includes('const sinkTarget = clamp(sinkNeeded * (1 - profileMix)'),
+  'flare sink rate adapts to the touchdown zone and selected landing style');
+assert.ok(trafficSource.includes('touchdownFrame.along > 25 || runwayRemaining < stoppingDistance + 45'),
+  'AI rejects touchdown when the remaining runway cannot contain the rollout');
+assert.ok(trafficSource.includes('const runwayRemaining = Math.max(0, rw.len - along)'),
+  'rollout braking measures distance to the far runway end in the direction of travel');
+assert.ok(trafficSource.includes('const endSafeSpeed = Math.sqrt(2 * 1.8 * safeStopRoom)'),
+  'runway-end braking brings the aircraft to a stop before the paved end when no exit is reachable');
+
+console.log('Autoland checks passed: damped glide slope, varied touchdowns and runway-overrun protection.');
