@@ -4,6 +4,25 @@ import { DEG, RAD, KT, FT, NM, G, clamp, lerp, angDiff, headingVec, vecHeading, 
 import { routeDistRemaining } from './nav.js';
 
 const kRoll = (ias) => clamp(Math.pow(150 / Math.max(ias, 60), 1.5), 0.3, 2.2);
+
+// A damped, bounded ILS vertical-speed command. Glide-slope dot error is
+// converted to geometric height error, then combined with vertical-rate
+// damping. A slew limit prevents a noisy deviation sample from commanding
+// a sudden climb/descent reversal.
+export function glideSlopeVerticalSpeed(groundSpeed, deviationDots, distance, actualVs, previousCommand, dt) {
+  const gs = Math.max(0, Number(groundSpeed) || 0);
+  const pathVs = -gs * Math.tan(3 * DEG);
+  const dots = Number.isFinite(deviationDots) ? deviationDots : 0;
+  const range = clamp(Number(distance) || 0, 0, 22000);
+  const angleError = dots * 0.35 * DEG;
+  const heightError = Math.tan(angleError) * range;
+  const rateError = (Number(actualVs) || 0) - pathVs;
+  const correction = clamp(heightError * 0.018 - rateError * 0.10, -2.2, 2.2);
+  const rawTarget = clamp(pathVs + correction, -20, 1.5);
+  const previous = Number.isFinite(previousCommand) ? previousCommand : pathVs;
+  const maxStep = 1.8 * Math.max(0, Number(dt) || 0);
+  return previous + clamp(rawTarget - previous, -maxStep, maxStep);
+}
 export class Autopilot {
   constructor(fm, sys) {
     this.fm = fm; this.sys = sys; this.t = fm.t;
@@ -45,7 +64,11 @@ export class Autopilot {
     if (m === 'VS') { this.ver = 'VS'; this.mcp.vs = Math.round(fm.out.vs / FT * 60 / 100) * 100; this.armed.vnav = false; }
     if (m === 'FLCH') { this.gInt = undefined; this.ver = 'FLCH'; this.gammaT = Math.asin(clamp(fm.out.vs / Math.max(fm.out.tas, 30), -0.3, 0.3)); this.armed.vnav = false; if (this.mcp.at) this.thr = this.mcp.alt * FT > fm.pos.y ? 'THR CLB' : 'IDLE'; }
     if (m === 'VNAV') { if (!this.route || !this.t.vnav) return false; if (fm.onGround) this.armed.vnav = true; else { this.gInt = undefined; this.ver = 'VNAV'; this.gammaT = Math.asin(clamp(fm.out.vs / Math.max(fm.out.tas, 30), -0.3, 0.3)); } }
-    if (m === 'APP') { if (!this.ils) return false; this.armed.loc = true; this.armed.gs = true; }
+    if (m === 'APP') {
+      if (!this.ils) return false;
+      this.armed.loc = true; this.armed.gs = true;
+      this.gsVsT = undefined; this.gErrI = 0;
+    }
     return true;
   }
   tuneILS(ils) { this.ils = ils; this.navFreq = ils ? ils.freq : null; }
@@ -154,7 +177,12 @@ export class Autopilot {
     if (this.armed.lnav && !fm.onGround && agl > 50) { this.lat = 'LNAV'; this.armed.lnav = false; }
     if (this.armed.vnav && !fm.onGround && agl > 400) { this.gInt = undefined; this.ver = 'VNAV'; this.armed.vnav = false; this.gammaT = gamma * DEG; }
     if (this.armed.loc && dev.loc !== null && Math.abs(dev.loc) < 1.6 && Math.abs(angDiff(hdg, this.ils.course)) < 70) { this.lat = 'LOC'; this.armed.loc = false; }
-    if (this.armed.gs && this.lat === 'LOC' && dev.gs !== null && dev.gs < 0.4 && dev.gs > -1.5) { this.ver = 'GS'; this.armed.gs = false; }
+    if (this.armed.gs && this.lat === 'LOC' && dev.gs !== null && dev.gs < 0.4 && dev.gs > -1.5) {
+      this.ver = 'GS'; this.armed.gs = false;
+      this.gsVsT = undefined;
+      this.gErrI = 0;
+      this.flareTheta = undefined;
+    }
     // takeoff -> SRS / runway track until engagement
     if (this.ver === 'SRS' && agl > 1500 && !this.armed.vnav) { if (this.mcp.at && this.thr === 'TOGA') this.thr = 'THR CLB'; if (this.mcp.alt * FT > fm.pos.y + 100) { this.ver = 'FLCH'; } else { this.ver = 'ALT*'; this.capVs = fm.out.vs; } }
 
@@ -237,15 +265,23 @@ export class Autopilot {
         this.dragReq = fm.pos.y > vnavAlt + 300 && ias > spdT + 10;
       }
     } else if (this.ver === 'GS' && this.ils) {
-      const pathVs = -o.gs * Math.tan(3 * DEG);
-      vsT = pathVs + clamp(dev.gs * 0.35 * DEG * dev.dist * 0.04, -3, 3);
+      this.gsVsT = glideSlopeVerticalSpeed(
+        o.gs, dev.gs, dev.dist, o.vs, this.gsVsT, dt
+      );
+      vsT = this.gsVsT;
       if (this.mcp.at) { this.thr = 'SPD'; spdT = Math.min(spdT, this.vref + 5); this.spdTarget = spdT; }
-      if (m.ap && m.autoland && agl < 50 && agl > 0) { this.ver = 'FLARE'; this.flare = true; this.armed.gs = this.armed.loc = false; }
+      if (m.ap && m.autoland && agl < 50 && agl > 0) {
+        this.ver = 'FLARE'; this.flare = true;
+        this.armed.gs = this.armed.loc = false;
+        this.gErrI = 0; this.flareTheta = undefined;
+      }
     }
     if (this.ver === 'FLARE') {
-      vsT = Math.min(-(0.3 + (agl * FT) * 0.2), (this.flareVs0 = this.flareVs0 ?? o.vs) * 0 - 0.3);
-      if (agl > 70) { this.ver = 'GS'; this.flare = false; }
-      vsT = Math.max(vsT, o.vs - 1.0);
+      // Flare is a one-way transition. A small radio-altitude bounce must not
+      // re-arm the glide-slope capture loop and restart pitch hunting.
+      this.gErrI = lerp(this.gErrI || 0, 0, clamp(dt * 2, 0, 1));
+      const flareTarget = -(0.75 + clamp(agl, 0, 50) * 0.035);
+      vsT = Math.max(flareTarget, o.vs - 1.0);
       if (agl < 30 && this.mcp.at) this.thr = 'RETARD';
       phiT = 0;
       if (fm.onGround && fm.wow[1] && fm.wow[2]) { this.ver = 'ROLLOUT'; this.lat = 'ROLLOUT'; this.rollout = true; }
@@ -257,7 +293,12 @@ export class Autopilot {
     const active = m.ap;
     if (vsT !== null) {
       const gT = Math.asin(clamp(vsT / tas, -0.35, 0.35)) * RAD;
-      this.gErrI = clamp((this.gErrI || 0) + (gT - gamma) * dt * 0.3, -3, 3);
+      const precisionApproach = this.ver === 'GS' || this.ver === 'FLARE';
+      const integralGain = precisionApproach ? 0.035 : 0.3;
+      const integralLimit = precisionApproach ? 0.55 : 3;
+      this.gErrI = clamp((this.gErrI || 0) + (gT - gamma) * dt * integralGain,
+        -integralLimit, integralLimit);
+      if (this.ver === 'FLARE') this.gErrI = lerp(this.gErrI, 0, clamp(dt * 2, 0, 1));
       if (fm.onGround) this.gErrI = 0;
       let tgt = gT + alpha * Math.cos(phi * DEG) + this.gErrI;
       if (this.ver === 'FLARE') {
