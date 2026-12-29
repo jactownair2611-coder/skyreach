@@ -40,7 +40,7 @@ assert.equal(spec('SHBY').runwayLayout, 'terminal-between-parallel', 'Halcyon Ba
 assert.equal(airport('SHBY').runways.length, 2);
 assert.ok(airport('SHBY').runways[0].v > 0 && airport('SHBY').runways[1].v < 0,
   'Halcyon Bay runways flank the central terminal apron');
-assert.ok(airport('SHBY').runways.every((rw) => rw.twyNodes.every((node) => node.v * rw.v > 0)),
+assert.ok(airport('SHBY').runways.every((rw) => rw.twyNodes.every((node) => node.v * rw.v < 0)),
   'each Halcyon Bay runway taxiway faces inward toward the terminal');
 assert.ok(airport('SHBY').validation.connected, 'both runway systems connect to the shared apron taxi network');
 assert.equal(spec('SNGT').terminalLayout, 'mega-hub', 'Northgate uses a large multi-terminal hub plan');
