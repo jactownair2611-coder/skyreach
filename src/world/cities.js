@@ -800,8 +800,8 @@ export class Cities {
           if (sa.water || sb.water || inAirportBounds(a.x, a.z, 20) || inAirportBounds(b.x, b.z, 20)) continue;
           addHighwayStrip(
             urbanWhitePos, urbanWhiteIdx,
-            { x: a.x, y: sa.h + 0.37, z: a.z },
-            { x: b.x, y: sb.h + 0.37, z: b.z },
+            { x: a.x, y: sa.h + 0.35, z: a.z },
+            { x: b.x, y: sb.h + 0.35, z: b.z },
             0.62, 0.1
           );
         }
@@ -813,8 +813,8 @@ export class Cities {
         if (!sa.water && !sb.water && !inAirportBounds(a.x, a.z, 20) && !inAirportBounds(b.x, b.z, 20)) {
           addHighwayStrip(
             urbanWhitePos, urbanWhiteIdx,
-            { x: a.x, y: sa.h + 0.37, z: a.z },
-            { x: b.x, y: sb.h + 0.37, z: b.z },
+            { x: a.x, y: sa.h + 0.35, z: a.z },
+            { x: b.x, y: sb.h + 0.35, z: b.z },
             0.42, 0.1
           );
         }
@@ -834,8 +834,8 @@ export class Cities {
         const s0 = surfaceAt(p0.x, p0.z), s1 = surfaceAt(p1.x, p1.z);
         if (!s0.water && !s1.water) addHighwayStrip(
           urbanWhitePos, urbanWhiteIdx,
-          { x: p0.x, y: s0.h + 0.37, z: p0.z },
-          { x: p1.x, y: s1.h + 0.37, z: p1.z },
+          { x: p0.x, y: s0.h + 0.35, z: p0.z },
+          { x: p1.x, y: s1.h + 0.35, z: p1.z },
           0.16, 0.1
         );
         // Dashed lane divider for the two lanes on each side of the median.
@@ -847,8 +847,8 @@ export class Cities {
           const t0 = surfaceAt(q0.x, q0.z), t1 = surfaceAt(q1.x, q1.z);
           if (!t0.water && !t1.water) addHighwayStrip(
             urbanWhitePos, urbanWhiteIdx,
-            { x: q0.x, y: t0.h + 0.37, z: q0.z },
-            { x: q1.x, y: t1.h + 0.37, z: q1.z },
+            { x: q0.x, y: t0.h + 0.35, z: q0.z },
+            { x: q1.x, y: t1.h + 0.35, z: q1.z },
             0.15, 0.1
           );
         }
@@ -861,8 +861,8 @@ export class Cities {
         const s0 = surfaceAt(p0.x, p0.z), s1 = surfaceAt(p1.x, p1.z);
         if (!s0.water && !s1.water) addHighwayStrip(
           urbanYellowPos, urbanYellowIdx,
-          { x: p0.x, y: s0.h + 0.37, z: p0.z },
-          { x: p1.x, y: s1.h + 0.37, z: p1.z },
+          { x: p0.x, y: s0.h + 0.35, z: p0.z },
+          { x: p1.x, y: s1.h + 0.35, z: p1.z },
           0.17, 0.1
         );
       }
