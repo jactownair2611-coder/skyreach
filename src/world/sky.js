@@ -2,12 +2,12 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { DEG, clamp, smoothstep, lerp } from '../core/math.js';
-import { cloudSunTransmission, cloudDiffuseTransmission, lunarPhase, lunarIllumination } from './lighting.js?v=moon-phase-atmosphere-02';
+import { cloudSunTransmission, cloudDiffuseTransmission, lunarPhase, lunarIllumination, utcDayOfYear } from './lighting.js?v=moon-phase-atmosphere-03';
 
 const LAT = 27.5 * DEG;
 
 
-export function sunPosition(hours, dayOfYear = 172) {
+export function sunPosition(hours, dayOfYear = utcDayOfYear()) {
   const decl = -23.44 * DEG * Math.cos((2 * Math.PI / 365) * (dayOfYear + 10));
   const ha = (hours - 12) * 15 * DEG;
   const alt = Math.asin(Math.sin(LAT) * Math.sin(decl) + Math.cos(LAT) * Math.cos(decl) * Math.cos(ha));
@@ -158,7 +158,7 @@ export class SkySystem {
   }
 
   // hours: 0..24, cover: 0..1 local cloud cover, vis: visibility meters, precip 0..1
-  update(hours, camPos, focus, { cover = 0.2, vis = 40000, precip = 0, inCloud = 0, dayOfYear = 172, year = new Date().getUTCFullYear() } = {}) {
+  update(hours, camPos, focus, { cover = 0.2, vis = 40000, precip = 0, inCloud = 0, dayOfYear = utcDayOfYear(), year = new Date().getUTCFullYear() } = {}) {
     const { alt, az } = sunPosition(hours, dayOfYear);
     dirFromAltAz(alt, az, this.sunDir);
     const elev = alt / DEG;
