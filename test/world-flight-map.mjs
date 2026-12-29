@@ -22,7 +22,7 @@ assert.ok(map.includes('f.x, f.z, f.hdg'),
   'AI aircraft icons use the current aircraft heading for orientation');
 assert.ok(map.includes("parked ? '#ffc36d' : '#71c9f4'"),
   'parked/on-ground AI and airborne AI use separate map symbols');
-assert.ok(map.includes('ctx.rotate(angle)') && map.includes('heading * Math.PI / 180'),
+assert.ok(map.includes('ctx.rotate(angle)') && map.includes('const angle = (finite(heading) ? heading : 0) * Math.PI / 180;'),
   'aircraft symbols rotate by true heading with north at the top');
 assert.ok(map.includes('root.style.display = this.visible ? \'block\' : \'none\''),
   'the map panel can be hidden and shown');
