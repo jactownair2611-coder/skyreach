@@ -544,7 +544,11 @@ export class Traffic {
     // Do not inject arrivals directly onto short final. All AI aircraft use
     // the same managed descent, waypoint sequencing, localizer capture and
     // glideslope capture so they cannot inherit an invalid low-altitude spawn.
-    f.y = Math.max(f.y, groundY(f.x, f.z) + f.gearH + 1800 * FT);
+    const approachBase = Number.isFinite(f.runwayElev) ? f.runwayElev : ap.elev;
+    f.y = Math.max(
+      approachBase + 2500 * FT + Math.max(0, approachDistance - 16000) * Math.tan(3 * DEG),
+      groundY(f.x, f.z) + f.gearH + 1800 * FT
+    );
     this.setLights(f, 'air');
     return f;
   }
@@ -1343,7 +1347,7 @@ export class Traffic {
       for (let i = 0; i < stations.length; i++) {
         const p = this.rwPoint(f, stations[i], side * offsets[i]);
         const terrain = groundY(p.x, p.z);
-        total += Math.max(0, terrain - ap.elev - 80);
+        total += Math.max(0, terrain - f.runwayElev - 80);
         // Prefer a side with a broad, continuously descending corridor, not just
         // one low point close to the airport.
         if (i > 0) {
