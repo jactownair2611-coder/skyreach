@@ -123,4 +123,11 @@ assert.ok(trafficSource.includes("const terrainProfile = ['mountain', 'cliff', '
 assert.ok(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8').includes('ai-glideslope-managed-descent-02'),
   'the browser loads the managed AI arrival profile');
 
+assert.ok(trafficSource.includes('planRecoveryIntercept(f)')
+  && trafficSource.includes('RECOVERY-DOWNWIND')
+  && trafficSource.includes('RECOVERY-INTERCEPT'),
+  'go-arounds and expired holds must rejoin through a bounded downwind/base/intercept route');
+assert.ok(trafficSource.includes('if (!trafficStillClose || f.holdT < -20)')
+  && trafficSource.includes('this.planRecoveryIntercept(f)'),
+  'AI traffic holds must time out instead of circling indefinitely');
 console.log('Autoland and airline operations checks passed: safe touchdowns, persistent flight schedules, stand reservations and turnaround profiles.');
