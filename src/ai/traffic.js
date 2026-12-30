@@ -1568,19 +1568,28 @@ export class Traffic {
         const aligned = along > 4000 && along < 24000
           && Math.abs(cross) < Math.max(250, f.arrRw.rw.width * 0.85)
           && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 15;
+        // If the waypoint list ends before the aircraft is established on
+        // the runway centreline, do not keep steering at the runway from a
+        // stale terminal waypoint. Rebuild a bounded downwind/base intercept
+        // from the aircraft's current position so it has a real route to fly.
+        if (nav.done && !aligned && along > 5000) {
+          this.planRecoveryIntercept(f);
+          tgtHdg = this.navWps(f).hdg;
         // Only aircraft ahead on this runway can delay this arrival.
-        const trafficGap = this.gapAhead(f, along);
-        if (trafficGap < 10000 && along > 8000) {
-          this.orbit(f, 'traffic'); f.say('hold');
-        } else if (!aligned && along < 5000) {
+        } else {
+          const trafficGap = this.gapAhead(f, along);
+          if (trafficGap < 10000 && along > 8000) {
+            this.orbit(f, 'traffic'); f.say('hold');
+          } else if (!aligned && along < 5000) {
           this.goAround(f);
           return;
         } else if (!aligned) {
           // Continue a controlled localizer intercept rather than declaring final
           // while still significantly displaced from the runway course.
           tgtHdg = wrap360(f.arrRw.end.hdg - clamp(Math.atan2(cross, Math.max(1800, along)) * RAD * 1.8, -35, 35));
-        } else {
-          f.state = 'final'; f.gsCap = false; f.timer = 0; f.say('final', { rw: f.arrRw.end.name });
+          } else {
+            f.state = 'final'; f.gsCap = false; f.timer = 0; f.say('final', { rw: f.arrRw.end.name });
+          }
         }
       }
       this.setLights(f, 'air');
