@@ -168,6 +168,10 @@ assert.ok(trafficSource.includes('if (nav.done && !aligned && along > 5000)')
   && trafficSource.includes('this.planRecoveryIntercept(f);')
   && trafficSource.includes('tgtHdg = this.navWps(f).hdg;'),
   'an exhausted off-centreline arrival route must rebuild a bounded intercept instead of circling on a stale heading');
+assert.ok(!trafficSource.includes("this.orbit(f, 'traffic')")
+  && trafficSource.includes('A short-final conflict is a go-around, not a 360-degree orbit.')
+  && trafficSource.includes('Re-sequence with a defined downwind/base route.'),
+  'AI traffic conflicts must use managed route resequencing or a go-around, never a repeated traffic orbit');
 assert.ok(trafficSource.includes('if (!trafficStillClose || f.holdT < -20)')
   && trafficSource.includes('this.planRecoveryIntercept(f)'),
   'AI traffic holds must time out instead of circling indefinitely');
