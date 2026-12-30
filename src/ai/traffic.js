@@ -1453,6 +1453,29 @@ export class Traffic {
     f.wps = wps;
     f.wpi = 0;
   }
+  planRecoveryIntercept(f) {
+    const { along, cross } = this.rwFrame(f, f.x, f.z);
+    const side = this.chooseApproachSide(f, cross);
+    const offset = ['mountain', 'cliff', 'mesa', 'valley'].includes(f.approachProfile)
+      ? 9000 : f.ap.size === 'small' ? 4800 : isHeavy(f.t) ? 8200 : 6800;
+    // Always rejoin from a real downwind/base leg. Do not generate an IAF
+    // behind the aircraft's current position, which can create endless turns.
+    const downwindAlong = Math.max(22000, Math.max(0, along) + 9000);
+    f.wps = [
+      { ...this.rwPoint(f, clamp(downwindAlong, 22000, 36000), side * offset), name: 'RECOVERY-DOWNWIND' },
+      { ...this.rwPoint(f, 15000, side * offset * 0.72), name: 'RECOVERY-BASE' },
+      { ...this.rwPoint(f, 10500, side * 2600), name: 'RECOVERY-INTERCEPT' },
+      { ...this.rwPoint(f, 7500, 0), name: 'FAF' }
+    ];
+    f.wpi = 0;
+    f.approachSide = side;
+    f.state = 'arrive';
+    f.gsCap = false;
+    f.vsCmd = null;
+    f.spoilers = 0;
+    f.holdT = 0;
+    f.timer = 0;
+  }
   distToGo(f) {
     if (!f.wps) return apDist(f, f.ap);
     let d = 0, px = f.x, pz = f.z;
@@ -1561,26 +1584,20 @@ export class Traffic {
       }
       this.setLights(f, 'air');
     } else if (f.state === 'hold') {
-      // Hold only for a bounded interval. Once the delay expires, rebuild the
-      // arrival from the aircraft's present position instead of orbiting forever
-      // while waiting to reach the original pattern altitude.
+      // A hold is a temporary sequencing action, never a permanent orbit.
+      // Release after the maximum delay even if a stale traffic estimate remains.
       f.holdT -= dt;
       tgtHdg = wrap360(f.hdg + f.holdDir * 40);
-      tgtSpd = Math.max(this.t2vapp(f) * 1.55 * KT, 160 * KT);
+      tgtSpd = Math.max(this.t2vapp(f) * 1.45 * KT, 150 * KT);
       tgtAlt = Math.max(f.patAlt, f.y - 600 * dt);
       vsDn = 15;
       f.spoilers = f.y - f.patAlt > 200 ? 0.6 : 0;
       if (f.holdT <= 0) {
         const holdAlong = this.rwFrame(f, f.x, f.z).along;
         const trafficStillClose = this.gapAhead(f, holdAlong) < 4200;
-        if (!trafficStillClose || f.holdT < -25) {
-          // Step the pattern altitude down in manageable increments if the
-          // aircraft entered the hold high, preventing repeated high-orbit loops.
+        if (!trafficStillClose || f.holdT < -20) {
           f.patAlt = Math.min(f.patAlt, Math.max(runwayElev + 1800 * FT, f.y - 1800 * FT));
-          f.state = 'arrive';
-          this.planPattern(f);
-          f.spoilers = 0;
-          f.holdT = 0;
+          this.planRecoveryIntercept(f);
         }
       }
     } else if (f.state === 'goAround') {
@@ -1594,9 +1611,8 @@ export class Traffic {
       if (apAgl > 200 * FT) f.gear = 0;
       if (apAgl > 800 * FT) f.flaps = Math.max(0.4, f.flaps - 0.1 * dt);
       if (f.y > runwayElev + 2700 * FT) {
-        f.state = 'arrive';
         f.patAlt = Math.max(f.patAlt || runwayElev, runwayElev + 3000 * FT);
-        this.planPattern(f);
+        this.planRecoveryIntercept(f);
       }
       this.setLights(f, 'air');
     } else if (f.state === 'final' || f.state === 'flare') {
