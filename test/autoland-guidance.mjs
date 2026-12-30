@@ -164,6 +164,10 @@ assert.ok(trafficSource.includes('planRecoveryIntercept(f)')
   && trafficSource.includes('RECOVERY-DOWNWIND')
   && trafficSource.includes('RECOVERY-INTERCEPT'),
   'go-arounds and expired holds must rejoin through a bounded downwind/base/intercept route');
+assert.ok(trafficSource.includes('if (nav.done && !aligned && along > 5000)')
+  && trafficSource.includes('this.planRecoveryIntercept(f);')
+  && trafficSource.includes('tgtHdg = this.navWps(f).hdg;'),
+  'an exhausted off-centreline arrival route must rebuild a bounded intercept instead of circling on a stale heading');
 assert.ok(trafficSource.includes('if (!trafficStillClose || f.holdT < -20)')
   && trafficSource.includes('this.planRecoveryIntercept(f)'),
   'AI traffic holds must time out instead of circling indefinitely');
