@@ -1,9 +1,39 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { glideSlopeVerticalSpeed } from '../src/sim/autopilot.js';
+import { Autopilot, glideSlopeVerticalSpeed } from '../src/sim/autopilot.js';
 import { bestRunwayEnd, landingRunwayRequiredLength, departureRunwayRequiredLength } from '../src/sim/nav.js';
 import { routeClassForDistance, turnaroundDurationFor, blockTimeSecondsFor } from '../src/ai/airlineSchedule.js';
 const trafficSource = readFileSync(new URL('../src/ai/traffic.js', import.meta.url), 'utf8');
+
+
+const cockpitSource = readFileSync(new URL('../src/cockpit/cockpit.js', import.meta.url), 'utf8');
+const ils = {
+  freq: 110.3, course: 90, elev: 12,
+  end: { thr: { x: 0, z: 0 }, far: { x: -18000, z: 0 }, hdg: 90,
+    ils: { rw: { len: 3000 } } }
+};
+const fmStub = {
+  t: { vr: 120, vref: 130, lnav: true, vnav: true, mass: { mtow: 78000 } },
+  onGround: false, heading: 90, pos: { x: -12000, y: 700, z: 0 },
+  gearH: 2, out: { vs: -3, tas: 70, ias: 70, agl: 700, trk: 90, gs: 70 },
+  ctl: { thr: [0.4], rev: [false], elev: 0, ail: 0, rud: 0, tiller: 0, trim: 0 },
+  sys: {}, pitch: 2, bank: 0, w: { y: 0 }, stall: 0,
+  surf: { slat: 0, groundSpoiler: 0 }, eng: []
+};
+const sysStub = { ac: true, dc: true, sw: { yawDamper: true, autobrake: 'OFF' } };
+const apTest = new Autopilot(fmStub, sysStub);
+apTest.route = { ils };
+assert.equal(apTest.setLat('LOC'), true, 'LOC button accepts a valid destination ILS from the flight plan');
+assert.equal(apTest.armed.loc, true, 'LOC button arms localizer capture');
+assert.equal(apTest.ils, ils, 'LOC automatically tunes the destination runway ILS');
+apTest.armed.loc = false;
+assert.equal(apTest.setVer('APP'), true, 'APP button accepts a valid destination ILS');
+assert.equal(apTest.armed.loc, true, 'APP arms localizer capture');
+assert.equal(apTest.armed.gs, true, 'APP arms glideslope capture');
+assert.ok(cockpitSource.includes("id: 'loc'") && cockpitSource.includes("click: () => ap.setLat('LOC')"),
+  'cockpit LOC control is wired to the autopilot localizer arming method');
+assert.ok(cockpitSource.includes("id: 'app'") && cockpitSource.includes("if (ap.setVer('APP')) mcp.autoland = true"),
+  'cockpit APR/APP control is wired to the autopilot approach arming method');
 
 const pathVs = -70 * Math.tan(3 * Math.PI / 180);
 const dt = 1 / 30;
