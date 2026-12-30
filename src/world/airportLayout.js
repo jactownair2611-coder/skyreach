@@ -983,12 +983,13 @@ export function buildLayout(spec) {
     .filter((edge) => {
       const a = nodes[edge.a], b = nodes[edge.b];
       if (!a || !b) return true;
-      const aDx = a.x - C.x, aDz = a.z - C.z;
-      const bDx = b.x - C.x, bDz = b.z - C.z;
-      const ax = aDx * U.x + aDz * U.z;
-      const ay = aDx * V.x + aDz * V.z;
-      const bx = bDx * U.x + bDz * U.z;
-      const by = bDx * V.x + bDz * V.z;
+      // Node u/v and terminal bounds share the airport-local frame.
+      // Re-projecting world coordinates here can mix frames for offset runways
+      // and report false terminal intersections.
+      const ax = Number.isFinite(a.u) ? a.u : (a.x - C.x) * U.x + (a.z - C.z) * U.z;
+      const ay = Number.isFinite(a.v) ? a.v : (a.x - C.x) * V.x + (a.z - C.z) * V.z;
+      const bx = Number.isFinite(b.u) ? b.u : (b.x - C.x) * U.x + (b.z - C.z) * U.z;
+      const by = Number.isFinite(b.v) ? b.v : (b.x - C.x) * V.x + (b.z - C.z) * V.z;
       const dx = bx - ax, dy = by - ay;
       const minX = terminal.u0 - 35, maxX = terminal.u1 + 35;
       const minY = terminal.v0 - 35, maxY = terminal.v1 + 35;
