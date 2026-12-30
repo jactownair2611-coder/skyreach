@@ -56,6 +56,10 @@ export class Autopilot {
     if (m === 'HDG') { this.lat = 'HDG'; this.armed.lnav = false; this.armed.loc = false; }
     if (m === 'LNAV') { if (!this.route) return false; if (!this.t.lnav) return false; if (this.fm.onGround) { this.armed.lnav = true; } else this.lat = 'LNAV'; }
     if (m === 'LOC') {
+      // The active flight plan already carries the destination runway ILS.
+      // Use it as the NAV receiver fallback so LOC cannot silently fail just
+      // because the pilot has not manually entered the frequency on the CDU.
+      if (!this.ils && this.route?.ils) this.tuneILS(this.route.ils);
       if (!this.ils) { this.fmaMsg = 'NO ILS TUNED'; return false; }
       this.armed.loc = true;
       this.fmaMsg = 'LOC ARMED';
@@ -69,6 +73,7 @@ export class Autopilot {
     if (m === 'FLCH') { this.gInt = undefined; this.ver = 'FLCH'; this.gammaT = Math.asin(clamp(fm.out.vs / Math.max(fm.out.tas, 30), -0.3, 0.3)); this.armed.vnav = false; if (this.mcp.at) this.thr = this.mcp.alt * FT > fm.pos.y ? 'THR CLB' : 'IDLE'; }
     if (m === 'VNAV') { if (!this.route || !this.t.vnav) return false; if (fm.onGround) this.armed.vnav = true; else { this.gInt = undefined; this.ver = 'VNAV'; this.gammaT = Math.asin(clamp(fm.out.vs / Math.max(fm.out.tas, 30), -0.3, 0.3)); } }
     if (m === 'APP') {
+      if (!this.ils && this.route?.ils) this.tuneILS(this.route.ils);
       if (!this.ils) { this.fmaMsg = 'NO ILS TUNED'; return false; }
       this.armed.loc = true; this.armed.gs = true;
       this.gsVsT = undefined; this.gErrI = 0;

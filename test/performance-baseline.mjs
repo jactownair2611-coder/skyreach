@@ -352,10 +352,17 @@ assert.ok(trafficSource.includes("bestRunwayEnd(candidate, wx.windDir, wx.windSp
   'AI routes must only target airports with a compatible landing runway');
 assert.ok(trafficSource.includes('inboundApproachPoint(approachRunway.end, approachDistance)'), 'AI inbound flights should start on the selected runway extended centreline');
 assert.ok(trafficSource.includes('this.arrivalSetup(f, approachRunway)'), 'spawned arrivals should plan against the runway they were positioned for');
-assert.ok(trafficSource.includes('const directable = along > 6500'), 'AI short-final arrivals should remain eligible for a forward centreline intercept');
-assert.ok(trafficSource.includes('SHORT-INTERCEPT'), 'AI aircraft already close to the runway must not turn back toward a distant IAF');
-assert.ok(trafficSource.includes('Math.max(160, f.arrRw.rw.width * 2.5)'), 'AI must not capture final with a kilometre of cross-track error');
-assert.ok(trafficSource.includes('const stableCrossTrack = Math.max(90'), 'final stability limits should tighten toward the threshold');
+assert.ok(trafficSource.includes('const localizerCapture = along > 7000 && along < 26000')
+  && trafficSource.includes('const aligned = along > 4000 && along < 24000'),
+  'AI arrivals should capture and establish final inside a bounded runway-centreline corridor');
+assert.ok(trafficSource.includes('Math.max(250, f.arrRw.rw.width * 0.85)')
+  && trafficSource.includes('Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 15'),
+  'AI must be close to the runway centreline and heading before declaring final');
+assert.ok(trafficSource.includes('const stableCrossTrack = Math.max(75, f.arrRw.rw.width * 1.4'),
+  'final stability limits should tighten toward the threshold');
+assert.ok(trafficSource.includes('function gateEnvelopeOverlaps')
+  && trafficSource.includes('gateEnvelopeOverlaps(g, typeId, otherGate, other.typeId)'),
+  'AI gate assignments must prevent aircraft physical envelopes from overlapping');
 assert.ok(trafficSource.includes('export function eligibleAirlinesFor'));
 assert.ok(trafficSource.includes('airline.fleet?.includes(typeId)'));
 assert.ok(trafficSource.includes('this.primeInitialTaxi(f)'));

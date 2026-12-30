@@ -103,6 +103,7 @@ const airportRenderer = readFileSync(new URL('../src/world/airports.js', import.
 const cityRenderer = readFileSync(new URL('../src/world/cities.js', import.meta.url), 'utf8');
 const cityDrive = readFileSync(new URL('../src/world/cityDrive.js', import.meta.url), 'utf8');
 const atc = readFileSync(new URL('../src/atc/atc.js', import.meta.url), 'utf8');
+const autopilot = readFileSync(new URL('../src/sim/autopilot.js', import.meta.url), 'utf8');
 const flightMap = readFileSync(new URL('../src/ui/flightMap.js', import.meta.url), 'utf8');
 
 
@@ -166,6 +167,13 @@ assert.ok(airportRenderer.includes('applyWetSurfaceMaterial(this.mats.asphalt') 
 assert.ok(cityRenderer.includes('applyWetSurfaceMaterial(roadMat'), 'city roads receive wet surface shading');
 assert.ok(atc.includes('ensurePlayer()') && atc.includes('Start or select an aircraft to open its ATC services'),
   'ATC rebinds to a live player aircraft and never leaves the panel blank');
+assert.ok(autopilot.includes("if (!this.ils && this.route?.ils) this.tuneILS(this.route.ils);")
+  && autopilot.includes("this.fmaMsg = 'LOC G/S ARMED';"),
+  'LOC and APP can acquire the active flight-plan ILS and show armed feedback');
+assert.ok(atc.includes('arrivalDescentGuidance(fc, dDest, altFt)')
+  && atc.includes('descend now and maintain')
+  && atc.includes('receiver.tuneILS(ils)'),
+  'ATC tunes the selected runway ILS and issues progressive descent clearances');
 assert.ok(cityDrive.includes('captureAircraftCameraState()') && cityDrive.includes('restoreAircraftCameraState()'),
   'car exit restores the saved aircraft camera parent and transform');
 assert.ok(weather.includes('a *= 1.0 - smoothstep(0.76, 0.995, radial)'),

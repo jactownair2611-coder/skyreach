@@ -48,13 +48,13 @@ async function start() {
     code = code.replace(/(\.\/world\/biomes\.js)(?:\?v=[^'"]*)?/g, '$1?v=fellia-biomes-01');
     code = code.replace(/(\.\/ai\/traffic\.js)(?:\?v=[^'"]*)?/g, '$1?v=ai-runway-elevation-touchdown-04');
     code = code.replace(/(\.\/cockpit\/cockpit\.js)(?:\?v=[^'"]*)?/g, '$1?v=cockpit-apr-loc-guard-01');
-    code = code.replace(/(\.\/atc\/atc\.js)(?:\?v=[^'"]*)?/g, '$1?v=atc-frequency-panel-ils-tuning-01');
+    code = code.replace(/(\.\/atc\/atc\.js)(?:\?v=[^'"]*)?/g, '$1?v=atc-arrival-descent-guidance-02');
     code = code.replace(/(\.\/sim\/flight\.js)(?:\?v=[^'"]*)?/g, '$1?v=flight-runway-wet-grip-01');
     code = code.replace(/(\.\/world\/sky\.js)(?:\?v=[^'"]*)?/g, '$1?v=sun-moon-weather-lighting-04');
     code = code.replace(/(\.\/world\/weather\.js)(?:\?v=[^'"]*)?/g, '$1?v=regional-cloud-edge-fade-stage5-01');
     code = code.replace(/(\.\/sim\/visualSync\.js)(?:\?v=[^'"]*)?/g, '$1?v=cloud-condensation-weather-01');
     code = code.replace(/(\.\/core\/quality\.js)(?:\?v=[^'"]*)?/g, '$1?v=road-traffic-density-01');
-    code = code.replace(/(\.\/sim\/autopilot\.js)(?:\?v=[^'"]*)?/g, '$1?v=ils-arming-feedback-01');
+    code = code.replace(/(\.\/sim\/autopilot\.js)(?:\?v=[^'"]*)?/g, '$1?v=ils-route-autotune-02');
     // Inject and update the full-world traffic and flight-plan map.
     code = code.replace(/(const G = window\.G = \{[\s\S]*?\n\};)/,
       "$1\nwindow.__skyreachFlightMap = new FlightMapUI();");
