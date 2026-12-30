@@ -1005,7 +1005,7 @@ export function buildLayout(spec) {
       return clip(-dx, ax - minX) && clip(dx, maxX - ax)
         && clip(-dy, ay - minY) && clip(dy, maxY - ay);
     })
-    .map((edge) => ({ id: edge.id, kind: edge.kind, name: edge.name, a: edge.a, b: edge.b }));
+    .map((edge) => ({ id: edge.id, kind: edge.kind, name: edge.name, a: edge.a, b: edge.b, aU: nodes[edge.a]?.u, aV: nodes[edge.a]?.v, bU: nodes[edge.b]?.u, bV: nodes[edge.b]?.v, terminal: { u0: terminal.u0, u1: terminal.u1, v0: terminal.v0, v1: terminal.v1 } }));
   const terminalTaxiwayClearanceOK = terminalTaxiwayClearanceFailures.length === 0;
 
   // Check each concourse taxilane against every actual pier footprint.
