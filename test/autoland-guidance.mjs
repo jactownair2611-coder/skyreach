@@ -147,11 +147,11 @@ assert.ok(trafficSource.includes("case 'gateWait'"),
   'arrivals wait for a compatible stand instead of disappearing when the apron is full');
 assert.ok(trafficSource.includes('const runFullTurn = !!this._groundTurnPending'),
   'full ground servicing is deferred until the aircraft is near the player');
-assert.ok(trafficSource.includes("const terrainProfile = ['mountain', 'cliff', 'mesa', 'valley'].includes(f.approachProfile)")
-  && trafficSource.includes('ap.elev + Math.max(0, runwayAlong - 900) * Math.tan(3 * DEG) + 15'),
-  'non-terrain arrivals descend on the runway glide path before localizer capture');
-assert.ok(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8').includes('ai-glideslope-managed-descent-02'),
-  'the browser loads the managed AI arrival profile');
+assert.ok(trafficSource.includes("const terrainApproach = ['mountain', 'cliff', 'mesa', 'valley'].includes(ap.approachFeature)")
+  && trafficSource.includes('const prof = f.patAlt + Math.max(0, dTogo - 16000) * Math.tan(3 * DEG)'),
+  'AI arrivals use a managed three-degree descent to pattern altitude before localizer capture');
+assert.ok(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8').includes('ai-arrival-recovery-06'),
+  'the browser loads the bounded AI arrival recovery profile');
 
 assert.ok(trafficSource.includes('planRecoveryIntercept(f)')
   && trafficSource.includes('RECOVERY-DOWNWIND')
