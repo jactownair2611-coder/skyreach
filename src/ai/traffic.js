@@ -1474,6 +1474,7 @@ export class Traffic {
     f.vsCmd = null;
     f.spoilers = 0;
     f.holdT = 0;
+    f.holdHdg = null;
     f.timer = 0;
   }
   distToGo(f) {
@@ -1587,7 +1588,9 @@ export class Traffic {
       // A hold is a temporary sequencing action, never a permanent orbit.
       // Release after the maximum delay even if a stale traffic estimate remains.
       f.holdT -= dt;
-      tgtHdg = wrap360(f.hdg + f.holdDir * 40);
+      // Keep a fixed, bounded hold heading. Recomputing this from the current
+      // heading every frame creates a moving target and makes the aircraft orbit.
+      tgtHdg = Number.isFinite(f.holdHdg) ? f.holdHdg : wrap360(f.hdg + f.holdDir * 40);
       tgtSpd = Math.max(this.t2vapp(f) * 1.45 * KT, 150 * KT);
       tgtAlt = Math.max(f.patAlt, f.y - 600 * dt);
       vsDn = 15;
@@ -1895,7 +1898,7 @@ export class Traffic {
     }
     return g;
   }
-  orbit(f, why) { f.state = 'hold'; f.holdT = why === 'traffic' ? 45 : 35; f.holdDir = this.rwFrame(f, f.x, f.z).cross >= 0 ? 1 : -1; f.vsCmd = null; }
+  orbit(f, why) { f.state = 'hold'; f.holdT = why === 'traffic' ? 45 : 35; f.holdDir = this.rwFrame(f, f.x, f.z).cross >= 0 ? 1 : -1; f.holdHdg = wrap360(f.hdg + f.holdDir * 40); f.vsCmd = null; }
   t2vapp(f) { return f.t.vref + 5; }
   goAround(f) {
     this.unlock(f); f.state = 'goAround'; f.timer = 0; f.vsCmd = null; f.spoilers = 0; f.rev = 0; f.flaps = Math.min(f.flaps, 0.65);
