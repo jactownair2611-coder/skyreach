@@ -176,6 +176,27 @@ function fitsGate(g, ap, typeId) {
   if (typeId === 'A388' && (!g.superHeavy || !g.jetbridge)) return false;
   return true;
 }
+function gateEnvelopeOverlaps(a, typeA, b, typeB, margin = 8) {
+  if (!a?.nose || !b?.nose) return false;
+  const ta = TYPES[typeA], tb = TYPES[typeB];
+  if (!ta || !tb) return false;
+  const ha = headingVec(a.hdg), hb = headingVec(b.hdg);
+  const ca = { x: a.nose.x - ha.x * (Number(ta.L) || 0) * 0.5, z: a.nose.z - ha.z * (Number(ta.L) || 0) * 0.5 };
+  const cb = { x: b.nose.x - hb.x * (Number(tb.L) || 0) * 0.5, z: b.nose.z - hb.z * (Number(tb.L) || 0) * 0.5 };
+  const delta = { x: cb.x - ca.x, z: cb.z - ca.z };
+  const axes = [ha, { x: -ha.z, z: ha.x }, hb, { x: -hb.z, z: hb.x }];
+  const halfA = [(Number(ta.L) || 0) * 0.5 + margin, (Number(ta.span) || 0) * 0.5 + margin];
+  const halfB = [(Number(tb.L) || 0) * 0.5 + margin, (Number(tb.span) || 0) * 0.5 + margin];
+  for (const axis of axes) {
+    const distance = Math.abs(delta.x * axis.x + delta.z * axis.z);
+    const radiusA = halfA[0] * Math.abs(ha.x * axis.x + ha.z * axis.z)
+      + halfA[1] * Math.abs(-ha.z * axis.x + ha.x * axis.z);
+    const radiusB = halfB[0] * Math.abs(hb.x * axis.x + hb.z * axis.z)
+      + halfB[1] * Math.abs(-hb.z * axis.x + hb.x * axis.z);
+    if (distance >= radiusA + radiusB) return false;
+  }
+  return true;
+}
 function typesFor(ap, cargo) {
   // Build AI availability from the complete aircraft catalogue rather than the
   // hand-maintained airline fleet samples. This keeps every player aircraft
@@ -430,7 +451,17 @@ export class Traffic {
   freeGates(ap, typeId, ownerId = null) {
     return (ap?.gates || []).filter((g) => {
       const heldBy = this.gateReservations.get(ap.id + ':' + g.id);
-      return !g.occupied && (!heldBy || heldBy === ownerId) && fitsGate(g, ap, typeId);
+      if (g.occupied || (heldBy && heldBy !== ownerId) || !fitsGate(g, ap, typeId)) return false;
+      // A free gate must also have a clear physical aircraft envelope. Gate IDs
+      // alone are not enough: adjacent or crossing stands can still overlap
+      // when a long/wide aircraft is parked, taxiing in, or already inbound.
+      for (const other of this.flights) {
+        if (other.dead || other.id === ownerId || other.ap !== ap) continue;
+        const otherGate = other.gate || other.destGate;
+        if (!otherGate || otherGate === g) continue;
+        if (gateEnvelopeOverlaps(g, typeId, otherGate, other.typeId)) return false;
+      }
+      return true;
     });
   }
   // Seed one visible taxi-out aircraft using the same connected taxi graph and
