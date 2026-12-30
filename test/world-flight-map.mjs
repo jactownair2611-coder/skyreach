@@ -35,7 +35,7 @@ assert.ok(loader.includes("else window.__skyreachFlightMap?.toggle()"),
   'N opens and closes the full-world flight map');
 assert.ok(loader.includes('window.__skyreachFlightMap?.update(G, dt)'),
   'map traffic and player position refresh from the live simulation');
-assert.ok(loader.includes('autoland-stable-glideslope-03'),
+assert.ok(loader.includes('ils-route-autotune-02'),
   'the updated autoland guidance module is cache-busted');
 assert.ok(index.includes('stage5.3.10-sarlo-car-cockpit-transfer-01'),
   'the browser loads the updated runtime entry');
