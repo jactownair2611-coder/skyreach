@@ -9,7 +9,7 @@ const trafficSource = readFileSync(new URL('../src/ai/traffic.js', import.meta.u
 const cockpitSource = readFileSync(new URL('../src/cockpit/cockpit.js', import.meta.url), 'utf8');
 const ils = {
   freq: 110.3, course: 90, elev: 12,
-  end: { thr: { x: 0, z: 0 }, far: { x: -18000, z: 0 }, hdg: 90,
+  end: { thr: { x: 0, z: 0 }, far: { x: 18000, z: 0 }, hdg: 90,
     ils: { rw: { len: 3000 } } }
 };
 const fmStub = {
@@ -26,6 +26,13 @@ apTest.route = { ils };
 assert.equal(apTest.setLat('LOC'), true, 'LOC button accepts a valid destination ILS from the flight plan');
 assert.equal(apTest.armed.loc, true, 'LOC button arms localizer capture');
 assert.equal(apTest.ils, ils, 'LOC automatically tunes the destination runway ILS');
+const armedDeviation = apTest.ilsDeviation();
+assert.notEqual(armedDeviation.loc, null, 'the inbound aircraft receives a valid localizer deviation on the correct side of the runway');
+assert.notEqual(armedDeviation.gs, null, 'the inbound aircraft receives a valid glideslope deviation before the threshold');
+assert.ok(armedDeviation.loc !== null && Math.abs(armedDeviation.loc) < 1.6,
+  'the on-course test aircraft is inside the localizer capture window');
+assert.ok(armedDeviation.gs !== null && armedDeviation.gs > -1.5 && armedDeviation.gs < 0.4,
+  'the test aircraft is inside the glideslope capture window');
 apTest.armed.loc = false;
 assert.equal(apTest.setVer('APP'), true, 'APP button accepts a valid destination ILS');
 assert.equal(apTest.armed.loc, true, 'APP arms localizer capture');
