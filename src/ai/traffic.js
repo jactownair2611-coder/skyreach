@@ -1375,6 +1375,8 @@ export class Traffic {
     // Airport metadata elevation can differ from the actual runway deck. Use
     // the selected threshold's surface height for the entire vertical profile.
     f.runwayElev = groundY(end.thr.x, end.thr.z);
+    // Stagger touchdown targets along the usable runway instead of clustering every arrival at one point.
+    f.touchdownDistance = clamp(rw.len * (0.14 + R() * 0.11), 180, Math.min(720, rw.len * 0.32));
     const terrainApproach = ['mountain', 'cliff', 'mesa', 'valley'].includes(ap.approachFeature);
     const patternFt = terrainApproach ? 5200 : ap.size === 'hub' ? 3000 : ap.size === 'small' ? 2000 : 2500;
     f.patAlt = f.runwayElev + patternFt * FT;
@@ -1504,24 +1506,24 @@ export class Traffic {
       const { along, cross } = this.rwFrame(f, f.x, f.z);
       // Capture the localizer while there is still distance to correct the
       // vertical path; being high at the FAF alone should not force a full orbit.
-      const localizerCapture = along > 6500 && along < 24000
-        && Math.abs(cross) < Math.max(1800, f.arrRw.rw.width * 3.2)
-        && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 55;
+      const localizerCapture = along > 7000 && along < 26000
+        && Math.abs(cross) < Math.max(650, f.arrRw.rw.width * 1.5)
+        && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 25;
       if (nav.done || localizerCapture) {
-        const aligned = along > 3000 && along < 24000
-          && Math.abs(cross) < Math.max(1100, f.arrRw.rw.width * 2.0)
-          && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 48;
+        const aligned = along > 4000 && along < 24000
+          && Math.abs(cross) < Math.max(250, f.arrRw.rw.width * 0.85)
+          && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 15;
         // Only aircraft ahead on this runway can delay this arrival.
         const trafficGap = this.gapAhead(f, along);
-        if (trafficGap < 4200 && along > 6500) {
+        if (trafficGap < 10000 && along > 8000) {
           this.orbit(f, 'traffic'); f.say('hold');
-        } else if (!aligned && along < 3500) {
+        } else if (!aligned && along < 5000) {
           this.goAround(f);
           return;
         } else if (!aligned) {
           // Continue a controlled localizer intercept rather than declaring final
           // while still significantly displaced from the runway course.
-          tgtHdg = wrap360(f.arrRw.end.hdg - clamp(Math.atan2(cross, Math.max(2500, along)) * RAD * 1.35, -28, 28));
+          tgtHdg = wrap360(f.arrRw.end.hdg - clamp(Math.atan2(cross, Math.max(1800, along)) * RAD * 1.8, -35, 35));
         } else {
           f.state = 'final'; f.gsCap = false; f.timer = 0; f.say('final', { rw: f.arrRw.end.name });
         }
@@ -1575,7 +1577,7 @@ export class Traffic {
       // Localizer capture is based on the angular displacement to the centreline.
       // This avoids very aggressive heading swings when the aircraft is still far out.
       const interceptAngle = Math.atan2(cross, Math.max(900, along)) * RAD;
-      tgtHdg = wrap360(e.hdg - clamp(interceptAngle * (along < 3000 ? 1.45 : 1.25), -28, 28));
+      tgtHdg = wrap360(e.hdg - clamp(interceptAngle * (along < 3000 ? 1.8 : 1.55), -32, 32));
       maxBank = hRw < 60 ? 4 : hRw < 300 ? 12 : 25;
       // glideslope: 3 degrees to a 50 ft threshold crossing; captured from below
       const thresholdElev = Number.isFinite(f.runwayElev) ? f.runwayElev : groundY(e.thr.x, e.thr.z);
@@ -1611,9 +1613,9 @@ export class Traffic {
       this.setLights(f, 'rwy');
       // spacing on final: slow early behind slower traffic, make a 360 if too close, go around only on short final
       const gap = this.gapAhead(f, along);
-      if (gap < 9000) tgtSpd = Math.min(tgtSpd, vapp);
-      if (gap < 5000 && along > 7500 && f.state === 'final') { this.orbit(f, 'traffic'); f.say('hold'); return; }
-      if (along < 4500 && !f.lock) {
+      if (gap < 14000) tgtSpd = Math.min(tgtSpd, vapp);
+      if (gap < 8500 && along > 9000 && f.state === 'final') { this.orbit(f, 'traffic'); f.say('hold'); return; }
+      if (along < 7000 && !f.lock) {
         if (this.lockRunway(f, ap, f.rw)) f.say('landingClear', { rw: e.name });
         else if (along < 700) { this.goAround(f); return; }
       }
@@ -1645,7 +1647,13 @@ export class Traffic {
         const flareClock = this.G.t || f.timer || 0;
         const flareSeed = Number.parseInt(String(f.id).replace(/\D/g, ''), 10) || 1;
         const flareGust = Math.sin(flareClock * 3.7 + flareSeed * 0.41) * flareTurb * 0.55;
-        f.vs = lerp(f.vs, -(f.touchdownSink || 0.85) + flareGust, k);
+        const flareFrame = this.rwFrame(f, f.x, f.z);
+        const runwayAlongNow = -flareFrame.along;
+        const distanceToTouchdown = Math.max(0, (f.touchdownDistance || 300) - runwayAlongNow);
+        const sinkNeeded = hRw / Math.max(0.8, distanceToTouchdown / Math.max(60, f.v));
+        const profileMix = f.landingStyle === 'soft' ? 0.72 : f.landingStyle === 'firm' ? 0.18 : 0.45;
+        const sinkTarget = clamp(sinkNeeded * (1 - profileMix) + (f.touchdownSink || 0.85) * profileMix, 0.45, 1.8);
+        f.vs = lerp(f.vs, -sinkTarget + flareGust, k);
         f.roll = clamp(f.roll + Math.sin(flareClock * 2.6 + flareSeed) * flareTurb * 0.35 * dt, -7, 7);
         if (f.timer > 6) f.vs = Math.min(f.vs, -1.0);
         f.pitch = lerp(f.pitch, Math.min(f.flarePitch + 3.2, 7.5), 1 - Math.exp(-dt * 1.2));
@@ -1675,10 +1683,14 @@ export class Traffic {
         const runwayAlong = -touchdownFrame.along;
         const onRunwaySurface = runwayAlong >= -8 && runwayAlong <= f.arrRw.rw.len + 8
           && Math.abs(touchdownFrame.cross) <= Math.max(2, f.arrRw.rw.width * 0.5 - 3);
-        if (f.y <= gy2 && onRunwaySurface) {
+        const runwayRemaining = Math.max(0, f.arrRw.rw.len - runwayAlong);
+        const stoppingDistance = (f.v * f.v) / (2 * 1.8);
+        const landingEnvelopeUnsafe = touchdownFrame.along > 25 || runwayRemaining < stoppingDistance + 45;
+        const runwayLockValid = !!f.lock && this.locks.get(f.lock) === f.id;
+        if (f.y <= gy2 && onRunwaySurface && !landingEnvelopeUnsafe && runwayLockValid) {
           f.tdVs = f.vs; f.y = gy2; f.onGround = true; f.state = 'rollout'; f.vs = 0; f.timer = 0; f.say('touchdown');
           f.spoilers = 1;
-        } else if (f.y <= gy2 && !onRunwaySurface) {
+        } else if (f.y <= gy2 && (!onRunwaySurface || landingEnvelopeUnsafe || !runwayLockValid)) {
           // Never declare a landing on terrain beside or beyond the runway.
           // Recover into a missed approach instead of snapping through the ground.
           f.y = gy2 + 1.2;
@@ -1829,7 +1841,10 @@ export class Traffic {
     for (const o of this.flights) {
       if (o === f || o.ap !== f.ap || o.rw !== f.rw) continue;
       if (o.state === 'final' || o.state === 'flare') { if (o.distThr < along) g = Math.min(g, along - o.distThr); }
-      else if (o.state === 'rollout' && o.lock) g = Math.min(g, along);
+      else if ((o.state === 'rollout' || o.state === 'exit') && o.lock) {
+        const otherAlong = this.rwFrame(o, o.x, o.z).along;
+        if (otherAlong < along) g = Math.min(g, along - otherAlong);
+      }
     }
     return g;
   }
