@@ -1592,10 +1592,12 @@ export class Traffic {
         f.goAroundReason = lowVisAtMinimums ? 'visibility below approach minimums' : excessiveCrosswind ? 'crosswind exceeds aircraft limit' : 'wind shear';
         this.goAround(f); return;
       }
-      const finalAddKt = f.t.cat === 'ga' ? 18
-        : f.t.cat === 'turboprop' ? 30
-          : isHeavy(f.t) ? 48 : f.t.cat === 'bizjet' ? 38 : 42;
-      const finalFast = Math.max(vapp + 8 * KT, Math.min(vapp + finalAddKt * KT, 215 * KT));
+      // Keep a modest, aircraft-class-specific speed margin on final. The
+      // previous +30 to +48 kt target left many aircraft fast close to touchdown.
+      const finalAddKt = f.t.cat === 'ga' ? 12
+        : f.t.cat === 'turboprop' ? 18
+          : isHeavy(f.t) ? 25 : f.t.cat === 'bizjet' ? 20 : 20;
+      const finalFast = Math.max(vapp + 6 * KT, Math.min(vapp + finalAddKt * KT, 195 * KT));
       tgtSpd = along > 12000 ? finalFast
         : along > 7000 ? lerp(vapp + 8 * KT, finalFast, (along - 7000) / 5000)
           : vapp;
@@ -1621,9 +1623,9 @@ export class Traffic {
         const stableAltitudeError = Math.max(90, Math.min(180, along * 0.035));
         const unstableFinal = along < 3000 && (
           Math.abs(cross) > stableCrossTrack ||
-          f.y - gsAlt > stableAltitudeError ||
+          Math.abs(f.y - gsAlt) > stableAltitudeError ||
           f.vs < -11.8 ||
-          f.v > vapp + 42 * KT
+          f.v > vapp + 30 * KT
         );
         if (unstableFinal || along < -300 || (along < 400 && !f.lock)) { this.goAround(f); return; }
         const flareGate = f.flareHeight || (isHeavy(f.t) ? 9.5 : 7.5);
