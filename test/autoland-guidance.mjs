@@ -160,4 +160,9 @@ assert.ok(trafficSource.includes('planRecoveryIntercept(f)')
 assert.ok(trafficSource.includes('if (!trafficStillClose || f.holdT < -20)')
   && trafficSource.includes('this.planRecoveryIntercept(f)'),
   'AI traffic holds must time out instead of circling indefinitely');
+assert.ok(trafficSource.includes('f.holdHdg = wrap360(f.hdg + f.holdDir * 40)')
+  && trafficSource.includes('Number.isFinite(f.holdHdg) ? f.holdHdg'),
+  'AI traffic holds fly a fixed heading instead of chasing a moving heading target in a circle');
+assert.ok(trafficSource.includes('f.holdHdg = null;'),
+  'recovery intercept clears the temporary hold heading before rejoining the approach');
 console.log('Autoland and airline operations checks passed: safe touchdowns, persistent flight schedules, stand reservations and turnaround profiles.');
