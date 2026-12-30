@@ -157,7 +157,7 @@ assert.ok(trafficSource.includes('const runFullTurn = !!this._groundTurnPending'
 assert.ok(trafficSource.includes("const terrainApproach = ['mountain', 'cliff', 'mesa', 'valley'].includes(ap.approachFeature)")
   && trafficSource.includes('const prof = f.patAlt + Math.max(0, dTogo - 16000) * Math.tan(3 * DEG)'),
   'AI arrivals use a managed three-degree descent to pattern altitude before localizer capture');
-assert.ok(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8').includes('ai-arrival-recovery-07'),
+assert.ok(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8').includes('ai-arrival-recovery-08'),
   'the browser loads the bounded AI arrival recovery profile');
 
 assert.ok(trafficSource.includes('planRecoveryIntercept(f)')
