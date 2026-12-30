@@ -216,8 +216,9 @@ assert.ok(citySource.includes('city-three-lane-turns-stage5-35')
   && citySource.includes('laneFractionOut = cityLaneFraction(other.path'),
   'turn connectors preserve the outbound lane centre and reload the updated traffic module');
 assert.ok(citySource.includes('car.blockedSince') && citySource.includes('car.removeFromTraffic')
-  && citySource.includes('this.cars = this.cars.filter((car) => !car.removeFromTraffic)'),
-  'AI vehicles that remain blocked or reach dead-end one-way roads are cleared instead of jamming traffic');
+  && citySource.includes('if (!this.spawn(car)) { car.v = 0; car.targetV = 0; }')
+  && citySource.includes('else car.world = null'),
+  'blocked or dead-end AI vehicles are safely re-routed into the traffic pool without leaving stale collision poses');
 
 assert.ok(citySource.includes('const RAD = 5200') && citySource.includes('this.spawnFocusS.set(p, focusS)'),
   'traffic roads are selected around the camera and cache their nearest spawn position');
