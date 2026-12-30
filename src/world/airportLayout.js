@@ -478,9 +478,7 @@ export function buildLayout(spec) {
         { u: minU - endMargin, node: laneNodes[0], side: 'W' },
         { u: maxU + endMargin, node: laneNodes[laneNodes.length - 1], side: 'E' },
       ]) {
-        const laneEnd = addNode(end.u, laneV, 'lane', {
-          apron: 'remote', remoteApronEnd: true,
-        });
+        const laneEnd = addNode(end.u, laneV, 'lane', { apron: 'remote' });
         link(laneEnd, end.node, 'R' + end.side, 'lane');
         const apronPoint = W(end.u, twyOff);
         let taxiNode = twyA.find((existing) =>
