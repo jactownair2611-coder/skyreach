@@ -86,7 +86,7 @@ export const AIRPORT_SPECS = [
   { id: 'SEMR', name: 'Eastmoor Regional', city: 'Eastmoor', x: 51000, z: -5000, hdg: 145, len: 2700, size: 'regional', gates: 6, runwayLayout: 'parallel', parallelOffset: -1350, approachFeature: 'urban', approachLength: 1300 },
   { id: 'SPMC', name: 'Meridian Cargo Field', city: 'Port Meridian', x: 62000, z: 18500, hdg: 175, len: 3300, size: 'regional', gates: 4, cargo: 6, runwayLayout: 'parallel', parallelOffset: -1500, approachFeature: 'cargo', approachLength: 1300 },
   { id: 'SHBE', name: 'Halcyon Executive', city: 'Halcyon Bay', x: 31000, z: 66500, hdg: 45, len: 1800, size: 'small', gates: 4, approachFeature: 'urban', approachLength: 1150 },
-  { id: 'SNGA', name: 'Northgate Airpark', city: 'Northgate', x: -15000, z: -61000, hdg: 90, len: 1900, size: 'small', gates: 4, runwayLayout: 'intersecting', crossAngle: 78, crossOffsetU: 220, approachFeature: 'urban', approachLength: 1200 },
+  { id: 'SNGA', name: 'Northgate Airpark', city: 'Northgate', x: -15000, z: -61000, hdg: 90, len: 1900, size: 'small', gates: 4, runwayLayout: 'intersecting', crossAngle: 78, crossOffsetU: 260, approachFeature: 'urban', approachLength: 1200 },
   { id: 'STRK', name: 'Trailhead Strip', city: 'Ironridge', x: -55000, z: -26000, hdg: 0, len: 1700, size: 'small', gates: 3, approachFeature: 'mountain', approachLength: 2100 },
   { id: 'SOLV', name: 'Olive Valley', city: 'Westhaven', x: -84000, z: 40000, hdg: 150, len: 2100, size: 'small', gates: 4, approachFeature: 'valley', approachLength: 1900 },
   { id: 'SGLD', name: 'Goldcoast Intl', city: 'Sunreach', x: 66000, z: -24000, hdg: 160, len: 3000, size: 'regional', gates: 8, cargo: 2, runwayLayout: 'parallel', parallelOffset: -1450, approachFeature: 'coast', approachLength: 2500 },
