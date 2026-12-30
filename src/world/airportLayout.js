@@ -369,7 +369,7 @@ export function buildLayout(spec) {
   const cargoSpacing = 108;
   const remoteN = spec.remote ?? (hub ? 3 : regional ? 2 : 0);
   const remoteSpacing = largeAircraft ? 100 : 68;
-  const remoteCenterU = terminalCenterU - terminalTotalWidth / 2 - 200 - (remoteN - 1) * remoteSpacing / 2;
+  const remoteCenterU = terminalCenterU - terminalTotalWidth / 2 - 300 - (remoteN - 1) * remoteSpacing / 2;
   // Remote parking sits on its own outer apron, away from the terminal frontage.
   const remoteLaneOff = laneOff + (largeAircraft ? 155 : 125);
   const remoteNoseOff = remoteLaneOff + (largeAircraft ? 165 : regional ? 125 : 105);
