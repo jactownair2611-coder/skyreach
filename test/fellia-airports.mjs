@@ -118,6 +118,7 @@ assert.ok(groundSource.includes('surfaceAt(parkedPose.x, parkedPose.z).h + 0.09'
 // Global airport regression sweep: every generated field must retain a
 // connected taxi graph, valid gate nodes and non-overlapping runway/terminal
 // and terminal/taxiway footprints.
+console.log('SCDF taxi clearance diagnostics:', airport('SCDF').validation.terminalTaxiwayClearanceFailures);
 for (const ap of AIRPORTS) {
   assert.ok(ap.validation.connected, `${ap.id} taxi graph is connected`);
   assert.equal(ap.validation.invalidEdges, 0, `${ap.id} has no invalid taxi edges`);
