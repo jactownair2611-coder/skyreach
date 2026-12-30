@@ -1579,7 +1579,11 @@ export class Traffic {
         } else {
           const trafficGap = this.gapAhead(f, along);
           if (trafficGap < 10000 && along > 8000) {
-            this.orbit(f, 'traffic'); f.say('hold');
+            // Re-sequence with a defined downwind/base route. A heading-only
+            // traffic hold can look like an endless orbit when the aircraft
+            // rejoins from a poor position.
+            this.planRecoveryIntercept(f);
+            tgtHdg = this.navWps(f).hdg;
           } else if (!aligned && along < 5000) {
           this.goAround(f);
           return;
@@ -1673,7 +1677,11 @@ export class Traffic {
       // spacing on final: slow early behind slower traffic, make a 360 if too close, go around only on short final
       const gap = this.gapAhead(f, along);
       if (gap < 14000) tgtSpd = Math.min(tgtSpd, vapp);
-      if (gap < 8500 && along > 9000 && f.state === 'final') { this.orbit(f, 'traffic'); f.say('hold'); return; }
+      if (gap < 8500 && along > 9000 && f.state === 'final') {
+        // A short-final conflict is a go-around, not a 360-degree orbit.
+        this.goAround(f);
+        return;
+      }
       if (along < 7000 && !f.lock) {
         if (this.lockRunway(f, ap, f.rw)) f.say('landingClear', { rw: e.name });
         else if (along < 700) { this.goAround(f); return; }
