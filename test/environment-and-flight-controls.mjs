@@ -170,7 +170,7 @@ assert.ok(atc.includes('ensurePlayer()') && atc.includes('Start or select an air
 assert.ok(autopilot.includes("if (!this.ils && this.route?.ils) this.tuneILS(this.route.ils);")
   && autopilot.includes("this.fmaMsg = 'LOC G/S ARMED';"),
   'LOC and APP can acquire the active flight-plan ILS and show armed feedback');
-assert.ok(atc.includes('arrivalDescentGuidance(fc, dDest, altFt)')
+assert.ok(atc.includes('arrivalDescentGuidance(cur, dDest, altFt)')
   && atc.includes('descend now and maintain')
   && atc.includes('receiver.tuneILS(ils)'),
   'ATC tunes the selected runway ILS and issues progressive descent clearances');
