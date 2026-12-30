@@ -103,7 +103,9 @@ assert.ok(trafficSource.includes('const idAllowed = ap.allowedAircraftIds?.inclu
   && trafficSource.includes('const categoryAllowed = ap.allowedAircraftCategories?.includes(t.cat) || false;')
   && trafficSource.includes('if (!idAllowed && !categoryAllowed) return false;'),
   'Saba strip accepts the Twin Otter or GA aircraft rather than requiring both restrictions at once');
-assert.match(trafficSource, /BEACH-FAF/, 'Beachport has a dedicated coastal final approach');
+assert.equal(spec('FLBP').approachFeature, 'beach', 'Beachport retains its beach-specific arrival profile');
+assert.ok(trafficSource.includes('this.planPattern(f)') && trafficSource.includes('this.chooseApproachSide(f'),
+  'Beachport arrivals use the shared managed approach planner and terrain-aware side selection');
 assert.ok(layoutSource.includes('const curveSteps = Math.max(12, Math.ceil(firstLength / 12))')
   && trafficSource.includes('if (n.noFillet) p.noFillet = true'),
   'AI quick-exit path reuses the rendered curved pavement samples');
