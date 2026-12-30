@@ -44,6 +44,7 @@ assert.equal(northgate.runways.length, 2);
 assert.deepEqual(northgate.runways.map((rw) => Math.round(rw.v)).sort((a, b) => a - b), [-620, 0]);
 assert.ok(northgate.validation.connected, 'Northgate taxi graph is fully connected');
 assert.equal(northgate.validation.invalidEdges, 0, 'Northgate has no zero-length or invalid taxi edges');
+console.log('Northgate clearance diagnostics:', northgate.validation);
 assert.ok(northgate.validation.runwayTerminalClearanceOK
   && northgate.validation.terminalTaxiwayClearanceOK
   && northgate.validation.gateSpawnClearanceOK,
