@@ -1138,7 +1138,7 @@ export class Traffic {
           f.activeLeg = { ...(f.schedule || {}), fromId: f.ap.id, toId: f.dest.id, tailNumber: f.tailNumber,
             flightNumber: f.flightNumber, legNumber: f.legNumber, actualOffBlockAt: this.clock };
           f.cruiseAlt = this.cruiseAltFor(f); f.timer = 0; f.vs = 0.5;
-          f.ap = f.dest; this.arrivalSetup(f); f.patAlt = f.ap.elev + 2500 * FT;
+          f.ap = f.dest; this.arrivalSetup(f);
         }
         break;
       }
@@ -1665,9 +1665,10 @@ export class Traffic {
         // gently snap the last metres of centreline error
         f.x -= -u.z * cross * Math.min(1, dt * 0.4); f.z -= u.x * cross * Math.min(1, dt * 0.4);
         const gy2 = groundY(f.x, f.z) + f.gearH - 0.18;
-        const runwayAlong = -along;
+        const touchdownFrame = this.rwFrame(f, f.x, f.z);
+        const runwayAlong = -touchdownFrame.along;
         const onRunwaySurface = runwayAlong >= -8 && runwayAlong <= f.arrRw.rw.len + 8
-          && Math.abs(cross) <= Math.max(2, f.arrRw.rw.width * 0.5 - 3);
+          && Math.abs(touchdownFrame.cross) <= Math.max(2, f.arrRw.rw.width * 0.5 - 3);
         if (f.y <= gy2 && onRunwaySurface) {
           f.tdVs = f.vs; f.y = gy2; f.onGround = true; f.state = 'rollout'; f.vs = 0; f.timer = 0; f.say('touchdown');
           f.spoilers = 1;
