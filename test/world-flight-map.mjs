@@ -30,7 +30,7 @@ assert.ok(map.includes('root.style.display = this.visible ? \'block\' : \'none\'
   'the map panel can be hidden and shown');
 
 assert.ok(loader.includes('FlightMapUI'));
-assert.ok(loader.includes("world-flight-map-stage5-weather-01"));
+assert.ok(loader.includes("world-flight-map-player-scope-fix-05"));
 assert.ok(loader.includes("else window.__skyreachFlightMap?.toggle()"),
   'N opens and closes the full-world flight map');
 assert.ok(loader.includes('window.__skyreachFlightMap?.update(G, dt)'),
@@ -58,14 +58,14 @@ assert.ok(runtime.includes("case 'KeyN': { const L = sys.sw.lights; L.nav = !L.n
 assert.ok(runtime.includes("function frame(dt) {"),
   'runtime has the simulation frame map refresh point');
 runtime = runtime.replace("import * as THREE from 'three';",
-  "import * as THREE from 'three';\nimport { FlightMapUI } from './ui/flightMap.js?v=world-flight-map-stage5-weather-01';");
+  "import * as THREE from 'three';\nimport { FlightMapUI } from './ui/flightMap.js?v=world-flight-map-player-scope-fix-05';");
 runtime = runtime.replace(/(const G = window\.G = \{[\s\S]*?\n\};)/,
   "$1\nwindow.__skyreachFlightMap = new FlightMapUI();");
 runtime = runtime.replace("case 'KeyN': { const L = sys.sw.lights; L.nav = !L.nav; L.logo = L.nav; } break;",
   "case 'KeyN': { if (k.shift) { const L = sys.sw.lights; L.nav = !L.nav; L.logo = L.nav; } else window.__skyreachFlightMap?.toggle(); } break;");
 runtime = runtime.replace("function frame(dt) {",
   "function frame(dt) {\\n  window.__skyreachFlightMap?.update(G, dt);");
-assert.ok(runtime.includes("import { FlightMapUI } from './ui/flightMap.js?v=world-flight-map-stage5-weather-01';"));
+assert.ok(runtime.includes("import { FlightMapUI } from './ui/flightMap.js?v=world-flight-map-player-scope-fix-05';"));
 assert.ok(runtime.includes('window.__skyreachFlightMap = new FlightMapUI();'));
 assert.ok(runtime.includes("else window.__skyreachFlightMap?.toggle()"));
 assert.ok(runtime.includes('window.__skyreachFlightMap?.update(G, dt)'));
