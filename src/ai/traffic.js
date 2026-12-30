@@ -1368,9 +1368,12 @@ export class Traffic {
     const end = rw.ends[endIdx];
     f.arrRw = { rw, end, endIdx }; f.rw = rw;
     f.rwU = { x: (end.far.x - end.thr.x) / rw.len, z: (end.far.z - end.thr.z) / rw.len };
+    // Airport metadata elevation can differ from the actual runway deck. Use
+    // the selected threshold's surface height for the entire vertical profile.
+    f.runwayElev = groundY(end.thr.x, end.thr.z);
     const terrainApproach = ['mountain', 'cliff', 'mesa', 'valley'].includes(ap.approachFeature);
     const patternFt = terrainApproach ? 5200 : ap.size === 'hub' ? 3000 : ap.size === 'small' ? 2000 : 2500;
-    f.patAlt = ap.elev + patternFt * FT;
+    f.patAlt = f.runwayElev + patternFt * FT;
     f.approachSide = this.chooseApproachSide(f, this.rwFrame(f, f.x, f.z).cross);
     f.approachProfile = ap.approachFeature || 'standard';
     this.planPattern(f);
@@ -1442,7 +1445,8 @@ export class Traffic {
     f.onGround = false;
     const ap = f.ap;
     let tgtHdg = f.hdg, tgtAlt = f.y, tgtSpd = f.v, vsUp = 12, vsDn = 9, maxBank = 25;
-    const apAgl = f.y - ap.elev;
+    const runwayElev = Number.isFinite(f.runwayElev) ? f.runwayElev : ap.elev;
+    const apAgl = f.y - runwayElev;
     const isTP = f.t.cat === 'turboprop' || f.t.cat === 'ga';
     const ga = f.t.cat === 'ga' ? (f.t.vmo < 210 ? 0.3 : 0.55) : 1; // GA climbs and descends gently
     f.timer += dt;
@@ -1535,7 +1539,7 @@ export class Traffic {
         if (!trafficStillClose || f.holdT < -25) {
           // Step the pattern altitude down in manageable increments if the
           // aircraft entered the hold high, preventing repeated high-orbit loops.
-          f.patAlt = Math.min(f.patAlt, Math.max(ap.elev + 1800 * FT, f.y - 1800 * FT));
+          f.patAlt = Math.min(f.patAlt, Math.max(runwayElev + 1800 * FT, f.y - 1800 * FT));
           f.state = 'arrive';
           this.planPattern(f);
           f.spoilers = 0;
@@ -1547,14 +1551,14 @@ export class Traffic {
       const missedSide = f.approachSide || 1;
       const missedHeading = wrap360(e.hdg + missedSide * 18);
       tgtHdg = apAgl < 1500 * FT ? e.hdg : missedHeading;
-      tgtAlt = ap.elev + 3000 * FT;
+      tgtAlt = runwayElev + 3000 * FT;
       tgtSpd = Math.max(f.v, f.vref + 25 * KT);
       vsUp = 10; maxBank = apAgl < 400 * FT ? 3 : 25; f.spoilers = 0; f.rev = 0;
       if (apAgl > 200 * FT) f.gear = 0;
       if (apAgl > 800 * FT) f.flaps = Math.max(0.4, f.flaps - 0.1 * dt);
-      if (f.y > ap.elev + 2700 * FT) {
+      if (f.y > runwayElev + 2700 * FT) {
         f.state = 'arrive';
-        f.patAlt = Math.max(f.patAlt || ap.elev, ap.elev + 3000 * FT);
+        f.patAlt = Math.max(f.patAlt || runwayElev, runwayElev + 3000 * FT);
         this.planPattern(f);
       }
       this.setLights(f, 'air');
@@ -1570,7 +1574,8 @@ export class Traffic {
       tgtHdg = wrap360(e.hdg - clamp(interceptAngle * (along < 3000 ? 1.45 : 1.25), -28, 28));
       maxBank = hRw < 60 ? 4 : hRw < 300 ? 12 : 25;
       // glideslope: 3 degrees to a 50 ft threshold crossing; captured from below
-      const gsAlt = ap.elev + Math.max(0, along) * Math.tan(3 * DEG) + 15;
+      const thresholdElev = Number.isFinite(f.runwayElev) ? f.runwayElev : groundY(e.thr.x, e.thr.z);
+      const gsAlt = thresholdElev + Math.max(0, along) * Math.tan(3 * DEG) + 15;
       if (!f.gsCap && f.y >= gsAlt - 15) { f.gsCap = true; f.gear = 1; }
       const vapp = this.t2vapp(f) * KT;
       const wx = this.G.weather?.sample(f.x, f.z);
@@ -1660,9 +1665,18 @@ export class Traffic {
         // gently snap the last metres of centreline error
         f.x -= -u.z * cross * Math.min(1, dt * 0.4); f.z -= u.x * cross * Math.min(1, dt * 0.4);
         const gy2 = groundY(f.x, f.z) + f.gearH - 0.18;
-        if (f.y <= gy2) {
+        const runwayAlong = -along;
+        const onRunwaySurface = runwayAlong >= -8 && runwayAlong <= f.arrRw.rw.len + 8
+          && Math.abs(cross) <= Math.max(2, f.arrRw.rw.width * 0.5 - 3);
+        if (f.y <= gy2 && onRunwaySurface) {
           f.tdVs = f.vs; f.y = gy2; f.onGround = true; f.state = 'rollout'; f.vs = 0; f.timer = 0; f.say('touchdown');
           f.spoilers = 1;
+        } else if (f.y <= gy2 && !onRunwaySurface) {
+          // Never declare a landing on terrain beside or beyond the runway.
+          // Recover into a missed approach instead of snapping through the ground.
+          f.y = gy2 + 1.2;
+          f.vs = Math.max(0.5, f.vs);
+          this.goAround(f);
         }
         return;
       }
