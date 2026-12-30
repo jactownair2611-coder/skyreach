@@ -48,7 +48,7 @@ assert.ok(main.includes("\\.{1,2}\\/"), 'loader rewrites both ./ and ../ relativ
 console.log('Pre-globe laptop performance baseline checks passed.');
 assert.equal(AIRLINES.length, 63, 'include five Fellia-based passenger and cargo carriers');
 assert.equal(new Set(AIRLINES.map((a) => a.id)).size, AIRLINES.length, 'airline IDs must be unique');
-assert.equal(AIRPORTS.length, 48, 'include Sarlo and seven Fellia airports');
+assert.equal(AIRPORTS.length, 47, 'include Sarlo and seven Fellia airports; Halcyon Bay Intl was intentionally removed');
 assert.equal(CITIES.length, 43, 'include Sarlo and seven Fellia cities and towns');
 assert.ok(WORLD.x1 > 740000, 'extend the existing world bounds to include Fellia');
 for (const id of ['A318','A19N','A321','A338','A345','A35U','B778','B735','BCS1','E75E','E90E','E95E','AT46','CRJ5','RJ70','RJ85','RJ100','A30F','A31F','A21F','A332F','B738F','B752F','B744F','B762F','M11F','AT76F']) {
