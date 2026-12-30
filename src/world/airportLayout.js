@@ -980,11 +980,11 @@ export function buildLayout(spec) {
   });
   // Keep the complete terminal footprint clear of runway taxiways and their connectors.
   // Expand the terminal rectangle by a safety margin and test every taxi graph segment.
-  const terminalTaxiwayClearanceOK = edges
+  const terminalTaxiwayClearanceFailures = edges
     .filter((edge) => edge.kind === 'twy' || edge.kind === 'conn')
-    .every((edge) => {
+    .filter((edge) => {
       const a = nodes[edge.a], b = nodes[edge.b];
-      if (!a || !b) return false;
+      if (!a || !b) return true;
       const aDx = a.x - C.x, aDz = a.z - C.z;
       const bDx = b.x - C.x, bDz = b.z - C.z;
       const ax = aDx * U.x + aDz * U.z;
@@ -1002,9 +1002,11 @@ export function buildLayout(spec) {
         else { if (r < t0) return false; if (r < t1) t1 = r; }
         return true;
       };
-      return !(clip(-dx, ax - minX) && clip(dx, maxX - ax)
-        && clip(-dy, ay - minY) && clip(dy, maxY - ay));
-    });
+      return clip(-dx, ax - minX) && clip(dx, maxX - ax)
+        && clip(-dy, ay - minY) && clip(dy, maxY - ay);
+    })
+    .map((edge) => ({ id: edge.id, kind: edge.kind, name: edge.name, a: edge.a, b: edge.b }));
+  const terminalTaxiwayClearanceOK = terminalTaxiwayClearanceFailures.length === 0;
 
   // Check each concourse taxilane against every actual pier footprint.
   // Unlike the terminal's broad bounding box, these footprints preserve the
@@ -1068,6 +1070,7 @@ export function buildLayout(spec) {
     taxiwaySeparationOK,
     runwayTerminalClearanceOK,
     terminalTaxiwayClearanceOK,
+    terminalTaxiwayClearanceFailures,
     terminalConcourseLaneClearanceOK,
     concourseCount: terminalConcourseCount,
     concourseGateCounts: terminalConcourseSizes,
