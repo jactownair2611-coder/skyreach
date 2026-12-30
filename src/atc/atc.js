@@ -280,7 +280,12 @@ export class ATC {
     }
     if (s.phase === 'takeoff' && !fm.onGround && agl > 250) { s.phase = 'departure'; this.releaseRunway(); hand('dep', dep); }
     if ((s.phase === 'departure') && (altFt > 10000 || dDep > 40000)) { s.phase = 'enroute'; hand('ctr', null, 'radar service continues'); }
-    if ((s.phase === 'enroute' || s.phase === 'departure') && dDest < 55000 && dDep > 30000) { s.phase = 'arrival'; s.arrRw = this.arrRunway(dest); hand('app', dest, `expect ILS runway ${s.arrRw.end.name}`); }
+    if ((s.phase === 'enroute' || s.phase === 'departure') && dDest < 55000 && dDep > 30000) { s.phase = 'arrival'; s.arrRw = this.arrRunway(dest); s.lastDescentClearanceFt = null; hand('app', dest, `expect ILS runway ${s.arrRw.end.name}`); }
+    // Once Approach is active, issue progressive altitude clearances from a
+    // three-degree descent path instead of leaving the pilot to guess TOD.
+    if ((s.phase === 'arrival' || s.phase === 'approach') && cur?.kind === 'app' && cur.ap === dest) {
+      this.arrivalDescentGuidance(cur, dDest, altFt);
+    }
     if ((s.phase === 'arrival' || s.phase === 'approach') && s.arrRw) {
       const e = s.arrRw.end; const u = headingVec(e.hdg); const dx = p.x - e.thr.x, dz = p.z - e.thr.z; const along = -(dx * u.x + dz * u.z);
       if (along > 0 && along < 16000 && Math.abs(dx * -u.z + dz * u.x) < 1500 && agl < 1500) { if (s.phase !== 'final') { s.phase = 'final'; hand('twr', dest, 'cleared ILS approach'); } }
@@ -561,22 +566,38 @@ export class ATC {
     this.pilotSay(fc, `Cleared for takeoff runway ${r.end.name}, ${cs}.`);
     s.phase = 'takeoff'; void dep;
   }
+  arrivalDescentGuidance(fc, distance, altitudeFt) {
+    const P = this.P, s = this.flight;
+    const fieldFt = P.dest.elev / FT;
+    const pathAltitudeFt = fieldFt + distance * Math.tan(3 * DEG) / FT + 500;
+    const minimumFt = distance <= 7 * NM ? fieldFt + 1600 : fieldFt + 3000;
+    const targetFt = Math.max(minimumFt, Math.ceil(pathAltitudeFt / 500) * 500);
+    const todDistance = Math.max(0, (altitudeFt - (fieldFt + 1600)) * FT / Math.tan(3 * DEG));
+    if (distance > todDistance + 2 * NM || altitudeFt < targetFt + 500) return;
+    if (s.lastDescentClearanceFt != null && targetFt >= s.lastDescentClearanceFt - 400) return;
+    s.lastDescentClearanceFt = targetFt;
+    const cs = P.callsign;
+    this.atcSay(fc, `${cs}, descend now and maintain ${fmtAlt(targetFt)}, expect further descent on the ILS runway ${s.arrRw?.end.name || ''}.`);
+  }
   reqApproach(fc, kind) {
     const P = this.P, cs = P.callsign, s = this.flight;
     s.arrRw = s.arrRw || this.arrRunway(P.dest); const e = s.arrRw.end;
     this.pilotSay(fc, `${fc.name}, ${cs}, request ${kind === 'ils' ? 'ILS' : 'visual'} approach runway ${e.name}.`);
     const alt = Math.round((P.dest.elev / FT + 3000) / 100) * 100;
-    // vector to intercept: point 18 km out on the extended centreline
+    // Vector to a point on the extended centreline, then let LOC/APP capture
+    // finish the intercept rather than turning directly at the threshold.
     const u = headingVec(e.hdg); const ix = e.thr.x - u.x * 18000, iz = e.thr.z - u.z * 18000;
     const vec = Math.round(vecHeading(ix - P.fm.pos.x, iz - P.fm.pos.z) / 5) * 5 || 360;
     const ils = e.ils;
     if (kind === 'ils') {
-      if (!ils || !P.sim?.ap?.tuneILS) {
+      const receiver = P.sim?.ap || P.ap;
+      if (!ils || typeof receiver?.tuneILS !== 'function' || !receiver.tuneILS(ils)) {
         this.atcSay(fc, cs + ', unable ILS approach runway ' + e.name + '; runway ILS data or aircraft NAV receiver is unavailable.');
         return;
       }
-      P.sim.ap.tuneILS(ils);
       s.ils = ils;
+      s.lastDescentClearanceFt = null;
+      receiver.mcp.alt = alt;
       this.atcSay(fc, cs + ', fly heading ' + String(vec).padStart(3, '0') + ', descend and maintain ' + fmtAlt(alt) +
         ', cleared ILS runway ' + e.name + ' approach, localizer ' + ils.freq + ' course ' + String(Math.round(e.hdg)).padStart(3, '0') + '.');
     } else {
