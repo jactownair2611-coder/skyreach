@@ -1189,7 +1189,9 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
         const pg = loftBand([b0, b1], 0, 1, { N: hi ? 16 : 6, m: 0 });
         // aft pylon fairing (under wing)
         const af = new THREE.SphereGeometry(1, 14, 8); af.scale(st.chord * 0.35, 0.22, 0.2); af.translate(st.le.x - st.chord * 0.85, st.le.y - st.tc * st.chord * 0.5, z * side);
-        root.add(new THREE.Mesh(mergeGeometries([pg, af.index ? af : af]), M.cowlGrey));
+        const pylonMesh = new THREE.Mesh(mergeGeometries([pg, af.index ? af : af]), M.cowlGrey);
+        pylonMesh.name = 'wing-engine-pylon';
+        root.add(pylonMesh);
       }
       info.engines.push({ ...eng, side, pos: eng.group.position.clone(), wingMounted: true });
     }
@@ -1591,7 +1593,7 @@ export class AircraftVisual {
     const halfSpan = Math.max(1, this.type.span * 0.5);
     this.wingFlexHalfSpan = halfSpan;
     dst.traverse((o) => {
-      if (!o.isMesh || (o.name !== 'wingFixed' && o.name !== 'airline-wingtip-art') || !o.geometry.attributes.position) return;
+      if (!o.isMesh || !['wingFixed', 'airline-wingtip-art', 'wing-engine-pylon'].includes(o.name) || !o.geometry.attributes.position) return;
       // Each aircraft gets its own deformable wing skin; AI aircraft never mutate the shared template.
       o.geometry = o.geometry.clone();
       const position = o.geometry.attributes.position;
