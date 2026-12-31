@@ -172,6 +172,7 @@ assert.ok(autopilot.includes('resolveILS()') && autopilot.includes('this.route?.
   'LOC and APP can acquire the active flight-plan ILS and show armed feedback');
 assert.ok(atc.includes('arrivalDescentGuidance(cur, dDest, altFt)')
   && atc.includes('descend now and maintain')
+  && atc.includes('[P.ap, P.sim?.ap].find')
   && atc.includes('receiver.tuneILS(ils)'),
   'ATC tunes the selected runway ILS and issues progressive descent clearances');
 assert.ok(cityDrive.includes('captureAircraftCameraState()') && cityDrive.includes('restoreAircraftCameraState()'),
