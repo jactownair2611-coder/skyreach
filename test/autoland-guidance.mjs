@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Autopilot, glideSlopeVerticalSpeed } from '../src/sim/autopilot.js';
-import { bestRunwayEnd, landingRunwayRequiredLength, departureRunwayRequiredLength } from '../src/sim/nav.js';
+import { bestRunwayEnd, landingRunwayRequiredLength, departureRunwayRequiredLength, ILS } from '../src/sim/nav.js';
 import { routeClassForDistance, turnaroundDurationFor, blockTimeSecondsFor } from '../src/ai/airlineSchedule.js';
 const trafficSource = readFileSync(new URL('../src/ai/traffic.js', import.meta.url), 'utf8');
 
@@ -29,6 +29,11 @@ apTest.route = { ils };
 assert.equal(apTest.setLat('LOC'), true, 'LOC button accepts a valid destination ILS from the flight plan');
 assert.equal(apTest.armed.loc, true, 'LOC button arms localizer capture');
 assert.equal(apTest.ils, ils, 'LOC automatically tunes the destination runway ILS');
+const fallbackAp = new Autopilot({ ...fmStub, pos: { ...fmStub.pos } }, sysStub);
+const fallbackIls = ILS[0];
+fallbackAp.route = { dest: fallbackIls.ap, arrRwy: fallbackIls.rwy };
+assert.equal(fallbackAp.setLat('LOC'), true, 'LOC resolves an ILS from the planned destination runway when the route payload has no embedded ILS');
+assert.equal(fallbackAp.ils, fallbackIls, 'the destination/runway lookup tunes the correct localizer');
 const armedDeviation = apTest.ilsDeviation();
 assert.notEqual(armedDeviation.loc, null, 'the inbound aircraft receives a valid localizer deviation on the correct side of the runway');
 assert.notEqual(armedDeviation.gs, null, 'the inbound aircraft receives a valid glideslope deviation before the threshold');
