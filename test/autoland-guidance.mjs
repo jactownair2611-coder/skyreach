@@ -62,6 +62,7 @@ assert.ok(!drawRouteBlock.includes('mapPlayer'), 'flight-plan drawing does not r
 assert.ok(aircraftModelSource.includes('wingMounted: true')
   && aircraftModelSource.includes('engine.group.position.set(')
   && aircraftModelSource.includes('vapor.userData.flexWeights')
+  && aircraftModelSource.includes("'wing-engine-pylon'")
   && aircraftModelSource.includes('glowPos.needsUpdate = true'),
   'wing-mounted engines, condensation and light points follow the same flex deformation as the wing');
 
