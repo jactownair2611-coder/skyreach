@@ -9,6 +9,7 @@ const trafficSource = readFileSync(new URL('../src/ai/traffic.js', import.meta.u
 const cockpitSource = readFileSync(new URL('../src/cockpit/cockpit.js', import.meta.url), 'utf8');
 const flightMapSource = readFileSync(new URL('../src/ui/flightMap.js', import.meta.url), 'utf8');
 const aircraftModelSource = readFileSync(new URL('../src/aircraft/model.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../src/sim/autopilot.js', import.meta.url), 'utf8');
 const ils = {
   freq: 110.3, course: 90, elev: 12,
   end: { thr: { x: 0, z: 0 }, far: { x: 18000, z: 0 }, hdg: 90,
@@ -95,7 +96,6 @@ for (let i = 0; i < 900; i++) {
 assert.ok(maxCommand - minCommand < 1.5,
   'moderate ILS noise does not create large climb/descent hunting');
 
-const source = readFileSync(new URL('../src/sim/autopilot.js', import.meta.url), 'utf8');
 assert.ok(source.includes('this.ver = \'FLARE\'; this.flare = true;'));
 assert.ok(!source.includes("if (agl > 70) { this.ver = 'GS'; this.flare = false; }"),
   'radio-altitude bounce cannot re-enter glide-slope capture after flare');
