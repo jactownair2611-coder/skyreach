@@ -1489,7 +1489,7 @@ export class Traffic {
     f.timer += dt;
     if (f.state === 'climb' || f.state === 'cruise') {
       if (f.ap !== f.dest || !f.arrRw) { f.ap = f.dest; this.arrivalSetup(f); }
-      const depElev = f.depAp ? f.depAp.elev : f.runwayElev;
+      const depElev = f.depAp ? f.depAp.elev : f.ap.elev;
       const agl = f.y - depElev;
       // initial climb: runway heading to 1,500 ft, V2 + 15 to 1,000 ft, then accelerate
       if (f.depRw && agl < 1500 * FT) { tgtHdg = f.depRw.end.hdg; maxBank = 5; } else tgtHdg = this.navWps(f).hdg;
