@@ -59,6 +59,9 @@ assert.ok(flightMapSource.includes('const route = player?.ap?.route;')
   'the flight map draws and labels the active player flight plan from the correct scope');
 const drawRouteBlock = flightMapSource.slice(flightMapSource.indexOf('  drawRoute(player)'), flightMapSource.indexOf('  drawWeatherLayer('));
 assert.ok(!drawRouteBlock.includes('mapPlayer'), 'flight-plan drawing does not reference an out-of-scope player variable');
+assert.ok(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8').includes('fleet-wing-flex-effects-04')
+  && source.includes('ilsFor(this.route?.dest, this.route?.arrRwy)'),
+  'the browser refreshes the wing-flex module and the autopilot can resolve the destination runway ILS');
 assert.ok(aircraftModelSource.includes('wingMounted: true')
   && aircraftModelSource.includes('engine.group.position.set(')
   && aircraftModelSource.includes('vapor.userData.flexWeights')
@@ -180,7 +183,7 @@ assert.ok(trafficSource.includes('const runFullTurn = !!this._groundTurnPending'
 assert.ok(trafficSource.includes("const terrainApproach = ['mountain', 'cliff', 'mesa', 'valley'].includes(ap.approachFeature)")
   && trafficSource.includes('const prof = f.patAlt + Math.max(0, dTogo - 16000) * Math.tan(3 * DEG)'),
   'AI arrivals use a managed three-degree descent to pattern altitude before localizer capture');
-assert.ok(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8').includes('ai-arrival-recovery-09'),
+assert.ok(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8').includes('ai-arrival-recovery-10'),
   'the browser loads the bounded AI arrival recovery profile');
 
 assert.ok(trafficSource.includes('f._arriveStall > 38')
