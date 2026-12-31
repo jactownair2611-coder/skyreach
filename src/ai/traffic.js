@@ -1536,9 +1536,52 @@ export class Traffic {
       this.setLights(f, 'air');
     } else if (f.state === 'descent' || f.state === 'arrive') {
       if (!f.arrRw || !f.wps) this.arrivalSetup(f);
-      const nav = this.navWps(f);
+      let nav = this.navWps(f);
       tgtHdg = nav.hdg;
       const dTogo = this.distToGo(f);
+      // Arrival routes must make measurable progress. A stale waypoint or a
+      // repeated turn can otherwise leave an aircraft circling forever in ARRIVE.
+      if (f.state === 'arrive') {
+        const wp = f.wps?.[f.wpi];
+        const wpDist = wp ? Math.hypot(wp.x - f.x, wp.z - f.z) : Infinity;
+        if (f._arriveWatchIndex !== f.wpi || !Number.isFinite(f._arriveWatchDist)) {
+          f._arriveWatchIndex = f.wpi;
+          f._arriveWatchDist = wpDist;
+          f._arriveStall = 0;
+        } else if (wpDist < f._arriveWatchDist - 8) {
+          f._arriveWatchDist = wpDist;
+          f._arriveStall = 0;
+        } else {
+          f._arriveStall = (f._arriveStall || 0) + dt;
+        }
+        if (f._arriveStall > 38) {
+          const frame = this.rwFrame(f, f.x, f.z);
+          if ((f._arriveRecoveries || 0) < 1) {
+            f._arriveRecoveries = 1;
+            this.planRecoveryIntercept(f);
+            nav = this.navWps(f);
+            tgtHdg = nav.hdg;
+          } else if (frame.along > 9000) {
+            // Last-resort bounded intercept: one centreline join and the FAF,
+            // never another full pattern that can reproduce the same orbit.
+            f._arriveRecoveries = 2;
+            const joinAlong = clamp(frame.along - 2600, 8200, 15000);
+            f.wps = [
+              { ...this.rwPoint(f, joinAlong, clamp(frame.cross * 0.18, -2200, 2200)), name: 'DIRECT-INTERCEPT' },
+              { ...this.rwPoint(f, 7500, 0), name: 'FAF' },
+            ];
+            f.wpi = 0;
+            f._arriveWatchIndex = -1;
+            f._arriveWatchDist = Infinity;
+            f._arriveStall = 0;
+            nav = this.navWps(f);
+            tgtHdg = nav.hdg;
+          } else {
+            this.goAround(f);
+            return;
+          }
+        }
+      }
       // Follow a managed three-degree path to the pattern altitude, then reduce
       // speed according to aircraft class rather than sending every aircraft to 180 kt.
       const prof = f.patAlt + Math.max(0, dTogo - 16000) * Math.tan(3 * DEG);
@@ -1887,7 +1930,14 @@ export class Traffic {
     const turnRate = (9.81 * Math.tan(f.roll * DEG)) / Math.max(50, f.v) / DEG;
     f.hdg = wrap360(f.hdg + turnRate * dt);
     f.v += clamp(tgtSpd - f.v, -0.9 * dt, 1.4 * dt);
-    const vsBase = f.vsCmd != null && f.state === 'final' ? f.vsCmd : clamp((tgtAlt - f.y) * 0.09, -vsDn, vsUp);
+    // Damped altitude capture prevents heavy aircraft from hunting above and
+    // below the selected cruise level after a climb or a small gust.
+    const altitudeError = tgtAlt - f.y;
+    const verticalGain = f.state === 'cruise' ? 0.022 : 0.045;
+    const verticalDamping = isHeavy(f.t) ? 0.78 : f.t.cat === 'wide' ? 0.70 : 0.62;
+    const vsBase = f.vsCmd != null && f.state === 'final'
+      ? f.vsCmd
+      : clamp(altitudeError * verticalGain - f.vs * verticalDamping, -vsDn, vsUp);
     const vsT = clamp(vsBase + gustVertical, -vsDn, vsUp);
     f.vs += clamp(vsT - f.vs, -1.3 * dt, 1.3 * dt);
     f.y += f.vs * dt;
