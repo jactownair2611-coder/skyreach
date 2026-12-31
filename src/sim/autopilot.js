@@ -54,12 +54,12 @@ export class Autopilot {
   disconnectAT() { this.mcp.at = false; this.thr = 'MAN'; }
   resolveILS() {
     const candidates = [
-      this.ils,
       this.route?.ils,
       this.route?.arrival?.ils,
       this.route?.arrRwy?.end?.ils,
       this.fm?.ils,
       this.fm?.route?.ils,
+      this.ils,
     ];
     const ils = candidates.find((item) => item && item.end && Number.isFinite(Number(item.freq)));
     if (ils && ils !== this.ils) this.tuneILS(ils);
@@ -110,7 +110,6 @@ export class Autopilot {
     const ils = this.ils, fm = this.fm;
     if (!ils) { this.ilsDev = { loc: null, gs: null, dist: null }; return this.ilsDev; }
     const e = ils.end;
-    const far = e.far;
     const u = headingVec(ils.course);
     const along = (fm.pos.x - e.thr.x) * u.x + (fm.pos.z - e.thr.z) * u.z; // negative before threshold
     const xte = (fm.pos.x - e.thr.x) * (-u.z) + (fm.pos.z - e.thr.z) * u.x; // positive to the right
