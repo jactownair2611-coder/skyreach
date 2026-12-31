@@ -2010,6 +2010,12 @@ export class AircraftVisual {
     // logo light on tail
     if (this.tailMat) this.tailMat.emissiveIntensity = st.lights.logo ? 0.35 * st.night : 0;
   }
+  _wingFlexOffsetAt(z) {
+    const flex = this.wingFlexCurrent || 0;
+    if (!flex) return 0;
+    const halfSpan = this.wingFlexHalfSpan || Math.max(1, (this.type.span || 2) * 0.5);
+    return flex * wingFlexWeight(z, halfSpan);
+  }
   _groundLightPools() {
     const st = this.state, lt = st.lights, pool = this.groundPool;
     const active = st.night > 0.025 && ((st.gear > 0.9 && (lt.landing || lt.taxi)) || this._strobeOn || this._beaconK > 0.04);
@@ -2032,7 +2038,7 @@ export class AircraftVisual {
       if (!on) continue;
 
       const source = light.pos.clone();
-      source.y += (this.wingFlexCurrent || 0) * wingFlexWeight(source.z, this.wingFlexHalfSpan);
+      source.y += this._wingFlexOffsetAt(source.z);
       source.applyQuaternion(this.root.quaternion).add(this.root.position);
       const localDir = light.kind === 'taxi' ? V(1, -0.18, 0) : light.dir.clone();
       const dir = localDir.applyQuaternion(this.root.quaternion).normalize();
@@ -2140,7 +2146,7 @@ export class AircraftVisual {
         source.y += (this.wingFlexCurrent || 0) * wingFlexWeight(source.z, this.wingFlexHalfSpan);
         if (this.beamLandingB) {
           const second = this.beamLandingB.pos.clone();
-          second.y += (this.wingFlexCurrent || 0) * wingFlexWeight(second.z, this.wingFlexHalfSpan);
+          second.y += this._wingFlexOffsetAt(second.z);
           source.add(second).multiplyScalar(0.5);
         }
       } else if (this.beamTaxi) {
