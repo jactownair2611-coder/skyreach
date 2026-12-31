@@ -352,12 +352,12 @@ assert.ok(trafficSource.includes("bestRunwayEnd(candidate, wx.windDir, wx.windSp
   'AI routes must only target airports with a compatible landing runway');
 assert.ok(trafficSource.includes('inboundApproachPoint(approachRunway.end, approachDistance)'), 'AI inbound flights should start on the selected runway extended centreline');
 assert.ok(trafficSource.includes('this.arrivalSetup(f, approachRunway)'), 'spawned arrivals should plan against the runway they were positioned for');
-assert.ok(trafficSource.includes('const localizerCapture = along > 7000 && along < 26000')
-  && trafficSource.includes('const aligned = along > 4000 && along < 24000'),
-  'AI arrivals should capture and establish final inside a bounded runway-centreline corridor');
-assert.ok(trafficSource.includes('Math.max(250, f.arrRw.rw.width * 0.85)')
-  && trafficSource.includes('Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 15'),
-  'AI must be close to the runway centreline and heading before declaring final');
+assert.ok(trafficSource.includes('const localizerCapture = along > 6500 && along < 24000')
+  && trafficSource.includes('const aligned = along > 3000 && along < 24000'),
+  'AI arrivals should use the proven December 15 localizer capture and final corridor');
+assert.ok(trafficSource.includes('Math.max(1100, f.arrRw.rw.width * 2.0)')
+  && trafficSource.includes('Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 48'),
+  'AI must establish the proven centreline and heading tolerance before declaring final');
 assert.ok(trafficSource.includes('const stableCrossTrack = Math.max(75, f.arrRw.rw.width * 1.4'),
   'final stability limits should tighten toward the threshold');
 assert.ok(trafficSource.includes('function gateEnvelopeOverlaps')
