@@ -1613,7 +1613,7 @@ export class AircraftVisual {
       spoilers: info.surfaces.spoilers.map((s) => ({ ...s, piv: r(s.piv) })),
       elevators: info.surfaces.elevators.map((s) => ({ ...s, piv: r(s.piv) })),
       rudder: { ...info.surfaces.rudder, piv: r(info.surfaces.rudder.piv) },
-      engines: info.engines.map((e) => ({ side: e.side, fan: e.fan && r(e.fan), prop: e.prop && r(e.prop), rev: e.rev && r(e.rev), blur: e.blur && r(e.blur), group: r(e.group), wingMounted: !!e.wingMounted, basePos: e.pos?.clone?.() || r(e.group).position.clone() })),
+      engines: info.engines.map((e) => ({ side: e.side, fan: e.fan && r(e.fan), prop: e.prop && r(e.prop), rev: e.rev && r(e.rev), blur: e.blur && r(e.blur), group: r(e.group), wingMounted: !!e.wingMounted, basePos: e.pos?.clone?.() || r(e.group).position.clone(), baseRotX: e.group.rotation.x })),
       legs: info.gear.legs.map((l) => ({ ...l, group: r(l.group), piston: r(l.piston), wheels: l.wheels.map(r), bogie: l.bogie && r(l.bogie), baseY: l.piston.position.y })),
       noseDoors: info.gear.noseDoors.map((d) => ({ ...d, piv: r(d.piv) })),
       doors: Object.fromEntries(Object.entries(info.doors).map(([k, d]) => [k, { ...d, piv: d.piv && r(d.piv), hole: d.hole && r(d.hole) }])),
@@ -1897,6 +1897,8 @@ export class AircraftVisual {
         engine.basePos.y + flexNow * wingFlexWeight(engine.basePos.z, this.wingFlexHalfSpan),
         engine.basePos.z
       );
+      engine.group.rotation.x = engine.baseRotX
+        - Math.atan(flexNow * wingFlexWeightSlope(engine.basePos.z, this.wingFlexHalfSpan));
     }
     const glowPos = this.glow?.geometry?.attributes?.position;
     if (glowPos) {
