@@ -1475,6 +1475,9 @@ export class Traffic {
     f.spoilers = 0;
     f.holdT = 0;
     f.holdHdg = null;
+    f._arriveWatchIndex = -1;
+    f._arriveWatchDist = Infinity;
+    f._arriveStall = 0;
     f.timer = 0;
   }
   distToGo(f) {
