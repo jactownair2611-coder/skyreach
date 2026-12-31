@@ -1,7 +1,7 @@
 // Flight control law (fly-by-wire style), autopilot, autothrust, LNAV/VNAV, ILS approach,
 // autoland (flare/retard/rollout) and autobrake.
 import { DEG, RAD, KT, FT, NM, G, clamp, lerp, angDiff, headingVec, vecHeading, wrap360 } from '../core/math.js';
-import { routeDistRemaining } from './nav.js';
+import { routeDistRemaining, ilsFor } from './nav.js';
 
 const kRoll = (ias) => clamp(Math.pow(150 / Math.max(ias, 60), 1.5), 0.3, 2.2);
 
@@ -53,7 +53,9 @@ export class Autopilot {
   engageAT() { this.mcp.at = true; if (this.thr === 'MAN') this.thr = 'SPD'; this.thrCmd = Math.max(...this.fm.ctl.thr); }
   disconnectAT() { this.mcp.at = false; this.thr = 'MAN'; }
   resolveILS() {
+    const planned = this.route?.ils || ilsFor(this.route?.dest, this.route?.arrRwy);
     const candidates = [
+      planned,
       this.route?.ils,
       this.route?.arrival?.ils,
       this.route?.arrRwy?.end?.ils,
