@@ -31,30 +31,30 @@ async function start() {
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
     let code = await new Response(stream).text();
     code = code.replace("import * as THREE from 'three';",
-      "import * as THREE from 'three';\nimport { FlightMapUI } from './ui/flightMap.js?v=world-flight-map-player-scope-fix-05';");
+      "import * as THREE from 'three';\nimport { FlightMapUI } from './ui/flightMap.js?v=world-flight-map-player-scope-fix-06';");
     // Force the updated A321neo geometry module to bypass any cached pre-fix copy.
-    code = code.replace(/(\.\/aircraft\/model\.js\?v=)[^'"]+/, (match, prefix) => prefix + 'fleet-pooled-beams-02');
+    code = code.replace(/(\.\/aircraft\/model\.js\?v=)[^'"]+/, (match, prefix) => prefix + 'fleet-wing-flex-effects-03');
     // Refresh the airline registry so the picker sees newly added carriers.
     code = code.replace(/(\.\/aircraft\/types\.js)(?:\?v=[^'\"]*)?/g, '$1?v=fellia-airlines-02');
 
     // Refresh changed simulation modules as one coherent runtime set.
     code = code.replace(/(\.\/world\/cities\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-traffic-flow-night-drive-07');
     code = code.replace(/(\.\/core\/input\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-ground-input-02');
-    code = code.replace(/(\.\/world\/geography\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-terminal-profiles-05');
+    code = code.replace(/(\.\/world\/geography\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-terminal-profiles-06');
     code = code.replace(/(\.\/world\/airportLayout\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-apron-spacing-16');
     code = code.replace(/(\.\/world\/airports\.js)(?:\?v=[^'"]*)?/g, '$1?v=airport-terminal-models-03');
     code = code.replace(/(\.\/world\/terrain\.js)(?:\?v=[^'"]*)?/g, '$1?v=terrain-wet-ground-01');
     code = code.replace(/(\.\/ground\/ground\.js)(?:\?v=[^'"]*)?/g, '$1?v=local-jetbridge-ground-01');
     code = code.replace(/(\.\/world\/biomes\.js)(?:\?v=[^'"]*)?/g, '$1?v=fellia-biomes-01');
-    code = code.replace(/(\.\/ai\/traffic\.js)(?:\?v=[^'"]*)?/g, '$1?v=ai-arrival-recovery-08');
+    code = code.replace(/(\.\/ai\/traffic\.js)(?:\?v=[^'"]*)?/g, '$1?v=ai-arrival-recovery-09');
     code = code.replace(/(\.\/cockpit\/cockpit\.js)(?:\?v=[^'"]*)?/g, '$1?v=cockpit-apr-loc-guard-01');
     code = code.replace(/(\.\/atc\/atc\.js)(?:\?v=[^'"]*)?/g, '$1?v=atc-arrival-descent-guidance-02');
     code = code.replace(/(\.\/sim\/flight\.js)(?:\?v=[^'"]*)?/g, '$1?v=flight-runway-wet-grip-01');
     code = code.replace(/(\.\/world\/sky\.js)(?:\?v=[^'"]*)?/g, '$1?v=sun-moon-weather-lighting-04');
     code = code.replace(/(\.\/world\/weather\.js)(?:\?v=[^'"]*)?/g, '$1?v=regional-cloud-edge-fade-stage5-01');
-    code = code.replace(/(\.\/sim\/visualSync\.js)(?:\?v=[^'"]*)?/g, '$1?v=cloud-condensation-weather-01');
+    code = code.replace(/(\.\/sim\/visualSync\.js)(?:\?v=[^'"]*)?/g, '$1?v=cloud-condensation-weather-02');
     code = code.replace(/(\.\/core\/quality\.js)(?:\?v=[^'"]*)?/g, '$1?v=road-traffic-density-01');
-    code = code.replace(/(\.\/sim\/autopilot\.js)(?:\?v=[^'"]*)?/g, '$1?v=ils-route-autotune-02');
+    code = code.replace(/(\.\/sim\/autopilot\.js)(?:\?v=[^'"]*)?/g, '$1?v=ils-route-autotune-03');
     // Inject and update the full-world traffic and flight-plan map.
     code = code.replace(/(const G = window\.G = \{[\s\S]*?\n\};)/,
       "$1\nwindow.__skyreachFlightMap = new FlightMapUI();");
