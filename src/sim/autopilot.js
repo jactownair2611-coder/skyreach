@@ -52,15 +52,25 @@ export class Autopilot {
   disconnectAP(reason = '') { if (this.mcp.ap) { this.mcp.ap = false; this.apDiscAlert = 3; this.fmaMsg = 'AP OFF ' + reason; } if (!this.mcp.fd) { this.lat = 'MAN'; this.ver = 'MAN'; } }
   engageAT() { this.mcp.at = true; if (this.thr === 'MAN') this.thr = 'SPD'; this.thrCmd = Math.max(...this.fm.ctl.thr); }
   disconnectAT() { this.mcp.at = false; this.thr = 'MAN'; }
+  resolveILS() {
+    const candidates = [
+      this.ils,
+      this.route?.ils,
+      this.route?.arrival?.ils,
+      this.route?.arrRwy?.end?.ils,
+      this.fm?.ils,
+      this.fm?.route?.ils,
+    ];
+    const ils = candidates.find((item) => item && item.end && Number.isFinite(Number(item.freq)));
+    if (ils && ils !== this.ils) this.tuneILS(ils);
+    return this.ils;
+  }
   setLat(m) {
     if (m === 'HDG') { this.lat = 'HDG'; this.armed.lnav = false; this.armed.loc = false; }
     if (m === 'LNAV') { if (!this.route) return false; if (!this.t.lnav) return false; if (this.fm.onGround) { this.armed.lnav = true; } else this.lat = 'LNAV'; }
     if (m === 'LOC') {
-      // The active flight plan already carries the destination runway ILS.
-      // Use it as the NAV receiver fallback so LOC cannot silently fail just
-      // because the pilot has not manually entered the frequency on the CDU.
-      if (!this.ils && this.route?.ils) this.tuneILS(this.route.ils);
-      if (!this.ils) { this.fmaMsg = 'NO ILS TUNED'; return false; }
+      const ils = this.resolveILS();
+      if (!ils) { this.fmaMsg = 'NO DESTINATION ILS'; return false; }
       this.armed.loc = true;
       this.fmaMsg = 'LOC ARMED';
     }
@@ -73,9 +83,10 @@ export class Autopilot {
     if (m === 'FLCH') { this.gInt = undefined; this.ver = 'FLCH'; this.gammaT = Math.asin(clamp(fm.out.vs / Math.max(fm.out.tas, 30), -0.3, 0.3)); this.armed.vnav = false; if (this.mcp.at) this.thr = this.mcp.alt * FT > fm.pos.y ? 'THR CLB' : 'IDLE'; }
     if (m === 'VNAV') { if (!this.route || !this.t.vnav) return false; if (fm.onGround) this.armed.vnav = true; else { this.gInt = undefined; this.ver = 'VNAV'; this.gammaT = Math.asin(clamp(fm.out.vs / Math.max(fm.out.tas, 30), -0.3, 0.3)); } }
     if (m === 'APP') {
-      if (!this.ils && this.route?.ils) this.tuneILS(this.route.ils);
-      if (!this.ils) { this.fmaMsg = 'NO ILS TUNED'; return false; }
-      this.armed.loc = true; this.armed.gs = true;
+      const ils = this.resolveILS();
+      if (!ils) { this.fmaMsg = 'NO DESTINATION ILS'; return false; }
+      this.armed.loc = true;
+      this.armed.gs = true;
       this.gsVsT = undefined; this.gErrI = 0;
       this.fmaMsg = 'LOC G/S ARMED';
     }
@@ -100,17 +111,21 @@ export class Autopilot {
     if (!ils) { this.ilsDev = { loc: null, gs: null, dist: null }; return this.ilsDev; }
     const e = ils.end;
     const far = e.far;
-    const brgAnt = vecHeading(far.x - fm.pos.x, far.z - fm.pos.z);
-    const locDeg = angDiff(ils.course, brgAnt);
     const u = headingVec(ils.course);
     const along = (fm.pos.x - e.thr.x) * u.x + (fm.pos.z - e.thr.z) * u.z; // negative before threshold
-    const xte = (fm.pos.x - e.thr.x) * (-u.z) + (fm.pos.z - e.thr.z) * (u.x); // right of centerline
+    const xte = (fm.pos.x - e.thr.x) * (-u.z) + (fm.pos.z - e.thr.z) * u.x; // positive to the right
+    // Use runway-frame cross-track geometry, not the bearing to a distant
+    // localizer point. This keeps the course scale consistent at 30 NM and
+    // avoids the false narrow capture band that made LOC appear usable only
+    // when the aircraft spawned close to the airport.
+    const locDeg = Math.atan2(xte, Math.max(300, -along)) * RAD;
     const distGs = Math.max(10, -along + 300);
     const h = fm.pos.y - fm.gearH * 0.3 - ils.elev;
     const gsAng = Math.atan2(h, distGs) * RAD;
     const dist = Math.hypot(fm.pos.x - e.thr.x, fm.pos.z - e.thr.z);
-    const valid = dist < 30 * NM && Math.abs(angDiff(fm.heading, ils.course)) < 100 && along < e.ils.rw.len && Math.abs(locDeg) < 35;
-    this.ilsDev = { loc: valid ? -locDeg / 1.25 : null, gs: valid && along < 0 ? (3 - gsAng) / 0.35 : null, dist, along, xte, gsAng, h };
+    const valid = dist < 30 * NM && Math.abs(angDiff(fm.heading, ils.course)) < 100
+      && along < 0 && Math.abs(locDeg) < 35;
+    this.ilsDev = { loc: valid ? -locDeg / 0.35 : null, gs: valid ? (3 - gsAng) / 0.35 : null, dist, along, xte, gsAng, h };
     return this.ilsDev;
   }
 
@@ -199,7 +214,10 @@ export class Autopilot {
     if (this.armed.lnav && !fm.onGround && agl > 50) { this.lat = 'LNAV'; this.armed.lnav = false; }
     if (this.armed.vnav && !fm.onGround && agl > 400) { this.gInt = undefined; this.ver = 'VNAV'; this.armed.vnav = false; this.gammaT = gamma * DEG; }
     if (this.armed.loc && dev.loc !== null && Math.abs(dev.loc) < 1.6 && Math.abs(angDiff(hdg, this.ils.course)) < 70) { this.lat = 'LOC'; this.armed.loc = false; }
-    if (this.armed.gs && this.lat === 'LOC' && dev.gs !== null && dev.gs < 0.4 && dev.gs > -1.5) {
+    // Glide-slope capture is made from below (positive deviation), with a
+    // small tolerance for noise at the centre. The previous sign window only
+    // captured aircraft already above the beam.
+    if (this.armed.gs && this.lat === 'LOC' && dev.gs !== null && dev.gs > -0.15 && dev.gs < 1.5) {
       this.ver = 'GS'; this.armed.gs = false;
       this.gsVsT = undefined;
       this.gErrI = 0;
