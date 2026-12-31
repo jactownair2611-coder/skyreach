@@ -1189,9 +1189,11 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
         const pg = loftBand([b0, b1], 0, 1, { N: hi ? 16 : 6, m: 0 });
         // aft pylon fairing (under wing)
         const af = new THREE.SphereGeometry(1, 14, 8); af.scale(st.chord * 0.35, 0.22, 0.2); af.translate(st.le.x - st.chord * 0.85, st.le.y - st.tc * st.chord * 0.5, z * side);
-        root.add(new THREE.Mesh(mergeGeometries([pg, af.index ? af : af]), M.cowlGrey));
+        const pylonMesh = new THREE.Mesh(mergeGeometries([pg, af.index ? af : af]), M.cowlGrey);
+        pylonMesh.name = 'wing-engine-pylon';
+        root.add(pylonMesh);
       }
-      info.engines.push({ ...eng, side, pos: eng.group.position.clone() });
+      info.engines.push({ ...eng, side, pos: eng.group.position.clone(), wingMounted: true });
     }
     if (e.type === 'trijet') {
       // MD-11 centre engine: mounted on the fuselage centreline in the dorsal
@@ -1591,7 +1593,7 @@ export class AircraftVisual {
     const halfSpan = Math.max(1, this.type.span * 0.5);
     this.wingFlexHalfSpan = halfSpan;
     dst.traverse((o) => {
-      if (!o.isMesh || (o.name !== 'wingFixed' && o.name !== 'airline-wingtip-art') || !o.geometry.attributes.position) return;
+      if (!o.isMesh || !['wingFixed', 'airline-wingtip-art', 'wing-engine-pylon'].includes(o.name) || !o.geometry.attributes.position) return;
       // Each aircraft gets its own deformable wing skin; AI aircraft never mutate the shared template.
       o.geometry = o.geometry.clone();
       const position = o.geometry.attributes.position;
@@ -1611,12 +1613,25 @@ export class AircraftVisual {
       spoilers: info.surfaces.spoilers.map((s) => ({ ...s, piv: r(s.piv) })),
       elevators: info.surfaces.elevators.map((s) => ({ ...s, piv: r(s.piv) })),
       rudder: { ...info.surfaces.rudder, piv: r(info.surfaces.rudder.piv) },
-      engines: info.engines.map((e) => ({ side: e.side, fan: e.fan && r(e.fan), prop: e.prop && r(e.prop), rev: e.rev && r(e.rev), blur: e.blur && r(e.blur), group: r(e.group) })),
+      engines: info.engines.map((e) => ({ side: e.side, fan: e.fan && r(e.fan), prop: e.prop && r(e.prop), rev: e.rev && r(e.rev), blur: e.blur && r(e.blur), group: r(e.group), wingMounted: !!e.wingMounted, basePos: e.pos?.clone?.() || r(e.group).position.clone(), baseRotX: e.group.rotation.x })),
       legs: info.gear.legs.map((l) => ({ ...l, group: r(l.group), piston: r(l.piston), wheels: l.wheels.map(r), bogie: l.bogie && r(l.bogie), baseY: l.piston.position.y })),
       noseDoors: info.gear.noseDoors.map((d) => ({ ...d, piv: r(d.piv) })),
       doors: Object.fromEntries(Object.entries(info.doors).map(([k, d]) => [k, { ...d, piv: d.piv && r(d.piv), hole: d.hole && r(d.hole) }])),
       vapor: (info.vapor || []).map(r),
     };
+    // Condensation meshes are per-aircraft and follow the same spanwise flex
+    // field as the wing; shared template buffers must never be deformed by AI.
+    for (const vapor of this.parts.vapor) {
+      vapor.geometry = vapor.geometry.clone();
+      const position = vapor.geometry.attributes.position;
+      vapor.userData.flexBase = new Float32Array(position.array);
+      vapor.userData.flexWeights = new Float32Array(position.count);
+      for (let i = 0; i < position.count; i++) {
+        vapor.userData.flexWeights[i] = wingFlexWeight(position.getZ(i), halfSpan);
+      }
+      vapor.userData.flexAnchor = vapor.position.clone();
+      vapor.userData.flexAnchorWeight = wingFlexWeight(vapor.position.z, halfSpan);
+    }
     // Give each movable wing surface its own geometry buffer. These meshes are
     // normally pivoted for flap/aileron/spoiler animation; deforming their vertices
     // alongside the fixed wing prevents the controls from separating from the skin.
@@ -1873,6 +1888,39 @@ export class AircraftVisual {
 
     this._updateWingCloudWisps(dt, time);
     const P = this.parts;
+    // Wing-mounted engines and their condensation/light references use the
+    // identical flex displacement as the surrounding wing skin.
+    for (const engine of P.engines) {
+      if (!engine.wingMounted || !engine.basePos) continue;
+      engine.group.position.set(
+        engine.basePos.x,
+        engine.basePos.y + flexNow * wingFlexWeight(engine.basePos.z, this.wingFlexHalfSpan),
+        engine.basePos.z
+      );
+      engine.group.rotation.x = engine.baseRotX
+        - Math.atan(flexNow * wingFlexWeightSlope(engine.basePos.z, this.wingFlexHalfSpan));
+    }
+    const glowPos = this.glow?.geometry?.attributes?.position;
+    if (glowPos) {
+      for (let i = 0; i < this.info.lights.length; i++) {
+        const light = this.info.lights[i];
+        glowPos.setY(i, light.pos.y + flexNow * wingFlexWeight(light.pos.z, this.wingFlexHalfSpan));
+      }
+      glowPos.needsUpdate = true;
+    }
+    for (const vapor of P.vapor) {
+      const position = vapor.geometry.attributes.position;
+      if (vapor.name === 'vapor') {
+        const base = vapor.userData.flexBase, weights = vapor.userData.flexWeights;
+        for (let i = 0; i < position.count; i++) {
+          position.setY(i, base[i * 3 + 1] + flexNow * weights[i]);
+        }
+        position.needsUpdate = true;
+        vapor.geometry.computeVertexNormals();
+      } else if (vapor.userData.flexAnchor) {
+        vapor.position.y = vapor.userData.flexAnchor.y + flexNow * vapor.userData.flexAnchorWeight;
+      }
+    }
     // Aircraft-specific flap element travel and deflection. Multi-element systems
     // move their fore/aft panels by different amounts to preserve visible slot gaps.
     for (const f of P.flaps) {
@@ -1962,6 +2010,12 @@ export class AircraftVisual {
     // logo light on tail
     if (this.tailMat) this.tailMat.emissiveIntensity = st.lights.logo ? 0.35 * st.night : 0;
   }
+  _wingFlexOffsetAt(z) {
+    const flex = this.wingFlexCurrent || 0;
+    if (!flex) return 0;
+    const halfSpan = this.wingFlexHalfSpan || Math.max(1, (this.type.span || 2) * 0.5);
+    return flex * wingFlexWeight(z, halfSpan);
+  }
   _groundLightPools() {
     const st = this.state, lt = st.lights, pool = this.groundPool;
     const active = st.night > 0.025 && ((st.gear > 0.9 && (lt.landing || lt.taxi)) || this._strobeOn || this._beaconK > 0.04);
@@ -1983,7 +2037,9 @@ export class AircraftVisual {
       const on = light.kind === 'landing' ? lt.landing : lt.taxi;
       if (!on) continue;
 
-      const source = light.pos.clone().applyQuaternion(this.root.quaternion).add(this.root.position);
+      const source = light.pos.clone();
+      source.y += this._wingFlexOffsetAt(source.z);
+      source.applyQuaternion(this.root.quaternion).add(this.root.position);
       const localDir = light.kind === 'taxi' ? V(1, -0.18, 0) : light.dir.clone();
       const dir = localDir.applyQuaternion(this.root.quaternion).normalize();
       if (dir.y >= -0.012) continue;
@@ -2029,7 +2085,9 @@ export class AircraftVisual {
     for (const light of this.flashLights) {
       const flash = light.kind === 'beacon' ? this._beaconK : (this._strobeOn ? 1 : 0);
       if (flash < 0.02 || count >= 7) continue;
-      const source = light.pos.clone().applyQuaternion(this.root.quaternion).add(this.root.position);
+      const source = light.pos.clone();
+      source.y += (this.wingFlexCurrent || 0) * wingFlexWeight(source.z, this.wingFlexHalfSpan);
+      source.applyQuaternion(this.root.quaternion).add(this.root.position);
       const groundY = heightAt(source.x, source.z);
       const clearance = source.y - groundY;
       if (!Number.isFinite(clearance) || clearance < -0.2 || clearance > 110) continue;
@@ -2085,8 +2143,16 @@ export class AircraftVisual {
       const source = this.beamScratch;
       if (kind === 'landing' && this.beamLandingA) {
         source.copy(this.beamLandingA.pos);
-        if (this.beamLandingB) source.add(this.beamLandingB.pos).multiplyScalar(0.5);
-      } else if (this.beamTaxi) source.copy(this.beamTaxi.pos);
+        source.y += (this.wingFlexCurrent || 0) * wingFlexWeight(source.z, this.wingFlexHalfSpan);
+        if (this.beamLandingB) {
+          const second = this.beamLandingB.pos.clone();
+          second.y += this._wingFlexOffsetAt(second.z);
+          source.add(second).multiplyScalar(0.5);
+        }
+      } else if (this.beamTaxi) {
+        source.copy(this.beamTaxi.pos);
+        source.y += (this.wingFlexCurrent || 0) * wingFlexWeight(source.z, this.wingFlexHalfSpan);
+      }
       else source.set(0, 0, 0);
       claimAircraftBeam(this, time, dist, kind, source);
     }

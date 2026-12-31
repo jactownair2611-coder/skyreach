@@ -369,7 +369,7 @@ export function buildLayout(spec) {
   const cargoSpacing = 108;
   const remoteN = spec.remote ?? (hub ? 3 : regional ? 2 : 0);
   const remoteSpacing = largeAircraft ? 100 : 68;
-  const remoteCenterU = terminalCenterU - terminalTotalWidth / 2 - 200 - (remoteN - 1) * remoteSpacing / 2;
+  const remoteCenterU = terminalCenterU - terminalTotalWidth / 2 - 300 - (remoteN - 1) * remoteSpacing / 2;
   // Remote parking sits on its own outer apron, away from the terminal frontage.
   const remoteLaneOff = laneOff + (largeAircraft ? 155 : 125);
   const remoteNoseOff = remoteLaneOff + (largeAircraft ? 165 : regional ? 125 : 105);
@@ -478,9 +478,7 @@ export function buildLayout(spec) {
         { u: minU - endMargin, node: laneNodes[0], side: 'W' },
         { u: maxU + endMargin, node: laneNodes[laneNodes.length - 1], side: 'E' },
       ]) {
-        const laneEnd = addNode(end.u, laneV, 'lane', {
-          apron: 'remote', remoteApronEnd: true,
-        });
+        const laneEnd = addNode(end.u, laneV, 'lane', { apron: 'remote' });
         link(laneEnd, end.node, 'R' + end.side, 'lane');
         const apronPoint = W(end.u, twyOff);
         let taxiNode = twyA.find((existing) =>
@@ -980,17 +978,18 @@ export function buildLayout(spec) {
   });
   // Keep the complete terminal footprint clear of runway taxiways and their connectors.
   // Expand the terminal rectangle by a safety margin and test every taxi graph segment.
-  const terminalTaxiwayClearanceOK = edges
+  const terminalTaxiwayClearanceFailures = edges
     .filter((edge) => edge.kind === 'twy' || edge.kind === 'conn')
-    .every((edge) => {
+    .filter((edge) => {
       const a = nodes[edge.a], b = nodes[edge.b];
-      if (!a || !b) return false;
-      const aDx = a.x - C.x, aDz = a.z - C.z;
-      const bDx = b.x - C.x, bDz = b.z - C.z;
-      const ax = aDx * U.x + aDz * U.z;
-      const ay = aDx * V.x + aDz * V.z;
-      const bx = bDx * U.x + bDz * U.z;
-      const by = bDx * V.x + bDz * V.z;
+      if (!a || !b) return true;
+      // Node u/v and terminal bounds share the airport-local frame.
+      // Re-projecting world coordinates here can mix frames for offset runways
+      // and report false terminal intersections.
+      const ax = Number.isFinite(a.u) ? a.u : (a.x - C.x) * U.x + (a.z - C.z) * U.z;
+      const ay = Number.isFinite(a.v) ? a.v : (a.x - C.x) * V.x + (a.z - C.z) * V.z;
+      const bx = Number.isFinite(b.u) ? b.u : (b.x - C.x) * U.x + (b.z - C.z) * U.z;
+      const by = Number.isFinite(b.v) ? b.v : (b.x - C.x) * V.x + (b.z - C.z) * V.z;
       const dx = bx - ax, dy = by - ay;
       const minX = terminal.u0 - 35, maxX = terminal.u1 + 35;
       const minY = terminal.v0 - 35, maxY = terminal.v1 + 35;
@@ -1002,9 +1001,11 @@ export function buildLayout(spec) {
         else { if (r < t0) return false; if (r < t1) t1 = r; }
         return true;
       };
-      return !(clip(-dx, ax - minX) && clip(dx, maxX - ax)
-        && clip(-dy, ay - minY) && clip(dy, maxY - ay));
-    });
+      return clip(-dx, ax - minX) && clip(dx, maxX - ax)
+        && clip(-dy, ay - minY) && clip(dy, maxY - ay);
+    })
+    .map((edge) => ({ id: edge.id, kind: edge.kind, name: edge.name, a: edge.a, b: edge.b, aU: nodes[edge.a]?.u, aV: nodes[edge.a]?.v, bU: nodes[edge.b]?.u, bV: nodes[edge.b]?.v, terminal: { u0: terminal.u0, u1: terminal.u1, v0: terminal.v0, v1: terminal.v1 } }));
+  const terminalTaxiwayClearanceOK = terminalTaxiwayClearanceFailures.length === 0;
 
   // Check each concourse taxilane against every actual pier footprint.
   // Unlike the terminal's broad bounding box, these footprints preserve the
@@ -1068,6 +1069,7 @@ export function buildLayout(spec) {
     taxiwaySeparationOK,
     runwayTerminalClearanceOK,
     terminalTaxiwayClearanceOK,
+    terminalTaxiwayClearanceFailures,
     terminalConcourseLaneClearanceOK,
     concourseCount: terminalConcourseCount,
     concourseGateCounts: terminalConcourseSizes,

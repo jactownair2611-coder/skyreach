@@ -1453,6 +1453,33 @@ export class Traffic {
     f.wps = wps;
     f.wpi = 0;
   }
+  planRecoveryIntercept(f) {
+    const { along, cross } = this.rwFrame(f, f.x, f.z);
+    const side = this.chooseApproachSide(f, cross);
+    const offset = ['mountain', 'cliff', 'mesa', 'valley'].includes(f.approachProfile)
+      ? 9000 : f.ap.size === 'small' ? 4800 : isHeavy(f.t) ? 8200 : 6800;
+    // Always rejoin from a real downwind/base leg. Do not generate an IAF
+    // behind the aircraft's current position, which can create endless turns.
+    const downwindAlong = Math.max(22000, Math.max(0, along) + 9000);
+    f.wps = [
+      { ...this.rwPoint(f, clamp(downwindAlong, 22000, 36000), side * offset), name: 'RECOVERY-DOWNWIND' },
+      { ...this.rwPoint(f, 15000, side * offset * 0.72), name: 'RECOVERY-BASE' },
+      { ...this.rwPoint(f, 10500, side * 2600), name: 'RECOVERY-INTERCEPT' },
+      { ...this.rwPoint(f, 7500, 0), name: 'FAF' }
+    ];
+    f.wpi = 0;
+    f.approachSide = side;
+    f.state = 'arrive';
+    f.gsCap = false;
+    f.vsCmd = null;
+    f.spoilers = 0;
+    f.holdT = 0;
+    f.holdHdg = null;
+    f._arriveWatchIndex = -1;
+    f._arriveWatchDist = Infinity;
+    f._arriveStall = 0;
+    f.timer = 0;
+  }
   distToGo(f) {
     if (!f.wps) return apDist(f, f.ap);
     let d = 0, px = f.x, pz = f.z;
@@ -1512,9 +1539,52 @@ export class Traffic {
       this.setLights(f, 'air');
     } else if (f.state === 'descent' || f.state === 'arrive') {
       if (!f.arrRw || !f.wps) this.arrivalSetup(f);
-      const nav = this.navWps(f);
+      let nav = this.navWps(f);
       tgtHdg = nav.hdg;
       const dTogo = this.distToGo(f);
+      // Arrival routes must make measurable progress. A stale waypoint or a
+      // repeated turn can otherwise leave an aircraft circling forever in ARRIVE.
+      if (f.state === 'arrive') {
+        const wp = f.wps?.[f.wpi];
+        const wpDist = wp ? Math.hypot(wp.x - f.x, wp.z - f.z) : Infinity;
+        if (f._arriveWatchIndex !== f.wpi || !Number.isFinite(f._arriveWatchDist)) {
+          f._arriveWatchIndex = f.wpi;
+          f._arriveWatchDist = wpDist;
+          f._arriveStall = 0;
+        } else if (wpDist < f._arriveWatchDist - 8) {
+          f._arriveWatchDist = wpDist;
+          f._arriveStall = 0;
+        } else {
+          f._arriveStall = (f._arriveStall || 0) + dt;
+        }
+        if (f._arriveStall > 38) {
+          const frame = this.rwFrame(f, f.x, f.z);
+          if ((f._arriveRecoveries || 0) < 1) {
+            f._arriveRecoveries = 1;
+            this.planRecoveryIntercept(f);
+            nav = this.navWps(f);
+            tgtHdg = nav.hdg;
+          } else if (frame.along > 9000) {
+            // Last-resort bounded intercept: one centreline join and the FAF,
+            // never another full pattern that can reproduce the same orbit.
+            f._arriveRecoveries = 2;
+            const joinAlong = clamp(frame.along - 2600, 8200, 15000);
+            f.wps = [
+              { ...this.rwPoint(f, joinAlong, clamp(frame.cross * 0.18, -2200, 2200)), name: 'DIRECT-INTERCEPT' },
+              { ...this.rwPoint(f, 7500, 0), name: 'FAF' },
+            ];
+            f.wpi = 0;
+            f._arriveWatchIndex = -1;
+            f._arriveWatchDist = Infinity;
+            f._arriveStall = 0;
+            nav = this.navWps(f);
+            tgtHdg = nav.hdg;
+          } else {
+            this.goAround(f);
+            return;
+          }
+        }
+      }
       // Follow a managed three-degree path to the pattern altitude, then reduce
       // speed according to aircraft class rather than sending every aircraft to 180 kt.
       const prof = f.patAlt + Math.max(0, dTogo - 16000) * Math.tan(3 * DEG);
@@ -1544,43 +1614,52 @@ export class Traffic {
         const aligned = along > 4000 && along < 24000
           && Math.abs(cross) < Math.max(250, f.arrRw.rw.width * 0.85)
           && Math.abs(angDiff(f.hdg, f.arrRw.end.hdg)) < 15;
+        // If the waypoint list ends before the aircraft is established on
+        // the runway centreline, do not keep steering at the runway from a
+        // stale terminal waypoint. Rebuild a bounded downwind/base intercept
+        // from the aircraft's current position so it has a real route to fly.
+        if (nav.done && !aligned && along > 5000) {
+          this.planRecoveryIntercept(f);
+          tgtHdg = this.navWps(f).hdg;
         // Only aircraft ahead on this runway can delay this arrival.
-        const trafficGap = this.gapAhead(f, along);
-        if (trafficGap < 10000 && along > 8000) {
-          this.orbit(f, 'traffic'); f.say('hold');
-        } else if (!aligned && along < 5000) {
+        } else {
+          const trafficGap = this.gapAhead(f, along);
+          if (trafficGap < 10000 && along > 8000) {
+            // Re-sequence with a defined downwind/base route. A heading-only
+            // traffic hold can look like an endless orbit when the aircraft
+            // rejoins from a poor position.
+            this.planRecoveryIntercept(f);
+            tgtHdg = this.navWps(f).hdg;
+          } else if (!aligned && along < 5000) {
           this.goAround(f);
           return;
         } else if (!aligned) {
           // Continue a controlled localizer intercept rather than declaring final
           // while still significantly displaced from the runway course.
           tgtHdg = wrap360(f.arrRw.end.hdg - clamp(Math.atan2(cross, Math.max(1800, along)) * RAD * 1.8, -35, 35));
-        } else {
-          f.state = 'final'; f.gsCap = false; f.timer = 0; f.say('final', { rw: f.arrRw.end.name });
+          } else {
+            f.state = 'final'; f.gsCap = false; f.timer = 0; f.say('final', { rw: f.arrRw.end.name });
+          }
         }
       }
       this.setLights(f, 'air');
     } else if (f.state === 'hold') {
-      // Hold only for a bounded interval. Once the delay expires, rebuild the
-      // arrival from the aircraft's present position instead of orbiting forever
-      // while waiting to reach the original pattern altitude.
+      // A hold is a temporary sequencing action, never a permanent orbit.
+      // Release after the maximum delay even if a stale traffic estimate remains.
       f.holdT -= dt;
-      tgtHdg = wrap360(f.hdg + f.holdDir * 40);
-      tgtSpd = Math.max(this.t2vapp(f) * 1.55 * KT, 160 * KT);
+      // Keep a fixed, bounded hold heading. Recomputing this from the current
+      // heading every frame creates a moving target and makes the aircraft orbit.
+      tgtHdg = Number.isFinite(f.holdHdg) ? f.holdHdg : wrap360(f.hdg + f.holdDir * 40);
+      tgtSpd = Math.max(this.t2vapp(f) * 1.45 * KT, 150 * KT);
       tgtAlt = Math.max(f.patAlt, f.y - 600 * dt);
       vsDn = 15;
       f.spoilers = f.y - f.patAlt > 200 ? 0.6 : 0;
       if (f.holdT <= 0) {
         const holdAlong = this.rwFrame(f, f.x, f.z).along;
         const trafficStillClose = this.gapAhead(f, holdAlong) < 4200;
-        if (!trafficStillClose || f.holdT < -25) {
-          // Step the pattern altitude down in manageable increments if the
-          // aircraft entered the hold high, preventing repeated high-orbit loops.
+        if (!trafficStillClose || f.holdT < -20) {
           f.patAlt = Math.min(f.patAlt, Math.max(runwayElev + 1800 * FT, f.y - 1800 * FT));
-          f.state = 'arrive';
-          this.planPattern(f);
-          f.spoilers = 0;
-          f.holdT = 0;
+          this.planRecoveryIntercept(f);
         }
       }
     } else if (f.state === 'goAround') {
@@ -1594,9 +1673,8 @@ export class Traffic {
       if (apAgl > 200 * FT) f.gear = 0;
       if (apAgl > 800 * FT) f.flaps = Math.max(0.4, f.flaps - 0.1 * dt);
       if (f.y > runwayElev + 2700 * FT) {
-        f.state = 'arrive';
         f.patAlt = Math.max(f.patAlt || runwayElev, runwayElev + 3000 * FT);
-        this.planPattern(f);
+        this.planRecoveryIntercept(f);
       }
       this.setLights(f, 'air');
     } else if (f.state === 'final' || f.state === 'flare') {
@@ -1645,7 +1723,11 @@ export class Traffic {
       // spacing on final: slow early behind slower traffic, make a 360 if too close, go around only on short final
       const gap = this.gapAhead(f, along);
       if (gap < 14000) tgtSpd = Math.min(tgtSpd, vapp);
-      if (gap < 8500 && along > 9000 && f.state === 'final') { this.orbit(f, 'traffic'); f.say('hold'); return; }
+      if (gap < 8500 && along > 9000 && f.state === 'final') {
+        // A short-final conflict is a go-around, not a 360-degree orbit.
+        this.goAround(f);
+        return;
+      }
       if (along < 7000 && !f.lock) {
         if (this.lockRunway(f, ap, f.rw)) f.say('landingClear', { rw: e.name });
         else if (along < 700) { this.goAround(f); return; }
@@ -1851,7 +1933,14 @@ export class Traffic {
     const turnRate = (9.81 * Math.tan(f.roll * DEG)) / Math.max(50, f.v) / DEG;
     f.hdg = wrap360(f.hdg + turnRate * dt);
     f.v += clamp(tgtSpd - f.v, -0.9 * dt, 1.4 * dt);
-    const vsBase = f.vsCmd != null && f.state === 'final' ? f.vsCmd : clamp((tgtAlt - f.y) * 0.09, -vsDn, vsUp);
+    // Damped altitude capture prevents heavy aircraft from hunting above and
+    // below the selected cruise level after a climb or a small gust.
+    const altitudeError = tgtAlt - f.y;
+    const verticalGain = f.state === 'cruise' ? 0.022 : 0.045;
+    const verticalDamping = isHeavy(f.t) ? 0.78 : f.t.cat === 'wide' ? 0.70 : 0.62;
+    const vsBase = f.vsCmd != null && f.state === 'final'
+      ? f.vsCmd
+      : clamp(altitudeError * verticalGain - f.vs * verticalDamping, -vsDn, vsUp);
     const vsT = clamp(vsBase + gustVertical, -vsDn, vsUp);
     f.vs += clamp(vsT - f.vs, -1.3 * dt, 1.3 * dt);
     f.y += f.vs * dt;
@@ -1879,7 +1968,7 @@ export class Traffic {
     }
     return g;
   }
-  orbit(f, why) { f.state = 'hold'; f.holdT = why === 'traffic' ? 45 : 35; f.holdDir = this.rwFrame(f, f.x, f.z).cross >= 0 ? 1 : -1; f.vsCmd = null; }
+  orbit(f, why) { f.state = 'hold'; f.holdT = why === 'traffic' ? 45 : 35; f.holdDir = this.rwFrame(f, f.x, f.z).cross >= 0 ? 1 : -1; f.holdHdg = wrap360(f.hdg + f.holdDir * 40); f.vsCmd = null; }
   t2vapp(f) { return f.t.vref + 5; }
   goAround(f) {
     this.unlock(f); f.state = 'goAround'; f.timer = 0; f.vsCmd = null; f.spoilers = 0; f.rev = 0; f.flaps = Math.min(f.flaps, 0.65);

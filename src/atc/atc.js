@@ -590,14 +590,16 @@ export class ATC {
     const vec = Math.round(vecHeading(ix - P.fm.pos.x, iz - P.fm.pos.z) / 5) * 5 || 360;
     const ils = e.ils;
     if (kind === 'ils') {
-      const receiver = P.sim?.ap || P.ap;
-      if (!ils || typeof receiver?.tuneILS !== 'function' || !receiver.tuneILS(ils)) {
+      // Prefer the player autopilot, then the simulator-owned alias. The
+      // latter can exist as a wrapper without exposing the NAV receiver.
+      const receiver = [P.ap, P.sim?.ap].find((candidate) => typeof candidate?.tuneILS === 'function');
+      if (!ils || !receiver || !receiver.tuneILS(ils)) {
         this.atcSay(fc, cs + ', unable ILS approach runway ' + e.name + '; runway ILS data or aircraft NAV receiver is unavailable.');
         return;
       }
       s.ils = ils;
       s.lastDescentClearanceFt = null;
-      receiver.mcp.alt = alt;
+      if (receiver.mcp) receiver.mcp.alt = alt;
       this.atcSay(fc, cs + ', fly heading ' + String(vec).padStart(3, '0') + ', descend and maintain ' + fmtAlt(alt) +
         ', cleared ILS runway ' + e.name + ' approach, localizer ' + ils.freq + ' course ' + String(Math.round(e.hdg)).padStart(3, '0') + '.');
     } else {

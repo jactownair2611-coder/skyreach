@@ -190,7 +190,7 @@ export class FlightMapUI {
   }
 
   drawRoute(player) {
-    const route = mapPlayer?.ap?.route;
+    const route = player?.ap?.route;
     const legs = route?.legs;
     const fm = player?.fm;
     if (!Array.isArray(legs) || !legs.length || !fm?.pos) return;
@@ -338,7 +338,7 @@ export class FlightMapUI {
     }
     if (drive?.active) this.drawPlane(drive.x, drive.z, drive.heading, '#ffb36b', 5.2, false);
 
-    const route = player?.ap?.route;
+    const route = mapPlayer?.ap?.route;
     const destination = route?.dest || mapPlayer?.dest?.id || 'NO ACTIVE ROUTE';
     const title = mapPlayer ? `${mapPlayer.callsign || 'PLAYER'} · ${mapPlayer.typeId || ''} · DEST ${destination}` : 'No player aircraft selected';
     this.lastSummary = `AI ${flights.length} · ${airborne} airborne · ${onGround} ground · ${title}`;

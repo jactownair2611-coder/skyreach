@@ -1,9 +1,73 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { glideSlopeVerticalSpeed } from '../src/sim/autopilot.js';
-import { bestRunwayEnd, landingRunwayRequiredLength, departureRunwayRequiredLength } from '../src/sim/nav.js';
+import { Autopilot, glideSlopeVerticalSpeed } from '../src/sim/autopilot.js';
+import { bestRunwayEnd, landingRunwayRequiredLength, departureRunwayRequiredLength, ILS } from '../src/sim/nav.js';
 import { routeClassForDistance, turnaroundDurationFor, blockTimeSecondsFor } from '../src/ai/airlineSchedule.js';
 const trafficSource = readFileSync(new URL('../src/ai/traffic.js', import.meta.url), 'utf8');
+
+
+const cockpitSource = readFileSync(new URL('../src/cockpit/cockpit.js', import.meta.url), 'utf8');
+const flightMapSource = readFileSync(new URL('../src/ui/flightMap.js', import.meta.url), 'utf8');
+const aircraftModelSource = readFileSync(new URL('../src/aircraft/model.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../src/sim/autopilot.js', import.meta.url), 'utf8');
+const ils = {
+  freq: 110.3, course: 90, elev: 12,
+  end: { thr: { x: 0, z: 0 }, far: { x: 18000, z: 0 }, hdg: 90,
+    ils: { rw: { len: 3000 } } }
+};
+const fmStub = {
+  t: { vr: 120, vref: 130, lnav: true, vnav: true, mass: { mtow: 78000 } },
+  onGround: false, heading: 90, pos: { x: -30000, y: 1583, z: 0 },
+  gearH: 2, out: { vs: -3, tas: 70, ias: 70, agl: 700, trk: 90, gs: 70 },
+  ctl: { thr: [0.4], rev: [false], elev: 0, ail: 0, rud: 0, tiller: 0, trim: 0 },
+  sys: {}, pitch: 2, bank: 0, w: { y: 0 }, stall: 0,
+  surf: { slat: 0, groundSpoiler: 0 }, eng: []
+};
+const sysStub = { ac: true, dc: true, sw: { yawDamper: true, autobrake: 'OFF' } };
+const apTest = new Autopilot(fmStub, sysStub);
+apTest.route = { ils };
+assert.equal(apTest.setLat('LOC'), true, 'LOC button accepts a valid destination ILS from the flight plan');
+assert.equal(apTest.armed.loc, true, 'LOC button arms localizer capture');
+assert.equal(apTest.ils, ils, 'LOC automatically tunes the destination runway ILS');
+const fallbackAp = new Autopilot({ ...fmStub, pos: { ...fmStub.pos } }, sysStub);
+const fallbackIls = ILS[0];
+fallbackAp.route = { dest: fallbackIls.ap, arrRwy: fallbackIls.rwy };
+assert.equal(fallbackAp.setLat('LOC'), true, 'LOC resolves an ILS from the planned destination runway when the route payload has no embedded ILS');
+assert.equal(fallbackAp.ils, fallbackIls, 'the destination/runway lookup tunes the correct localizer');
+const armedDeviation = apTest.ilsDeviation();
+assert.notEqual(armedDeviation.loc, null, 'the inbound aircraft receives a valid localizer deviation on the correct side of the runway');
+assert.notEqual(armedDeviation.gs, null, 'the inbound aircraft receives a valid glideslope deviation before the threshold');
+assert.ok(armedDeviation.loc !== null && Math.abs(armedDeviation.loc) < 1.6,
+  'the on-course test aircraft is inside the localizer capture window');
+assert.ok(armedDeviation.gs !== null && armedDeviation.gs > -0.15 && armedDeviation.gs < 1.5,
+  'the 16 NM test aircraft is on or just below the glide path capture window');
+apTest.armed.loc = false;
+assert.equal(apTest.setVer('APP'), true, 'APP button accepts a valid destination ILS');
+assert.equal(apTest.armed.loc, true, 'APP arms localizer capture');
+assert.equal(apTest.armed.gs, true, 'APP arms glideslope capture');
+assert.ok(cockpitSource.includes("id: 'loc'") && cockpitSource.includes("click: () => ap.setLat('LOC')"),
+  'cockpit LOC control is wired to the autopilot localizer arming method');
+assert.ok(cockpitSource.includes("id: 'app'") && cockpitSource.includes("if (ap.setVer('APP')) mcp.autoland = true"),
+  'cockpit APR/APP control is wired to the autopilot approach arming method');
+assert.ok(source.includes('resolveILS()') && source.includes('this.route?.ils')
+  && source.includes('dev.gs > -0.15 && dev.gs < 1.5'),
+  'LOC and APP resolve the destination ILS and capture the glide slope from below');
+assert.ok(armedDeviation.dist > 10 * 1852,
+  'LOC and APP arm and produce valid guidance beyond the 10 NM quick-start range');
+assert.ok(flightMapSource.includes('const route = player?.ap?.route;')
+  && flightMapSource.includes('const route = mapPlayer?.ap?.route;'),
+  'the flight map draws and labels the active player flight plan from the correct scope');
+const drawRouteBlock = flightMapSource.slice(flightMapSource.indexOf('  drawRoute(player)'), flightMapSource.indexOf('  drawWeatherLayer('));
+assert.ok(!drawRouteBlock.includes('mapPlayer'), 'flight-plan drawing does not reference an out-of-scope player variable');
+assert.ok(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8').includes('fleet-wing-flex-effects-04')
+  && source.includes('ilsFor(this.route?.dest, this.route?.arrRwy)'),
+  'the browser refreshes the wing-flex module and the autopilot can resolve the destination runway ILS');
+assert.ok(aircraftModelSource.includes('wingMounted: true')
+  && aircraftModelSource.includes('engine.group.position.set(')
+  && aircraftModelSource.includes('vapor.userData.flexWeights')
+  && aircraftModelSource.includes("'wing-engine-pylon'")
+  && aircraftModelSource.includes('glowPos.needsUpdate = true'),
+  'wing-mounted engines, condensation and light points follow the same flex deformation as the wing');
 
 const pathVs = -70 * Math.tan(3 * Math.PI / 180);
 const dt = 1 / 30;
@@ -41,7 +105,6 @@ for (let i = 0; i < 900; i++) {
 assert.ok(maxCommand - minCommand < 1.5,
   'moderate ILS noise does not create large climb/descent hunting');
 
-const source = readFileSync(new URL('../src/sim/autopilot.js', import.meta.url), 'utf8');
 assert.ok(source.includes('this.ver = \'FLARE\'; this.flare = true;'));
 assert.ok(!source.includes("if (agl > 70) { this.ver = 'GS'; this.flare = false; }"),
   'radio-altitude bounce cannot re-enter glide-slope capture after flare');
@@ -117,10 +180,34 @@ assert.ok(trafficSource.includes("case 'gateWait'"),
   'arrivals wait for a compatible stand instead of disappearing when the apron is full');
 assert.ok(trafficSource.includes('const runFullTurn = !!this._groundTurnPending'),
   'full ground servicing is deferred until the aircraft is near the player');
-assert.ok(trafficSource.includes("const terrainProfile = ['mountain', 'cliff', 'mesa', 'valley'].includes(f.approachProfile)")
-  && trafficSource.includes('ap.elev + Math.max(0, runwayAlong - 900) * Math.tan(3 * DEG) + 15'),
-  'non-terrain arrivals descend on the runway glide path before localizer capture');
-assert.ok(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8').includes('ai-glideslope-managed-descent-02'),
-  'the browser loads the managed AI arrival profile');
+assert.ok(trafficSource.includes("const terrainApproach = ['mountain', 'cliff', 'mesa', 'valley'].includes(ap.approachFeature)")
+  && trafficSource.includes('const prof = f.patAlt + Math.max(0, dTogo - 16000) * Math.tan(3 * DEG)'),
+  'AI arrivals use a managed three-degree descent to pattern altitude before localizer capture');
+assert.ok(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8').includes('ai-arrival-recovery-10'),
+  'the browser loads the bounded AI arrival recovery profile');
 
+assert.ok(trafficSource.includes('f._arriveStall > 38')
+  && trafficSource.includes("name: 'DIRECT-INTERCEPT'")
+  && trafficSource.includes('const verticalDamping = isHeavy(f.t) ? 0.78'),
+  'AI arrivals have a bounded no-progress recovery and heavy-aircraft cruise altitude damping');
+assert.ok(trafficSource.includes('planRecoveryIntercept(f)')
+  && trafficSource.includes('RECOVERY-DOWNWIND')
+  && trafficSource.includes('RECOVERY-INTERCEPT'),
+  'go-arounds and expired holds must rejoin through a bounded downwind/base/intercept route');
+assert.ok(trafficSource.includes('if (nav.done && !aligned && along > 5000)')
+  && trafficSource.includes('this.planRecoveryIntercept(f);')
+  && trafficSource.includes('tgtHdg = this.navWps(f).hdg;'),
+  'an exhausted off-centreline arrival route must rebuild a bounded intercept instead of circling on a stale heading');
+assert.ok(!trafficSource.includes("this.orbit(f, 'traffic')")
+  && trafficSource.includes('A short-final conflict is a go-around, not a 360-degree orbit.')
+  && trafficSource.includes('Re-sequence with a defined downwind/base route.'),
+  'AI traffic conflicts must use managed route resequencing or a go-around, never a repeated traffic orbit');
+assert.ok(trafficSource.includes('if (!trafficStillClose || f.holdT < -20)')
+  && trafficSource.includes('this.planRecoveryIntercept(f)'),
+  'AI traffic holds must time out instead of circling indefinitely');
+assert.ok(trafficSource.includes('f.holdHdg = wrap360(f.hdg + f.holdDir * 40)')
+  && trafficSource.includes('Number.isFinite(f.holdHdg) ? f.holdHdg'),
+  'AI traffic holds fly a fixed heading instead of chasing a moving heading target in a circle');
+assert.ok(trafficSource.includes('f.holdHdg = null;'),
+  'recovery intercept clears the temporary hold heading before rejoining the approach');
 console.log('Autoland and airline operations checks passed: safe touchdowns, persistent flight schedules, stand reservations and turnaround profiles.');
