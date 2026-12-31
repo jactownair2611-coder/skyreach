@@ -1453,33 +1453,6 @@ export class Traffic {
     f.wps = wps;
     f.wpi = 0;
   }
-  planRecoveryIntercept(f) {
-    const { along, cross } = this.rwFrame(f, f.x, f.z);
-    const side = this.chooseApproachSide(f, cross);
-    const offset = ['mountain', 'cliff', 'mesa', 'valley'].includes(f.approachProfile)
-      ? 9000 : f.ap.size === 'small' ? 4800 : isHeavy(f.t) ? 8200 : 6800;
-    // Always rejoin from a real downwind/base leg. Do not generate an IAF
-    // behind the aircraft's current position, which can create endless turns.
-    const downwindAlong = Math.max(22000, Math.max(0, along) + 9000);
-    f.wps = [
-      { ...this.rwPoint(f, clamp(downwindAlong, 22000, 36000), side * offset), name: 'RECOVERY-DOWNWIND' },
-      { ...this.rwPoint(f, 15000, side * offset * 0.72), name: 'RECOVERY-BASE' },
-      { ...this.rwPoint(f, 10500, side * 2600), name: 'RECOVERY-INTERCEPT' },
-      { ...this.rwPoint(f, 7500, 0), name: 'FAF' }
-    ];
-    f.wpi = 0;
-    f.approachSide = side;
-    f.state = 'arrive';
-    f.gsCap = false;
-    f.vsCmd = null;
-    f.spoilers = 0;
-    f.holdT = 0;
-    f.holdHdg = null;
-    f._arriveWatchIndex = -1;
-    f._arriveWatchDist = Infinity;
-    f._arriveStall = 0;
-    f.timer = 0;
-  }
   distToGo(f) {
     if (!f.wps) return apDist(f, f.ap);
     let d = 0, px = f.x, pz = f.z;
