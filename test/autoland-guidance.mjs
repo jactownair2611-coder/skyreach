@@ -7,6 +7,8 @@ const trafficSource = readFileSync(new URL('../src/ai/traffic.js', import.meta.u
 
 
 const cockpitSource = readFileSync(new URL('../src/cockpit/cockpit.js', import.meta.url), 'utf8');
+const flightMapSource = readFileSync(new URL('../src/ui/flightMap.js', import.meta.url), 'utf8');
+const aircraftModelSource = readFileSync(new URL('../src/aircraft/model.js', import.meta.url), 'utf8');
 const ils = {
   freq: 110.3, course: 90, elev: 12,
   end: { thr: { x: 0, z: 0 }, far: { x: 18000, z: 0 }, hdg: 90,
@@ -14,7 +16,7 @@ const ils = {
 };
 const fmStub = {
   t: { vr: 120, vref: 130, lnav: true, vnav: true, mass: { mtow: 78000 } },
-  onGround: false, heading: 90, pos: { x: -12000, y: 700, z: 0 },
+  onGround: false, heading: 90, pos: { x: -30000, y: 1583, z: 0 },
   gearH: 2, out: { vs: -3, tas: 70, ias: 70, agl: 700, trk: 90, gs: 70 },
   ctl: { thr: [0.4], rev: [false], elev: 0, ail: 0, rud: 0, tiller: 0, trim: 0 },
   sys: {}, pitch: 2, bank: 0, w: { y: 0 }, stall: 0,
@@ -31,8 +33,8 @@ assert.notEqual(armedDeviation.loc, null, 'the inbound aircraft receives a valid
 assert.notEqual(armedDeviation.gs, null, 'the inbound aircraft receives a valid glideslope deviation before the threshold');
 assert.ok(armedDeviation.loc !== null && Math.abs(armedDeviation.loc) < 1.6,
   'the on-course test aircraft is inside the localizer capture window');
-assert.ok(armedDeviation.gs !== null && armedDeviation.gs > -1.5 && armedDeviation.gs < 0.4,
-  'the test aircraft is inside the glideslope capture window');
+assert.ok(armedDeviation.gs !== null && armedDeviation.gs > -0.15 && armedDeviation.gs < 1.5,
+  'the 16 NM test aircraft is on or just below the glide path capture window');
 apTest.armed.loc = false;
 assert.equal(apTest.setVer('APP'), true, 'APP button accepts a valid destination ILS');
 assert.equal(apTest.armed.loc, true, 'APP arms localizer capture');
@@ -41,6 +43,21 @@ assert.ok(cockpitSource.includes("id: 'loc'") && cockpitSource.includes("click: 
   'cockpit LOC control is wired to the autopilot localizer arming method');
 assert.ok(cockpitSource.includes("id: 'app'") && cockpitSource.includes("if (ap.setVer('APP')) mcp.autoland = true"),
   'cockpit APR/APP control is wired to the autopilot approach arming method');
+assert.ok(source.includes('resolveILS()') && source.includes('this.route?.ils')
+  && source.includes('dev.gs > -0.15 && dev.gs < 1.5'),
+  'LOC and APP resolve the destination ILS and capture the glide slope from below');
+assert.ok(armedDeviation.dist > 10 * 1852,
+  'LOC and APP arm and produce valid guidance beyond the 10 NM quick-start range');
+assert.ok(flightMapSource.includes('const route = player?.ap?.route;')
+  && flightMapSource.includes('const route = mapPlayer?.ap?.route;'),
+  'the flight map draws and labels the active player flight plan from the correct scope');
+const drawRouteBlock = flightMapSource.slice(flightMapSource.indexOf('  drawRoute(player)'), flightMapSource.indexOf('  drawWeatherLayer('));
+assert.ok(!drawRouteBlock.includes('mapPlayer'), 'flight-plan drawing does not reference an out-of-scope player variable');
+assert.ok(aircraftModelSource.includes('wingMounted: true')
+  && aircraftModelSource.includes('engine.group.position.set(')
+  && aircraftModelSource.includes('vapor.userData.flexWeights')
+  && aircraftModelSource.includes('glowPos.needsUpdate = true'),
+  'wing-mounted engines, condensation and light points follow the same flex deformation as the wing');
 
 const pathVs = -70 * Math.tan(3 * Math.PI / 180);
 const dt = 1 / 30;
@@ -157,9 +174,13 @@ assert.ok(trafficSource.includes('const runFullTurn = !!this._groundTurnPending'
 assert.ok(trafficSource.includes("const terrainApproach = ['mountain', 'cliff', 'mesa', 'valley'].includes(ap.approachFeature)")
   && trafficSource.includes('const prof = f.patAlt + Math.max(0, dTogo - 16000) * Math.tan(3 * DEG)'),
   'AI arrivals use a managed three-degree descent to pattern altitude before localizer capture');
-assert.ok(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8').includes('ai-arrival-recovery-08'),
+assert.ok(readFileSync(new URL('../src/main.js', import.meta.url), 'utf8').includes('ai-arrival-recovery-09'),
   'the browser loads the bounded AI arrival recovery profile');
 
+assert.ok(trafficSource.includes('f._arriveStall > 38')
+  && trafficSource.includes("name: 'DIRECT-INTERCEPT'")
+  && trafficSource.includes('const verticalDamping = isHeavy(f.t) ? 0.78'),
+  'AI arrivals have a bounded no-progress recovery and heavy-aircraft cruise altitude damping');
 assert.ok(trafficSource.includes('planRecoveryIntercept(f)')
   && trafficSource.includes('RECOVERY-DOWNWIND')
   && trafficSource.includes('RECOVERY-INTERCEPT'),
