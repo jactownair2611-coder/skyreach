@@ -16,6 +16,9 @@ assert.equal(felliaInternational.length, 4);
 assert.deepEqual(felliaInternational.map((a) => a.runways.length), [3, 2, 1, 4],
   'the four international airports have distinct runway layouts');
 assert.equal(airport('FLCH').runways.length, 3, 'Coralhaven has triple parallel runways');
+const coralhaven = airport('FLCH');
+assert.deepEqual(coralhaven.runways.map((rw) => Math.round(rw.v)).sort((a, b) => a - b), [-1400, -700, 0],
+  'Coralhaven keeps all three parallel runway centerlines in a compact 700 m group');
 assert.equal(airport('FLSU').runways.length, 2, 'Palmereef has intersecting runways');
 assert.equal(airport('FLBP').runways.length, 1, 'Beachport is a single-runway coastal field');
 assert.equal(airport('FLAZ').runways.length, 4, 'Azure Range has four intersecting runways');
