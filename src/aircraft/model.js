@@ -2079,7 +2079,9 @@ export class AircraftVisual {
     for (const light of this.flashLights) {
       const flash = light.kind === 'beacon' ? this._beaconK : (this._strobeOn ? 1 : 0);
       if (flash < 0.02 || count >= 7) continue;
-      const source = light.pos.clone().applyQuaternion(this.root.quaternion).add(this.root.position);
+      const source = light.pos.clone();
+      source.y += (this.wingFlexCurrent || 0) * wingFlexWeight(source.z, this.wingFlexHalfSpan);
+      source.applyQuaternion(this.root.quaternion).add(this.root.position);
       const groundY = heightAt(source.x, source.z);
       const clearance = source.y - groundY;
       if (!Number.isFinite(clearance) || clearance < -0.2 || clearance > 110) continue;
