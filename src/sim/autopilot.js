@@ -251,12 +251,16 @@ export class Autopilot {
         phiT = clamp(angDiff(o.trk, trkT) * trackGain, -bl, bl);
         this.xte = xte;
       }
-    } else if (this.lat === 'LOC' && this.ils) {
+    } else if ((this.lat === 'LOC' || this.armed.loc) && this.ils && dev.xte !== undefined && dev.along < 0 && dev.dist < 30 * NM) {
+      // While LOC is armed, actively intercept the beam instead of waiting
+      // for an already-captured deviation. Once captured, the same bounded
+      // cross-track controller tracks the runway centreline.
       const xte = dev.xte;
       const gain = clamp(dev.dist / 8000, 0.3, 1.2);
       const wxTurb = this.weather?.turbulenceAt ? this.weather.turbulenceAt(fm.pos, agl * FT) : 0;
       const locGain = 1.5 + Math.min(0.65, wxTurb * 0.22);
-      const trkT = wrap360(this.ils.course - clamp(xte * 0.06 / gain, -30, 30));
+      const interceptLimit = this.armed.loc ? 25 : 30;
+      const trkT = wrap360(this.ils.course - clamp(xte * 0.06 / gain, -interceptLimit, interceptLimit));
       phiT = clamp(angDiff(o.trk, trkT) * locGain, -bl, bl);
       if (agl < 200) phiT = clamp(phiT, -5, 5);
     } else if (this.lat === 'ROLLOUT') phiT = 0;
