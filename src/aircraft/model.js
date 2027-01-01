@@ -287,6 +287,10 @@ function wingtipStations(t, tip, side, planform) {
         cd.applyAxisAngle(up, stations[i].twist).normalize();
         stations[i].frame = { cd, up };
       }
+      // Reuse the first measured section frame at the wing/wingtip seam.
+      tip.chord = stations[0].chord;
+      tip.tc = stations[0].tc;
+      tip.frame = stations[0].frame;
       return stations.slice(1);
     }
     const rake = rakedWingtipLength(t), n = 12;
