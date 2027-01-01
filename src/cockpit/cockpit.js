@@ -104,6 +104,7 @@ export class Cockpit {
       yellow: new THREE.MeshStandardMaterial({ color: 0xd8b000, roughness: 0.5 }),
       gearKnob: new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.4 }),
     };
+    if (visual.typeId === 'F22') { this._fighterDeck(); return; }
     this._layout();
     this._shell();
     this._interior();
@@ -119,6 +120,105 @@ export class Cockpit {
     this.flood = new THREE.PointLight(0xffd7a0, 0, 2.6, 1.6); this.flood.position.copy(this.E).add(V(0.35, 0.55, 0));
     this.dome = new THREE.PointLight(0xfff0dd, 0, 3.5, 1.4); this.dome.position.copy(this.E).add(V(-0.25, 0.72, 0));
     visual.root.add(this.flood, this.dome);
+  }
+
+  // Dedicated single-seat fighter cockpit: HUD, three MFDs and centre sidestick.
+  _fighterDeck() {
+    this.fam = 'fighter'; this.sidestick = true;
+    this.group = new THREE.Group(); this.group.name = 'f22-cockpit'; this.group.visible = false;
+    this.visual.root.add(this.group);
+    this.controls = []; this.hit = []; this.panels = []; this.screens = [];
+    this.sticks = []; this.thrLevers = []; this.trimWheels = []; this.wipers = []; this.pedals = [];
+    this.E = V(4.55, 1.13, 0); this.zSeat = 0.42; this.floorY = -1.18; this.consoleTopY = -0.58;
+    this.mat = {
+      dark: new THREE.MeshStandardMaterial({ color: 0x171b20, roughness: 0.72, metalness: 0.18 }),
+      black: new THREE.MeshStandardMaterial({ color: 0x080a0d, roughness: 0.5 }),
+      metal: new THREE.MeshStandardMaterial({ color: 0x737d86, roughness: 0.32, metalness: 0.86 }),
+      seat: new THREE.MeshStandardMaterial({ color: 0x27313a, roughness: 0.9 }),
+      red: new THREE.MeshStandardMaterial({ color: 0xb51f26, roughness: 0.42 }),
+      green: new THREE.MeshStandardMaterial({ color: 0x35e58b, emissive: 0x0b5a34, emissiveIntensity: 0.8 }),
+      glass: new THREE.MeshPhysicalMaterial({ color: 0x65a8b7, transparent: true, opacity: 0.22, roughness: 0.08, metalness: 0.2, side: THREE.DoubleSide })
+    };
+    const box = (w,h,d,x,y,z,material,name) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), material);
+      mesh.position.set(x,y,z); mesh.name = name; this.group.add(mesh); return mesh;
+    };
+    box(0.72,0.12,0.72,3.45,-0.83,0,this.mat.dark,'f22-seat-pan');
+    box(0.18,1.0,0.66,3.05,-0.20,0,this.mat.seat,'f22-ejection-seat-back');
+    box(0.2,0.32,0.42,2.98,0.43,0,this.mat.dark,'f22-headrest');
+    for (const side of [-1,1]) {
+      const strap=box(0.035,0.78,0.06,3.28,-0.12,side*0.18,this.mat.metal,'f22-harness');
+      strap.rotation.z=side*0.25;
+    }
+    box(1.25,0.2,1.75,5.05,0.08,0,this.mat.dark,'f22-main-coaming');
+    box(1.05,0.32,0.34,4.42,-0.36,-0.68,this.mat.dark,'f22-left-console');
+    box(1.05,0.32,0.34,4.42,-0.36,0.68,this.mat.dark,'f22-right-console');
+    box(0.55,0.10,1.58,4.72,-0.70,0,this.mat.black,'f22-center-console');
+    const addDisplay=(name,z,mode)=>{
+      const cv=document.createElement('canvas'); cv.width=512; cv.height=384;
+      const tex=new THREE.CanvasTexture(cv); tex.colorSpace=THREE.SRGBColorSpace;
+      const mesh=new THREE.Mesh(new THREE.PlaneGeometry(0.68,0.51),new THREE.MeshBasicMaterial({map:tex,toneMapped:false}));
+      mesh.position.set(5.28,0.40,z); mesh.rotation.y=Math.PI/2; mesh.name=name; this.group.add(mesh);
+      const frame=new THREE.Mesh(new THREE.BoxGeometry(0.055,0.57,0.74),this.mat.black);
+      frame.position.set(5.24,0.40,z); this.group.add(frame);
+      this.screens.push({name,cv,tex,mesh,acc:1,rate:4,draw:(g,w,d)=>{
+        g.fillStyle='#07131a'; g.fillRect(0,0,512,384); g.strokeStyle='#1c5361'; g.lineWidth=2;
+        for(let i=1;i<8;i++){g.beginPath();g.moveTo(i*64,0);g.lineTo(i*64,384);g.stroke();}
+        for(let i=1;i<6;i++){g.beginPath();g.moveTo(0,i*64);g.lineTo(512,i*64);g.stroke();}
+        g.fillStyle='#72e7d0';g.font='bold 22px Arial';g.fillText(mode,18,30);
+        g.fillStyle='#e8f6f4';g.font='bold 34px Arial';
+        if(mode==='FLIGHT'){
+          g.fillText('IAS',30,92);g.fillText(String(Math.round(d.ias||d.spd||0)),30,135);
+          g.fillText('ALT',280,92);g.fillText(String(Math.round(d.alt||d.altitude||0)),280,135);
+          g.fillText('HDG',30,225);g.fillText(String(Math.round(d.hdg||d.heading||0)).padStart(3,'0'),30,270);
+          g.fillText('VS',280,225);g.fillText(String(Math.round(d.vs||d.verticalSpeed||0)),280,270);
+          g.strokeStyle='#72e7d0';g.beginPath();g.arc(256,190,58,0,Math.PI*2);g.stroke();
+          g.beginPath();g.moveTo(216,190);g.lineTo(296,190);g.moveTo(256,150);g.lineTo(256,230);g.stroke();
+        } else if(mode==='SYSTEMS'){
+          g.fillText('FLIGHT CONTROL',24,100);g.fillText('ENGINE STATUS',24,190);
+          g.fillStyle='#72e7d0';g.font='24px Arial';g.fillText('PRIMARY / NORMAL',24,140);
+          g.fillText('LEFT    RIGHT',24,235);g.fillText('N1      N1',24,280);
+        } else {
+          g.fillText('NAVIGATION',24,90);g.fillStyle='#72e7d0';g.font='24px Arial';
+          g.fillText('HDG '+String(Math.round(d.hdg||d.heading||0)).padStart(3,'0'),24,145);
+          g.fillText('TRACK / ROUTE',24,205);g.fillText('MAP RANGE',24,265);
+        }
+      }});
+    };
+    addDisplay('f22-left-mfd',-0.49,'FLIGHT');
+    addDisplay('f22-center-mfd',0,'SYSTEMS');
+    addDisplay('f22-right-mfd',0.49,'NAV');
+    const hudGlass=new THREE.Mesh(new THREE.PlaneGeometry(0.82,0.56),this.mat.glass);
+    hudGlass.position.set(5.95,1.04,0);hudGlass.rotation.y=Math.PI/2;this.group.add(hudGlass);
+    const hudPts=[-0.23,0,0,-0.08,0,0,0.08,0,0,0.23,0,0,0,-0.12,0,0,0.12,0,-0.18,0.17,0,0.18,0.17,0];
+    const hudGeo=new THREE.BufferGeometry();hudGeo.setAttribute('position',new THREE.Float32BufferAttribute(hudPts,3));
+    const hud=new THREE.LineSegments(hudGeo,new THREE.LineBasicMaterial({color:0x45ffae}));
+    hud.position.set(5.98,1.04,0);hud.rotation.y=Math.PI/2;this.group.add(hud);
+    const stickBase=new THREE.Group();stickBase.position.set(4.42,-0.58,0.52);this.group.add(stickBase);
+    const boot=new THREE.Mesh(new THREE.CylinderGeometry(0.10,0.13,0.07,16),this.mat.black);boot.position.y=0.04;stickBase.add(boot);
+    const piv=new THREE.Group();piv.position.y=0.07;stickBase.add(piv);
+    const shaft=new THREE.Mesh(new THREE.CylinderGeometry(0.025,0.03,0.25,12),this.mat.metal);shaft.position.y=0.13;piv.add(shaft);
+    const grip=new THREE.Mesh(new THREE.BoxGeometry(0.13,0.18,0.11),this.mat.dark);grip.position.set(0,0.29,0);piv.add(grip);
+    const apButton=new THREE.Mesh(new THREE.CylinderGeometry(0.022,0.022,0.014,14),this.mat.red);apButton.position.set(0.05,0.35,0.02);piv.add(apButton);
+    this._reg({id:'f22-ap-disconnect',kind:'pb',tip:'Autopilot disconnect',act:()=>this.sim.ap.disconnectAP('F22 STICK'),sync:()=>{}},[apButton]);
+    this.sticks.push({piv,side:1,kind:'stick'});
+    const throttle=new THREE.Group();throttle.position.set(4.35,-0.57,-0.56);this.group.add(throttle);
+    const thrPivot=new THREE.Group();throttle.add(thrPivot);
+    const thrShaft=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.30,0.07),this.mat.metal);thrShaft.position.y=0.15;thrPivot.add(thrShaft);
+    const thrGrip=new THREE.Mesh(new THREE.BoxGeometry(0.18,0.09,0.12),this.mat.dark);thrGrip.position.y=0.31;thrPivot.add(thrGrip);
+    this.thrLevers.push({piv:thrPivot,ang:0});
+    const makeSwitch=(id,label,z,action)=>{
+      const b=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.055,0.12),this.mat.dark);b.position.set(4.82,-0.57,z);this.group.add(b);
+      const mark=new THREE.Mesh(new THREE.BoxGeometry(0.045,0.012,0.045),this.mat.green);mark.position.set(4.82,-0.535,z);this.group.add(mark);
+      this._reg({id,kind:'toggle',tip:label,act:action,sync:()=>{}},[b]);
+    };
+    makeSwitch('f22-flaps','Flaps',-0.24,(a)=>{if(a==='click')this.sim.fm.ctl.flapIdx=Math.min(3,(this.sim.fm.ctl.flapIdx||0)+1);else this.sim.fm.ctl.flapIdx=Math.max(0,(this.sim.fm.ctl.flapIdx||0)-1);});
+    makeSwitch('f22-speedbrake','Speed brake',0,()=>{this.sim.fm.ctl.speedbrake=this.sim.fm.ctl.speedbrake>0?0:1;});
+    makeSwitch('f22-lighting','Cockpit lighting',0.24,()=>{this.sim.sys.sw.lights.panel=this.sim.sys.sw.lights.panel>0?0:1;});
+    this.flood=new THREE.PointLight(0x9ac8d2,0,2.4,1.6);this.flood.position.copy(this.E).add(V(0.2,-0.15,0));
+    this.dome=new THREE.PointLight(0x9ac8d2,0,3.0,1.5);this.dome.position.copy(this.E).add(V(-0.2,0.3,0));
+    this.visual.root.add(this.flood,this.dome);
+    this.group.traverse((o)=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=true;}});
   }
 
   // ------------------------------------------------------------------------------ layout
