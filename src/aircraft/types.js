@@ -353,7 +353,7 @@ export const TYPES = {
   },
   B737: {
     name: 'Boeing 737-700', maker: 'Boeing', icao: 'B737', cat: 'narrow', cockpit: 'boeing', base: 'B738',
-    wingtip: 'b737blended', wingtipH: 2.49,
+    wingtip: 'splitScimitar', wingtipH: 2.68,
     L: 33.63,
     gear: { type: 'twin', track: 5.72, wb: 12.6, gearH: 3.15, noseS: 4.0, mainWheels: 2, wheelD: 1.12, noDoors: true },
     doors: [paxDoor('L1', 'L', 4.3, 0.86, 1.83), paxDoor('R1', 'R', 4.3, 0.76, 1.65), paxDoor('L2', 'L', 27.9, 0.76, 1.83), paxDoor('R2', 'R', 27.9, 0.76, 1.65), cargoDoor('FWD', 9.0, 1.3, 1.22), cargoDoor('AFT', 22.5, 1.22, 1.22)],
@@ -1121,9 +1121,12 @@ for (const [id, type] of Object.entries(TYPES)) {
   if (owner) owner.fleet.push(id);
 }
 
-export function typeList() { return Object.entries(TYPES).map(([id, type]) => ({ ...type, id })); }
+// Temporarily keep the 737-800 definition as a family base, but remove it from every operational fleet.
+for (const airline of AIRLINES) airline.fleet = airline.fleet.filter((id) => id !== 'B738');
+
+export function typeList() { return Object.entries(TYPES).filter(([id]) => id !== 'B738').map(([id, type]) => ({ ...type, id })); }
 export function fleetForAirline(airlineId) {
-  return AIRLINES.find((airline) => airline.id === airlineId)?.fleet || [];
+  return (AIRLINES.find((airline) => airline.id === airlineId)?.fleet || []).filter((id) => id !== 'B738');
 }
 // Resolve the simulator's internal type key rather than the real-world ICAO
 // designator: freighter conversions often share the passenger ICAO code.
