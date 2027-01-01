@@ -271,7 +271,7 @@ function wingtipStations(t, tip, side, planform) {
       { x: 0.68, z: 0.31, chord: 0.91, twist: 0.8, tc: 0.072, v: 0.5 },
       { x: 1.34, z: 0.62, chord: 0.24, twist: 1.5, tc: 0.065, v: 1.0 },
     ];
-    for (const p of stations) out.push({
+    for (const p of stations.slice(1)) out.push({
       le: tip.le.clone().add(V(-p.x, p.z, 0)),
       chord: p.chord, tc: p.tc, roll: 0, twist: 0, v: p.v,
       frame: frameFor(p.twist)
@@ -781,14 +781,23 @@ function buildWing(t, M, xN, side, hi) {
   let tipLE = tip.le.clone(), tipChord = tip.chord;
   const wingletN = hi ? 26 : 10;
   if (wl.length) {
-    wingtipGeos.push(loftBand([tip, ...wl], 0, 1, { N: wingletN, capStart: false }));
+    const upperRoot = t.wingtip === 'a320fence'
+      ? { ...tip, frame: { cd: V(-1, 0, 0), up: V(0, 0, side) } }
+      : tip;
+    wingtipGeos.push(loftBand([upperRoot, ...wl], 0, 1, {
+      N: wingletN, capStart: t.wingtip === 'a320fence'
+    }));
     const last = wl[wl.length - 1]; tipLE = last.le.clone(); tipChord = last.chord;
   }
   const lowerTip = wingtipLowerStations(t, tip, side);
-  if (lowerTip.length) wingtipGeos.push(loftBand([
-    { ...tip, le: tip.le.clone().add(V(-tip.chord * 0.12, 0, 0)), chord: tip.chord * 0.62 },
-    ...lowerTip
-  ], 0, 1, { N: wingletN, capStart: true }));
+  if (lowerTip.length) {
+    const lowerRoot = t.wingtip === 'a320fence'
+      ? { ...tip, chord: 1.62, frame: { cd: V(-1, 0, 0), up: V(0, 0, side) } }
+      : { ...tip, le: tip.le.clone().add(V(-tip.chord * 0.12, 0, 0)), chord: tip.chord * 0.62 };
+    wingtipGeos.push(loftBand([lowerRoot, ...lowerTip], 0, 1, {
+      N: wingletN, capStart: true
+    }));
+  }
   const wingGeo = mergeGeometries(fixed.map((x) => x.index ? x : x), false);
   const wm = new THREE.Mesh(wingGeo, M.wing); wm.name = 'wingFixed';
   g.add(wm);
