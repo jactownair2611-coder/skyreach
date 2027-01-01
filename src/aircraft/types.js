@@ -1126,8 +1126,9 @@ for (const airline of AIRLINES) {
 }
 for (const [id, type] of Object.entries(TYPES)) {
   if (AIRLINES.some((airline) => airline.fleet.includes(id))) continue;
-  const owners = type.cargo ? ['AFR','GLC','SWC']
-    : type.cat === 'regional' || type.cat === 'turboprop' ? ['SBR','CAS','BRS']
+  const owners = type.cat === 'fighter' ? []
+    : type.cargo ? ['AFR','GLC','SWC']
+      : type.cat === 'regional' || type.cat === 'turboprop' ? ['SBR','CAS','BRS']
       : type.cat === 'bizjet' ? ['NJX','IJC','ELT']
         : type.cat === 'ga' ? ['SKF','GAW','GAB'] : ['AER','MRD','NGT'];
   const owner = AIRLINES.find((airline) => owners.includes(airline.id));
