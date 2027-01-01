@@ -260,56 +260,51 @@ function wingtipStations(t, tip, side, planform) {
   const type = t.wingtip;
   const c0 = tip.chord;
   if (t.icao === 'A339') {
-    // Airbus A330-900neo low-swept Sharklet.
-    // Source dimensions are measured from the wingtip LE datum. Convert
-    // aerospace (+X aft, +Y span, +Z up) to Skyreach (-X aft, +Y up, +/-Z span).
-    // This is a single upper sail: no split blade or ventral strake.
-    const R = 1.6500;
-    const theta0 = 4.8000 * DEG, theta1 = 58.2000 * DEG;
-    const dTheta = theta1 - theta0;
-    const Larc = R * dTheta, Lsail = 3.4022;
-    const Stotal = Larc + Lsail;
-    const yc = -R * Math.sin(theta0), zc = R * Math.cos(theta0);
-    const yExit = yc + R * Math.sin(theta1);
-    const zExit = zc - R * Math.cos(theta1);
-    const count = 40, stations = [];
+    // A330-900neo low-swept Sharklet. Dimensions scale from the actual
+    // wingtip chord, so the root seam and blade proportions stay matched.
+    // A cubic Bezier gives a gradual root blend and a tangent-continuous
+    // transition into the 56-degree upper sail; 64 stations remove faceting.
+    const scale = c0 / 2.4500;
+    const rootChord = c0;
+    const span = 1.12 * c0;
+    const height = 1.58 * c0;
+    const count = 64;
+    const stations = [];
+    const p0 = { y: 0, z: 0 };
+    const p3 = { y: span, z: height };
+    const a0 = 4.8 * DEG;
+    const a1 = 56.0 * DEG;
+    const handle = 0.42 * c0;
+    const p1 = { y: handle * Math.cos(a0), z: handle * Math.sin(a0) };
+    const p2 = {
+      y: p3.y - handle * Math.cos(a1),
+      z: p3.z - handle * Math.sin(a1)
+    };
+    const smooth = (u) => u * u * (3 - 2 * u);
     for (let i = 0; i < count; i++) {
-      const s = (i / (count - 1)) * Stotal;
-      const u = s / Stotal;
-      let xAft, y, zUp, chord, theta;
-      if (s <= Larc) {
-        const q = s / Larc;
-        theta = theta0 + q * dTheta;
-        y = yc + R * Math.sin(theta);
-        zUp = zc - R * Math.cos(theta);
-        xAft = 1.0850 * (0.78 * q + 0.22 * Math.pow(q, 1.9));
-        chord = 2.4500 - 0.7100 * q;
-      } else {
-        const q = (s - Larc) / Lsail;
-        theta = theta1 - 1.40 * DEG * Math.pow(q, 2.2);
-        y = yExit + (s - Larc) * Math.cos(theta);
-        zUp = zExit + (3.7000 - zExit) * q;
-        xAft = 1.0850 + 2.8600 * q + 0.0800 * Math.pow(q, 3.2);
-        chord = 1.7400 - 1.3200 * Math.pow(q, 0.94);
-      }
+      const u = i / (count - 1);
+      const v = 1 - u;
+      const y = v*v*v*p0.y + 3*v*v*u*p1.y + 3*v*u*u*p2.y + u*u*u*p3.y;
+      const zUp = v*v*v*p0.z + 3*v*v*u*p1.z + 3*v*u*u*p2.z + u*u*u*p3.z;
+      // Progressive aft sweep; easing prevents an abrupt kink at the root.
+      const aft = scale * (1.18 * smooth(u) + 3.11 * Math.pow(u, 1.16));
+      // Broad root, gently concave trailing-edge taper, rounded narrow cap.
+      const chord = rootChord * (1 - 0.83 * Math.pow(u, 0.94));
+      const tangentY =
+        3*v*v*(p1.y-p0.y) + 6*v*u*(p2.y-p1.y) + 3*u*u*(p3.y-p2.y);
+      const tangentZ =
+        3*v*v*(p1.z-p0.z) + 6*v*u*(p2.z-p1.z) + 3*u*u*(p3.z-p2.z);
+      const cant = Math.atan2(tangentZ, tangentY);
       stations.push({
-        le: tip.le.clone().add(V(-xAft, zUp, side * y)),
-        chord: Math.max(0.14, chord),
+        le: tip.le.clone().add(V(-aft, zUp, side * y)),
+        chord: Math.max(rootChord * 0.17, chord),
         tc: lerp(0.105, 0.075, u),
-        roll: side * theta,
+        roll: side * cant,
         twist: -3.6 * Math.pow(u, 1.12) * DEG,
         v: u
       });
     }
-    // Normalize only the spanwise projection to the specified 2.55 m
-    // outboard extension (64.00 m total wingspan); retain the vertical rise.
-    const rawTipY = stations[stations.length - 1].le.z * side - tip.le.z * side;
-    const yScale = 2.5500 / rawTipY;
-    for (const st of stations) {
-      const dy = (st.le.z - tip.le.z) * side;
-      st.le.z = tip.le.z + side * dy * yScale;
-    }
-    tip.chord = 2.4500;
+    tip.chord = rootChord;
     tip.tc = 0.105;
     return stations.slice(1);
   }
@@ -1019,7 +1014,7 @@ function buildWing(t, M, xN, side, hi) {
   const tip = pf.st(1);
   const wl = wingtipStations(t, tip, side, pf);
   let tipLE = tip.le.clone(), tipChord = tip.chord;
-  const wingletN = hi ? 40 : 20;
+  const wingletN = t.icao === 'A339' ? 64 : (hi ? 40 : 20);
   if (wl.length) {
     const upperRoot = t.wingtip === 'maxAT'
       ? { ...tip, chord: 1.7400, tc: 0.085, roll: side * 6.0 * DEG }
