@@ -62,7 +62,7 @@
       <div class="menuVersion">FLIGHT SIMULATOR</div>
     </div>
     <section class="menuSection"><div class="sectionTitle"><span>01</span> Aircraft</div><div class="grid">
-      <label style="grid-column:1/-1">Find aircraft<input id="mAircraftSearch" type="search" placeholder="Search name, manufacturer, or code"></label><label>Aircraft<select id="mType"></select></label><label>Airline / livery<select id="mAirline"></select></label><label id="mWingtipLabel">Wingtip configuration<select id="mWingtip"></select></label>
+      <label style="grid-column:1/-1">Find aircraft<input id="mAircraftSearch" type="search" placeholder="Search name, manufacturer, or code"></label><label>Aircraft<select id="mType"></select></label><label>Airline / livery<select id="mAirline"></select></label><label id="mWingtipLabel" hidden aria-hidden="true">Wingtip configuration<select id="mWingtip"></select></label>
     </div></section>
     <section class="menuSection"><div class="sectionTitle"><span>02</span> Route & position</div><div class="grid">
       <label>Departure airport<select id="mDep"></select></label><label>Destination airport<select id="mDest"></select></label>
@@ -118,7 +118,7 @@
   </div>
   <div id="crash" class="panel hidden"></div>
 </div>
-<script type="module" src="src/main.js?v=wingtip-runtime-20270101-04"></script>
+<script type="module" src="src/main.js?v=wingtip-runtime-20270101-05"></script>
 <script type="module" src="src/mobileBoot.js?v=mobile-13"></script>
 </body>
 </html>
