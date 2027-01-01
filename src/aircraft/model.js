@@ -2,7 +2,7 @@
 // Local frame: +X = nose, +Y = up, +Z = right wing. Origin at CG on fuselage centerline. Ground at y = -gearH.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-14';
+import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-15';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=wingtips-original-01';
 import { makeGlowPointsMaterial } from '../world/cities.js';
@@ -288,7 +288,7 @@ function wingtipStations(t, tip, side, planform) {
         const q = (s - Larc) / Lsail;
         theta = theta1 - 1.40 * DEG * Math.pow(q, 2.2);
         y = yExit + (s - Larc) * Math.cos(theta);
-        zUp = zExit + 2.9257 * q;
+        zUp = zExit + (3.7000 - zExit) * q;
         xAft = 1.0850 + 2.8600 * q + 0.0800 * Math.pow(q, 3.2);
         chord = 1.7400 - 1.3200 * Math.pow(q, 0.94);
       }
