@@ -1048,9 +1048,11 @@ export const AIRLINES = [
   { id: 'CSTSEA', name: 'Coastline – Ocean Guardian', title: 'COASTLINE', special: true, specialTag: 'OCEAN GUARDIAN', style: 'tropic', top: '#ffffff', belly: '#e5f4f7', cheat: '#007c91', cheat2: '#5bd3d0', tail: '#00566b', tail2: '#00a6b8', tail3: '#f4e6a2', tailStyle: 'sunset', engine: '#007c91', logo: 'wave', font: 'sans' },
   { id: 'SOLSOL', name: 'Solaria – Solar Eclipse', title: 'SOLARIA', special: true, specialTag: 'SOLAR ECLIPSE', style: 'nose', top: '#20283a', belly: '#f4f0e4', cheat: '#20283a', cheat2: '#d8a93b', tail: '#20283a', tail2: '#f2bc43', tailStyle: 'split', engine: '#20283a', logo: 'sun', font: 'serif', titleColor: '#d8a93b' },
   { id: 'SBR75', name: 'SkyBridge Regional – 75 Years', title: 'SKYBRIDGE', special: true, specialTag: '75 YEARS IN THE AIR', style: 'stripe', top: '#ffffff', belly: '#e9eee9', cheat: '#225a49', cheat2: '#d5b86a', tail: '#225a49', tail2: '#d5b86a', tailStyle: 'bands', engine: '#225a49', logo: 'arc', font: 'sans' },
+  { id: 'USAF', name: 'United States Air Force', call: 'AIR FORCE', top: '#eef1f4', belly: '#737b83', cheat: '#536b4d', cheat2: '#a9b4a0', tail: '#536b4d', tail2: '#a9b4a0', engine: '#737b83', logo: 'star', font: 'sans', military: true },
 ]; 
 
 const AIRLINE_FLEETS = {
+  USAF: ['F22'],
   AER: ['A20N','A21N','A333','A338','A343','A345','A346','A359','A35K','A35U','A388','B744','B748','B77W','B789','B778'],
   MRD: ['B738','B739','B38M','B39M','B752','A321','B735'],
   CST: ['A319','A20N','A321','A333','A338','B788','BCS3'],
