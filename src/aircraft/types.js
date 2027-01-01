@@ -77,7 +77,7 @@ export const TYPES = {
   },
   B38M: {
     name: 'Boeing 737 MAX 8', maker: 'Boeing', icao: 'B38M', cat: 'narrow', cockpit: 'boeing', base: 'B738',
-    span: 35.9, L: 39.52, wingtip: 'scimitar', wingtipH: 2.45,
+    span: 35.915, L: 39.52, wingtip: 'maxAT', wingtipH: 2.46,
     engines: { n: 2, type: 'turbofan', model: 'LEAP-1B28', fan: 1.76, nacD: 2.16, nacL: 4.0, pos: [0.33], drop: 0.85, fwd: 2.5, blades: 18, chevrons: true, color: 'livery' },
     tail: { len: 3.4, up: 0.55, tailcone: 'max' },
     gear: { type: 'twin', track: 5.72, wb: 15.6, gearH: 3.35, noseS: 4.0, mainWheels: 2, wheelD: 1.12, noDoors: true },
@@ -370,7 +370,7 @@ export const TYPES = {
     mass: { empty: 44700, mtow: 85100, fuel: 23800 }, thrust: 121000, vr: 150, vref: 147,
   },
   B39M: {
-    name: 'Boeing 737 MAX 9', maker: 'Boeing', icao: 'B39M', cat: 'narrow', cockpit: 'boeing', base: 'B38M', wingtip: 'scimitar', wingtipH: 2.45,
+    name: 'Boeing 737 MAX 9', maker: 'Boeing', icao: 'B39M', cat: 'narrow', cockpit: 'boeing', base: 'B38M', wingtip: 'maxAT', wingtipH: 2.46,
     L: 42.16,
     gear: { type: 'twin', track: 5.72, wb: 17.17, gearH: 3.35, noseS: 4.0, mainWheels: 2, wheelD: 1.12, noDoors: true },
     doors: [paxDoor('L1', 'L', 4.3, 0.86, 1.83), paxDoor('R1', 'R', 4.3, 0.76, 1.65), paxDoor('L2', 'L', 36.3, 0.76, 1.83), paxDoor('R2', 'R', 36.3, 0.76, 1.65), cargoDoor('FWD', 10.0, 1.3, 1.22), cargoDoor('AFT', 29.5, 1.22, 1.22)],
