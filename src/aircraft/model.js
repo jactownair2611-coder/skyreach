@@ -233,7 +233,7 @@ function wingPlanform(t, side, xN) {
   const raked = t.wingtip === 'raked' || t.wingtip === 'raked787';
   const rake = raked ? rakedWingtipLength(t) : 0;
   // Restore the original wingtip allowance; raked tips remain part of the wing.
-  const tipExt = (t.wingtip === 'none' || t.wingtip === 'a320fence' || raked) ? 0 : 0.3;
+  const tipExt = t.wingtip === 'a320fence' ? 0.16 : ((t.wingtip === 'none' || raked) ? 0 : 0.3);
   const b0 = b - rake - tipExt;
   const R = t.D / 2, Hh = t.H / 2;
   const z0 = t.highWing ? 0.0 : R * 0.75;
@@ -258,25 +258,27 @@ function wingtipStations(t, tip, side, planform) {
   const type = t.wingtip === 'maxAT' ? 'scimitar' : t.wingtip;
   const c0 = tip.chord;
   if (type === 'a320fence') {
-    // Classic A320ceo dual wingtip fence. The fins are planar in the
-    // aircraft X-Y plane, with a thin airfoil section across the span axis.
-    // Convert aerospace (+X aft, +Y outboard, +Z up) to Skyreach
-    // (+X nose, +Y up, +Z right).
+    // Curved, outward-canted upper A320ceo fence; aerospace axes are
+    // converted to Skyreach local axes (-X aft, +Y up, +/-Z outboard).
+    const count = 16, stations = [];
     const frameFor = (twistDeg) => {
       const a = twistDeg * DEG, c = Math.cos(a), sn = Math.sin(a);
-      return { cd: V(-c, 0, side * sn), up: V(side * sn, 0, c) };
+      return { cd: V(-c, 0, side * sn), up: V(sn, 0, side * c) };
     };
-    const stations = [
-      { x: 0.00, z: 0.00, chord: 1.62, twist: 0.0, tc: 0.075, v: 0.0 },
-      { x: 0.68, z: 0.31, chord: 0.91, twist: 0.8, tc: 0.072, v: 0.5 },
-      { x: 1.34, z: 0.62, chord: 0.24, twist: 1.5, tc: 0.065, v: 1.0 },
-    ];
-    for (const p of stations.slice(1)) out.push({
-      le: tip.le.clone().add(V(-p.x, p.z, 0)),
-      chord: p.chord, tc: p.tc, roll: 0, twist: 0, v: p.v,
-      frame: frameFor(p.twist)
-    });
-    return out;
+    for (let i = 0; i <= count; i++) {
+      const u = i / count;
+      const z = 0.680 * u, y = 0.160 * Math.pow(u, 1.10);
+      const xLE = 1.080 * Math.pow(u, 1.32);
+      const xTE = 1.540 + 0.140 * Math.sin(Math.PI * u) - 0.180 * Math.pow(u, 1.5);
+      stations.push({
+        le: tip.le.clone().add(V(-xLE, z, side * y)),
+        chord: Math.max(0.02, xTE - xLE), tc: 0.08 - 0.015 * u,
+        roll: 0, twist: 0, v: u, frame: frameFor(2.2 * u),
+        fenceCamber: -0.024 * (1 - 0.25 * u)
+      });
+    }
+    tip.chord = 1.54; tip.tc = 0.08; tip.frame = frameFor(0);
+    return stations.slice(1);
   }
   if (type === 'raked' || type === 'raked787') {
     // Early A350-900 blended/raked wingtip: six measured stations from the
@@ -411,20 +413,24 @@ function wingtipStations(t, tip, side, planform) {
 }
 function wingtipLowerStations(t, tip, side) {
   if (t.wingtip === 'a320fence') {
+    const count = 16, stations = [];
     const frameFor = (twistDeg) => {
       const a = twistDeg * DEG, c = Math.cos(a), sn = Math.sin(a);
-      return { cd: V(-c, 0, side * sn), up: V(side * sn, 0, c) };
+      return { cd: V(-c, 0, side * sn), up: V(-sn, 0, side * c) };
     };
-    const stations = [
-      { x: 0.00, z: 0.00, chord: 1.62, twist: 0.0, tc: 0.075, v: 0.0 },
-      { x: 0.48, z: -0.18, chord: 0.88, twist: -0.5, tc: 0.072, v: 0.5 },
-      { x: 0.92, z: -0.36, chord: 0.18, twist: -1.0, tc: 0.065, v: 1.0 },
-    ];
-    return stations.slice(1).map((p) => ({
-      le: tip.le.clone().add(V(-p.x, p.z, 0)),
-      chord: p.chord, tc: p.tc, roll: 0, twist: 0, v: p.v,
-      frame: frameFor(p.twist)
-    }));
+    for (let i = 0; i <= count; i++) {
+      const u = i / count;
+      const z = -0.380 * u, y = 0.070 * Math.pow(u, 1.15);
+      const xLE = 0.780 * Math.pow(u, 1.35);
+      const xTE = 1.540 - 0.560 * Math.pow(u, 1.25);
+      stations.push({
+        le: tip.le.clone().add(V(-xLE, z, side * y)),
+        chord: Math.max(0.02, xTE - xLE), tc: 0.07 - 0.01 * u,
+        roll: 0, twist: 0, v: u, frame: frameFor(-1.8 * u),
+        fenceCamber: 0.018 * (1 - 0.2 * u)
+      });
+    }
+    return stations.slice(1);
   }
   if (t.wingtip !== 'scimitar' && t.wingtip !== 'maxAT') return [];
   const out = [];
@@ -779,13 +785,13 @@ function buildWing(t, M, xN, side, hi) {
   const tip = pf.st(1);
   const wl = wingtipStations(t, tip, side, pf);
   let tipLE = tip.le.clone(), tipChord = tip.chord;
-  const wingletN = hi ? 26 : 10;
+  const wingletN = hi ? 40 : 20;
   if (wl.length) {
     const upperRoot = t.wingtip === 'a320fence'
       ? { ...tip, frame: { cd: V(-1, 0, 0), up: V(0, 0, side) } }
       : tip;
     wingtipGeos.push(loftBand([upperRoot, ...wl], 0, 1, {
-      N: wingletN, m: t.wingtip === 'a320fence' ? 0 : 0.015,
+      N: wingletN, m: (st) => st.fenceCamber ?? 0.015,
       capStart: t.wingtip === 'a320fence'
     }));
     const last = wl[wl.length - 1]; tipLE = last.le.clone(); tipChord = last.chord;
@@ -796,7 +802,7 @@ function buildWing(t, M, xN, side, hi) {
       ? { ...tip, chord: 1.62, frame: { cd: V(-1, 0, 0), up: V(0, 0, side) } }
       : { ...tip, le: tip.le.clone().add(V(-tip.chord * 0.12, 0, 0)), chord: tip.chord * 0.62 };
     wingtipGeos.push(loftBand([lowerRoot, ...lowerTip], 0, 1, {
-      N: wingletN, m: t.wingtip === 'a320fence' ? 0 : 0.015, capStart: true
+      N: wingletN, m: (st) => st.fenceCamber ?? 0.015, capStart: true
     }));
   }
   const wingGeo = mergeGeometries(fixed.map((x) => x.index ? x : x), false);
@@ -1708,7 +1714,7 @@ export class AircraftVisual {
     const halfSpan = Math.max(1, this.type.span * 0.5);
     this.wingFlexHalfSpan = halfSpan;
     dst.traverse((o) => {
-      if (!o.isMesh || !['wingFixed', 'airline-wingtip-art', 'wing-engine-pylon'].includes(o.name) || !o.geometry.attributes.position) return;
+      if (!o.isMesh || !['wingFixed', 'airline-wingtip-art', 'a320-classic-wingtip-fence', 'wing-engine-pylon'].includes(o.name) || !o.geometry.attributes.position) return;
       // Each aircraft gets its own deformable wing skin; AI aircraft never mutate the shared template.
       o.geometry = o.geometry.clone();
       const position = o.geometry.attributes.position;
