@@ -48,8 +48,8 @@ export const TYPES = {
   A359: {
     name: 'Airbus A350-900', maker: 'Airbus', icao: 'A359', cat: 'wide', cockpit: 'airbus',
     L: 66.8, span: 64.75, D: 5.96, H: 6.09, height: 17.05, wingArea: 442, sweep: 31.9, dihedral: 5.5,
-    rootChord: 12.0, kinkChord: 7.6, tipChord: 1.9, kink: 0.32, wingS: 0.37, wingZ: -0.6, tc: [0.145, 0.1],
-    wingtip: 'raked', wingtipH: 0, rakedSpan: 1.25, rakedSweepDeg: 4.2, rakedTipChordRatio: 0.58,
+    rootChord: 12.0, kinkChord: 7.6, tipChord: 2.55, kink: 0.32, wingS: 0.37, wingZ: -0.6, tc: [0.145, 0.105],
+    wingtip: 'raked', wingtipH: 0, rakedSpan: 2.2, rakedSweepDeg: 4.2, rakedTipChordRatio: 0.58,
     nose: { len: 1.6, droop: 0.24, style: 'a350' }, tail: { len: 2.9, up: 0.62 },
     engines: { n: 2, type: 'turbofan', model: 'Trent XWB-84', fan: 3.0, nacD: 3.4, nacL: 6.2, pos: [0.32], drop: 1.6, fwd: 3.0, blades: 22, chevrons: false, color: 'livery' },
     htail: { span: 18.9, root: 6.2, tip: 2.1, sweep: 33, dihedral: 6, s: 0.87, z: 0.28 },
