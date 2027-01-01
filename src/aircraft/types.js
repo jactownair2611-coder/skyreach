@@ -353,7 +353,7 @@ export const TYPES = {
   },
   B737: {
     name: 'Boeing 737-700', maker: 'Boeing', icao: 'B737', cat: 'narrow', cockpit: 'boeing', base: 'B738',
-    wingtip: 'splitScimitar', wingtipH: 2.68,
+    wingtip: 'b737blended', wingtipH: 2.49,
     L: 33.63,
     gear: { type: 'twin', track: 5.72, wb: 12.6, gearH: 3.15, noseS: 4.0, mainWheels: 2, wheelD: 1.12, noDoors: true },
     doors: [paxDoor('L1', 'L', 4.3, 0.86, 1.83), paxDoor('R1', 'R', 4.3, 0.76, 1.65), paxDoor('L2', 'L', 27.9, 0.76, 1.83), paxDoor('R2', 'R', 27.9, 0.76, 1.65), cargoDoor('FWD', 9.0, 1.3, 1.22), cargoDoor('AFT', 22.5, 1.22, 1.22)],
