@@ -265,29 +265,62 @@ function wingtipStations(t, tip, side, planform) {
     // +Z right-wing local frame here. The custom section frame follows the
     // curved span tangent so the loft remains smooth through the blend.
     if (t.icao === 'A359') {
-      const data = [
-        [0.00, 0.00, 0.00, 2.55,  5.5,  0.0, 0.105],
-        [0.35, 0.50, 0.18, 2.28, 22.0, -0.5, 0.101],
-        [0.78, 0.96, 0.58, 1.98, 42.0, -1.1, 0.097],
-        [1.32, 1.34, 1.35, 1.62, 60.0, -1.8, 0.093],
-        [2.28, 1.78, 2.85, 1.15, 68.0, -2.4, 0.089],
-        [3.35, 2.20, 4.40, 0.72, 70.0, -3.0, 0.085],
-      ];
-      const stations = data.map(([xAft, ySpan, zUp, chord, cant, twistDeg, tc], i) => {
-        const le = tip.le.clone().add(V(-xAft, zUp, side * ySpan));
-        return { le, chord, tc, roll: side * cant * DEG, twist: twistDeg * DEG, v: i / 5 };
-      });
+      // Early A350-900 (MSN <= 215) parametric blended tip. The supplied
+      // Y-Z circular arc is sampled densely, then continued as a straight
+      // 70-degree upper sail. Sweep is integrated along arc length so the
+      // leading edge bends aft continuously rather than kinking at stations.
+      const R = 1.880, theta0 = 5.5 * DEG, theta1 = 70.0 * DEG;
+      const dTheta = theta1 - theta0;
+      const Larc = R * dTheta, Lsail = 3.112, Stotal = Larc + Lsail;
+      const yc = -R * Math.sin(theta0), zc = R * Math.cos(theta0);
+      const yExit = yc + R * Math.sin(theta1);
+      const zExit = zc - R * Math.cos(theta1);
+      const count = 25, stations = [];
+      let xAft = 0, previous = null;
+      for (let i = 0; i < count; i++) {
+        const u = i / (count - 1), s = u * Stotal;
+        let y, z, sweepDeg, tangentAngle;
+        if (s <= Larc) {
+          const tArc = s / Larc;
+          tangentAngle = theta0 + tArc * dTheta;
+          y = yc + R * Math.sin(tangentAngle);
+          z = zc - R * Math.cos(tangentAngle);
+          const smooth = 3 * tArc * tArc - 2 * tArc * tArc * tArc;
+          sweepDeg = 35.0 + 10.5 * smooth;
+        } else {
+          const sail = s - Larc;
+          tangentAngle = theta1;
+          y = yExit + sail * Math.cos(theta1);
+          z = zExit + sail * Math.sin(theta1);
+          sweepDeg = 45.5;
+        }
+        if (previous) {
+          const ds = s - previous.s;
+          xAft += ds * Math.tan(((previous.sweepDeg + sweepDeg) * 0.5) * DEG);
+        }
+        const chord = 2.55 - 1.55 * u - 0.28 * u * u;
+        const twistDeg = -3.0 * Math.pow(u, 1.15);
+        const le = tip.le.clone().add(V(-xAft, z, side * y));
+        stations.push({
+          le, chord, tc: 0.105 - 0.020 * u,
+          roll: side * tangentAngle, twist: twistDeg * DEG, v: u,
+          s, sweepDeg
+        });
+        previous = { s, sweepDeg };
+      }
+      // Build an orthonormal section frame from the true local spine tangent.
+      // This keeps each airfoil section rigid and prevents chord/airfoil warping.
       for (let i = 0; i < stations.length; i++) {
-        const prev = stations[Math.max(0, i - 1)].le;
-        const next = stations[Math.min(stations.length - 1, i + 1)].le;
-        const tangent = next.clone().sub(prev).normalize();
+        const a = stations[Math.max(0, i - 1)].le;
+        const b = stations[Math.min(stations.length - 1, i + 1)].le;
+        const tangent = b.clone().sub(a).normalize();
         const cd = V(-1, 0, 0);
         const up = cd.clone().cross(tangent).normalize();
-        // Toe/twist rotates the chord axis around the local section up axis.
         cd.applyAxisAngle(up, stations[i].twist).normalize();
-        stations[i].frame = { cd, up };
+        const correctedUp = tangent.clone().cross(cd).normalize();
+        stations[i].frame = { cd, up: correctedUp };
       }
-      // Reuse the first measured section frame at the wing/wingtip seam.
+      // Match the main-wing root section exactly at the blend seam.
       tip.chord = stations[0].chord;
       tip.tc = stations[0].tc;
       tip.frame = stations[0].frame;
