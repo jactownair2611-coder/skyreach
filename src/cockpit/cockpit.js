@@ -104,7 +104,7 @@ export class Cockpit {
       yellow: new THREE.MeshStandardMaterial({ color: 0xd8b000, roughness: 0.5 }),
       gearKnob: new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.4 }),
     };
-    if (visual.typeId === 'F22') { this._fighterDeck(); return; }
+    if (visual.typeId === 'F22' || visual.typeId === 'XJ1') { this._fighterDeck(); return; }
     this._layout();
     this._shell();
     this._interior();
