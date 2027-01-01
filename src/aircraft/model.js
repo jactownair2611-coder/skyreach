@@ -260,22 +260,23 @@ function wingtipStations(t, tip, side, planform) {
   const type = t.wingtip;
   const c0 = tip.chord;
   if (t.icao === 'A339') {
-    // A330-900neo low-swept Sharklet. Dimensions scale from the actual
-    // wingtip chord, so the root seam and blade proportions stay matched.
-    // A cubic Bezier gives a gradual root blend and a tangent-continuous
-    // transition into the 56-degree upper sail; 64 stations remove faceting.
-    const scale = c0 / 2.4500;
+    // A330-900neo laid-flat, low-swept Sharklet. All dimensions are
+    // proportional to the actual wingtip chord; the Bezier endpoint
+    // tangent is 42 degrees and the 64-station loft stays smooth.
     const rootChord = c0;
-    const span = 1.12 * c0;
-    const height = 1.58 * c0;
+    const span = 1.45 * rootChord;
+    const height = 1.26 * rootChord;
     const count = 64;
     const stations = [];
     const p0 = { y: 0, z: 0 };
     const p3 = { y: span, z: height };
     const a0 = 4.8 * DEG;
-    const a1 = 56.0 * DEG;
-    const handle = 0.42 * c0;
-    const p1 = { y: handle * Math.cos(a0), z: handle * Math.sin(a0) };
+    const a1 = 42.0 * DEG;
+    const handle = 0.42 * rootChord;
+    const p1 = {
+      y: handle * Math.cos(a0),
+      z: handle * Math.sin(a0)
+    };
     const p2 = {
       y: p3.y - handle * Math.cos(a1),
       z: p3.z - handle * Math.sin(a1)
@@ -286,10 +287,12 @@ function wingtipStations(t, tip, side, planform) {
       const v = 1 - u;
       const y = v*v*v*p0.y + 3*v*v*u*p1.y + 3*v*u*u*p2.y + u*u*u*p3.y;
       const zUp = v*v*v*p0.z + 3*v*v*u*p1.z + 3*v*u*u*p2.z + u*u*u*p3.z;
-      // Progressive aft sweep; easing prevents an abrupt kink at the root.
-      const aft = scale * (1.18 * smooth(u) + 3.11 * Math.pow(u, 1.16));
-      // Broad root, gently concave trailing-edge taper, rounded narrow cap.
-      const chord = rootChord * (1 - 0.83 * Math.pow(u, 0.94));
+      // Long, gently accelerating aft sweep with no piecewise corner.
+      const aft = rootChord * (
+        1.65 * smooth(u) + 2.88 * u + 0.08 * Math.pow(u, 3)
+      );
+      // Keep a broad root and taper to a 17% rounded tip cap.
+      const chord = rootChord * (1 - 0.83 * Math.pow(u, 0.95));
       const tangentY =
         3*v*v*(p1.y-p0.y) + 6*v*u*(p2.y-p1.y) + 3*u*u*(p3.y-p2.y);
       const tangentZ =
