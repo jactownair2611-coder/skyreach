@@ -259,6 +259,36 @@ function wingtipStations(t, tip, side, planform) {
   const type = t.wingtip === 'maxAT' ? 'scimitar' : t.wingtip;
   const c0 = tip.chord;
   if (type === 'raked' || type === 'raked787') {
+    // Early A350-900 blended/raked wingtip: six measured stations from the
+    // wingtip transition datum. Aerospace reference axes are +X aft, +Y
+    // outboard and +Z up; convert them into Skyreach's +X nose, +Y up,
+    // +Z right-wing local frame here. The custom section frame follows the
+    // curved span tangent so the loft remains smooth through the blend.
+    if (t.icao === 'A359') {
+      const data = [
+        [0.00, 0.00, 0.00, 2.55,  5.5,  0.0, 0.105],
+        [0.35, 0.50, 0.18, 2.28, 22.0, -0.5, 0.101],
+        [0.78, 0.96, 0.58, 1.98, 42.0, -1.1, 0.097],
+        [1.32, 1.34, 1.35, 1.62, 60.0, -1.8, 0.093],
+        [2.28, 1.78, 2.85, 1.15, 68.0, -2.4, 0.089],
+        [3.35, 2.20, 4.40, 0.72, 70.0, -3.0, 0.085],
+      ];
+      const stations = data.map(([xAft, ySpan, zUp, chord, cant, twistDeg, tc], i) => {
+        const le = tip.le.clone().add(V(-xAft, zUp, side * ySpan));
+        return { le, chord, tc, roll: side * cant * DEG, twist: twistDeg * DEG, v: i / 5 };
+      });
+      for (let i = 0; i < stations.length; i++) {
+        const prev = stations[Math.max(0, i - 1)].le;
+        const next = stations[Math.min(stations.length - 1, i + 1)].le;
+        const tangent = next.clone().sub(prev).normalize();
+        const cd = V(-1, 0, 0);
+        const up = cd.clone().cross(tangent).normalize();
+        // Toe/twist rotates the chord axis around the local section up axis.
+        cd.applyAxisAngle(up, stations[i].twist).normalize();
+        stations[i].frame = { cd, up };
+      }
+      return stations.slice(1);
+    }
     const rake = rakedWingtipLength(t), n = 12;
     const localSweep = planform?.sweepLE ?? t.sweep * DEG;
     const extra = Number.isFinite(t.rakedSweepDeg) ? t.rakedSweepDeg : (type === 'raked787' ? 2.2 : 2.8);
