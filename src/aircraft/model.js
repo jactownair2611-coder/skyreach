@@ -1063,7 +1063,7 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
     ? { ...baseType, wingtip: wingtipOverride, wingtipH: wingtipHeightFor(typeId, wingtipOverride, baseType) }
     : baseType;
   const al = AIRLINES.find((a) => a.id === airlineId) || AIRLINES[0];
-  if (typeId === 'F22') return buildF22(t, al, hi);
+  if (typeId === 'F22' || typeId === 'XJ1') return buildF22(t, al, hi);
   const M = materials(t, al);
   const root = new THREE.Group(); root.name = typeId;
   const prof = fuselageProfile(t);
@@ -1397,7 +1397,7 @@ function buildLoTemplate(typeId, airlineId, wingtipOverride = null) {
   // The F-22 uses a multi-material, custom lofted airframe. Keep its low-detail
   // hierarchy intact instead of merging it through the generic airline-aircraft
   // batching path, which can reject mixed custom geometry and abort selection.
-  if (typeId === 'F22') return { root, info };
+  if (typeId === 'F22' || typeId === 'XJ1') return { root, info };
   root.updateMatrixWorld(true);
   const body = new Map(), gear = new Map();
   root.traverse((o) => {
