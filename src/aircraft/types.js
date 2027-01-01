@@ -64,7 +64,7 @@ export const TYPES = {
     name: 'Boeing 737-800', maker: 'Boeing', icao: 'B738', cat: 'narrow', cockpit: 'boeing',
     L: 39.47, span: 35.79, D: 3.76, H: 4.01, height: 12.5, wingArea: 124.6, sweep: 25, dihedral: 6,
     rootChord: 6.0, kinkChord: 3.8, tipChord: 1.25, kink: 0.36, wingS: 0.37, wingZ: -0.52, tc: [0.15, 0.11],
-    wingtip: 'splitScimitar', wingtipH: 2.68,
+    wingtip: 'b737blended', wingtipH: 2.49,
     nose: { len: 1.75, droop: 0.28, style: 'boeing737' }, tail: { len: 3.3, up: 0.55 },
     engines: { n: 2, type: 'turbofan', model: 'CFM56-7B26', fan: 1.55, nacD: 2.0, nacL: 3.75, pos: [0.33], drop: 0.95, fwd: 2.2, blades: 24, chevrons: false, flatBottom: true, color: 'livery' },
     htail: { span: 14.35, root: 3.8, tip: 1.3, sweep: 30, dihedral: 7, s: 0.865, z: 0.18 },
@@ -353,7 +353,7 @@ export const TYPES = {
   },
   B737: {
     name: 'Boeing 737-700', maker: 'Boeing', icao: 'B737', cat: 'narrow', cockpit: 'boeing', base: 'B738',
-    wingtip: 'splitScimitar', wingtipH: 2.68,
+    wingtip: 'b737blended', wingtipH: 2.49,
     L: 33.63,
     gear: { type: 'twin', track: 5.72, wb: 12.6, gearH: 3.15, noseS: 4.0, mainWheels: 2, wheelD: 1.12, noDoors: true },
     doors: [paxDoor('L1', 'L', 4.3, 0.86, 1.83), paxDoor('R1', 'R', 4.3, 0.76, 1.65), paxDoor('L2', 'L', 27.9, 0.76, 1.83), paxDoor('R2', 'R', 27.9, 0.76, 1.65), cargoDoor('FWD', 9.0, 1.3, 1.22), cargoDoor('AFT', 22.5, 1.22, 1.22)],
@@ -362,7 +362,7 @@ export const TYPES = {
   },
   B739: {
     name: 'Boeing 737-900ER', maker: 'Boeing', icao: 'B739', cat: 'narrow', cockpit: 'boeing', base: 'B738',
-    wingtip: 'splitScimitar', wingtipH: 2.68,
+    wingtip: 'b737blended', wingtipH: 2.49,
     L: 42.11,
     gear: { type: 'twin', track: 5.72, wb: 17.17, gearH: 3.15, noseS: 4.0, mainWheels: 2, wheelD: 1.12, noDoors: true },
     doors: [paxDoor('L1', 'L', 4.3, 0.86, 1.83), paxDoor('R1', 'R', 4.3, 0.76, 1.65), paxDoor('L2', 'L', 36.3, 0.76, 1.83), paxDoor('R2', 'R', 36.3, 0.76, 1.65), cargoDoor('FWD', 10.0, 1.3, 1.22), cargoDoor('AFT', 29.5, 1.22, 1.22)],
