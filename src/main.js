@@ -35,7 +35,7 @@ async function start() {
     // Force the updated A321neo geometry module to bypass any cached pre-fix copy.
     code = code.replace(/(\.\/aircraft\/model\.js\?v=)[^'"]+/, (match, prefix) => prefix + 'f22-picker-military-livery-02');
     // Refresh the airline registry so the picker sees newly added carriers.
-    code = code.replace(/(\.\/aircraft\/types\.js)(?:\?v=[^'\"]*)?/g, '$1?v=fellia-airlines-02');
+    code = code.replace(/(\.\/aircraft\/types\.js)(?:\?v=[^'\"]*)?/g, '$1?v=f22-picker-visibility-03');
 
     // Refresh changed simulation modules as one coherent runtime set.
     code = code.replace(/(\.\/world\/cities\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-traffic-flow-night-drive-07');
