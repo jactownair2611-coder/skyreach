@@ -202,7 +202,8 @@ function pivotFor(geom, mat, hinge) {
 function wingtipHeightFor(typeId, variant, baseType) {
   const heights = {
     B738: { blended: 2.44, scimitar: 2.44, splitScimitar: 2.68 },
-    B38M: { scimitar: 2.45, maxAT: 2.45 },
+    B38M: { scimitar: 2.45, maxAT: 2.05 },
+    B39M: { scimitar: 2.45, maxAT: 2.05 },
     A20N: { sharklet: 2.43, a320fence: 0.98 },
     A21N: { sharklet: 2.43, a320fence: 1.82 },
     A319: { sharklet: 2.43, a320fence: 1.82 },
@@ -288,7 +289,7 @@ function wingtipStations(t, tip, side, planform) {
     const neckCount = 6, upperCount = 16;
     for (let i = 1; i < neckCount; i++) {
       const t0 = i / (neckCount - 1);
-      const x = 0.4350 * t0, y = 0.6450 * t0, z = 0.0678 * t0;
+      const x = 0.4100 * t0, y = 0.6450 * t0, z = 0.0678 * t0;
       const chord = 1.7400 - 0.3600 * t0;
       stations.push({
         le: tip.le.clone().add(V(-x, z, side * y)),
@@ -299,16 +300,16 @@ function wingtipStations(t, tip, side, planform) {
     // Upper blade root U0 shares the split-vertex datum but has its own
     // 1.12 m branch chord, distinct from the 1.38 m neck chord at S1.
     stations.push({
-      le: tip.le.clone().add(V(-0.4350, 0.0678, side * 0.6450)),
+      le: tip.le.clone().add(V(-0.4100, 0.0678, side * 0.6450)),
       chord: 1.1200, tc: 0.085, roll: side * 74.5 * DEG,
       twist: -0.40 * DEG, v: 0
     });
     for (let i = 1; i < upperCount; i++) {
       const u = i / (upperCount - 1);
-      const x = 0.4350 + (2.7037 - 0.4350) * u;
+      const x = 0.4100 + (2.1500 - 0.4100) * u;
       const y = 0.6450 + (1.1175 - 0.6450) * u;
-      const z = 0.0678 + (2.4600 - 0.0678) * u;
-      const chord = 1.1200 - 0.9200 * u;
+      const z = 0.0678 + (2.0500 - 0.0678) * u;
+      const chord = 1.1200 - 0.9000 * u;
       stations.push({
         le: tip.le.clone().add(V(-x, z, side * y)),
         chord, tc: lerp(0.085, 0.070, u), roll: side * 74.5 * DEG,
@@ -527,10 +528,10 @@ function wingtipLowerStations(t, tip, side) {
     const count = 12, out = [];
     for (let i = 1; i < count; i++) {
       const v = i / (count - 1);
-      const x = 0.5650 + (1.9717 - 0.5650) * v;
-      const y = 0.6450 + (1.1050 - 0.6450) * v;
-      const z = 0.0678 + (-1.0722 - 0.0678) * v;
-      const chord = 0.9600 - 0.8100 * v;
+      const x = 0.5400 + (1.6400 - 0.5400) * v;
+      const y = 0.6450 + (1.0650 - 0.6450) * v;
+      const z = 0.0678 + (-0.8500 - 0.0678) * v;
+      const chord = 0.9200 - 0.7600 * v;
       out.push({
         le: tip.le.clone().add(V(-x, z, side * y)),
         chord, tc: lerp(0.085, 0.070, v), roll: side * -64.0 * DEG,
@@ -938,7 +939,7 @@ function buildWing(t, M, xN, side, hi) {
   const lowerTip = wingtipLowerStations(t, tip, side);
   if (lowerTip.length) {
     const lowerRoot = t.wingtip === 'maxAT'
-      ? { ...tip, chord: 0.9600, tc: 0.085, le: tip.le.clone().add(V(-0.5650, 0.0678, side * 0.6450)), roll: side * -64.0 * DEG }
+      ? { ...tip, chord: 0.9200, tc: 0.085, le: tip.le.clone().add(V(-0.5400, 0.0678, side * 0.6450)), roll: side * -65.4 * DEG }
       : t.wingtip === 'a320fence'
       ? { ...tip, chord: 1.62, frame: { cd: V(-1, 0, 0), up: V(0, 0, side) } }
       : t.wingtip === 'splitScimitar'
