@@ -367,20 +367,19 @@ function wingtipStations(t, tip, side, planform) {
     return stations.slice(1);
   }
   if (type === 'splitScimitar') {
-    // 737NG Split Scimitar: tight 0.42 m circular transition, upright
-    // 81.4-degree sail, and a short swept scimitar cap. Coordinates are
-    // converted to Skyreach axes: -X aft, +Y up, +/-Z spanwise.
+    // 737NG Split Scimitar: continuous upper sail with a smooth scimitar
+    // hook and a compact, tucked ventral strake. Aerospace axes are +X aft,
+    // +Y spanwise and +Z up; converted to Skyreach local axes below.
     const R = 0.4200, theta0 = 6.0 * DEG, theta1 = 81.3983 * DEG;
     const dTheta = theta1 - theta0;
-    const Larc = R * dTheta, Lsail = 1.8135, Ltip = 0.5400;
-    const Stotal = Larc + Lsail + Ltip;
+    const Larc = R * dTheta, Lupper = 2.3535;
+    const Stotal = Larc + Lupper;
     const yc = -R * Math.sin(theta0), zc = R * Math.cos(theta0);
     const yExit = yc + R * Math.sin(theta1);
     const zExit = zc - R * Math.cos(theta1);
-    const ySailEnd = yExit + Lsail * Math.cos(theta1);
-    const zSailEnd = zExit + Lsail * Math.sin(theta1);
-    const dThetaTip = 2.5 * DEG, Rtip = Ltip / dThetaTip;
-    const count = 28, stations = [];
+    const count = 32, stations = [];
+    const yRawTip = yExit + 0.3638 + 0.0180;
+    const yScale = (0.7350 - yExit) / (yRawTip - yExit);
     for (let i = 0; i < count; i++) {
       const s = (i / (count - 1)) * Stotal;
       const u = s / Stotal;
@@ -388,24 +387,18 @@ function wingtipStations(t, tip, side, planform) {
       if (s <= Larc) {
         const q = s / Larc;
         theta = theta0 + q * dTheta;
-        y = -R * Math.sin(theta0) + R * Math.sin(theta);
-        zUp = R * Math.cos(theta0) - R * Math.cos(theta);
-        xAft = 0.3650 * Math.pow(q, 1.12);
+        y = yc + R * Math.sin(theta);
+        zUp = zc - R * Math.cos(theta);
+        // Leading-edge sweep eases into the upper sail.
+        xAft = 0.3650 * (0.75 * q + 0.25 * Math.pow(q, 2.2));
         chord = lerp(1.6800, 1.3100, q);
-      } else if (s <= Larc + Lsail) {
-        const q = (s - Larc) / Lsail;
-        theta = theta1;
-        y = yExit + (s - Larc) * Math.cos(theta1);
-        zUp = zExit + (s - Larc) * Math.sin(theta1);
-        xAft = 0.3650 + 1.6050 * q;
-        chord = lerp(1.3100, 0.5800, q);
       } else {
-        const q = (s - Larc - Lsail) / Ltip;
-        theta = theta1 - q * dThetaTip;
-        y = ySailEnd + Rtip * (Math.sin(theta1) - Math.sin(theta));
-        zUp = zSailEnd + Rtip * (Math.cos(theta) - Math.cos(theta1));
-        xAft = 1.9700 + 0.6700 * Math.pow(q, 1.32);
-        chord = 0.5800 * Math.pow(1 - 0.772 * q, 1.15);
+        const q = (s - Larc) / Lupper;
+        theta = theta1 - 2.20 * DEG * Math.pow(q, 2.2);
+        y = yExit + (0.3638 * q + 0.0180 * Math.pow(q, 2.6)) * yScale;
+        zUp = zExit + 2.3179 * q;
+        xAft = 0.3650 + 2.0400 * q + 0.2350 * Math.pow(q, 3.8);
+        chord = 1.3100 * (1.0 - 0.8931 * Math.pow(q, 1.08));
       }
       const le = tip.le.clone().add(V(-xAft, zUp, side * y));
       stations.push({
@@ -587,28 +580,22 @@ function wingtipLowerStations(t, tip, side) {
     return out;
   }
   if (t.wingtip === 'splitScimitar') {
-    // Compact ventral strake: attaches part-way through the upper blend,
-    // drops 0.91 m, and tapers to a small rounded tip.
-    const R = 0.4200, theta0 = 6.0 * DEG, theta1 = 81.3983 * DEG;
-    const Larc = R * (theta1 - theta0), sAttach = 0.2800;
-    const q = sAttach / Larc, theta = theta0 + q * (theta1 - theta0);
-    const rootY = -R * Math.sin(theta0) + R * Math.sin(theta);
-    const rootZ = R * Math.cos(theta0) - R * Math.cos(theta);
-    const rootXAft = 0.3650 * Math.pow(q, 1.12);
-    const count = 14, out = [];
+    // Compact Split Scimitar ventral strake, tucked into the blend root.
+    const root = { x: 0.3400, y: 0.2550, z: 0.0950 };
+    const count = 16, out = [];
     for (let i = 1; i <= count; i++) {
       const v = i / count;
-      const yOut = 0.3650 * Math.pow(v, 0.94);
-      const zDown = 0.9100 * Math.pow(v, 1.04);
-      const xAft = 1.2800 * Math.pow(v, 1.18);
-      const dy = 0.3650 * 0.94 * Math.pow(Math.max(v, 1e-5), -0.06);
-      const dz = -0.9100 * 1.04 * Math.pow(Math.max(v, 1e-5), 0.04);
+      const yOut = 0.3100 * Math.pow(v, 0.95);
+      const zDown = 0.6800 * Math.pow(v, 1.05);
+      const xAft = 1.0600 * Math.pow(v, 1.22);
+      const dy = 0.3100 * 0.95 * Math.pow(Math.max(v, 1e-5), -0.05);
+      const dz = -0.6800 * 1.05 * Math.pow(Math.max(v, 1e-5), 0.05);
       const tangent = Math.atan2(dz, dy);
-      const le = tip.le.clone().add(V(-(rootXAft + xAft), rootZ - zDown, side * (rootY + yOut)));
-      const chord = 1.1200 * Math.pow(1.0 - 0.910 * v, 1.10);
+      const le = tip.le.clone().add(V(-(root.x + xAft), root.z - zDown, side * (root.y + yOut)));
+      const chord = 0.9600 * (1.0 - 0.8750 * Math.pow(v, 1.06));
       out.push({
-        le, chord: Math.max(0.10, chord), tc: 0.080 - 0.018 * v,
-        roll: side * tangent, twist: 2.8 * v * DEG, v,
+        le, chord: Math.max(0.12, chord), tc: 0.080 - 0.018 * v,
+        roll: side * tangent, twist: 2.4 * v * DEG, v,
         fenceCamber: -0.018 * (1 - 0.18 * v)
       });
     }
