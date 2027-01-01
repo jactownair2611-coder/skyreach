@@ -543,7 +543,7 @@ export const TYPES = {
   // ---------------- More airliners
   A320: {
     name: 'Airbus A320ceo', maker: 'Airbus', icao: 'A320', cat: 'narrow', cockpit: 'airbus', base: 'A20N',
-    span: 34.10, wingArea: 122.4, tipChord: 1.62, wingtip: 'a320fence', wingtipH: 0.98,
+    span: 34.10, wingArea: 122.4, tipChord: 1.54, wingtip: 'a320fence', wingtipH: 1.06,
     engines: { n: 2, type: 'turbofan', model: 'CFM56-5B4', fan: 1.73, nacD: 2.0, nacL: 3.9, pos: [0.33], drop: 1.05, fwd: 1.7, blades: 36, chevrons: false, color: 'livery' },
     mass: { empty: 42600, mtow: 78000, fuel: 18700 }, thrust: 120000,
   },
