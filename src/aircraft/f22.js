@@ -44,12 +44,13 @@ function addFin(root, side, material, hi) {
   shape.lineTo(-2.25, 2.05);
   shape.lineTo(-1.05, 0.0);
   shape.closePath();
+  const depth = hi ? 0.16 : 0.12;
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: hi ? 0.16 : 0.12, bevelEnabled: true,
+    depth, bevelEnabled: true,
     bevelSegments: hi ? 2 : 1, bevelSize: 0.035, bevelThickness: 0.035
   });
   // Local shape Y is height; extrusion becomes aircraft Z thickness.
-  geo.translate(0, 0, -geo.parameters.options.depth / 2);
+  geo.translate(0, 0, -depth / 2);
   const fin = addMesh(root, geo, material, side < 0 ? 'f22-fin-left' : 'f22-fin-right');
   fin.position.set(-6.35, 0.72, side * 2.15);
   fin.rotation.x = side * -24 * Math.PI / 180;
