@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TYPES, AIRLINES } from './types.js';
-import { buildF22 } from './f22.js?v=f22-cockpit-integrated-airframe-03';
+import { buildF22 } from './f22.js?v=f22-lod-selection-fix-04';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=wingtips-original-01';
 import { makeGlowPointsMaterial } from '../world/cities.js';
@@ -1394,6 +1394,10 @@ function getTemplate(typeId, airlineId, hi, wingtipOverride = null) {
 // Low LOD: merge the low-detail template into a handful of meshes (gear separate)
 function buildLoTemplate(typeId, airlineId, wingtipOverride = null) {
   const { root, info } = buildTemplate(typeId, airlineId, false, wingtipOverride);
+  // The F-22 uses a multi-material, custom lofted airframe. Keep its low-detail
+  // hierarchy intact instead of merging it through the generic airline-aircraft
+  // batching path, which can reject mixed custom geometry and abort selection.
+  if (typeId === 'F22') return { root, info };
   root.updateMatrixWorld(true);
   const body = new Map(), gear = new Map();
   root.traverse((o) => {
