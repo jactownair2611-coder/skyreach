@@ -33,9 +33,9 @@ async function start() {
     code = code.replace("import * as THREE from 'three';",
       "import * as THREE from 'three';\nimport { FlightMapUI } from './ui/flightMap.js?v=world-flight-map-player-scope-fix-06';");
     // Force the updated A321neo geometry module to bypass any cached pre-fix copy.
-    code = code.replace(/(\.\/aircraft\/model\.js\?v=)[^'"]+/, (match, prefix) => prefix + 'f22-lod-selection-fix-05');
+    code = code.replace(/(\.\/aircraft\/model\.js\?v=)[^'"]+/, (match, prefix) => prefix + 'xj1-fighter-model-01');
     // Refresh the airline registry so the picker sees newly added carriers.
-    code = code.replace(/(\.\/aircraft\/types\.js)(?:\?v=[^'\"]*)?/g, '$1?v=f22-picker-visibility-03');
+    code = code.replace(/(\.\/aircraft\/types\.js)(?:\?v=[^'\"]*)?/g, '$1?v=xj1-aircraft-registry-01');
 
     // Refresh changed simulation modules as one coherent runtime set.
     code = code.replace(/(\.\/world\/cities\.js)(?:\?v=[^'"]*)?/g, '$1?v=city-traffic-flow-night-drive-07');
@@ -89,20 +89,29 @@ async function start() {
         return pref + q + new URL(path, base).href + q;
       });
     const blobUrl = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
-    // Keep the F-22 selectable even if the generated picker rebuild omits military types.
-    // The registered type key is F22, so the normal selection handler still owns loading it.
-    const ensureF22PickerOption = () => {
+    // Keep the rebuilt fictional XJ-1 visible even if the generated picker
+    // rebuild omits military types. Its registered key is XJ1, so the normal
+    // aircraft selection handler still owns model creation and flight setup.
+    const ensureFighterPickerOptions = () => {
       const picker = document.getElementById('mType');
-      if (!picker || Array.from(picker.options).some((option) => option.value === 'F22')) return;
-      picker.add(new Option('Lockheed Martin F-22A Raptor (F22)', 'F22'));
+      if (!picker) return;
+      const options = [
+        ['XJ1', 'Skyreach XJ-1 Vortex (XJ1)'],
+        ['F22', 'Lockheed Martin F-22A Raptor (F22)']
+      ];
+      for (const [value, label] of options) {
+        if (!Array.from(picker.options).some((option) => option.value === value)) {
+          picker.add(new Option(label, value));
+        }
+      }
     };
     const picker = document.getElementById('mType');
     if (picker && typeof MutationObserver !== 'undefined') {
-      ensureF22PickerOption();
-      new MutationObserver(ensureF22PickerOption).observe(picker, { childList: true });
+      ensureFighterPickerOptions();
+      new MutationObserver(ensureFighterPickerOptions).observe(picker, { childList: true });
     }
     const aircraftSearch = document.getElementById('mAircraftSearch');
-    aircraftSearch?.addEventListener('input', ensureF22PickerOption);
+    aircraftSearch?.addEventListener('input', ensureFighterPickerOptions);
     try {
       await import(blobUrl);
     } catch (moduleError) {
