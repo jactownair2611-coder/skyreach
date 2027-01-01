@@ -2,7 +2,7 @@
 // Local frame: +X = nose, +Y = up, +Z = right wing. Origin at CG on fuselage centerline. Ground at y = -gearH.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-12';
+import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-13';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=wingtips-original-01';
 import { makeGlowPointsMaterial } from '../world/cities.js';
@@ -258,6 +258,60 @@ function wingtipStations(t, tip, side, planform) {
   const out = [];
   const type = t.wingtip;
   const c0 = tip.chord;
+  if (t.icao === 'A339') {
+    // Airbus A330-900neo low-swept Sharklet.
+    // Source dimensions are measured from the wingtip LE datum. Convert
+    // aerospace (+X aft, +Y span, +Z up) to Skyreach (-X aft, +Y up, +/-Z span).
+    // This is a single upper sail: no split blade or ventral strake.
+    const R = 1.6500;
+    const theta0 = 4.8000 * DEG, theta1 = 58.2000 * DEG;
+    const dTheta = theta1 - theta0;
+    const Larc = R * dTheta, Lsail = 3.4022;
+    const Stotal = Larc + Lsail;
+    const yc = -R * Math.sin(theta0), zc = R * Math.cos(theta0);
+    const yExit = yc + R * Math.sin(theta1);
+    const zExit = zc - R * Math.cos(theta1);
+    const count = 40, stations = [];
+    for (let i = 0; i < count; i++) {
+      const s = (i / (count - 1)) * Stotal;
+      const u = s / Stotal;
+      let xAft, y, zUp, chord, theta;
+      if (s <= Larc) {
+        const q = s / Larc;
+        theta = theta0 + q * dTheta;
+        y = yc + R * Math.sin(theta);
+        zUp = zc - R * Math.cos(theta);
+        xAft = 1.0850 * (0.78 * q + 0.22 * Math.pow(q, 1.9));
+        chord = 2.4500 - 0.7100 * q;
+      } else {
+        const q = (s - Larc) / Lsail;
+        theta = theta1 - 1.40 * DEG * Math.pow(q, 2.2);
+        y = yExit + (s - Larc) * Math.cos(theta);
+        zUp = zExit + 2.9257 * q;
+        xAft = 1.0850 + 2.8600 * q + 0.0800 * Math.pow(q, 3.2);
+        chord = 1.7400 - 1.3200 * Math.pow(q, 0.94);
+      }
+      stations.push({
+        le: tip.le.clone().add(V(-xAft, zUp, side * y)),
+        chord: Math.max(0.14, chord),
+        tc: lerp(0.105, 0.075, u),
+        roll: side * theta,
+        twist: -3.6 * Math.pow(u, 1.12) * DEG,
+        v: u
+      });
+    }
+    // Normalize only the spanwise projection to the specified 2.55 m
+    // outboard extension (64.00 m total wingspan); retain the vertical rise.
+    const rawTipY = stations[stations.length - 1].le.z * side - tip.le.z * side;
+    const yScale = 2.5500 / rawTipY;
+    for (const st of stations) {
+      const dy = (st.le.z - tip.le.z) * side;
+      st.le.z = tip.le.z + side * dy * yScale;
+    }
+    tip.chord = 2.4500;
+    tip.tc = 0.105;
+    return stations.slice(1);
+  }
   if (type === 'a320fence') {
     // Curved, outward-canted upper A320ceo fence; aerospace axes are
     // converted to Skyreach local axes (-X aft, +Y up, +/-Z outboard).
