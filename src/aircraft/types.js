@@ -476,6 +476,24 @@ export const TYPES = {
     mass: { empty: 13500, mtow: 23000, fuel: 5000 }, thrust: 36000, prop: true, vr: 105, vref: 110, ceiling: 25000, vmo: 250, mmo: 0.55,
     cg: 0.43, lnav: true, vnav: false,
   },
+  // ---------------- Military aircraft
+  F22: {
+    name: 'Lockheed Martin F-22A Raptor', maker: 'Lockheed Martin', icao: 'F22', cat: 'fighter', cockpit: 'fighter',
+    L: 18.9, span: 13.56, D: 4.8, H: 4.0, height: 5.08, wingArea: 78.0,
+    sweep: 42, dihedral: 0, rootChord: 6.1, kinkChord: 4.2, tipChord: 1.4,
+    kink: 0.42, wingS: 0.30, wingZ: -0.05, tc: [0.08, 0.06],
+    wingtip: 'none', wingtipH: 0,
+    nose: { len: 2.0, droop: 0.05, style: 'fighter' }, tail: { len: 2.8, up: 0.12 },
+    engines: { n: 2, type: 'fighter', model: 'Pratt & Whitney F119-PW-100', fan: 0.9, nacD: 1.3, nacL: 3.0, pos: [0.18], drop: 0, fwd: 0, blades: 20, color: 'grey' },
+    htail: { span: 8.0, root: 2.7, tip: 1.1, sweep: 42, dihedral: 0, s: 0.78, z: 0 },
+    vtail: { h: 3.1, root: 2.9, tip: 1.1, sweep: 34, s: 0.76 },
+    gear: { type: 'twin', track: 4.1, wb: 7.6, gearH: 1.55, noseS: 1.6, mainWheels: 2, wheelD: 0.62 },
+    doors: [],
+    windows: { s0: 3.0, s1: 6.2, pitch: 0.8, skip: [], big: true },
+    mass: { empty: 19700, mtow: 38000, fuel: 8200 },
+    thrust: 312000, vr: 155, vref: 135, ceiling: 65000, vmo: 900, mmo: 2.0,
+    cg: 0.42, lnav: false, vnav: false,
+  },
   // ---------------- Business jets
   GLF6: {
     name: 'Gulfstream G650ER', maker: 'Gulfstream', icao: 'GLF6', cat: 'bizjet', cockpit: 'bizjet',
