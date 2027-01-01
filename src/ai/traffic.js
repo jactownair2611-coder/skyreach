@@ -5,7 +5,7 @@
 // runway occupancy locks and taxi spacing, and always points the nose along the direction of travel.
 import * as THREE from 'three';
 import { AircraftVisual } from '../aircraft/model.js?v=wingtip-runtime-20270101-02';
-import { TYPES, AIRLINES, liveriesFor, aircraftIdFor } from '../aircraft/types.js';
+import { TYPES, AIRLINES, liveriesFor, aircraftIdFor } from '../aircraft/types.js?v=wingtip-runtime-20270101-02';
 import { AIRPORTS, surfaceAt, cityInfluence } from '../world/geography.js';
 import { taxiPath, holdNodeForEnd, runwayEntryPath } from '../world/airportLayout.js';
 import { runwayFrame, runwayPoint, inboundApproachPoint } from './arrivalGeometry.js';
