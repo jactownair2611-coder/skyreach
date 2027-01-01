@@ -201,7 +201,7 @@ function pivotFor(geom, mat, hinge) {
 // ---------------------------------------------------------------- wing
 function wingtipHeightFor(typeId, variant, baseType) {
   const heights = {
-    B738: { blended: 2.44, scimitar: 2.44 },
+    B738: { blended: 2.44, scimitar: 2.44, splitScimitar: 2.68 },
     B38M: { scimitar: 2.45, maxAT: 2.45 },
     A20N: { sharklet: 2.43, a320fence: 0.98 },
     A21N: { sharklet: 2.43, a320fence: 1.82 },
@@ -210,7 +210,7 @@ function wingtipHeightFor(typeId, variant, baseType) {
     A333: { a330: 2.74 }, A332: { a330: 2.74 }, A343: { a330: 2.74 }, A346: { a330: 2.74 },
     A388: { a330: 1.8 }, A339: { sharklet: 3.7 },
     A359: { a350: 4.4 }, A35K: { a350: 4.4 },
-    B737: { blended: 2.44 }, B739: { blended: 2.44 },
+    B737: { blended: 2.44, splitScimitar: 2.68 }, B739: { blended: 2.44, splitScimitar: 2.68 },
     B752: { blended: 3.4 }, B753: { blended: 3.4 },
     B763: { blended: 3.4 }, B763F: { blended: 3.4 },
     E170: { canted: 1.6 }, E175: { canted: 1.6 },
@@ -279,6 +279,32 @@ function wingtipStations(t, tip, side, planform) {
     }
     tip.chord = 1.54; tip.tc = 0.08; tip.frame = frameFor(0);
     return stations.slice(1);
+  }
+  if (type === 'splitScimitar') {
+    // 737NG Split Scimitar: original A0-A5 station proportions and
+    // 0.95 m blend / 6-to-73 degree transition. The source table's
+    // 1.275 m outboard coordinate is projected to 0.735 m so the
+    // installed wing reaches the stated 35.79 m span.
+    const projection = 0.735 / 1.275;
+    const stations = [
+      [0.285,0.415,0.195,1.490,-0.8],
+      [0.610,0.665,0.560,1.310,-1.6],
+      [1.240,0.895,1.310,0.940,-2.4],
+      [1.880,1.125,2.060,0.580,-3.0],
+      [2.640,1.275,2.680,0.160,-3.6]
+    ];
+    const out = [];
+    let previous = { y: 0, z: 0 };
+    for (let i = 0; i < stations.length; i++) {
+      const [xAft, yOut, zUp, chord, twistDeg] = stations[i];
+      const y = yOut * projection;
+      const dy = y - previous.y, dz = zUp - previous.z;
+      const tangent = Math.atan2(dz, Math.max(1e-6, dy));
+      const le = tip.le.clone().add(V(-xAft, zUp, side * y));
+      out.push({ le, chord, tc: 0.105 - 0.012 * i, roll: side * tangent, twist: twistDeg * DEG, v: i / stations.length });
+      previous = { y, z: zUp };
+    }
+    return out;
   }
   if (type === 'raked' || type === 'raked787') {
     // Early A350-900 blended/raked wingtip: six measured stations from the
@@ -431,6 +457,29 @@ function wingtipLowerStations(t, tip, side) {
       });
     }
     return stations.slice(1);
+  }
+  if (t.wingtip === 'splitScimitar') {
+    // Separate ventral branch, lofted independently from the upper sail.
+    // 0.3107 m attachment X is retained as the corrected frame datum.
+    const projection = 0.735 / 1.275;
+    const table = [
+      [0.420,0.340,0.115,1.120,0.0],
+      [0.890,0.565,-0.340,0.680,1.2],
+      [1.320,0.720,-0.710,0.340,2.1],
+      [1.660,0.815,-0.910,0.110,2.8]
+    ];
+    const out = [];
+    let previous = { y: 0.3107, z: 0.0 };
+    for (let i = 0; i < table.length; i++) {
+      const [xAft, yOut, zDown, chord, twistDeg] = table[i];
+      const y = yOut * projection;
+      const dy = y - previous.y, dz = zDown - previous.z;
+      const tangent = Math.atan2(dz, Math.max(1e-6, dy));
+      const le = tip.le.clone().add(V(-xAft, zDown, side * y));
+      out.push({ le, chord, tc: 0.085 - 0.012 * i, roll: side * tangent, twist: twistDeg * DEG, v: (i + 1) / table.length, fenceCamber: -0.018 * (1 - 0.18 * i / table.length) });
+      previous = { y, z: zDown };
+    }
+    return out;
   }
   if (t.wingtip !== 'scimitar' && t.wingtip !== 'maxAT') return [];
   const out = [];
@@ -800,7 +849,9 @@ function buildWing(t, M, xN, side, hi) {
   if (lowerTip.length) {
     const lowerRoot = t.wingtip === 'a320fence'
       ? { ...tip, chord: 1.62, frame: { cd: V(-1, 0, 0), up: V(0, 0, side) } }
-      : { ...tip, le: tip.le.clone().add(V(-tip.chord * 0.12, 0, 0)), chord: tip.chord * 0.62 };
+      : t.wingtip === 'splitScimitar'
+        ? { ...tip, chord: 1.12, le: tip.le.clone() }
+        : { ...tip, le: tip.le.clone().add(V(-tip.chord * 0.12, 0, 0)), chord: tip.chord * 0.62 };
     wingtipGeos.push(loftBand([lowerRoot, ...lowerTip], 0, 1, {
       N: wingletN, m: (st) => st.fenceCamber ?? 0.015, capStart: true
     }));
