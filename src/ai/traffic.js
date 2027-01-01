@@ -33,7 +33,7 @@ const ISLAND_FLEET = {
   small: ['DHC6', 'DHC6', 'AT76', 'AT46', 'DH8D', 'CRJ2', 'CRJ5', 'E175', 'C68A', 'LJ75', 'E55P', 'C208', 'BE58', 'PC12', 'C172', 'SR22'],
 };
 const TROPIC_IDS = ['ISA', 'PLM', 'HBS', 'CRL', 'SUN', 'LAG', 'MNG', 'TRT', 'REF', 'KAI', 'SOL', 'VRD', 'BRS', 'CAS', 'OCN', 'HRZ', 'CST', 'FEL', 'PCO', 'DUN', 'AZB', 'FCA', 'OAS'];
-const PAX_AIRLINES = AIRLINES.filter((a) => !a.cargo && !a.private && !a.special);
+const PAX_AIRLINES = AIRLINES.filter((a) => !a.cargo && !a.private && !a.special && !a.military);
 const TROPIC_AIRLINES = PAX_AIRLINES.filter((a) => TROPIC_IDS.includes(a.id));
 const PRIVATE_AIRLINES = AIRLINES.filter((a) => a.private);
 const CARGO_AIRLINES = AIRLINES.filter((a) => a.cargo);
@@ -90,7 +90,7 @@ export function eligibleAirlinesFor(t, cargo = false) {
   if (!typeId) return [];
   const freighter = cargo || !!t.cargo;
   const privateType = t.cat === 'bizjet' || t.cat === 'ga';
-  return AIRLINES.filter((airline) => airline.fleet?.includes(typeId)
+  return AIRLINES.filter((airline) => !airline.military && airline.fleet?.includes(typeId)
     && (freighter ? !!airline.cargo : privateType ? !!airline.private : !airline.cargo && !airline.private));
 }
 function airlineFor(t, ap, cargo) {
