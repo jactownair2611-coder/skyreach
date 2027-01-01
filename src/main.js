@@ -89,6 +89,20 @@ async function start() {
         return pref + q + new URL(path, base).href + q;
       });
     const blobUrl = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+    // Keep the F-22 selectable even if the generated picker rebuild omits military types.
+    // The registered type key is F22, so the normal selection handler still owns loading it.
+    const ensureF22PickerOption = () => {
+      const picker = document.getElementById('mType');
+      if (!picker || Array.from(picker.options).some((option) => option.value === 'F22')) return;
+      picker.add(new Option('Lockheed Martin F-22A Raptor (F22)', 'F22'));
+    };
+    const picker = document.getElementById('mType');
+    if (picker && typeof MutationObserver !== 'undefined') {
+      ensureF22PickerOption();
+      new MutationObserver(ensureF22PickerOption).observe(picker, { childList: true });
+    }
+    const aircraftSearch = document.getElementById('mAircraftSearch');
+    aircraftSearch?.addEventListener('input', ensureF22PickerOption);
     try {
       await import(blobUrl);
     } catch (moduleError) {
