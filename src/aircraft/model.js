@@ -882,7 +882,7 @@ function buildWing(t, M, xN, side, hi) {
     const lowerRoot = t.wingtip === 'a320fence'
       ? { ...tip, chord: 1.62, frame: { cd: V(-1, 0, 0), up: V(0, 0, side) } }
       : t.wingtip === 'splitScimitar'
-        ? { ...tip, chord: 1.12, le: tip.le.clone().add(V(-0.3107, 0, 0)) }
+        ? (() => { const R = 0.4200, a0 = 6.0 * DEG, a1 = 81.3983 * DEG, q = 0.2800 / (R * (a1 - a0)), a = a0 + q * (a1 - a0); const y = -R * Math.sin(a0) + R * Math.sin(a), z = R * Math.cos(a0) - R * Math.cos(a), x = 0.3650 * Math.pow(q, 1.12); return { ...tip, chord: 1.1200, le: tip.le.clone().add(V(-x, z, side * y)), roll: side * Math.atan2(-0.9100, 0.3650) }; })()
         : { ...tip, le: tip.le.clone().add(V(-tip.chord * 0.12, 0, 0)), chord: tip.chord * 0.62 };
     wingtipGeos.push(loftBand([lowerRoot, ...lowerTip], 0, 1, {
       N: wingletN, m: (st) => st.fenceCamber ?? 0.015, capStart: true
