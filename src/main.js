@@ -33,7 +33,7 @@ async function start() {
     code = code.replace("import * as THREE from 'three';",
       "import * as THREE from 'three';\nimport { FlightMapUI } from './ui/flightMap.js?v=world-flight-map-player-scope-fix-06';");
     // Force the updated A321neo geometry module to bypass any cached pre-fix copy.
-    code = code.replace(/(\.\/aircraft\/model\.js\?v=)[^'"]+/, (match, prefix) => prefix + 'wingtip-runtime-20270101-07');
+    code = code.replace(/(\.\/aircraft\/model\.js\?v=)[^'"]+/, (match, prefix) => prefix + 'wingtip-runtime-20270101-08');
     // Refresh the airline registry so the picker sees newly added carriers.
     code = code.replace(/(\.\/aircraft\/types\.js)(?:\?v=[^'\"]*)?/g, '$1?v=xj1-aircraft-registry-02');
 
