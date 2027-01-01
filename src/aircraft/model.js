@@ -316,7 +316,7 @@ function wingtipStations(t, tip, side, planform) {
         const cd = V(-1, 0, 0);
         const up = cd.clone().cross(tangent).normalize();
         cd.applyAxisAngle(up, stations[i].twist).normalize();
-        const correctedUp = tangent.clone().cross(cd).normalize();
+        const correctedUp = cd.clone().cross(tangent).normalize();
         stations[i].frame = { cd, up: correctedUp };
       }
       // Match the main-wing root section exactly at the blend seam.
