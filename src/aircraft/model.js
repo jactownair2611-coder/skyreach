@@ -2,7 +2,7 @@
 // Local frame: +X = nose, +Y = up, +Z = right wing. Origin at CG on fuselage centerline. Ground at y = -gearH.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-07';
+import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-08';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=wingtips-original-01';
 import { makeGlowPointsMaterial } from '../world/cities.js';
