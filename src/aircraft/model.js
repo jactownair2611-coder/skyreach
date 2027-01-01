@@ -1841,9 +1841,9 @@ export class AircraftVisual {
     this.player = player; this.lodDist = lodDist;
     this.root = new THREE.Group(); this.root.name = 'aircraft-' + typeId;
     if (player && typeof window !== 'undefined') window.__skyreachAircraftVisual = this;
-    // The 737-800 always uses its aircraft-defined Split Scimitar profile.
-    // Ignore any stale or saved menu override for this type.
-    const resolvedWingtip = typeId === 'B738' ? null : wingtip;
+    // The 737-700 is locked to its aircraft-defined Split Scimitar profile.
+    // Ignore any stale or saved selector override so the default cannot be replaced.
+    const resolvedWingtip = typeId === 'B737' ? null : wingtip;
     this.wingtip = resolvedWingtip;
     this.hiT = getTemplate(typeId, airlineId, true, resolvedWingtip);
     const info = this.hiT.info;
