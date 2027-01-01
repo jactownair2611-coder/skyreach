@@ -172,9 +172,11 @@ export function buildF22(t, airline, hi) {
   addFin(root,-1,upper,hi); addFin(root,1,upper,hi);
   const engines=[];
   for(const side of [-1,1]){
-    const nacelle=new THREE.SphereGeometry(1,hi?40:20,hi?24:12);
-    nacelle.scale(2.45,.58,.72); nacelle.translate(-5.65,-.02,side*1.15);
-    addMesh(root,nacelle,underside,'f22-engine-fairing');
+    // The F-22's engines are buried in the aft fuselage; avoid exposed pod-like fairings.
+    // A narrow blended shoulder only transitions the rear body into each nozzle.
+    const shoulder = new THREE.SphereGeometry(1, hi ? 40 : 20, hi ? 24 : 12);
+    shoulder.scale(1.85,.27,.48); shoulder.translate(-6.25,.02,side*.92);
+    addMesh(root,shoulder,underside,'f22-integrated-engine-shoulder');
     const nozzleGroup=new THREE.Group(); nozzleGroup.position.set(-8.0,.02,side*1.18); root.add(nozzleGroup);
     const nozzle=new THREE.CylinderGeometry(.48,.55,1.12,hi?28:16,1,true); nozzle.rotateZ(Math.PI/2);
     addMesh(nozzleGroup,nozzle,metal,'f22-faceted-exhaust');
