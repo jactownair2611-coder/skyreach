@@ -785,7 +785,8 @@ function buildWing(t, M, xN, side, hi) {
       ? { ...tip, frame: { cd: V(-1, 0, 0), up: V(0, 0, side) } }
       : tip;
     wingtipGeos.push(loftBand([upperRoot, ...wl], 0, 1, {
-      N: wingletN, capStart: t.wingtip === 'a320fence'
+      N: wingletN, m: t.wingtip === 'a320fence' ? 0 : 0.015,
+      capStart: t.wingtip === 'a320fence'
     }));
     const last = wl[wl.length - 1]; tipLE = last.le.clone(); tipChord = last.chord;
   }
@@ -795,7 +796,7 @@ function buildWing(t, M, xN, side, hi) {
       ? { ...tip, chord: 1.62, frame: { cd: V(-1, 0, 0), up: V(0, 0, side) } }
       : { ...tip, le: tip.le.clone().add(V(-tip.chord * 0.12, 0, 0)), chord: tip.chord * 0.62 };
     wingtipGeos.push(loftBand([lowerRoot, ...lowerTip], 0, 1, {
-      N: wingletN, capStart: true
+      N: wingletN, m: t.wingtip === 'a320fence' ? 0 : 0.015, capStart: true
     }));
   }
   const wingGeo = mergeGeometries(fixed.map((x) => x.index ? x : x), false);
