@@ -296,6 +296,13 @@ function wingtipStations(t, tip, side, planform) {
         twist: -0.40 * t0 * DEG, v: t0
       });
     }
+    // Upper blade root U0 shares the split-vertex datum but has its own
+    // 1.12 m branch chord, distinct from the 1.38 m neck chord at S1.
+    stations.push({
+      le: tip.le.clone().add(V(-0.4350, 0.0678, side * 0.6450)),
+      chord: 1.1200, tc: 0.085, roll: side * 74.5 * DEG,
+      twist: -0.40 * DEG, v: 0
+    });
     for (let i = 1; i < upperCount; i++) {
       const u = i / (upperCount - 1);
       const x = 0.4350 + (2.7037 - 0.4350) * u;
