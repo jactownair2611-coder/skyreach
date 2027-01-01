@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TYPES, AIRLINES } from './types.js';
+import { buildF22 } from './f22.js';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=wingtips-original-01';
 import { makeGlowPointsMaterial } from '../world/cities.js';
@@ -1062,6 +1063,7 @@ function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
     ? { ...baseType, wingtip: wingtipOverride, wingtipH: wingtipHeightFor(typeId, wingtipOverride, baseType) }
     : baseType;
   const al = AIRLINES.find((a) => a.id === airlineId) || AIRLINES[0];
+  if (typeId === 'F22') return buildF22(t, al, hi);
   const M = materials(t, al);
   const root = new THREE.Group(); root.name = typeId;
   const prof = fuselageProfile(t);
