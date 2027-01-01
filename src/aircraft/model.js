@@ -367,9 +367,9 @@ function wingtipStations(t, tip, side, planform) {
     return stations.slice(1);
   }
   if (type === 'splitScimitar') {
-    // 737NG Split Scimitar: continuous upper sail with a smooth scimitar
-    // hook and a compact, tucked ventral strake. Aerospace axes are +X aft,
-    // +Y spanwise and +Z up; converted to Skyreach local axes below.
+    // 737NG Split Scimitar: single smooth upper sail and scimitar hook.
+    // The normalized span curve lands exactly at +0.735 m without a forced
+    // last-station snap; X sweep is tangent-matched at the circular blend exit.
     const R = 0.4200, theta0 = 6.0 * DEG, theta1 = 81.3983 * DEG;
     const dTheta = theta1 - theta0;
     const Larc = R * dTheta, Lupper = 2.3535;
@@ -377,7 +377,7 @@ function wingtipStations(t, tip, side, planform) {
     const yc = -R * Math.sin(theta0), zc = R * Math.cos(theta0);
     const yExit = yc + R * Math.sin(theta1);
     const zExit = zc - R * Math.cos(theta1);
-    const count = 32, stations = [];
+    const count = 40, stations = [];
     const yRawTip = yExit + 0.3638 + 0.0180;
     const yScale = (0.7350 - yExit) / (yRawTip - yExit);
     for (let i = 0; i < count; i++) {
@@ -389,7 +389,6 @@ function wingtipStations(t, tip, side, planform) {
         theta = theta0 + q * dTheta;
         y = yc + R * Math.sin(theta);
         zUp = zc - R * Math.cos(theta);
-        // Leading-edge sweep eases into the upper sail.
         xAft = 0.3650 * (0.75 * q + 0.25 * Math.pow(q, 2.2));
         chord = lerp(1.6800, 1.3100, q);
       } else {
@@ -402,7 +401,7 @@ function wingtipStations(t, tip, side, planform) {
       }
       const le = tip.le.clone().add(V(-xAft, zUp, side * y));
       stations.push({
-        le, chord, tc: lerp(0.105, 0.075, u),
+        le, chord: Math.max(0.14, chord), tc: lerp(0.105, 0.075, u),
         roll: side * theta, twist: -3.6 * Math.pow(u, 1.1) * DEG, v: u
       });
     }
@@ -582,7 +581,7 @@ function wingtipLowerStations(t, tip, side) {
   if (t.wingtip === 'splitScimitar') {
     // Compact Split Scimitar ventral strake, tucked into the blend root.
     const root = { x: 0.3400, y: 0.2550, z: 0.0950 };
-    const count = 16, out = [];
+    const count = 20, out = [];
     for (let i = 1; i <= count; i++) {
       const v = i / count;
       const yOut = 0.3100 * Math.pow(v, 0.95);
@@ -965,7 +964,8 @@ function buildWing(t, M, xN, side, hi) {
         : tip;
     wingtipGeos.push(loftBand([upperRoot, ...wl], 0, 1, {
       N: wingletN, m: (st) => st.fenceCamber ?? 0.015,
-      capStart: t.wingtip === 'a320fence'
+      capStart: t.wingtip === 'a320fence',
+      capEnd: t.wingtip === 'splitScimitar'
     }));
     const last = wl[wl.length - 1]; tipLE = last.le.clone(); tipChord = last.chord;
   }
@@ -976,10 +976,11 @@ function buildWing(t, M, xN, side, hi) {
       : t.wingtip === 'a320fence'
       ? { ...tip, chord: 1.62, frame: { cd: V(-1, 0, 0), up: V(0, 0, side) } }
       : t.wingtip === 'splitScimitar'
-        ? (() => { const R = 0.4200, a0 = 6.0 * DEG, a1 = 81.3983 * DEG, q = 0.2800 / (R * (a1 - a0)), a = a0 + q * (a1 - a0); const y = -R * Math.sin(a0) + R * Math.sin(a), z = R * Math.cos(a0) - R * Math.cos(a), x = 0.3650 * Math.pow(q, 1.12); return { ...tip, chord: 1.1200, le: tip.le.clone().add(V(-x, z, side * y)), roll: side * Math.atan2(-0.9100, 0.3650) }; })()
+        ? { ...tip, chord: 0.9600, tc: 0.080, le: tip.le.clone().add(V(-0.3400, 0.0950, side * 0.2550)), roll: side * Math.atan2(-0.6800 * 1.05, 0.3100 * 0.95) }
         : { ...tip, le: tip.le.clone().add(V(-tip.chord * 0.12, 0, 0)), chord: tip.chord * 0.62 };
     wingtipGeos.push(loftBand([lowerRoot, ...lowerTip], 0, 1, {
-      N: wingletN, m: (st) => st.fenceCamber ?? 0.015, capStart: true
+      N: wingletN, m: (st) => st.fenceCamber ?? 0.015, capStart: true,
+      capEnd: t.wingtip === 'splitScimitar'
     }));
   }
   const wingGeo = mergeGeometries(fixed.map((x) => x.index ? x : x), false);
