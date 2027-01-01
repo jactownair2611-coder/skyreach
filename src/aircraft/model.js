@@ -1841,8 +1841,11 @@ export class AircraftVisual {
     this.player = player; this.lodDist = lodDist;
     this.root = new THREE.Group(); this.root.name = 'aircraft-' + typeId;
     if (player && typeof window !== 'undefined') window.__skyreachAircraftVisual = this;
-    this.wingtip = wingtip;
-    this.hiT = getTemplate(typeId, airlineId, true, wingtip);
+    // The 737-800 always uses its aircraft-defined Split Scimitar profile.
+    // Ignore any stale or saved menu override for this type.
+    const resolvedWingtip = typeId === 'B738' ? null : wingtip;
+    this.wingtip = resolvedWingtip;
+    this.hiT = getTemplate(typeId, airlineId, true, resolvedWingtip);
     const info = this.hiT.info;
     this.info = info;
     this.gearH = info.gearH;
