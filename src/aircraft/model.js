@@ -203,7 +203,7 @@ function wingtipHeightFor(typeId, variant, baseType) {
   const heights = {
     B738: { blended: 2.44, scimitar: 2.44 },
     B38M: { scimitar: 2.45, maxAT: 2.45 },
-    A20N: { sharklet: 2.43, a320fence: 1.82 },
+    A20N: { sharklet: 2.43, a320fence: 0.98 },
     A21N: { sharklet: 2.43, a320fence: 1.82 },
     A319: { sharklet: 2.43, a320fence: 1.82 },
     A320: { sharklet: 2.43, a320fence: 1.82 },
@@ -233,7 +233,7 @@ function wingPlanform(t, side, xN) {
   const raked = t.wingtip === 'raked' || t.wingtip === 'raked787';
   const rake = raked ? rakedWingtipLength(t) : 0;
   // Restore the original wingtip allowance; raked tips remain part of the wing.
-  const tipExt = (t.wingtip === 'none' || raked) ? 0 : 0.3;
+  const tipExt = (t.wingtip === 'none' || t.wingtip === 'a320fence' || raked) ? 0 : 0.3;
   const b0 = b - rake - tipExt;
   const R = t.D / 2, Hh = t.H / 2;
   const z0 = t.highWing ? 0.0 : R * 0.75;
@@ -257,6 +257,27 @@ function wingtipStations(t, tip, side, planform) {
   const out = [];
   const type = t.wingtip === 'maxAT' ? 'scimitar' : t.wingtip;
   const c0 = tip.chord;
+  if (type === 'a320fence') {
+    // Classic A320ceo dual wingtip fence. The fins are planar in the
+    // aircraft X-Y plane, with a thin airfoil section across the span axis.
+    // Convert aerospace (+X aft, +Y outboard, +Z up) to Skyreach
+    // (+X nose, +Y up, +Z right).
+    const frameFor = (twistDeg) => {
+      const a = twistDeg * DEG, c = Math.cos(a), sn = Math.sin(a);
+      return { cd: V(-c, 0, side * sn), up: V(side * sn, 0, c) };
+    };
+    const stations = [
+      { x: 0.00, z: 0.00, chord: 1.62, twist: 0.0, tc: 0.075, v: 0.0 },
+      { x: 0.68, z: 0.31, chord: 0.91, twist: 0.8, tc: 0.072, v: 0.5 },
+      { x: 1.34, z: 0.62, chord: 0.24, twist: 1.5, tc: 0.065, v: 1.0 },
+    ];
+    for (const p of stations) out.push({
+      le: tip.le.clone().add(V(-p.x, p.z, 0)),
+      chord: p.chord, tc: p.tc, roll: 0, twist: 0, v: p.v,
+      frame: frameFor(p.twist)
+    });
+    return out;
+  }
   if (type === 'raked' || type === 'raked787') {
     // Early A350-900 blended/raked wingtip: six measured stations from the
     // wingtip transition datum. Aerospace reference axes are +X aft, +Y
@@ -389,6 +410,22 @@ function wingtipStations(t, tip, side, planform) {
   return out;
 }
 function wingtipLowerStations(t, tip, side) {
+  if (t.wingtip === 'a320fence') {
+    const frameFor = (twistDeg) => {
+      const a = twistDeg * DEG, c = Math.cos(a), sn = Math.sin(a);
+      return { cd: V(-c, 0, side * sn), up: V(side * sn, 0, c) };
+    };
+    const stations = [
+      { x: 0.00, z: 0.00, chord: 1.62, twist: 0.0, tc: 0.075, v: 0.0 },
+      { x: 0.48, z: -0.18, chord: 0.88, twist: -0.5, tc: 0.072, v: 0.5 },
+      { x: 0.92, z: -0.36, chord: 0.18, twist: -1.0, tc: 0.065, v: 1.0 },
+    ];
+    return stations.slice(1).map((p) => ({
+      le: tip.le.clone().add(V(-p.x, p.z, 0)),
+      chord: p.chord, tc: p.tc, roll: 0, twist: 0, v: p.v,
+      frame: frameFor(p.twist)
+    }));
+  }
   if (t.wingtip !== 'scimitar' && t.wingtip !== 'maxAT') return [];
   const out = [];
   const L = 1.37, dn = Math.sin(60 * DEG), outw = Math.cos(60 * DEG);
@@ -756,8 +793,9 @@ function buildWing(t, M, xN, side, hi) {
   const wm = new THREE.Mesh(wingGeo, M.wing); wm.name = 'wingFixed';
   g.add(wm);
   if (wingtipGeos.length) {
-    const wingtipMesh = new THREE.Mesh(mergeGeometries(wingtipGeos, false), M.winglet);
-    wingtipMesh.name = 'airline-wingtip-art';
+    const tipMaterial = t.wingtip === 'a320fence' ? M.wing : M.winglet;
+    const wingtipMesh = new THREE.Mesh(mergeGeometries(wingtipGeos, false), tipMaterial);
+    wingtipMesh.name = t.wingtip === 'a320fence' ? 'a320-classic-wingtip-fence' : 'airline-wingtip-art';
     g.add(wingtipMesh);
   }
   // nav light at main tip LE (slightly outboard), strobe there too
