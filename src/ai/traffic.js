@@ -4,8 +4,8 @@
 // runway exit -> taxi in -> gate (and again). Motion is kinematic but follows real procedures, uses
 // runway occupancy locks and taxi spacing, and always points the nose along the direction of travel.
 import * as THREE from 'three';
-import { AircraftVisual } from '../aircraft/model.js?v=wingtip-runtime-20270101-10';
-import { TYPES, AIRLINES, liveriesFor, aircraftIdFor } from '../aircraft/types.js?v=wingtip-runtime-20270101-10';
+import { AircraftVisual } from '../aircraft/model.js?v=wingtip-runtime-20270101-11';
+import { TYPES, AIRLINES, liveriesFor, aircraftIdFor } from '../aircraft/types.js?v=wingtip-runtime-20270101-11';
 import { AIRPORTS, surfaceAt, cityInfluence } from '../world/geography.js';
 import { taxiPath, holdNodeForEnd, runwayEntryPath } from '../world/airportLayout.js';
 import { runwayFrame, runwayPoint, inboundApproachPoint } from './arrivalGeometry.js';
