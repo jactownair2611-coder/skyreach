@@ -2,7 +2,7 @@
 // Local frame: +X = nose, +Y = up, +Z = right wing. Origin at CG on fuselage centerline. Ground at y = -gearH.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-13';
+import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-14';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=wingtips-original-01';
 import { makeGlowPointsMaterial } from '../world/cities.js';
@@ -235,7 +235,8 @@ function wingPlanform(t, side, xN) {
   const rake = raked ? rakedWingtipLength(t) : 0;
   // Restore the original wingtip allowance; raked tips remain part of the wing.
   const tipExt = t.wingtip === 'a320fence' ? 0.16 : ((t.wingtip === 'none' || raked) ? 0 : 0.3);
-  const b0 = b - rake - tipExt;
+  // A330-900neo: 64.00 m includes the 2.55 m Sharklet projection; the bare wing ends at 29.45 m.
+  const b0 = t.icao === 'A339' ? 29.4500 : b - rake - tipExt;
   const R = t.D / 2, Hh = t.H / 2;
   const z0 = t.highWing ? 0.0 : R * 0.75;
   const xLE0 = xN - t.wingS * t.L;
@@ -2036,7 +2037,7 @@ export class AircraftVisual {
     const rake = raked ? rakedWingtipLength(t) : 0;
     const tipExt = (t.wingtip === 'none' || raked) ? 0 : (t.wingtipStub ?? 0.28);
     const z0 = t.highWing ? 0 : (t.D || 3) * 0.375;
-    const b0 = Math.max(z0 + 1, halfSpan - rake - tipExt);
+    const b0 = Math.max(z0 + 1, t.icao === 'A339' ? 29.4500 : halfSpan - rake - tipExt);
     const spanAvail = b0 - z0;
     const rootChord = t.rootChord || 8, kinkChord = t.kinkChord || rootChord * 0.65;
     const tipChord = t.tipChord || rootChord * 0.25;
