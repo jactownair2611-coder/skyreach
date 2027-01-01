@@ -5,7 +5,7 @@
 // runway occupancy locks and taxi spacing, and always points the nose along the direction of travel.
 import * as THREE from 'three';
 import { AircraftVisual } from '../aircraft/model.js?v=wingtip-runtime-20270101-06';
-import { TYPES, AIRLINES, liveriesFor, aircraftIdFor } from '../aircraft/types.js?v=wingtip-runtime-20270101-03';
+import { TYPES, AIRLINES, liveriesFor, aircraftIdFor } from '../aircraft/types.js?v=wingtip-runtime-20270101-07';
 import { AIRPORTS, surfaceAt, cityInfluence } from '../world/geography.js';
 import { taxiPath, holdNodeForEnd, runwayEntryPath } from '../world/airportLayout.js';
 import { runwayFrame, runwayPoint, inboundApproachPoint } from './arrivalGeometry.js';
@@ -202,6 +202,7 @@ function typesFor(ap, cargo) {
   // hand-maintained airline fleet samples. This keeps every player aircraft
   // eligible for AI traffic while airport runway/stand limits remain authoritative.
   return Object.keys(TYPES).filter((id) => {
+    if (id === 'B738') return false; // 737-800 temporarily removed from AI traffic too.
     const t = TYPES[id];
     const isFreighter = !!t.cargo || CARGO_TYPES.includes(id);
     if (isFreighter !== !!cargo) return false;
