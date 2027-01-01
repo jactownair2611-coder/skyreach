@@ -484,7 +484,7 @@ export const TYPES = {
     kink: 0.42, wingS: 0.30, wingZ: -0.05, tc: [0.08, 0.06],
     wingtip: 'none', wingtipH: 0,
     nose: { len: 2.0, droop: 0.05, style: 'fighter' }, tail: { len: 2.8, up: 0.12 },
-    engines: { n: 2, type: 'fighter', model: 'Pratt & Whitney F119-PW-100', fan: 0.9, nacD: 1.3, nacL: 3.0, pos: [0.18], drop: 0, fwd: 0, blades: 20, color: 'grey' },
+    engines: { n: 2, type: 'turbofan', model: 'Pratt & Whitney F119-PW-100', fan: 0.9, nacD: 1.3, nacL: 3.0, pos: [0.18], drop: 0, fwd: 0, blades: 20, color: 'grey' },
     htail: { span: 8.0, root: 2.7, tip: 1.1, sweep: 42, dihedral: 0, s: 0.78, z: 0 },
     vtail: { h: 3.1, root: 2.9, tip: 1.1, sweep: 34, s: 0.76 },
     gear: { type: 'twin', track: 4.1, wb: 7.6, gearH: 1.55, noseS: 1.6, mainWheels: 2, wheelD: 0.62 },
