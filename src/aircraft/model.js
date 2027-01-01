@@ -263,8 +263,8 @@ function wingtipStations(t, tip, side, planform) {
     // outboard and +Z up; convert them into Skyreach's +X nose, +Y up,
     // +Z right-wing local frame here. The custom section frame follows the
     // curved span tangent so the loft remains smooth through the blend.
-    if (t.icao === 'A359') {
-      // Early A350-900 (MSN <= 215) parametric blended tip. The supplied
+    if (['A359', 'A35K', 'A35U'].includes(t.icao)) {
+      // A350 family parametric blended tip (A350-900 early profile basis). The supplied
       // Y-Z circular arc is sampled densely, then continued as a straight
       // 70-degree upper sail. Sweep is integrated along arc length so the
       // leading edge bends aft continuously rather than kinking at stations.
