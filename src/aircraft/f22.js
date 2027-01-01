@@ -169,7 +169,6 @@ export function buildF22(t, airline, hi) {
     addGear(root, 'main', -1.6, 2.05, 1, metal, tire, hi)
   ];
   const gearH = 1.55;
-  for (const leg of legs) leg.group.visible = false;
 
   // Fighter-specific control surfaces: elevons and rudders are modelled as distinct panels.
   const elevators = [];
