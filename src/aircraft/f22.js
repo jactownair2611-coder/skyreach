@@ -83,14 +83,15 @@ function addFin(root,side,mat,hi) {
 
 function addWheel(root,x,z,isNose,metal,rubber,hi) {
   const assembly=new THREE.Group();assembly.name=isNose?'gearNose':'gearMain';assembly.position.set(x,-.08,z);root.add(assembly);
-  const strut=mesh(assembly,new THREE.CylinderGeometry(.055,.085,.78,hi?18:10),metal,'fighter-gear-strut',V(0,-.42,0));
-  const fork=mesh(assembly,new THREE.BoxGeometry(.09,.25,.12),metal,'fighter-wheel-fork',V(0,-.79,0));
+  const piston=new THREE.Group();piston.position.y=-.12;assembly.add(piston);
+  mesh(piston,new THREE.CylinderGeometry(.055,.085,.78,hi?18:10),metal,'fighter-gear-strut',V(0,-.39,0));
+  mesh(piston,new THREE.BoxGeometry(.09,.25,.12),metal,'fighter-wheel-fork',V(0,-.76,0));
   const wheels=[];
   for(let i=0;i<(isNose?1:2);i++){
-    const w=mesh(assembly,new THREE.CylinderGeometry(isNose?.22:.30,isNose?.22:.30,.15,hi?28:16),rubber,'fighter-wheel',V(0,-.91,(i-(isNose?0:.5))*.20));
+    const w=mesh(piston,new THREE.CylinderGeometry(isNose?.22:.30,isNose?.22:.30,.15,hi?28:16),rubber,'fighter-wheel',V(0,-.88,(i-(isNose?0:.5))*.20));
     w.rotation.x=Math.PI/2;w.userData.noShadow=true;wheels.push(w);
   }
-  return {kind:isNose?'nose':'main',group:assembly,piston:strut,wheels,len:.91,baseY:0};
+  return {kind:isNose?'nose':'main',group:assembly,piston,wheels,len:.91,baseY:-.12,x,z,attachY:.70};
 }
 
 export function buildF22(t, airline, hi) {
@@ -160,8 +161,9 @@ export function buildF22(t, airline, hi) {
   for(const side of [-1,1]){
     const panel=new THREE.Shape();panel.moveTo(-2.1,0);panel.lineTo(-4.8,0);panel.lineTo(-5.25,1.12);panel.lineTo(-2.6,.82);panel.closePath();
     const ag=new THREE.ShapeGeometry(panel,12);ag.rotateX(-Math.PI/2);
-    const a=mesh(root,ag,dark,'fighter-outer-control-surface',V(0,.025,side*5.1));a.scale.z=side;
-    ailerons.push({piv:a,axis:V(0,0,1),side});
+    const pivot=new THREE.Group();pivot.position.set(0,.025,side*5.1);root.add(pivot);
+    const a=mesh(pivot,ag,dark,'fighter-outer-control-surface');a.scale.z=side;
+    ailerons.push({piv:pivot,axis:V(0,0,1),side,base:pivot.position.clone()});
     const ep=new THREE.Group();ep.position.set(-4.7,.08,side*4.25);root.add(ep);
     const es=new THREE.Shape();es.moveTo(1.1,0);es.lineTo(-.95,0);es.lineTo(-1.45,.85);es.lineTo(.35,.82);es.closePath();
     const eg=new THREE.ShapeGeometry(es,10);eg.rotateX(-Math.PI/2);
@@ -177,9 +179,10 @@ export function buildF22(t, airline, hi) {
 
   // Gear doors and simple fairing panels are separate meshes so they catch light.
   const gearDoors=[];
-  for(const [x,z] of [[6.0,0],[-1.55,-2.0],[-1.55,2.0]]){
-    const d=mesh(root,new THREE.BoxGeometry(.92,.045,.42),upper,'fighter-gear-door',V(x,-.42,z));
-    d.rotation.z=-.12;gearDoors.push(d);
+  for(const [x,z,side] of [[6.0,0,1],[-1.55,-2.0,-1],[-1.55,2.0,1]]){
+    const pivot=new THREE.Group();pivot.position.set(x,-.42,z);root.add(pivot);
+    const d=mesh(pivot,new THREE.BoxGeometry(.92,.045,.42),upper,'fighter-gear-door');
+    d.rotation.z=-.12;gearDoors.push({piv:pivot,side});
   }
   const gearH=1.55;
   const info={
