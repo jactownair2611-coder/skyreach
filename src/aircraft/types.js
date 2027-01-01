@@ -64,7 +64,7 @@ export const TYPES = {
     name: 'Boeing 737-800', maker: 'Boeing', icao: 'B738', cat: 'narrow', cockpit: 'boeing',
     L: 39.47, span: 35.79, D: 3.76, H: 4.01, height: 12.5, wingArea: 124.6, sweep: 25, dihedral: 6,
     rootChord: 6.0, kinkChord: 3.8, tipChord: 1.25, kink: 0.36, wingS: 0.37, wingZ: -0.52, tc: [0.15, 0.11],
-    wingtip: 'b737blended', wingtipH: 2.49,
+    wingtip: 'splitScimitar', wingtipH: 2.68,
     nose: { len: 1.75, droop: 0.28, style: 'boeing737' }, tail: { len: 3.3, up: 0.55 },
     engines: { n: 2, type: 'turbofan', model: 'CFM56-7B26', fan: 1.55, nacD: 2.0, nacL: 3.75, pos: [0.33], drop: 0.95, fwd: 2.2, blades: 24, chevrons: false, flatBottom: true, color: 'livery' },
     htail: { span: 14.35, root: 3.8, tip: 1.3, sweep: 30, dihedral: 7, s: 0.865, z: 0.18 },
