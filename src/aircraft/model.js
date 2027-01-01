@@ -255,7 +255,7 @@ function wingPlanform(t, side, xN) {
 // Raked tips keep their current, separately validated geometry.
 function wingtipStations(t, tip, side, planform) {
   const out = [];
-  const type = t.wingtip === 'maxAT' ? 'scimitar' : t.wingtip;
+  const type = t.wingtip;
   const c0 = tip.chord;
   if (type === 'a320fence') {
     // Curved, outward-canted upper A320ceo fence; aerospace axes are
@@ -279,6 +279,38 @@ function wingtipStations(t, tip, side, planform) {
     }
     tip.chord = 1.54; tip.tc = 0.08; tip.frame = frameFor(0);
     return stations.slice(1);
+  }
+  if (type === 'maxAT') {
+    // 737 MAX Advanced Technology winglet: straight three-branch V split.
+    // Measurements are relative to the outer-wing LE datum; local axes map
+    // aerospace (+X aft,+Y span,+Z up) into Skyreach (-X aft,+Y up,+Z span).
+    const stations = [];
+    const neckCount = 6, upperCount = 16;
+    for (let i = 1; i < neckCount; i++) {
+      const t0 = i / (neckCount - 1);
+      const x = 0.4350 * t0, y = 0.6450 * t0, z = 0.0678 * t0;
+      const chord = 1.7400 - 0.3600 * t0;
+      stations.push({
+        le: tip.le.clone().add(V(-x, z, side * y)),
+        chord, tc: lerp(0.085, 0.085, t0), roll: side * 6.0 * DEG,
+        twist: -0.40 * t0 * DEG, v: t0
+      });
+    }
+    for (let i = 1; i < upperCount; i++) {
+      const u = i / (upperCount - 1);
+      const x = 0.4350 + (2.7037 - 0.4350) * u;
+      const y = 0.6450 + (1.1175 - 0.6450) * u;
+      const z = 0.0678 + (2.4600 - 0.0678) * u;
+      const chord = 1.1200 - 0.9200 * u;
+      stations.push({
+        le: tip.le.clone().add(V(-x, z, side * y)),
+        chord, tc: lerp(0.085, 0.070, u), roll: side * 74.5 * DEG,
+        twist: (-0.40 - 2.50 * u) * DEG, v: u
+      });
+    }
+    tip.chord = 1.7400;
+    tip.tc = 0.085;
+    return stations;
   }
   if (type === 'splitScimitar') {
     // 737NG Split Scimitar: tight 0.42 m circular transition, upright
@@ -482,6 +514,23 @@ function wingtipLowerStations(t, tip, side) {
       });
     }
     return stations.slice(1);
+  }
+  if (t.wingtip === 'maxAT') {
+    // Straight lower AT blade begins at the shared split vertex S1.
+    const count = 12, out = [];
+    for (let i = 1; i < count; i++) {
+      const v = i / (count - 1);
+      const x = 0.5650 + (1.9717 - 0.5650) * v;
+      const y = 0.6450 + (1.1050 - 0.6450) * v;
+      const z = 0.0678 + (-1.0722 - 0.0678) * v;
+      const chord = 0.9600 - 0.8100 * v;
+      out.push({
+        le: tip.le.clone().add(V(-x, z, side * y)),
+        chord, tc: lerp(0.085, 0.070, v), roll: side * -64.0 * DEG,
+        twist: 2.20 * v * DEG, v
+      });
+    }
+    return out;
   }
   if (t.wingtip === 'splitScimitar') {
     // Compact ventral strake: attaches part-way through the upper blend,
@@ -866,7 +915,9 @@ function buildWing(t, M, xN, side, hi) {
   let tipLE = tip.le.clone(), tipChord = tip.chord;
   const wingletN = hi ? 40 : 20;
   if (wl.length) {
-    const upperRoot = t.wingtip === 'a320fence'
+    const upperRoot = t.wingtip === 'maxAT'
+      ? { ...tip, chord: 1.7400, tc: 0.085, roll: side * 6.0 * DEG }
+      : t.wingtip === 'a320fence'
       ? { ...tip, frame: { cd: V(-1, 0, 0), up: V(0, 0, side) } }
       : t.wingtip === 'splitScimitar'
         ? { ...tip, chord: 1.680, tc: 0.105 }
@@ -879,7 +930,9 @@ function buildWing(t, M, xN, side, hi) {
   }
   const lowerTip = wingtipLowerStations(t, tip, side);
   if (lowerTip.length) {
-    const lowerRoot = t.wingtip === 'a320fence'
+    const lowerRoot = t.wingtip === 'maxAT'
+      ? { ...tip, chord: 0.9600, tc: 0.085, le: tip.le.clone().add(V(-0.5650, 0.0678, side * 0.6450)), roll: side * -64.0 * DEG }
+      : t.wingtip === 'a320fence'
       ? { ...tip, chord: 1.62, frame: { cd: V(-1, 0, 0), up: V(0, 0, side) } }
       : t.wingtip === 'splitScimitar'
         ? (() => { const R = 0.4200, a0 = 6.0 * DEG, a1 = 81.3983 * DEG, q = 0.2800 / (R * (a1 - a0)), a = a0 + q * (a1 - a0); const y = -R * Math.sin(a0) + R * Math.sin(a), z = R * Math.cos(a0) - R * Math.cos(a), x = 0.3650 * Math.pow(q, 1.12); return { ...tip, chord: 1.1200, le: tip.le.clone().add(V(-x, z, side * y)), roll: side * Math.atan2(-0.9100, 0.3650) }; })()
