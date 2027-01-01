@@ -143,6 +143,26 @@ export class Cockpit {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), material);
       mesh.position.set(x,y,z); mesh.name = name; this.group.add(mesh); return mesh;
     };
+    // Structural tub and side consoles. These sit below the pilot eye line and
+    // make the fighter cockpit read as a complete enclosed flight deck.
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(3.15,0.12,1.72),this.mat.dark);
+    floor.position.set(4.05,-1.02,0); floor.name='f22-cockpit-floor'; this.group.add(floor);
+    for (const side of [-1,1]) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(2.55,0.78,0.10),this.mat.dark);
+      wall.position.set(4.05,-0.48,side*0.79); wall.name='f22-cockpit-sidewall'; this.group.add(wall);
+      const sill = new THREE.Mesh(new THREE.BoxGeometry(2.65,0.10,0.18),this.mat.metal);
+      sill.position.set(4.65,0.04,side*0.76); sill.name='f22-canopy-sill'; this.group.add(sill);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(2.5,0.12,0.13),this.mat.black);
+      rail.position.set(4.72,0.13,side*0.70); rail.name='f22-canopy-rail'; this.group.add(rail);
+    }
+    // Canopy bow and longitudinal frame members, kept narrow so the outside view remains clear.
+    const tube = (points,radius,material,name) => {
+      const curve = new THREE.CatmullRomCurve3(points.map(p=>V(p[0],p[1],p[2])));
+      const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve,32,radius,8,false),material);
+      mesh.name=name; this.group.add(mesh); return mesh;
+    };
+    tube([[5.65,1.58,-0.68],[5.82,1.72,-0.35],[5.88,1.76,0],[5.82,1.72,0.35],[5.65,1.58,0.68]],0.035,this.mat.metal,'f22-canopy-front-bow');
+    tube([[3.35,1.50,-0.67],[3.45,1.64,-0.34],[3.48,1.67,0],[3.45,1.64,0.34],[3.35,1.50,0.67]],0.028,this.mat.metal,'f22-canopy-rear-bow');
     box(0.72,0.12,0.72,3.45,-0.83,0,this.mat.dark,'f22-seat-pan');
     box(0.18,1.0,0.66,3.05,-0.20,0,this.mat.seat,'f22-ejection-seat-back');
     box(0.2,0.32,0.42,2.98,0.43,0,this.mat.dark,'f22-headrest');
@@ -150,17 +170,32 @@ export class Cockpit {
       const strap=box(0.035,0.78,0.06,3.28,-0.12,side*0.18,this.mat.metal,'f22-harness');
       strap.rotation.z=side*0.25;
     }
-    box(1.25,0.2,1.75,5.05,0.08,0,this.mat.dark,'f22-main-coaming');
-    box(1.05,0.32,0.34,4.42,-0.36,-0.68,this.mat.dark,'f22-left-console');
-    box(1.05,0.32,0.34,4.42,-0.36,0.68,this.mat.dark,'f22-right-console');
-    box(0.55,0.10,1.58,4.72,-0.70,0,this.mat.black,'f22-center-console');
+    // Deep instrument brow, angled side consoles and central pedestal.
+    box(1.32,0.22,1.82,5.16,0.12,0,this.mat.black,'f22-main-coaming');
+    box(1.18,0.36,0.38,4.55,-0.39,-0.66,this.mat.dark,'f22-left-console');
+    box(1.18,0.36,0.38,4.55,-0.39,0.66,this.mat.dark,'f22-right-console');
+    box(0.68,0.16,1.42,4.78,-0.72,0,this.mat.black,'f22-center-console');
+    for (const side of [-1,1]) {
+      for (let i=0;i<5;i++) {
+        const sw=box(0.075,0.045,0.075,4.18+i*0.16,-0.17,side*0.66,this.mat.metal,'f22-console-switch');
+        sw.rotation.z=-0.18;
+        const cap=box(0.045,0.018,0.045,4.18+i*0.16,-0.135,side*0.66,this.mat.green,'f22-console-switch-cap');
+      }
+      const consoleStrip=box(0.82,0.025,0.035,4.62,-0.15,side*0.66,this.mat.metal,'f22-console-edge');
+    }
     const addDisplay=(name,z,mode)=>{
       const cv=document.createElement('canvas'); cv.width=512; cv.height=384;
       const tex=new THREE.CanvasTexture(cv); tex.colorSpace=THREE.SRGBColorSpace;
-      const mesh=new THREE.Mesh(new THREE.PlaneGeometry(0.68,0.51),new THREE.MeshBasicMaterial({map:tex,toneMapped:false}));
-      mesh.position.set(5.28,0.40,z); mesh.rotation.y=-Math.PI/2; mesh.name=name; this.group.add(mesh);
-      const frame=new THREE.Mesh(new THREE.BoxGeometry(0.055,0.57,0.74),this.mat.black);
-      frame.position.set(5.24,0.40,z); this.group.add(frame);
+      const mesh=new THREE.Mesh(new THREE.PlaneGeometry(0.74,0.56),new THREE.MeshBasicMaterial({map:tex,toneMapped:false}));
+      mesh.position.set(5.48,0.43,z); mesh.rotation.y=-Math.PI/2; mesh.name=name; this.group.add(mesh);
+      const frame=new THREE.Mesh(new THREE.BoxGeometry(0.065,0.64,0.82),this.mat.black);
+      frame.position.set(5.43,0.43,z); this.group.add(frame);
+      // Physical bezel keys around each multifunction display.
+      for (let k=0;k<5;k++) {
+        for (const y of [-1,1]) {
+          const key=box(0.035,0.045,0.075,5.42,0.43+y*0.34,z-0.28+k*0.14,this.mat.metal,'f22-mfd-bezel-key');
+        }
+      }
       this.screens.push({name,cv,tex,mesh,acc:1,rate:4,draw:(g,w,d)=>{
         g.fillStyle='#07131a'; g.fillRect(0,0,512,384); g.strokeStyle='#1c5361'; g.lineWidth=2;
         for(let i=1;i<8;i++){g.beginPath();g.moveTo(i*64,0);g.lineTo(i*64,384);g.stroke();}
@@ -196,12 +231,14 @@ export class Cockpit {
     addDisplay('f22-left-mfd',-0.49,'FLIGHT');
     addDisplay('f22-center-mfd',0,'SYSTEMS');
     addDisplay('f22-right-mfd',0.49,'NAV');
-    const hudGlass=new THREE.Mesh(new THREE.PlaneGeometry(0.82,0.56),this.mat.glass);
-    hudGlass.position.set(5.95,1.04,0);hudGlass.rotation.y=-Math.PI/2;this.group.add(hudGlass);
+    const hudBase=box(0.72,0.12,0.90,5.75,0.78,0,this.mat.black,'f22-hud-base');
+    hudBase.rotation.z=-0.06;
+    const hudGlass=new THREE.Mesh(new THREE.PlaneGeometry(0.92,0.62),this.mat.glass);
+    hudGlass.position.set(6.02,1.16,0);hudGlass.rotation.y=-Math.PI/2;this.group.add(hudGlass);
     const hudPts=[-0.23,0,0,-0.08,0,0,0.08,0,0,0.23,0,0,0,-0.12,0,0,0.12,0,-0.18,0.17,0,0.18,0.17,0];
     const hudGeo=new THREE.BufferGeometry();hudGeo.setAttribute('position',new THREE.Float32BufferAttribute(hudPts,3));
     const hud=new THREE.LineSegments(hudGeo,new THREE.LineBasicMaterial({color:0x45ffae}));
-    hud.position.set(5.98,1.04,0);hud.rotation.y=Math.PI/2;this.group.add(hud);
+    hud.position.set(6.05,1.16,0);hud.rotation.y=Math.PI/2;this.group.add(hud);
     const stickBase=new THREE.Group();stickBase.position.set(4.42,-0.58,0.52);this.group.add(stickBase);
     const boot=new THREE.Mesh(new THREE.CylinderGeometry(0.10,0.13,0.07,16),this.mat.black);boot.position.y=0.04;stickBase.add(boot);
     const piv=new THREE.Group();piv.position.y=0.07;stickBase.add(piv);
