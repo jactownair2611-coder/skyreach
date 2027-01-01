@@ -158,7 +158,7 @@ export class Cockpit {
       const cv=document.createElement('canvas'); cv.width=512; cv.height=384;
       const tex=new THREE.CanvasTexture(cv); tex.colorSpace=THREE.SRGBColorSpace;
       const mesh=new THREE.Mesh(new THREE.PlaneGeometry(0.68,0.51),new THREE.MeshBasicMaterial({map:tex,toneMapped:false}));
-      mesh.position.set(5.28,0.40,z); mesh.rotation.y=Math.PI/2; mesh.name=name; this.group.add(mesh);
+      mesh.position.set(5.28,0.40,z); mesh.rotation.y=-Math.PI/2; mesh.name=name; this.group.add(mesh);
       const frame=new THREE.Mesh(new THREE.BoxGeometry(0.055,0.57,0.74),this.mat.black);
       frame.position.set(5.24,0.40,z); this.group.add(frame);
       this.screens.push({name,cv,tex,mesh,acc:1,rate:4,draw:(g,w,d)=>{
@@ -184,12 +184,20 @@ export class Cockpit {
           g.fillText('TRACK / ROUTE',24,205);g.fillText('MAP RANGE',24,265);
         }
       }});
+      // Paint a useful standby page immediately; runtime updates replace it when powered.
+      const initial = cv.getContext('2d');
+      initial.fillStyle = '#07131a'; initial.fillRect(0,0,cv.width,cv.height);
+      initial.fillStyle = '#72e7d0'; initial.font = 'bold 22px Arial';
+      initial.fillText(mode + ' DISPLAY', 18, 32);
+      initial.fillStyle = '#9ab2ba'; initial.font = '18px Arial';
+      initial.fillText('STANDBY  /  POWER OFF', 18, 70);
+      tex.needsUpdate = true;
     };
     addDisplay('f22-left-mfd',-0.49,'FLIGHT');
     addDisplay('f22-center-mfd',0,'SYSTEMS');
     addDisplay('f22-right-mfd',0.49,'NAV');
     const hudGlass=new THREE.Mesh(new THREE.PlaneGeometry(0.82,0.56),this.mat.glass);
-    hudGlass.position.set(5.95,1.04,0);hudGlass.rotation.y=Math.PI/2;this.group.add(hudGlass);
+    hudGlass.position.set(5.95,1.04,0);hudGlass.rotation.y=-Math.PI/2;this.group.add(hudGlass);
     const hudPts=[-0.23,0,0,-0.08,0,0,0.08,0,0,0.23,0,0,0,-0.12,0,0,0.12,0,-0.18,0.17,0,0.18,0.17,0];
     const hudGeo=new THREE.BufferGeometry();hudGeo.setAttribute('position',new THREE.Float32BufferAttribute(hudPts,3));
     const hud=new THREE.LineSegments(hudGeo,new THREE.LineBasicMaterial({color:0x45ffae}));
