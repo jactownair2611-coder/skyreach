@@ -2,7 +2,7 @@
 // Local frame: +X = nose, +Y = up, +Z = right wing. Origin at CG on fuselage centerline. Ground at y = -gearH.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-11';
+import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-12';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=wingtips-original-01';
 import { makeGlowPointsMaterial } from '../world/cities.js';
@@ -325,6 +325,10 @@ function wingtipStations(t, tip, side, planform) {
     // Aerospace datum: +X aft, +Y outboard, +Z up. Converted into
     // Skyreach local axes (-X aft, +Y up, +/-Z outboard).
     // One continuous upper surface only: no ventral strake or split blade.
+    // Uniformly reduce the complete blended device about its wing-root datum.
+    // This preserves the measured silhouette and proportions rather than
+    // independently flattening, shortening, or bending any part of the profile.
+    const SIZE = 0.90;
     const R = 0.4200, theta0 = 6.0 * DEG, theta1 = 81.4 * DEG;
     const dTheta = theta1 - theta0;
     const Larc = R * dTheta;
@@ -353,9 +357,16 @@ function wingtipStations(t, tip, side, planform) {
         xAft = 0.3650 + 1.9047 * q;
         chord = lerp(1.3100, 0.3600, q);
       }
+      // Scale every geometric dimension by the same factor around the
+      // unchanged wing attachment. Root chord/thickness stay flush to the wing.
+      xAft *= SIZE;
+      y *= SIZE;
+      zUp *= SIZE;
+      chord = 1.6800 - (1.6800 - chord) * SIZE;
+      const tc = 0.105 + (lerp(0.105, 0.075, u) - 0.105) * SIZE;
       stations.push({
         le: tip.le.clone().add(V(-xAft, zUp, side * y)),
-        chord, tc: lerp(0.105, 0.075, u),
+        chord, tc,
         roll: side * theta,
         twist: -3.1 * Math.pow(u, 1.08) * DEG,
         v: u
