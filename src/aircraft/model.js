@@ -469,7 +469,7 @@ function wingtipLowerStations(t, tip, side) {
       [1.660,0.815,-0.910,0.110,2.8]
     ];
     const out = [];
-    let previous = { y: 0.3107, z: 0.0 };
+    let previous = { y: 0.0, z: 0.0 };
     for (let i = 0; i < table.length; i++) {
       const [xAft, yOut, zDown, chord, twistDeg] = table[i];
       const y = yOut * projection;
@@ -838,7 +838,9 @@ function buildWing(t, M, xN, side, hi) {
   if (wl.length) {
     const upperRoot = t.wingtip === 'a320fence'
       ? { ...tip, frame: { cd: V(-1, 0, 0), up: V(0, 0, side) } }
-      : tip;
+      : t.wingtip === 'splitScimitar'
+        ? { ...tip, chord: 1.680, tc: 0.105 }
+        : tip;
     wingtipGeos.push(loftBand([upperRoot, ...wl], 0, 1, {
       N: wingletN, m: (st) => st.fenceCamber ?? 0.015,
       capStart: t.wingtip === 'a320fence'
@@ -850,7 +852,7 @@ function buildWing(t, M, xN, side, hi) {
     const lowerRoot = t.wingtip === 'a320fence'
       ? { ...tip, chord: 1.62, frame: { cd: V(-1, 0, 0), up: V(0, 0, side) } }
       : t.wingtip === 'splitScimitar'
-        ? { ...tip, chord: 1.12, le: tip.le.clone() }
+        ? { ...tip, chord: 1.12, le: tip.le.clone().add(V(-0.3107, 0, 0)) }
         : { ...tip, le: tip.le.clone().add(V(-tip.chord * 0.12, 0, 0)), chord: tip.chord * 0.62 };
     wingtipGeos.push(loftBand([lowerRoot, ...lowerTip], 0, 1, {
       N: wingletN, m: (st) => st.fenceCamber ?? 0.015, capStart: true
