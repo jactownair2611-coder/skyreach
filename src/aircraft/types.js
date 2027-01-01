@@ -777,6 +777,18 @@ for (const k of Object.keys(TYPES)) {
   t.cargo = !!t.cargo;
 }
 
+// Skyreach's rebuilt fictional fighter is a separate selectable aircraft.
+TYPES.XJ1 = {
+  ...TYPES.F22,
+  id: 'XJ1',
+  name: 'Skyreach XJ-1 Vortex',
+  maker: 'Skyreach Aerospace',
+  icao: 'XJ1',
+  cat: 'fighter',
+  cockpit: 'fighter',
+  cargo: false,
+};
+
 // ---------------------------------------------------------------- additional aircraft families
 // The expanded catalogue reuses the proven family geometry and overrides the
 // dimensions, engines, mass and performance that distinguish each subtype.
@@ -1052,7 +1064,7 @@ export const AIRLINES = [
 ]; 
 
 const AIRLINE_FLEETS = {
-  USAF: ['F22'],
+  USAF: ['F22', 'XJ1'],
   AER: ['A20N','A21N','A333','A338','A343','A345','A346','A359','A35K','A35U','A388','B744','B748','B77W','B789','B778'],
   MRD: ['B738','B739','B38M','B39M','B752','A321','B735'],
   CST: ['A319','A20N','A321','A333','A338','B788','BCS3'],
