@@ -2,7 +2,7 @@
 // Local frame: +X = nose, +Y = up, +Z = right wing. Origin at CG on fuselage centerline. Ground at y = -gearH.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-10';
+import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-11';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=wingtips-original-01';
 import { makeGlowPointsMaterial } from '../world/cities.js';
@@ -1842,9 +1842,9 @@ export class AircraftVisual {
     this.player = player; this.lodDist = lodDist;
     this.root = new THREE.Group(); this.root.name = 'aircraft-' + typeId;
     if (player && typeof window !== 'undefined') window.__skyreachAircraftVisual = this;
-    // The 737-700 is locked to its aircraft-defined Split Scimitar profile.
-    // Ignore any stale or saved selector override so the default cannot be replaced.
-    const resolvedWingtip = typeId === 'B737' ? null : wingtip;
+    // Force the 737-700 to the single-piece 737NG blended winglet.
+    // This prevents stale selector state or saved overrides from restoring a split profile.
+    const resolvedWingtip = typeId === 'B737' ? 'b737blended' : wingtip;
     this.wingtip = resolvedWingtip;
     this.hiT = getTemplate(typeId, airlineId, true, resolvedWingtip);
     const info = this.hiT.info;
