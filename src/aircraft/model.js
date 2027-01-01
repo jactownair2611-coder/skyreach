@@ -201,7 +201,7 @@ function pivotFor(geom, mat, hinge) {
 // ---------------------------------------------------------------- wing
 function wingtipHeightFor(typeId, variant, baseType) {
   const heights = {
-    B738: { blended: 2.44, scimitar: 2.44, splitScimitar: 2.68 },
+    B738: { blended: 2.44, b737blended: 2.49, scimitar: 2.44, splitScimitar: 2.68 },
     B38M: { scimitar: 2.45, maxAT: 2.05 },
     B39M: { scimitar: 2.45, maxAT: 2.05 },
     A20N: { sharklet: 2.43, a320fence: 0.98 },
@@ -211,7 +211,7 @@ function wingtipHeightFor(typeId, variant, baseType) {
     A333: { a330: 2.74 }, A332: { a330: 2.74 }, A343: { a330: 2.74 }, A346: { a330: 2.74 },
     A388: { a330: 1.8 }, A339: { sharklet: 3.7 },
     A359: { a350: 4.4 }, A35K: { a350: 4.4 },
-    B737: { blended: 2.44, splitScimitar: 2.68 }, B739: { blended: 2.44, splitScimitar: 2.68 },
+    B737: { blended: 2.44, b737blended: 2.49, splitScimitar: 2.68 }, B739: { blended: 2.44, b737blended: 2.49, splitScimitar: 2.68 },
     B752: { blended: 3.4 }, B753: { blended: 3.4 },
     B763: { blended: 3.4 }, B763F: { blended: 3.4 },
     E170: { canted: 1.6 }, E175: { canted: 1.6 },
@@ -319,6 +319,52 @@ function wingtipStations(t, tip, side, planform) {
     tip.chord = 1.7400;
     tip.tc = 0.085;
     return stations;
+  }
+  if (type === 'b737blended') {
+    // Aviation Partners Boeing 737NG blended winglet.
+    // Aerospace datum: +X aft, +Y outboard, +Z up. Converted into
+    // Skyreach local axes (-X aft, +Y up, +/-Z outboard).
+    // One continuous upper surface only: no ventral strake or split blade.
+    const R = 0.4200, theta0 = 6.0 * DEG, theta1 = 81.4 * DEG;
+    const dTheta = theta1 - theta0;
+    const Larc = R * dTheta;
+    const Lsail = 2.1618;
+    const Stotal = Larc + Lsail;
+    const yc = -R * Math.sin(theta0), zc = R * Math.cos(theta0);
+    const yExit = yc + R * Math.sin(theta1);
+    const zExit = zc - R * Math.cos(theta1);
+    const count = 26, stations = [];
+    for (let i = 0; i < count; i++) {
+      const s = (i / (count - 1)) * Stotal;
+      const u = s / Stotal;
+      let xAft, y, zUp, chord, theta;
+      if (s <= Larc) {
+        const q = s / Larc;
+        theta = theta0 + q * dTheta;
+        y = yc + R * Math.sin(theta);
+        zUp = zc - R * Math.cos(theta);
+        xAft = 0.3650 * Math.pow(q, 1.12);
+        chord = lerp(1.6800, 1.3100, q);
+      } else {
+        const q = (s - Larc) / Lsail;
+        theta = theta1;
+        y = yExit + (s - Larc) * Math.cos(theta1);
+        zUp = zExit + (s - Larc) * Math.sin(theta1);
+        xAft = 0.3650 + 1.9047 * q;
+        chord = lerp(1.3100, 0.3600, q);
+      }
+      stations.push({
+        le: tip.le.clone().add(V(-xAft, zUp, side * y)),
+        chord, tc: lerp(0.105, 0.075, u),
+        roll: side * theta,
+        twist: -3.1 * Math.pow(u, 1.08) * DEG,
+        v: u
+      });
+    }
+    // Match the main-wing seam exactly to the 1.68 m winglet root chord.
+    tip.chord = 1.6800;
+    tip.tc = 0.105;
+    return stations.slice(1);
   }
   if (type === 'splitScimitar') {
     // 737NG Split Scimitar: tight 0.42 m circular transition, upright
@@ -927,7 +973,7 @@ function buildWing(t, M, xN, side, hi) {
       ? { ...tip, chord: 1.7400, tc: 0.085, roll: side * 6.0 * DEG }
       : t.wingtip === 'a320fence'
       ? { ...tip, frame: { cd: V(-1, 0, 0), up: V(0, 0, side) } }
-      : t.wingtip === 'splitScimitar'
+      : (t.wingtip === 'splitScimitar' || t.wingtip === 'b737blended')
         ? { ...tip, chord: 1.680, tc: 0.105 }
         : tip;
     wingtipGeos.push(loftBand([upperRoot, ...wl], 0, 1, {
