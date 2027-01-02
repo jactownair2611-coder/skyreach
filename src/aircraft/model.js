@@ -2,7 +2,7 @@
 // Local frame: +X = nose, +Y = up, +Z = right wing. Origin at CG on fuselage centerline. Ground at y = -gearH.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-19';
+import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-20';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=wingtips-original-01';
 import { makeGlowPointsMaterial } from '../world/cities.js';
@@ -372,11 +372,12 @@ function wingtipStations(t, tip, side, planform) {
     tip.frame = { cd: V(-1, 0, 0), up: V(0, 1, 0) };
     return stations;
   }
-  if (t.icao === 'E175') {
+  if (t.icao === 'E175' || t.wingtip === 'e175') {
     // E175 E75S standard blended winglet or E75L enhanced spatula.
     // Set wingtipProfile: 'enhanced' on an E175 type for the E75L geometry;
     // standard is the default. Axes: +X aft, +Y span, +Z up.
     const enhanced = t.wingtipProfile === 'enhanced';
+    const chordScale = tip.chord / 1.3600;
     const cfg = enhanced
       ? { radius:0.8800, theta1:45.0, sail:2.0256, sweep:44.0, targetY:1.8450, targetZ:1.8800, tipChord:0.4600, taper:0.92 }
       : { radius:0.4600, theta1:72.0, sail:0.8421, sweep:38.5, targetY:0.5200, targetZ:1.1800, tipChord:0.3400, taper:1.05 };
@@ -411,7 +412,7 @@ function wingtipStations(t, tip, side, planform) {
       const zEnd = zExit + cfg.sail * Math.sin(theta1);
       yOut *= cfg.targetY / yEnd;
       zUp *= cfg.targetZ / zEnd;
-      const chord = (1.3600 - (1.3600 - cfg.tipChord) * Math.pow(u, cfg.taper));
+      const chord = (1.3600 - (1.3600 - cfg.tipChord) * Math.pow(u, cfg.taper)) * chordScale;
       stations.push({
         le: tip.le.clone().add(V(-xAft, zUp, side * yOut)),
         chord,
@@ -421,7 +422,7 @@ function wingtipStations(t, tip, side, planform) {
         v: u
       });
     }
-    tip.chord = 1.3600;
+    tip.chord = tip.chord;
     tip.tc = 0.105;
     tip.frame = { cd: V(-1, 0, 0), up: V(0, 1, 0) };
     return stations;
@@ -720,6 +721,8 @@ function wingtipStations(t, tip, side, planform) {
   return out;
 }
 function wingtipLowerStations(t, tip, side) {
+  // E175 profiles are single upper-surface winglets; never add the generic ventral blade.
+  if (t.icao === 'E175' || t.wingtip === 'e175') return [];
   if (t.wingtip === 'a320fence') {
     const count = 16, stations = [];
     const frameFor = (twistDeg) => {
