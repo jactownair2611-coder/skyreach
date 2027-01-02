@@ -180,7 +180,7 @@ export const TYPES = {
     name: 'Embraer E175', maker: 'Embraer', icao: 'E175', cat: 'regional', cockpit: 'embraer',
     L: 31.68, span: 26.0, D: 3.01, H: 3.35, height: 9.86, wingArea: 72.7, sweep: 23.5, dihedral: 5,
     rootChord: 5.0, kinkChord: 3.1, tipChord: 1.1, kink: 0.38, wingS: 0.38, wingZ: -0.55, tc: [0.14, 0.11],
-    wingtip: 'e175', wingtipProfile: 'standard', wingtipH: 1.18,
+    wingtip: 'canted', wingtipProfile: 'standard', wingtipH: 1.18,
     nose: { len: 1.6, droop: 0.3, style: 'embraer' }, tail: { len: 2.8, up: 0.55 },
     engines: { n: 2, type: 'turbofan', model: 'CF34-8E', fan: 1.32, nacD: 1.6, nacL: 3.3, pos: [0.32], drop: 0.75, fwd: 1.8, blades: 28, chevrons: false, color: 'grey' },
     htail: { span: 10.0, root: 2.9, tip: 1.1, sweep: 30, dihedral: 6, s: 0.86, z: 0.2 },
