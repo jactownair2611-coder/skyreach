@@ -2,7 +2,7 @@
 // Local frame: +X = nose, +Y = up, +Z = right wing. Origin at CG on fuselage centerline. Ground at y = -gearH.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-23';
+import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-25';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=wingtips-original-01';
 import { makeGlowPointsMaterial } from '../world/cities.js';
@@ -470,35 +470,38 @@ function wingtipStations(t, tip, side, planform) {
     return stations;
   }
   if (type === 'sharklet' && t.span >= 35.7 && t.span <= 35.9) {
-    // Airbus A320/A321-family Sharklet: 0.72 m circular lower blend,
-    // swept upper sail and rounded/cropped 0.31 m tip. Aerospace axes
-    // (+X aft,+Y span,+Z up) map to Skyreach (-X aft,+Y up,+/-Z span).
-    const R = 0.7200;
+    // Refined A320-family Sharklet. The root is locked to the actual
+    // wing-tip station (tip.le + tip.chord); no independent 1.54 m override.
+    // Dimensions are chord-relative so the winglet cannot overhang a wider
+    // generated wingtip or become oversized when aircraft variants differ.
+    const actualChord = tip.chord;
+    const R = 0.2900 * actualChord;
     const theta0 = 5.1500 * DEG;
-    const theta1 = 74.5000 * DEG;
+    const theta1 = 77.5000 * DEG;
     const Larc = R * (theta1 - theta0);
-    const Lsail = 1.8885;
+    const Lsail = 1.0500 * actualChord;
     const total = Larc + Lsail;
     const yc = -R * Math.sin(theta0);
     const zc = R * Math.cos(theta0);
     const yExit = yc + R * Math.sin(theta1);
     const zExit = zc - R * Math.cos(theta1);
-    const tan27 = Math.tan(27.0 * DEG);
-    const tan445 = Math.tan(44.5 * DEG);
-    const xExit = tan27 * Larc + ((tan445 - tan27) / (2 * Larc)) * Larc * Larc;
+    const tan28 = Math.tan(28.0 * DEG);
+    const tan43 = Math.tan(43.0 * DEG);
+    const xExit = tan28 * Larc + ((tan43 - tan28) / (2 * Larc)) * Larc * Larc;
     const yEnd = yExit + Lsail * Math.cos(theta1);
     const zEnd = zExit + Lsail * Math.sin(theta1);
-    const yScale = 0.8500 / yEnd;
-    const zScale = 2.4300 / zEnd;
-    const chordScale = tip.chord / 1.5400;
+    const yScale = (0.4600 * actualChord) / yEnd;
+    const zScale = (1.2800 * actualChord) / zEnd;
     const count = 48;
     const stations = [];
     const makeFrame = (theta) => ({
       cd: V(-1, 0, 0),
       up: V(0, Math.cos(theta), -side * Math.sin(theta)).normalize()
     });
-    tip.chord = 1.5400;
-    tip.tc = 0.105;
+
+    // Keep the loft's first/root section identical to the real wingtip
+    // section. In particular, do not replace tip.chord with a nominal value.
+    tip.tc = tip.tc || 0.105;
     tip.frame = makeFrame(theta0);
     tip.twist = 0;
     for (let i = 1; i < count; i++) {
@@ -509,18 +512,18 @@ function wingtipStations(t, tip, side, planform) {
         theta = theta0 + s / R;
         yOut = yc + R * Math.sin(theta);
         zUp = zc - R * Math.cos(theta);
-        xAft = tan27 * s + ((tan445 - tan27) / (2 * Larc)) * s * s;
+        xAft = tan28 * s + ((tan43 - tan28) / (2 * Larc)) * s * s;
       } else {
         const ds = s - Larc;
         const sailU = ds / Lsail;
         theta = theta1;
         yOut = yExit + ds * Math.cos(theta1);
         zUp = zExit + ds * Math.sin(theta1);
-        xAft = xExit + tan445 * ds + 0.0650 * Math.pow(sailU, 3.5);
+        xAft = xExit + tan43 * ds + 0.0350 * actualChord * Math.pow(sailU, 3.2);
       }
       yOut *= yScale;
       zUp *= zScale;
-      const chord = (1.5400 - 1.2300 * Math.pow(u, 0.92)) * chordScale;
+      const chord = actualChord * (1.0 - 0.8000 * Math.pow(u, 0.94));
       stations.push({
         le: tip.le.clone().add(V(-xAft, zUp, side * yOut)),
         chord,
