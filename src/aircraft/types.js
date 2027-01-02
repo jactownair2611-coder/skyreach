@@ -140,7 +140,7 @@ export const TYPES = {
     name: 'Boeing 767-300F', maker: 'Boeing', icao: 'B763', cat: 'wide', cockpit: 'boeing', cargo: true,
     L: 54.94, span: 51.9, D: 5.03, H: 5.41, height: 15.85, wingArea: 283.3, sweep: 31.5, dihedral: 6,
     rootChord: 10.0, kinkChord: 6.2, tipChord: 1.9, kink: 0.32, wingS: 0.38, wingZ: -0.55, tc: [0.15, 0.105],
-    wingtip: 'blended', wingtipH: 3.4,
+    wingtip: 'blended', wingtipH: 2.49,
     nose: { len: 1.55, droop: 0.24, style: 'boeing767' }, tail: { len: 3.0, up: 0.55 },
     engines: { n: 2, type: 'turbofan', model: 'CF6-80C2B6F', fan: 2.36, nacD: 2.75, nacL: 5.8, pos: [0.33], drop: 1.35, fwd: 2.8, blades: 38, chevrons: false, color: 'livery' },
     htail: { span: 18.6, root: 5.6, tip: 1.9, sweep: 34, dihedral: 7, s: 0.87, z: 0.2 },
