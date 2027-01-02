@@ -2,7 +2,7 @@
 // Local frame: +X = nose, +Y = up, +Z = right wing. Origin at CG on fuselage centerline. Ground at y = -gearH.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-18';
+import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-19';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=wingtips-original-01';
 import { makeGlowPointsMaterial } from '../world/cities.js';
@@ -368,6 +368,60 @@ function wingtipStations(t, tip, side, planform) {
       });
     }
     tip.chord = 1.7300;
+    tip.tc = 0.105;
+    tip.frame = { cd: V(-1, 0, 0), up: V(0, 1, 0) };
+    return stations;
+  }
+  if (t.icao === 'E175') {
+    // E175 E75S standard blended winglet or E75L enhanced spatula.
+    // Set wingtipProfile: 'enhanced' on an E175 type for the E75L geometry;
+    // standard is the default. Axes: +X aft, +Y span, +Z up.
+    const enhanced = t.wingtipProfile === 'enhanced';
+    const cfg = enhanced
+      ? { radius:0.8800, theta1:45.0, sail:2.0256, sweep:44.0, targetY:1.8450, targetZ:1.8800, tipChord:0.4600, taper:0.92 }
+      : { radius:0.4600, theta1:72.0, sail:0.8421, sweep:38.5, targetY:0.5200, targetZ:1.1800, tipChord:0.3400, taper:1.05 };
+    const theta0 = 5.0 * DEG, theta1 = cfg.theta1 * DEG;
+    const Larc = cfg.radius * (theta1 - theta0);
+    const total = Larc + cfg.sail;
+    const yc = -cfg.radius * Math.sin(theta0);
+    const zc = cfg.radius * Math.cos(theta0);
+    const yExit = yc + cfg.radius * Math.sin(theta1);
+    const zExit = zc - cfg.radius * Math.cos(theta1);
+    const tanRoot = Math.tan(23.5 * DEG), tanSail = Math.tan(cfg.sweep * DEG);
+    const xExit = tanRoot * Larc + 0.5 * (tanSail - tanRoot) * Larc;
+    const count = 48, stations = [];
+    for (let i = 1; i < count; i++) {
+      const u = i / (count - 1), s = u * total;
+      let xAft, yOut, zUp, cant;
+      if (s <= Larc) {
+        const theta = theta0 + s / cfg.radius;
+        yOut = yc + cfg.radius * Math.sin(theta);
+        zUp = zc - cfg.radius * Math.cos(theta);
+        xAft = tanRoot * s + ((tanSail - tanRoot) / (2 * Larc)) * s * s;
+        cant = theta;
+      } else {
+        const ds = s - Larc;
+        yOut = yExit + ds * Math.cos(theta1);
+        zUp = zExit + ds * Math.sin(theta1);
+        xAft = xExit + tanSail * ds;
+        cant = theta1;
+      }
+      // Normalize analytical endpoint totals to the published span/height.
+      const yEnd = yExit + cfg.sail * Math.cos(theta1);
+      const zEnd = zExit + cfg.sail * Math.sin(theta1);
+      yOut *= cfg.targetY / yEnd;
+      zUp *= cfg.targetZ / zEnd;
+      const chord = (1.3600 - (1.3600 - cfg.tipChord) * Math.pow(u, cfg.taper));
+      stations.push({
+        le: tip.le.clone().add(V(-xAft, zUp, side * yOut)),
+        chord,
+        tc: lerp(0.105, 0.082, u),
+        roll: side * cant,
+        twist: -3.4 * u * DEG,
+        v: u
+      });
+    }
+    tip.chord = 1.3600;
     tip.tc = 0.105;
     tip.frame = { cd: V(-1, 0, 0), up: V(0, 1, 0) };
     return stations;
