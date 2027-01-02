@@ -10,7 +10,7 @@ export const TYPES = {
   A20N: {
     name: 'Airbus A320neo', maker: 'Airbus', icao: 'A20N', cat: 'narrow', cockpit: 'airbus',
     L: 37.57, span: 35.8, D: 3.95, H: 4.14, height: 11.76, wingArea: 122.6, sweep: 25, dihedral: 5.1,
-    rootChord: 6.1, kinkChord: 3.9, tipChord: 1.5, kink: 0.36, wingS: 0.37, wingZ: -0.55, tc: [0.15, 0.11],
+    rootChord: 6.1, kinkChord: 3.9, tipChord: 1.54, kink: 0.36, wingS: 0.37, wingZ: -0.55, tc: [0.15, 0.11],
     wingtip: 'sharklet', wingtipH: 2.43,
     nose: { len: 1.55, droop: 0.22, style: 'airbus' }, tail: { len: 2.9, up: 0.62 },
     engines: { n: 2, type: 'turbofan', model: 'LEAP-1A', fan: 1.98, nacD: 2.36, nacL: 4.1, pos: [0.33], drop: 1.15, fwd: 1.9, blades: 18, chevrons: false, color: 'livery' },
