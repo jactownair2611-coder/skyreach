@@ -382,6 +382,11 @@ function wingtipStations(t, tip, side, planform) {
       ? { radius:0.8800, theta1:45.0, sail:2.0256, sweep:44.0, targetY:1.8450, targetZ:1.8800, tipChord:0.4600, taper:0.92 }
       : { radius:0.4600, theta1:72.0, sail:0.8421, sweep:38.5, targetY:0.5200, targetZ:1.1800, tipChord:0.3400, taper:1.05 };
     const theta0 = 5.0 * DEG, theta1 = cfg.theta1 * DEG;
+    // The local winglet frame's positive roll tilts its up-vector toward -Z.
+    // The E175 spine travels toward +side*Z, so use the opposite roll sign.
+    // Apply the same 5-degree root cant to the attachment station.
+    tip.roll = -side * theta0;
+    tip.frame = null;
     const Larc = cfg.radius * (theta1 - theta0);
     const total = Larc + cfg.sail;
     const yc = -cfg.radius * Math.sin(theta0);
@@ -417,14 +422,12 @@ function wingtipStations(t, tip, side, planform) {
         le: tip.le.clone().add(V(-xAft, zUp, side * yOut)),
         chord,
         tc: lerp(0.105, 0.082, u),
-        roll: side * cant,
+        roll: -side * cant,
         twist: -3.4 * u * DEG,
         v: u
       });
     }
-    tip.chord = tip.chord;
     tip.tc = 0.105;
-    tip.frame = { cd: V(-1, 0, 0), up: V(0, 1, 0) };
     return stations;
   }
   if (type === 'a320fence') {
