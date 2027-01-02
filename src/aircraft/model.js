@@ -2,7 +2,7 @@
 // Local frame: +X = nose, +Y = up, +Z = right wing. Origin at CG on fuselage centerline. Ground at y = -gearH.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270102-27';
+import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270102-28';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=wingtips-original-01';
 import { makeGlowPointsMaterial } from '../world/cities.js';
@@ -471,50 +471,81 @@ function wingtipStations(t, tip, side, planform) {
     return stations;
   }
   if (type === 'sharklet' && t.span >= 35.7 && t.span <= 35.9) {
-    // A320/A321 Sharklet: independently swept leading and trailing edges.
-    // The trailing edge climbs almost vertically while the leading edge
-    // sweeps aft, producing the narrow Airbus-style upper sail.
+    // Airbus A320/A321 Sharklet from the Rib 27 datum. Geometry is defined
+    // in metres and scaled only if this variant's actual wingtip chord differs
+    // from the 1.540 m reference chord.
+    const referenceChord = 1.5400;
     const actualChord = tip.chord;
+    const scale = actualChord / referenceChord;
+    const Rblend = 0.7200 * scale;
     const theta0 = 5.1500 * DEG;
+    const theta1 = 74.5000 * DEG;
+    const Larc = Rblend * (theta1 - theta0);
+    const Lsail = 1.8885 * scale;
+    const Stotal = 2.7600 * scale;
+    const yScale = 0.8500 / (0.6292 + Lsail * Math.cos(theta1));
     const count = 56;
     const stations = [];
-    const evalSpine = (u) => ({
-      y: actualChord * (0.24 * u + 0.22 * Math.pow(u, 0.68)),
-      z: actualChord * (1.32 * Math.pow(u, 1.14))
-    });
-    const evalEdges = (u) => ({
-      xLE: actualChord * (1.24 * Math.pow(u, 1.08) + 0.05 * Math.pow(u, 4.0)),
-      xTE: actualChord * (1.00 + 0.34 * Math.pow(u, 1.25) + 0.03 * Math.pow(u, 4.0))
-    });
-    const frameAt = (u) => {
-      const eps = 0.0005;
-      const ua = Math.max(0, u - eps);
-      const ub = Math.min(1, u + eps);
-      const a = evalSpine(ua), b = evalSpine(ub);
-      const dy = (b.y - a.y) / Math.max(1e-8, ub - ua);
-      const dz = (b.z - a.z) / Math.max(1e-8, ub - ua);
-      // Section up-vector is perpendicular to the local curved spine.
+
+    const spineAt = (s) => {
+      if (s <= Larc) {
+        const theta = theta0 + s / Rblend;
+        const yc = -Rblend * Math.sin(theta0);
+        const zc = Rblend * Math.cos(theta0);
+        return {
+          y: yScale * (yc + Rblend * Math.sin(theta)),
+          z: zc - Rblend * Math.cos(theta),
+          theta
+        };
+      }
+      const yc = -Rblend * Math.sin(theta0);
+      const zc = Rblend * Math.cos(theta0);
+      const yExit = yc + Rblend * Math.sin(theta1);
+      const zExit = zc - Rblend * Math.cos(theta1);
+      const ds = s - Larc;
+      return {
+        y: yScale * (yExit + ds * Math.cos(theta1)),
+        z: zExit + ds * Math.sin(theta1),
+        theta: theta1
+      };
+    };
+
+    const xLeadingAt = (s) => {
+      if (s <= Larc) return (0.5095 * s + 0.2715 * s * s) * scale;
+      const ds = s - Larc;
+      return (0.6502 + 0.9827 * ds +
+        0.0650 * Math.pow(ds / (1.8885 * scale), 3.5)) * scale;
+    };
+
+    const frameAt = (s) => {
+      const eps = 0.0005 * scale;
+      const a = spineAt(Math.max(0, s - eps));
+      const b = spineAt(Math.min(Stotal, s + eps));
+      const dy = (b.y - a.y) / Math.max(1e-8, Math.min(Stotal, s + eps) - Math.max(0, s - eps));
+      const dz = (b.z - a.z) / Math.max(1e-8, Math.min(Stotal, s + eps) - Math.max(0, s - eps));
+      const tangent = V(0, dz, side * dy).normalize();
       const up = V(0, dy, -side * dz).normalize();
       return { cd: V(-1, 0, 0), up };
     };
 
-    // Keep the root welded to the real wingtip section. The first upper
-    // station follows the same continuous spine, with no chord override.
-    tip.tc = tip.tc || 0.105;
+    // Keep the attachment chord exactly equal to the generated wingtip chord.
+    tip.tc = tip.tc || 0.096;
     tip.frame = frameAt(0);
     tip.twist = 0;
     for (let i = 1; i < count; i++) {
       const u = i / (count - 1);
-      const { y, z } = evalSpine(u);
-      const { xLE, xTE } = evalEdges(u);
-      const chord = Math.max(0.08 * actualChord, xTE - xLE);
+      const s = u * Stotal;
+      const { y, z } = spineAt(s);
+      const xLE = xLeadingAt(s);
+      const chord = (1.5400 - 1.2300 * Math.pow(u, 0.92)) * scale;
+      const twist = -3.45 * Math.pow(u, 1.10) * DEG;
       stations.push({
         le: tip.le.clone().add(V(-xLE, z, side * y)),
         chord,
-        tc: lerp(0.105, 0.075, u),
+        tc: lerp(0.096, 0.072, u),
         roll: 0,
-        twist: -3.0 * u * DEG,
-        frame: frameAt(u),
+        twist,
+        frame: frameAt(s),
         v: u
       });
     }
