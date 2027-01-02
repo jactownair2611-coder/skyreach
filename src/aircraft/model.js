@@ -2,7 +2,7 @@
 // Local frame: +X = nose, +Y = up, +Z = right wing. Origin at CG on fuselage centerline. Ground at y = -gearH.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270102-28';
+import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270102-29';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=wingtips-original-01';
 import { makeGlowPointsMaterial } from '../world/cities.js';
@@ -470,7 +470,7 @@ function wingtipStations(t, tip, side, planform) {
     tip.tc = 0.105;
     return stations;
   }
-  if (type === 'sharklet' && t.span >= 35.7 && t.span <= 35.9) {
+  if (type === 'sharklet' && ['A20N', 'A21N', 'A19N'].includes(t.icao) && t.span >= 35.7 && t.span <= 35.9) {
     // Airbus A320/A321 Sharklet from the Rib 27 datum. Geometry is defined
     // in metres and scaled only if this variant's actual wingtip chord differs
     // from the 1.540 m reference chord.
@@ -1663,8 +1663,12 @@ const templates = new Map();
 
 function buildTemplate(typeId, airlineId, hi, wingtipOverride = null) {
   const baseType = TYPES[typeId];
-  const t = wingtipOverride
-    ? { ...baseType, wingtip: wingtipOverride, wingtipH: wingtipHeightFor(typeId, wingtipOverride, baseType) }
+  // A320neo-family aircraft always use their Sharklet profile. Ignore any
+  // stale saved wingtip override that could silently replace it with a fence.
+  const forceAirbusSharklet = ['A20N', 'A21N', 'A19N'].includes(typeId);
+  const resolvedWingtipOverride = forceAirbusSharklet ? 'sharklet' : wingtipOverride;
+  const t = resolvedWingtipOverride
+    ? { ...baseType, wingtip: resolvedWingtipOverride, wingtipH: wingtipHeightFor(typeId, resolvedWingtipOverride, baseType) }
     : baseType;
   const al = AIRLINES.find((a) => a.id === airlineId) || AIRLINES[0];
   const M = materials(t, al);
