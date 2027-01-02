@@ -2,7 +2,7 @@
 // Local frame: +X = nose, +Y = up, +Z = right wing. Origin at CG on fuselage centerline. Ground at y = -gearH.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-22';
+import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-23';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=wingtips-original-01';
 import { makeGlowPointsMaterial } from '../world/cities.js';
@@ -237,7 +237,8 @@ function wingPlanform(t, side, xN) {
   const tipExt = t.wingtip === 'a320fence' ? 0.16 : ((t.wingtip === 'none' || raked) ? 0 : 0.3);
   // A330-900neo: 64.00 m includes the 2.55 m Sharklet projection; the bare wing ends at 29.45 m.
   const ceoCanted = ['A332', 'A333', 'A343'].includes(t.icao);
-  const b0 = t.icao === 'A339' ? 29.4500 : (ceoCanted ? 29.1000 : b - rake - tipExt);
+  const a320Sharklet = t.wingtip === 'sharklet' && t.span >= 35.7 && t.span <= 35.9;
+  const b0 = t.icao === 'A339' ? 29.4500 : (ceoCanted ? 29.1000 : (a320Sharklet ? 17.0500 : b - rake - tipExt));
   const R = t.D / 2, Hh = t.H / 2;
   const z0 = t.highWing ? 0.0 : R * 0.75;
   const xLE0 = xN - t.wingS * t.L;
@@ -466,6 +467,70 @@ function wingtipStations(t, tip, side, planform) {
       });
     }
     tip.tc = 0.105;
+    return stations;
+  }
+  if (type === 'sharklet' && t.span >= 35.7 && t.span <= 35.9) {
+    // Airbus A320/A321-family Sharklet: 0.72 m circular lower blend,
+    // swept upper sail and rounded/cropped 0.31 m tip. Aerospace axes
+    // (+X aft,+Y span,+Z up) map to Skyreach (-X aft,+Y up,+/-Z span).
+    const R = 0.7200;
+    const theta0 = 5.1500 * DEG;
+    const theta1 = 74.5000 * DEG;
+    const Larc = R * (theta1 - theta0);
+    const Lsail = 1.8885;
+    const total = Larc + Lsail;
+    const yc = -R * Math.sin(theta0);
+    const zc = R * Math.cos(theta0);
+    const yExit = yc + R * Math.sin(theta1);
+    const zExit = zc - R * Math.cos(theta1);
+    const tan27 = Math.tan(27.0 * DEG);
+    const tan445 = Math.tan(44.5 * DEG);
+    const xExit = tan27 * Larc + ((tan445 - tan27) / (2 * Larc)) * Larc * Larc;
+    const yEnd = yExit + Lsail * Math.cos(theta1);
+    const zEnd = zExit + Lsail * Math.sin(theta1);
+    const yScale = 0.8500 / yEnd;
+    const zScale = 2.4300 / zEnd;
+    const chordScale = tip.chord / 1.5400;
+    const count = 48;
+    const stations = [];
+    const makeFrame = (theta) => ({
+      cd: V(-1, 0, 0),
+      up: V(0, Math.cos(theta), -side * Math.sin(theta)).normalize()
+    });
+    tip.chord = 1.5400;
+    tip.tc = 0.105;
+    tip.frame = makeFrame(theta0);
+    tip.twist = 0;
+    for (let i = 1; i < count; i++) {
+      const u = i / (count - 1);
+      const s = u * total;
+      let xAft, yOut, zUp, theta;
+      if (s <= Larc) {
+        theta = theta0 + s / R;
+        yOut = yc + R * Math.sin(theta);
+        zUp = zc - R * Math.cos(theta);
+        xAft = tan27 * s + ((tan445 - tan27) / (2 * Larc)) * s * s;
+      } else {
+        const ds = s - Larc;
+        const sailU = ds / Lsail;
+        theta = theta1;
+        yOut = yExit + ds * Math.cos(theta1);
+        zUp = zExit + ds * Math.sin(theta1);
+        xAft = xExit + tan445 * ds + 0.0650 * Math.pow(sailU, 3.5);
+      }
+      yOut *= yScale;
+      zUp *= zScale;
+      const chord = (1.5400 - 1.2300 * Math.pow(u, 0.92)) * chordScale;
+      stations.push({
+        le: tip.le.clone().add(V(-xAft, zUp, side * yOut)),
+        chord,
+        tc: lerp(0.105, 0.080, u),
+        roll: 0,
+        twist: -3.45 * u * DEG,
+        frame: makeFrame(theta),
+        v: u
+      });
+    }
     return stations;
   }
   if (type === 'a320fence') {
