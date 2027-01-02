@@ -2,7 +2,7 @@
 // Local frame: +X = nose, +Y = up, +Z = right wing. Origin at CG on fuselage centerline. Ground at y = -gearH.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-25';
+import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-26';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=wingtips-original-01';
 import { makeGlowPointsMaterial } from '../world/cities.js';
@@ -270,11 +270,15 @@ function wingtipStations(t, tip, side, planform) {
     const height = 2.5300;
     const sweepAft = 3.0422;
     const cant = Math.atan2(height, spanOut);
-    const rootChord = 2.5100;
-    const tipChord = 0.6500;
+    // The wing is already lofted with its real tip chord. Use that exact
+    // chord for the winglet root rather than the old 2.51 m nominal value;
+    // otherwise the winglet projects beyond the wing's trailing edge.
+    const rootChord = tip.chord;
+    const tipChord = Math.min(0.6500, rootChord * 0.26);
     const chordDir = V(-1, 0, 0);
-    // Constant cross-section frame keeps the blade planar and preserves
-    // the crisp knuckle at u=0 instead of introducing a blended radius.
+    // Upper stations use the canted blade frame. Keep the original tip
+    // station untouched so the root section remains exactly coincident
+    // with the main wing's leading edge, trailing edge and surface frame.
     const fixedFrame = {
       cd: chordDir.clone(),
       up: V(0, Math.cos(cant), -side * Math.sin(cant)).normalize()
@@ -286,16 +290,13 @@ function wingtipStations(t, tip, side, planform) {
       stations.push({
         le: tip.le.clone().add(V(-sweepAft * u, height * u, side * spanOut * u)),
         chord,
-        tc: lerp(0.100, 0.075, u),
+        tc: lerp(tip.tc || 0.100, 0.075, u),
         roll: 0,
         twist: -2.80 * u * DEG,
         frame: fixedFrame,
         v: u
       });
     }
-    tip.chord = rootChord;
-    tip.tc = 0.100;
-    tip.frame = fixedFrame;
     return stations;
   }
   if (t.icao === 'A339') {
