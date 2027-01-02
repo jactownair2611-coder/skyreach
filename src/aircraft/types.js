@@ -802,7 +802,8 @@ defineVariant('A19N', 'A20N', 'Airbus A319neo', {
   thrust: 120000, vr: 140, vref: 132, gear: { wb: 12.9 },
 });
 defineVariant('A321', 'A21N', 'Airbus A321ceo', {
-  L: 44.51, span: 34.10, mass: { empty: 48000, mtow: 93500, fuel: 23900 },
+  // Sharklet-equipped A321ceo: published span includes both 0.85 m Sharklets.
+  L: 44.51, span: 35.80, mass: { empty: 48000, mtow: 93500, fuel: 23900 },
   thrust: 147000, vr: 148, vref: 140,
   engines: { model: 'CFM56-5B3', fan: 1.73, nacD: 2.05, nacL: 3.8, drop: 1.0, fwd: 2.25, blades: 24 },
 });
