@@ -260,55 +260,60 @@ function wingtipStations(t, tip, side, planform) {
   const type = t.wingtip;
   const c0 = tip.chord;
   if (t.icao === 'A339') {
-    // A330-900neo laid-flat, low-swept Sharklet. All dimensions are
-    // proportional to the actual wingtip chord; the Bezier endpoint
-    // tangent is 42 degrees and the 64-station loft stays smooth.
-    const rootChord = c0;
-    const span = 1.45 * rootChord;
-    const height = 1.26 * rootChord;
+    // A330-900neo Sharklet: one continuous cubic spine in metres.
+    // Aircraft axes map to Skyreach as +X aft -> -X, +Y span -> +/-Z,
+    // +Z up -> +Y. A station-local orthonormal frame keeps the airfoil
+    // thickness perpendicular to the curved spine on both wing sides.
+    const rootChord = 2.450;
     const count = 64;
+    const P0 = new THREE.Vector3(0.000, 0.000, 0.000);
+    const P1 = new THREE.Vector3(1.050, 1.350, 0.113);
+    const P2 = new THREE.Vector3(2.450, 2.150, 1.650);
+    const P3 = new THREE.Vector3(3.650, 2.550, 3.700);
+    const evalBezier = (u) => {
+      const v = 1 - u;
+      return new THREE.Vector3()
+        .addScaledVector(P0, v * v * v)
+        .addScaledVector(P1, 3 * v * v * u)
+        .addScaledVector(P2, 3 * v * u * u)
+        .addScaledVector(P3, u * u * u);
+    };
+    const evalTangent = (u) => {
+      const v = 1 - u;
+      return new THREE.Vector3()
+        .addScaledVector(P1.clone().sub(P0), 3 * v * v)
+        .addScaledVector(P2.clone().sub(P1), 6 * v * u)
+        .addScaledVector(P3.clone().sub(P2), 3 * u * u)
+        .normalize();
+    };
+    const chordDir = V(-1, 0, 0);
+    const makeFrame = (u) => {
+      const tangent = evalTangent(u);
+      const tangentScene = V(-tangent.x, tangent.z, side * tangent.y).normalize();
+      const up = chordDir.clone().cross(tangentScene).multiplyScalar(side).normalize();
+      return { cd: chordDir.clone(), up };
+    };
     const stations = [];
-    const p0 = { y: 0, z: 0 };
-    const p3 = { y: span, z: height };
-    const a0 = 4.8 * DEG;
-    const a1 = 42.0 * DEG;
-    const handle = 0.42 * rootChord;
-    const p1 = {
-      y: handle * Math.cos(a0),
-      z: handle * Math.sin(a0)
-    };
-    const p2 = {
-      y: p3.y - handle * Math.cos(a1),
-      z: p3.z - handle * Math.sin(a1)
-    };
-    const smooth = (u) => u * u * (3 - 2 * u);
     for (let i = 0; i < count; i++) {
       const u = i / (count - 1);
-      const v = 1 - u;
-      const y = v*v*v*p0.y + 3*v*v*u*p1.y + 3*v*u*u*p2.y + u*u*u*p3.y;
-      const zUp = v*v*v*p0.z + 3*v*v*u*p1.z + 3*v*u*u*p2.z + u*u*u*p3.z;
-      // Long, gently accelerating aft sweep with no piecewise corner.
-      const aft = rootChord * (
-        1.65 * smooth(u) + 2.88 * u + 0.08 * Math.pow(u, 3)
-      );
-      // Keep a broad root and taper to a 17% rounded tip cap.
-      const chord = rootChord * (1 - 0.83 * Math.pow(u, 0.95));
-      const tangentY =
-        3*v*v*(p1.y-p0.y) + 6*v*u*(p2.y-p1.y) + 3*u*u*(p3.y-p2.y);
-      const tangentZ =
-        3*v*v*(p1.z-p0.z) + 6*v*u*(p2.z-p1.z) + 3*u*u*(p3.z-p2.z);
-      const cant = Math.atan2(tangentZ, tangentY);
+      const pos = evalBezier(u);
+      const chord = rootChord * Math.pow(1 - u, 1.18) + 0.420 * u;
+      const tc = lerp(0.105, 0.080, u);
       stations.push({
-        le: tip.le.clone().add(V(-aft, zUp, side * y)),
-        chord: Math.max(rootChord * 0.17, chord),
-        tc: lerp(0.105, 0.075, u),
-        roll: side * cant,
-        twist: -3.6 * Math.pow(u, 1.12) * DEG,
+        le: tip.le.clone().add(V(-pos.x, pos.z, side * pos.y)),
+        chord,
+        tc,
+        roll: 0,
+        twist: 0,
+        frame: makeFrame(u),
         v: u
       });
     }
+    // The main-wing loft is already built; update only the winglet root
+    // station used by the winglet loft so it joins with matching chord/frame.
     tip.chord = rootChord;
     tip.tc = 0.105;
+    tip.frame = makeFrame(0);
     return stations.slice(1);
   }
   if (type === 'a320fence') {
