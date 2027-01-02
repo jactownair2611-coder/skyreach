@@ -2,7 +2,7 @@
 // Local frame: +X = nose, +Y = up, +Z = right wing. Origin at CG on fuselage centerline. Ground at y = -gearH.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-15';
+import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-16';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=wingtips-original-01';
 import { makeGlowPointsMaterial } from '../world/cities.js';
@@ -267,9 +267,11 @@ function wingtipStations(t, tip, side, planform) {
     const rootChord = 2.450;
     const count = 64;
     const P0 = new THREE.Vector3(0.000, 0.000, 0.000);
-    const P1 = new THREE.Vector3(1.050, 1.350, 0.113);
-    const P2 = new THREE.Vector3(2.450, 2.150, 1.650);
-    const P3 = new THREE.Vector3(3.650, 2.550, 3.700);
+    // Lower, wider and more strongly swept A330-900neo Sharklet profile.
+    // Coordinates are metres in the local aerospace frame: +X aft, +Y span, +Z up.
+    const P1 = new THREE.Vector3(1.150, 1.550, 0.130);
+    const P2 = new THREE.Vector3(2.650, 2.650, 1.050);
+    const P3 = new THREE.Vector3(3.950, 3.250, 2.650);
     const evalBezier = (u) => {
       const v = 1 - u;
       return new THREE.Vector3()
