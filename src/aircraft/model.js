@@ -2,7 +2,7 @@
 // Local frame: +X = nose, +Y = up, +Z = right wing. Origin at CG on fuselage centerline. Ground at y = -gearH.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-26';
+import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270102-27';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=wingtips-original-01';
 import { makeGlowPointsMaterial } from '../world/cities.js';
@@ -471,67 +471,50 @@ function wingtipStations(t, tip, side, planform) {
     return stations;
   }
   if (type === 'sharklet' && t.span >= 35.7 && t.span <= 35.9) {
-    // Refined A320-family Sharklet. The root is locked to the actual
-    // wing-tip station (tip.le + tip.chord); no independent 1.54 m override.
-    // Dimensions are chord-relative so the winglet cannot overhang a wider
-    // generated wingtip or become oversized when aircraft variants differ.
+    // A320/A321 Sharklet: independently swept leading and trailing edges.
+    // The trailing edge climbs almost vertically while the leading edge
+    // sweeps aft, producing the narrow Airbus-style upper sail.
     const actualChord = tip.chord;
-    const R = 0.2900 * actualChord;
     const theta0 = 5.1500 * DEG;
-    const theta1 = 77.5000 * DEG;
-    const Larc = R * (theta1 - theta0);
-    const Lsail = 1.0500 * actualChord;
-    const total = Larc + Lsail;
-    const yc = -R * Math.sin(theta0);
-    const zc = R * Math.cos(theta0);
-    const yExit = yc + R * Math.sin(theta1);
-    const zExit = zc - R * Math.cos(theta1);
-    const tan28 = Math.tan(28.0 * DEG);
-    const tan43 = Math.tan(43.0 * DEG);
-    const xExit = tan28 * Larc + ((tan43 - tan28) / (2 * Larc)) * Larc * Larc;
-    const yEnd = yExit + Lsail * Math.cos(theta1);
-    const zEnd = zExit + Lsail * Math.sin(theta1);
-    const yScale = (0.4600 * actualChord) / yEnd;
-    const zScale = (1.2800 * actualChord) / zEnd;
-    const count = 48;
+    const count = 56;
     const stations = [];
-    const makeFrame = (theta) => ({
-      cd: V(-1, 0, 0),
-      up: V(0, Math.cos(theta), -side * Math.sin(theta)).normalize()
+    const evalSpine = (u) => ({
+      y: actualChord * (0.24 * u + 0.22 * Math.pow(u, 0.68)),
+      z: actualChord * (1.32 * Math.pow(u, 1.14))
     });
+    const evalEdges = (u) => ({
+      xLE: actualChord * (1.24 * Math.pow(u, 1.08) + 0.05 * Math.pow(u, 4.0)),
+      xTE: actualChord * (1.00 + 0.34 * Math.pow(u, 1.25) + 0.03 * Math.pow(u, 4.0))
+    });
+    const frameAt = (u) => {
+      const eps = 0.0005;
+      const ua = Math.max(0, u - eps);
+      const ub = Math.min(1, u + eps);
+      const a = evalSpine(ua), b = evalSpine(ub);
+      const dy = (b.y - a.y) / Math.max(1e-8, ub - ua);
+      const dz = (b.z - a.z) / Math.max(1e-8, ub - ua);
+      // Section up-vector is perpendicular to the local curved spine.
+      const up = V(0, dy, -side * dz).normalize();
+      return { cd: V(-1, 0, 0), up };
+    };
 
-    // Keep the loft's first/root section identical to the real wingtip
-    // section. In particular, do not replace tip.chord with a nominal value.
+    // Keep the root welded to the real wingtip section. The first upper
+    // station follows the same continuous spine, with no chord override.
     tip.tc = tip.tc || 0.105;
-    tip.frame = makeFrame(theta0);
+    tip.frame = frameAt(0);
     tip.twist = 0;
     for (let i = 1; i < count; i++) {
       const u = i / (count - 1);
-      const s = u * total;
-      let xAft, yOut, zUp, theta;
-      if (s <= Larc) {
-        theta = theta0 + s / R;
-        yOut = yc + R * Math.sin(theta);
-        zUp = zc - R * Math.cos(theta);
-        xAft = tan28 * s + ((tan43 - tan28) / (2 * Larc)) * s * s;
-      } else {
-        const ds = s - Larc;
-        const sailU = ds / Lsail;
-        theta = theta1;
-        yOut = yExit + ds * Math.cos(theta1);
-        zUp = zExit + ds * Math.sin(theta1);
-        xAft = xExit + tan43 * ds + 0.0350 * actualChord * Math.pow(sailU, 3.2);
-      }
-      yOut *= yScale;
-      zUp *= zScale;
-      const chord = actualChord * (1.0 - 0.8000 * Math.pow(u, 0.94));
+      const { y, z } = evalSpine(u);
+      const { xLE, xTE } = evalEdges(u);
+      const chord = Math.max(0.08 * actualChord, xTE - xLE);
       stations.push({
-        le: tip.le.clone().add(V(-xAft, zUp, side * yOut)),
+        le: tip.le.clone().add(V(-xLE, z, side * y)),
         chord,
-        tc: lerp(0.105, 0.080, u),
+        tc: lerp(0.105, 0.075, u),
         roll: 0,
-        twist: -3.45 * u * DEG,
-        frame: makeFrame(theta),
+        twist: -3.0 * u * DEG,
+        frame: frameAt(u),
         v: u
       });
     }
