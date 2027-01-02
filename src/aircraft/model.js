@@ -2,7 +2,7 @@
 // Local frame: +X = nose, +Y = up, +Z = right wing. Origin at CG on fuselage centerline. Ground at y = -gearH.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-20';
+import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-22';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=wingtips-original-01';
 import { makeGlowPointsMaterial } from '../world/cities.js';
@@ -236,7 +236,8 @@ function wingPlanform(t, side, xN) {
   // Restore the original wingtip allowance; raked tips remain part of the wing.
   const tipExt = t.wingtip === 'a320fence' ? 0.16 : ((t.wingtip === 'none' || raked) ? 0 : 0.3);
   // A330-900neo: 64.00 m includes the 2.55 m Sharklet projection; the bare wing ends at 29.45 m.
-  const b0 = t.icao === 'A339' ? 29.4500 : b - rake - tipExt;
+  const ceoCanted = ['A332', 'A333', 'A343'].includes(t.icao);
+  const b0 = t.icao === 'A339' ? 29.4500 : (ceoCanted ? 29.1000 : b - rake - tipExt);
   const R = t.D / 2, Hh = t.H / 2;
   const z0 = t.highWing ? 0.0 : R * 0.75;
   const xLE0 = xN - t.wingS * t.L;
@@ -259,6 +260,43 @@ function wingtipStations(t, tip, side, planform) {
   const out = [];
   const type = t.wingtip;
   const c0 = tip.chord;
+  if (['A332', 'A333', 'A343'].includes(t.icao)) {
+    // A330ceo / A340-200/-300 classic canted winglet.
+    // Straight ruled trapezoid with a sharp root crease; local aircraft axes
+    // are +X aft, +Y spanwise, +Z up. The main wing ends at Y=29.10 m.
+    const count = 16;
+    const spanOut = 1.0500;
+    const height = 2.5300;
+    const sweepAft = 3.0422;
+    const cant = Math.atan2(height, spanOut);
+    const rootChord = 2.5100;
+    const tipChord = 0.6500;
+    const chordDir = V(-1, 0, 0);
+    // Constant cross-section frame keeps the blade planar and preserves
+    // the crisp knuckle at u=0 instead of introducing a blended radius.
+    const fixedFrame = {
+      cd: chordDir.clone(),
+      up: V(0, Math.cos(cant), -side * Math.sin(cant)).normalize()
+    };
+    const stations = [];
+    for (let i = 1; i < count; i++) {
+      const u = i / (count - 1);
+      const chord = rootChord - (rootChord - tipChord) * Math.pow(u, 1.03);
+      stations.push({
+        le: tip.le.clone().add(V(-sweepAft * u, height * u, side * spanOut * u)),
+        chord,
+        tc: lerp(0.100, 0.075, u),
+        roll: 0,
+        twist: -2.80 * u * DEG,
+        frame: fixedFrame,
+        v: u
+      });
+    }
+    tip.chord = rootChord;
+    tip.tc = 0.100;
+    tip.frame = fixedFrame;
+    return stations;
+  }
   if (t.icao === 'A339') {
     // A330-900neo Sharklet: one continuous cubic spine in metres.
     // Aircraft axes map to Skyreach as +X aft -> -X, +Y span -> +/-Z,
