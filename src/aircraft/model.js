@@ -2,7 +2,7 @@
 // Local frame: +X = nose, +Y = up, +Z = right wing. Origin at CG on fuselage centerline. Ground at y = -gearH.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-17';
+import { TYPES, AIRLINES } from './types.js?v=wingtip-runtime-20270101-18';
 import { fuselageTexture, tailTexture, wingTexture, spinnerTexture, engineCowlTexture, wingletTexture } from './livery.js';
 import { loftBand, latheX, tireGeometry, geomBetween, fixOrientation, naca, camberLine, sectionPoint, stationFrame } from './geom.js?v=wingtips-original-01';
 import { makeGlowPointsMaterial } from '../world/cities.js';
@@ -319,51 +319,54 @@ function wingtipStations(t, tip, side, planform) {
     return stations.slice(1);
   }
   if (t.icao === 'B752' || t.icao === 'B753') {
-    // Aviation Partners Boeing 757 blended winglet. Reference stations are
-    // in metres from the wingtip LE datum: +X aft, +Y outboard, +Z up.
-    // The station table is used as the geometric authority because the
-    // supplied closed-form sail equations do not land on the supplied tip
-    // coordinates; this preserves the specified 0.835 m span / 2.490 m height.
-    const refs = [
-      [0.0000, 0.0000, 0.0000, 1.7300, 5.00,  0.00],
-      [0.3183, 0.4480, 0.1726, 1.5082, 42.50, -0.52],
-      [0.7311, 0.7001, 0.6416, 1.2788, 80.00, -1.10],
-      [1.2758, 0.7451, 1.2577, 1.0030, 80.00, -1.80],
-      [1.8206, 0.7900, 1.8739, 0.7232, 80.00, -2.52],
-      [2.3653, 0.8350, 2.4900, 0.4400, 80.00, -3.25]
-    ];
+    // Aviation Partners Boeing 757 blended winglet: tighter 0.52 m root
+    // blend and 2.12 m tip height. Geometry is sampled along the circular
+    // lower transition, then continued into the swept upper sail.
+    const R_blend = 0.5200;
+    const theta0 = 5.0000 * DEG;
+    const theta1 = 80.5000 * DEG;
+    const dTheta = theta1 - theta0;
+    const L_arc = R_blend * dTheta;
+    const L_sail = 1.6600;
+    const S_total = L_arc + L_sail;
+    const yc = -R_blend * Math.sin(theta0);
+    const zc =  R_blend * Math.cos(theta0);
+    const yExit = yc + R_blend * Math.sin(theta1);
+    const zExit = zc - R_blend * Math.cos(theta1);
+    const tan30 = Math.tan(30.0 * DEG);
+    const tan42 = Math.tan(42.0 * DEG);
+    const xExit = tan30 * L_arc + 0.5 * (tan42 - tan30) * L_arc;
     const count = 48, stations = [];
-    const sample = (column, u) => {
-      const scaled = u * (refs.length - 1);
-      const i = Math.min(refs.length - 2, Math.floor(scaled));
-      const q = scaled - i;
-      const p0 = refs[Math.max(0, i - 1)][column];
-      const p1 = refs[i][column];
-      const p2 = refs[i + 1][column];
-      const p3 = refs[Math.min(refs.length - 1, i + 2)][column];
-      // Catmull-Rom interpolation through each measured station.
-      return 0.5 * ((2 * p1) + (-p0 + p2) * q
-        + (2 * p0 - 5 * p1 + 4 * p2 - p3) * q * q
-        + (-p0 + 3 * p1 - 3 * p2 + p3) * q * q * q);
-    };
     for (let i = 1; i < count; i++) {
       const u = i / (count - 1);
-      const xAft = sample(0, u);
-      const yOut = sample(1, u);
-      const zUp = sample(2, u);
-      const chord = sample(3, u);
-      const cant = sample(4, u) * DEG;
-      const twist = sample(5, u) * DEG;
+      const s = u * S_total;
+      let xAft, yOut, zUp, cantDeg;
+      if (s <= L_arc) {
+        const theta = theta0 + s / R_blend;
+        yOut = yc + R_blend * Math.sin(theta);
+        zUp = zc - R_blend * Math.cos(theta);
+        const arcU = s / L_arc;
+        xAft = tan30 * s + 0.5 * (tan42 - tan30) * s * arcU;
+        cantDeg = theta / DEG;
+      } else {
+        const sailU = (s - L_arc) / L_sail;
+        yOut = yExit + (0.7600 - yExit) * sailU;
+        zUp = zExit + (2.1200 - zExit) * sailU;
+        xAft = xExit + tan42 * (s - L_arc);
+        cantDeg = 80.5000;
+      }
+      // Concave taper keeps the lower-mid sail slim without changing the root.
+      const chord = (1.7300 - 1.3100 * Math.pow(u, 0.86));
+      const twist = -3.25 * u;
       stations.push({
         le: tip.le.clone().add(V(-xAft, zUp, side * yOut)),
         chord,
         tc: lerp(0.105, 0.075, u),
-        roll: side * cant,
-        twist,
+        roll: side * cantDeg * DEG,
+        twist: twist * DEG,
         v: u
       });
     }
-    // Match the blended-winglet root exactly to the outer-wing seam.
     tip.chord = 1.7300;
     tip.tc = 0.105;
     tip.frame = { cd: V(-1, 0, 0), up: V(0, 1, 0) };
